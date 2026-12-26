@@ -184,4 +184,129 @@ class ManagerTest(unittest.TestCase):
                     manager.import_model("qwen25",src,dst)
 
 
+    def test_kimi_segments_pause_restart_and_exclusive_publication(self):
+        content=b"abcdefghijkl"
+        manifest={**self.fixture(content),"architecture":"kimi_linear"}
+        def segment(start,end,data=None,**headers):
+            return FakeResponse(content[start:end+1] if data is None else data,status=206,
+                headers={"Content-Range":f"bytes {start}-{end}/12","Content-Length":str(end-start+1),**headers})
+        with tempfile.TemporaryDirectory() as tmp,patch.object(manager,"emit"),patch.object(manager.time,"sleep"),patch.object(manager.shutil,"disk_usage",return_value=type("Disk",(),{"free":2**40})()):
+            root=Path(tmp); dest=root/"kimi"
+            foreign=root/"unchanged";foreign.write_text("keep")
+            fetch=ScriptedFetch([segment(0,3),segment(4,7,b"ef"),TimeoutError(),ConnectionResetError(),TimeoutError()])
+            with self.assertRaisesRegex(manager.qwen.Rejected,"download_paused"):
+                manager.install_kimi_segmented(dest,manifest,fetch,segment_bytes=4)
+            self.assertFalse(dest.exists())
+            self.assertEqual([r[1] for r in fetch.requests],["bytes=0-3"]+["bytes=4-7"]*4)
+            work=root/".letter-kimilinear-resume-immutable"/"parts"
+            part=work/"model.safetensors.partial"; cp=work/"model.safetensors.json"
+            self.assertEqual(part.read_bytes(),b"abcd")
+            self.assertEqual(len(json.loads(cp.read_text())["segments"]),1)
+            # Simulate a process crash after writing a partial next segment.
+            with part.open("ab") as handle: handle.write(b"ef")
+            cancelled=ScriptedFetch([KeyboardInterrupt()])
+            with self.assertRaises(KeyboardInterrupt):
+                manager.install_kimi_segmented(dest,manifest,cancelled,segment_bytes=4)
+            self.assertEqual(part.read_bytes(),b"abcd")
+            self.assertFalse(dest.exists())
+            retry=ScriptedFetch([segment(4,7),segment(8,11)])
+            manager.install_kimi_segmented(dest,manifest,retry,segment_bytes=4)
+            self.assertEqual([r[1] for r in retry.requests],["bytes=4-7","bytes=8-11"])
+            self.assertEqual((dest/"model.safetensors").read_bytes(),content)
+            self.assertEqual(foreign.read_text(),"keep")
+            self.assertFalse(work.exists())
+            with self.assertRaisesRegex(manager.qwen.Rejected,"destination_exists"):
+                manager.install_kimi_segmented(dest,manifest,retry,segment_bytes=4)
+
+    def test_kimi_wrong_range_hash_and_checkpoint_rejected(self):
+        content=b"abcdefghijkl"
+        manifest={**self.fixture(content),"architecture":"kimi_linear"}
+        def response(data,start,end,**headers):
+            return FakeResponse(data,status=206,headers={"Content-Range":f"bytes {start}-{end}/12","Content-Length":str(end-start+1),**headers})
+        with tempfile.TemporaryDirectory() as tmp,patch.object(manager,"emit"),patch.object(manager.shutil,"disk_usage",return_value=type("Disk",(),{"free":2**40})()):
+            dest=Path(tmp)/"kimi"
+            first=ScriptedFetch([response(b"abcd",0,3),response(b"efgh",3,6)])
+            with self.assertRaisesRegex(manager.qwen.Rejected,"invalid_segment_range"):
+                manager.install_kimi_segmented(dest,manifest,first,segment_bytes=4)
+            self.assertFalse(dest.exists())
+            invalid=(FakeResponse(content),response(b"efgh",4,7,**{"Content-Length":"5"}),
+                     response(b"efgh",4,7,**{"Content-Encoding":"gzip"}),
+                     response(b"efgh!",4,7),
+                     FakeResponse(b"efgh","https://untrusted.invalid/a",206,{"Content-Range":"bytes 4-7/12","Content-Length":"4"}))
+            for item in invalid:
+                with self.assertRaises(manager.qwen.Rejected):
+                    manager.install_kimi_segmented(dest,manifest,ScriptedFetch([item]),segment_bytes=4)
+                self.assertFalse(dest.exists())
+            work=Path(tmp)/".letter-kimilinear-resume-immutable"/"parts"
+            part=work/"model.safetensors.partial"
+            part.write_bytes(b"xxxx")
+            with self.assertRaisesRegex(manager.qwen.Rejected,"resume_digest_mismatch"):
+                manager.install_kimi_segmented(dest,manifest,ScriptedFetch([]),segment_bytes=4)
+            part.write_bytes(b"abcd")
+            wrong=ScriptedFetch([response(b"efgh",4,7),response(b"XXXX",8,11)])
+            with self.assertRaisesRegex(manager.qwen.Rejected,"model_digest_mismatch"):
+                manager.install_kimi_segmented(dest,manifest,wrong,segment_bytes=4)
+            self.assertFalse(dest.exists())
+
+    def test_kimi_resume_lock_rejects_parallel_install_and_symlink(self):
+        import fcntl
+        manifest={**self.fixture(b"abcdefghijkl"),"architecture":"kimi_linear"}
+        with tempfile.TemporaryDirectory() as tmp,patch.object(manager,"emit"):
+            root=Path(tmp); dest=root/"kimi"; cache=root/".letter-kimilinear-resume-immutable"
+            cache.mkdir(mode=0o700)
+            fd=manager.private_resume_file(cache/"lock",manager.os.O_CREAT|manager.os.O_RDWR)
+            try:
+                fcntl.flock(fd,fcntl.LOCK_EX|fcntl.LOCK_NB)
+                with self.assertRaisesRegex(manager.qwen.Rejected,"download_already_active"):
+                    manager.install_kimi_segmented(dest,manifest,ScriptedFetch([]),segment_bytes=4)
+            finally:
+                manager.os.close(fd)
+            (cache/"assets").symlink_to(root,target_is_directory=True)
+            with self.assertRaisesRegex(manager.qwen.Rejected,"invalid_resume_state"):
+                manager.install_kimi_segmented(dest,manifest,ScriptedFetch([]),segment_bytes=4)
+            self.assertFalse(dest.exists())
+
+
+    def test_kimi_complete_small_files_reused_across_weight_pause(self):
+        config=b"cfg"; weight=b"abcdefghijkl"
+        file=lambda data: {"size":len(data),"sha256":hashlib.sha256(data).hexdigest()}
+        manifest={**self.fixture(weight),"architecture":"kimi_linear","files":{"config.json":file(config),"model.safetensors":file(weight)}}
+        with tempfile.TemporaryDirectory() as tmp,patch.object(manager,"emit"),patch.object(manager,"KIMI_SEGMENT_BYTES",4),patch.object(manager.shutil,"disk_usage",return_value=type("Disk",(),{"free":2**40})()):
+            root=Path(tmp);dest=root/"kimi"
+            initial=ScriptedFetch([FakeResponse(config,headers={"Content-Length":"3"}),KeyboardInterrupt()])
+            # Exercise the exact entry path used by the native installer.
+            real=manager.install_kimi_segmented
+            with patch.object(manager,"install_kimi_segmented",side_effect=lambda d,m,f: real(d,m,f,segment_bytes=4)):
+                with self.assertRaises(KeyboardInterrupt):
+                    manager.install_model("kimilinear",dest,manifest,initial)
+            self.assertFalse(dest.exists())
+            self.assertEqual(initial.requests[0][1],None)
+            cache=root/".letter-kimilinear-resume-immutable"/"assets"
+            self.assertEqual((cache/"config.json").read_bytes(),config)
+            steps=[FakeResponse(weight[start:start+4],status=206,headers={"Content-Range":f"bytes {start}-{start+3}/12","Content-Length":"4"}) for start in (0,4,8)]
+            retry=ScriptedFetch(steps)
+            manager.install_kimi_segmented(dest,manifest,retry,segment_bytes=4)
+            self.assertEqual([r[1] for r in retry.requests],["bytes=0-3","bytes=4-7","bytes=8-11"])
+            self.assertEqual((dest/"config.json").read_bytes(),config)
+            self.assertEqual((dest/"model.safetensors").read_bytes(),weight)
+
+    def test_kimi_explicit_cleanup_only_known_cache(self):
+        manifest={**self.fixture(b"abcdefghijkl"),"architecture":"kimi_linear"}
+        with tempfile.TemporaryDirectory() as tmp,patch.object(manager,"emit"),patch.object(manager.shutil,"disk_usage",return_value=type("Disk",(),{"free":2**40})()):
+            root=Path(tmp);dest=root/"kimi";other=root/"other";other.write_text("keep")
+            fetch=ScriptedFetch([FakeResponse(b"abcd",status=206,headers={"Content-Range":"bytes 0-3/12","Content-Length":"4"}),KeyboardInterrupt()])
+            with self.assertRaises(KeyboardInterrupt):
+                manager.install_kimi_segmented(dest,manifest,fetch,segment_bytes=4)
+            work=root/".letter-kimilinear-resume-immutable"/"parts"
+            unknown=work/"unknown";unknown.write_text("do not remove")
+            with self.assertRaisesRegex(manager.qwen.Rejected,"invalid_resume_state"):
+                manager.discard_kimi_resume(dest,manifest)
+            self.assertTrue((work/"model.safetensors.partial").exists())
+            self.assertEqual(unknown.read_text(),"do not remove")
+            unknown.unlink()
+            manager.discard_kimi_resume(dest,manifest)
+            self.assertFalse(work.exists());self.assertEqual(other.read_text(),"keep")
+            self.assertFalse(dest.exists())
+
+
 if __name__=="__main__": unittest.main()

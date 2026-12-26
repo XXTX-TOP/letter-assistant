@@ -139,6 +139,21 @@ struct LocalAIReviewState {
 enum LocalAIBackend: Int, CaseIterable {
     case apple, qwen25, qwen3, deepseek14, kimilinear
     static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14, .kimilinear]
+    // A stored preference is only honored if the model is still available.
+    // Fallbacks are UI choices, never permission to download or run a model.
+    private static let reviewOrder:[LocalAIBackend] = [.qwen3,.apple,.deepseek14,.qwen25,.kimilinear]
+    static func preferredReviewReady(_ value:String?,ready:Set<LocalAIBackend>)->LocalAIBackend? {
+        if let saved=allCases.first(where:{$0.preferenceID==value}),ready.contains(saved){return saved}
+        return reviewOrder.first(where:ready.contains)
+    }
+    static func preferredManagedReady(_ ready:Set<LocalAIBackend>)->LocalAIBackend {
+        // Qwen3 is also the visible, not-installed choice if none are ready.
+        [.qwen3,.deepseek14,.qwen25,.kimilinear].first(where:ready.contains) ?? .qwen3
+    }
+    static func canReuseSavedReview(_ value:String?,selected:LocalAIBackend?)->Bool {
+        guard let value,let selected else{return false}
+        return selected.preferenceID==value
+    }
     var memoryRequirementGiB: UInt64 {
         switch self {
         case .deepseek14: return 32
@@ -476,6 +491,10 @@ enum LocalAIProvider {
 #endif
     }
 
+    @MainActor static func readyBackends(_ allowed:[LocalAIBackend])->Set<LocalAIBackend> {
+        Set(allowed.filter{unavailableReason($0)==nil})
+    }
+
     enum Failure: Error { case unavailable, invalidResponse }
 
     @MainActor static func generate(_ request: LocalAIRequest, action: LocalAIAction,
@@ -581,7 +600,8 @@ final class NativeAI: NSObject {
         let provider = NSPopUpButton(frame:.zero,pullsDown:false)
         provider.addItems(withTitles: LocalAIBackend.allCases.map(\.label))
         let savedProvider=UserDefaults.standard.string(forKey:"localAI.lastProvider")
-        provider.selectItem(at:LocalAIBackend.preferred(savedProvider).rawValue)
+        let initial=LocalAIBackend.preferredReviewReady(savedProvider,ready:LocalAIProvider.readyBackends(LocalAIBackend.allCases))
+        provider.selectItem(at:initial?.rawValue ?? -1)
         provider.target = self
         provider.action = #selector(backendChanged)
         let picker = NSPopUpButton(frame:.zero,pullsDown:false)
@@ -620,6 +640,9 @@ final class NativeAI: NSObject {
         self.copyButton = copy
         self.cancelButton = cancel
         backendChanged()
+        if let initial,let savedProvider,initial.preferenceID != savedProvider {
+            status.stringValue="原先选择的模型不可用，已预选"+initial.label+"；确认后点击生成建议。"
+        }
         window.beginSheet(panel) { [weak self, weak panel] _ in
             guard let self, self.panel === panel else { return }
             self.reset()
@@ -627,7 +650,7 @@ final class NativeAI: NSObject {
         // A direct menu command is an explicit request to generate, but only
         // reuse a previously submitted model. No saved provider means review
         // the choice first; an unavailable saved provider never auto-switches.
-        if requestedAction != nil, LocalAIBackend.allCases.contains(where:{$0.preferenceID == savedProvider}), generate.isEnabled {
+        if requestedAction != nil, LocalAIBackend.canReuseSavedReview(savedProvider,selected:initial), generate.isEnabled {
             DispatchQueue.main.async { [weak self,weak panel] in
                 guard let self,self.panel === panel else {return}
                 self.runGeneration()
@@ -636,11 +659,15 @@ final class NativeAI: NSObject {
     }
 
     @objc private func backendChanged() {
-        guard task == nil, let index = backendPicker?.indexOfSelectedItem,
-              let backend = LocalAIBackend(rawValue: index) else { return }
+        guard task == nil else{return}
         state.cancel()
         resultView?.string = ""
         copyButton?.isEnabled = false
+        guard let index=backendPicker?.indexOfSelectedItem,let backend=LocalAIBackend(rawValue:index) else{
+            generateButton?.isEnabled=false
+            status?.stringValue="当前没有可用的本机模型；可主动选择模型或准备运行环境，不会自动下载或运行。"
+            return
+        }
         if let reason = LocalAIProvider.unavailableReason(backend) {
             generateButton?.isEnabled = false
             status?.stringValue = reason

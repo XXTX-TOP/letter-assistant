@@ -93,10 +93,20 @@ private final class ModelInstallProcess: @unchecked Sendable {
 
 @MainActor
 final class NativeModelManager:NSObject {
+    // Re-check at execution, but never broaden the permission captured at confirmation.
+    static func resolveRuntime(current:URL?,allowRuntimeDownload:Bool,
+                               prepare:() async throws -> URL) async throws -> URL? {
+        try Task.checkCancellation()
+        if let current {return current}
+        guard allowRuntimeDownload else{return nil}
+        return try await prepare()
+    }
+
     private weak var owner:NSWindow?
     private var panel:NSPanel?
     private var modelCards:[NSButton]=[]
-    private var selected:LocalAIBackend = .qwen25
+    private var selected:LocalAIBackend = .qwen3
+    private var explicitlySelected=false
     private weak var status:NSTextField?
     private weak var progress:NSProgressIndicator?
     private weak var install:NSButton?
@@ -105,6 +115,7 @@ final class NativeModelManager:NSObject {
     private weak var remove:NSButton?
     private weak var close:NSButton?
     private weak var cleanRuntime:NSButton?
+    private weak var discardResume:NSButton?
     private var task:Task<Void,Never>?
     private var epoch:UUID?
     private var lastError:String?
@@ -119,6 +130,9 @@ final class NativeModelManager:NSObject {
 
     func show(in window:NSWindow) {
         guard panel==nil,window.attachedSheet==nil else{return}
+        if !explicitlySelected {
+            selected=LocalAIBackend.preferredManagedReady(LocalAIProvider.readyBackends(LocalAIBackend.managedModels))
+        }
         let p=NSPanel(contentRect:NSRect(x:0,y:0,width:820,height:480),styleMask:[.titled],backing:.buffered,defer:false)
         p.title="本地 AI 模型管理";p.isReleasedWhenClosed=false
         let note=NSTextField(wrappingLabelWithString:"模型和运行环境均为可选组件。只有明确点击安装并确认后才联网下载；不会修改系统 Python 或自动切换模型。")
@@ -138,11 +152,12 @@ final class NativeModelManager:NSObject {
         let row=NSStackView(views:[add,local,check,delete,done]);row.orientation = .horizontal;row.spacing=12
         for button in [add,local,check,delete,done] {button.setContentCompressionResistancePriority(.required,for:.horizontal)}
         let cleanup=NSButton(title:"移除独立运行环境（保留模型）",target:self,action:#selector(deleteRuntime))
-        let stack=NSStackView(views:[note,choices,state,meter,row,cleanup]);stack.orientation = .vertical;stack.alignment = .leading
+        let discard=NSButton(title:"清除 Kimi 未完成下载（不影响已安装模型）",target:self,action:#selector(discardKimiResume))
+        let stack=NSStackView(views:[note,choices,state,meter,row,cleanup,discard]);stack.orientation = .vertical;stack.alignment = .leading
         stack.edgeInsets=NSEdgeInsets(top:18,left:18,bottom:18,right:18);stack.spacing=12
         p.contentView=stack
         for v in [note,state,meter] {v.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-36).isActive=true}
-        owner=window;panel=p;modelCards=cards;status=state;progress=meter;install=add;importButton=local;verify=check;remove=delete;close=done;cleanRuntime=cleanup
+        owner=window;panel=p;modelCards=cards;status=state;progress=meter;install=add;importButton=local;verify=check;remove=delete;close=done;cleanRuntime=cleanup;discardResume=discard
         refresh()
         window.beginSheet(p){[weak self,weak p] _ in
             guard let self,self.panel===p else{return}
@@ -157,6 +172,14 @@ final class NativeModelManager:NSObject {
         guard let resources else{return nil}
         return LocalQwen.runtimePython(home:home,resources:resources)
     }
+    private func hasKimiResume()->Bool {
+        guard let resources,let data=try? Data(contentsOf:resources.appendingPathComponent("qwen_manifest.json")),
+              let manifest=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
+              let kimi=manifest["kimilinear"] as? [String:Any],let revision=kimi["revision"] as? String,
+              revision.range(of:"^[0-9a-f]{40}$",options:.regularExpression) != nil else{return false}
+        let root=home.appendingPathComponent(".letter-kimilinear-resume-"+revision,isDirectory:true)
+        return ["parts","assets"].contains{FileManager.default.fileExists(atPath:root.appendingPathComponent($0).path)}
+    }
     private func refresh() {
         guard task==nil else{return}
         let exists=modelDirectory(selected).map{FileManager.default.fileExists(atPath:$0.path)} ?? false
@@ -168,7 +191,9 @@ final class NativeModelManager:NSObject {
             button.state = backend == selected ? .on:.off
             button.isEnabled=true
         }
-        install?.title=exists ? (python()==nil ? "准备运行环境" : "已安装目录") : "下载所选模型"
+        let resumed=selected == .kimilinear && hasKimiResume()
+        install?.title=exists ? (python()==nil ? "准备运行环境" : "已安装目录") : (resumed ? "继续下载所选模型" : "下载所选模型")
+        discardResume?.isEnabled=supported && resumed && python() != nil
         install?.isEnabled=supported && selected.hasRequiredMemory && (!exists || python()==nil)
         importButton?.isEnabled=supported && selected.hasRequiredMemory && !exists
         verify?.isEnabled=supported && exists && python() != nil
@@ -178,11 +203,12 @@ final class NativeModelManager:NSObject {
         if !supported {status?.stringValue="此机需要 Apple 芯片、macOS 14+ 及系统网络隔离工具；原有功能正常使用。";return}
         if !selected.hasRequiredMemory {status?.stringValue="\(selected.label) 要求至少 \(selected.memoryRequirementGiB) GiB 物理内存；已安装模型仍可校验或删除。";return}
         status?.stringValue=(python() == nil ? "运行环境未安装。" : "已检测本地运行环境。") +
-            (exists ? " 已发现所选模型目录；使用前仍需校验。" : " 尚未安装所选模型。")
+            (exists ? " 已发现所选模型目录；使用前仍需校验。" : (resumed ? " 检测到当前Kimi版本暂存；再次确认下载会复核并续传。" : " 尚未安装所选模型。"))
     }
 
     @objc private func selectionChanged(_ sender:NSButton){
         guard task==nil,LocalAIBackend.managedModels.indices.contains(sender.tag) else{return}
+        explicitlySelected=true
         selected=LocalAIBackend.managedModels[sender.tag];progress?.doubleValue=0;refresh()
     }
 
@@ -195,11 +221,11 @@ final class NativeModelManager:NSObject {
         let exists=FileManager.default.fileExists(atPath:dir.path)
         if exists && python() != nil {status?.stringValue="所选模型已存在。请先校验；若需重装，请明确删除该型号后再安装。";return}
         let label=selected.label
-        let download=selected == .kimilinear ? "约27.65 GB模型，最低64 GiB内存；建议至少32 GB空闲磁盘，运行可能较慢。请不要与其他大模型下载、推理并行。" : selected == .deepseek14 ? "约8.32 GB模型，首次另需约105 MB运行环境；建议至少10.5 GB空闲磁盘。较慢，请使用稳定网络。" : "预计约1 GB网络流量，建议使用稳定网络。"
+        let download=selected == .kimilinear ? "约27.65 GB模型，最低64 GiB内存；首次建议至少32 GB空闲磁盘。断网或取消后仅保留本版本私有暂存；再次确认下载可自动复核并续传，或手动清除。请不要与其他大模型下载、推理并行。" : selected == .deepseek14 ? "约8.32 GB模型，首次另需约105 MB运行环境；建议至少10.5 GB空闲磁盘。较慢，请使用稳定网络。" : "预计约1 GB网络流量，建议使用稳定网络。"
         let text=exists ? "已发现模型目录，只准备独立运行环境并校验模型；不会覆盖模型。"
             : "将下载 "+label+" 的固定版本文件，以及所需的独立 Python/MLX 运行环境（若未安装）。"+download+"不会修改系统 Python。"
         guard confirm("联网安装 "+label,text,"开始安装") else{return}
-        start(backend:selected,verifyOnly:exists)
+        start(backend:selected,verifyOnly:exists,allowRuntimeDownload:true)
     }
     @objc private func importSelected(){
         guard task==nil,supported,selected.hasRequiredMemory,let dest=modelDirectory(selected),!FileManager.default.fileExists(atPath:dest.path) else{return}
@@ -207,15 +233,16 @@ final class NativeModelManager:NSObject {
         dialog.canChooseDirectories=true;dialog.canChooseFiles=false;dialog.allowsMultipleSelection=false
         dialog.message="请选择与所选模型固定版本对应的本地文件目录。仅导入清单内文件。"
         guard dialog.runModal() == .OK,let source=dialog.url else{return}
-        let message=python()==nil ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
+        let allowRuntimeDownload=python()==nil
+        let message=allowRuntimeDownload ? "将核对并复制本地模型文件，同时联网准备独立 Python/MLX 环境；不从网络下载模型。" :
             "将逐文件核对并复制所选本地模型，不联网下载模型、不覆盖任何文稿。"
         guard confirm("导入 "+selected.label,message,"开始导入") else{return}
-        start(backend:selected,verifyOnly:false,source:source)
+        start(backend:selected,verifyOnly:false,allowRuntimeDownload:allowRuntimeDownload,source:source)
     }
 
     @objc private func verifySelected(){
         guard task==nil,supported,python() != nil else{return}
-        start(backend:selected,verifyOnly:true)
+        start(backend:selected,verifyOnly:true,allowRuntimeDownload:false)
     }
     @objc private func deleteSelected(){
         guard task==nil,supported,let dir=modelDirectory(selected),let id=selected.modelID,
@@ -255,9 +282,14 @@ final class NativeModelManager:NSObject {
         }catch{status?.stringValue="未能完成运行环境移除，请检查权限。"}
     }
 
-    private func start(backend:LocalAIBackend,verifyOnly:Bool,source:URL?=nil) {
+    @objc private func discardKimiResume(){
+        guard task==nil,supported,selected == .kimilinear,hasKimiResume(),python() != nil else{return}
+        guard confirm("清除 Kimi 未完成的下载？","仅清除当前固定版本的下载暂存，不删除已安装模型、其他模型或任何文稿；此操作不可撤销。","清除下载暂存") else{return}
+        start(backend:.kimilinear,verifyOnly:false,allowRuntimeDownload:false,discard:true)
+    }
+    private func start(backend:LocalAIBackend,verifyOnly:Bool,allowRuntimeDownload:Bool,source:URL?=nil,discard:Bool=false) {
         guard let id=backend.modelID,let resources else{return}
-        let token=UUID();epoch=token;lastError=nil;modelCards.forEach{$0.isEnabled=false};install?.isEnabled=false;importButton?.isEnabled=false;verify?.isEnabled=false;remove?.isEnabled=false;cleanRuntime?.isEnabled=false
+        let token=UUID();epoch=token;lastError=nil;modelCards.forEach{$0.isEnabled=false};install?.isEnabled=false;importButton?.isEnabled=false;verify?.isEnabled=false;remove?.isEnabled=false;cleanRuntime?.isEnabled=false;discardResume?.isEnabled=false
         close?.title="取消任务";progress?.doubleValue=0
         let handler:@Sendable(ModelInstallEvent)->Void = { [weak self] event in
             Task{@MainActor [weak self] in
@@ -268,20 +300,24 @@ final class NativeModelManager:NSObject {
         task=Task{[weak self] in
             guard let self else{return}
             do{
-                let executable:URL
-                if let current=self.python(){executable=current}
-                else{executable=try await self.prepareRuntime(resources:resources,token:token,events:handler)}
+                guard let executable=try await Self.resolveRuntime(current:self.python(),allowRuntimeDownload:allowRuntimeDownload,prepare:{
+                    try await self.prepareRuntime(resources:resources,token:token,events:handler)
+                }) else{
+                    self.lastError="本地运行环境已不可用，未联网。请确认运行环境后重试。"
+                    throw ModelInstallFailure.unavailable
+                }
                 try Task.checkCancellation()
-                let command=verifyOnly ? "verify-model":(source==nil ? "install-model":"import-model")
-                var arguments=["-I","-B",resources.appendingPathComponent("model_manager.py").path,command,"--model",id]
-                let staging=verifyOnly ? nil:self.home.appendingPathComponent(".letter-qwen-model-session-"+UUID().uuidString,isDirectory:true)
+                let command=discard ? "discard-kimi-resume" : (verifyOnly ? "verify-model":(source==nil ? "install-model":"import-model"))
+                var arguments=["-I","-B",resources.appendingPathComponent("model_manager.py").path,command]
+                if !discard {arguments+=["--model",id]}
+                let staging=(verifyOnly || discard) ? nil:self.home.appendingPathComponent(".letter-qwen-model-session-"+UUID().uuidString,isDirectory:true)
                 if let staging {
                     try FileManager.default.createDirectory(at:staging,withIntermediateDirectories:false,attributes:[.posixPermissions:0o700])
                     arguments+=["--staging",staging.path]
                 }
                 defer {if let staging {try? FileManager.default.removeItem(at:staging)}}
                 if let source {arguments+=["--source",source.path]}
-                if verifyOnly || source != nil {
+                if verifyOnly || source != nil || discard {
                     _ = try await ModelInstallProcess.run(QwenConfiguration.sandbox,
                         args:["-p",QwenConfiguration.sandboxProfile,executable.path]+arguments,
                         home:self.home,events:handler)
@@ -290,12 +326,12 @@ final class NativeModelManager:NSObject {
                 }
                 guard self.epoch==token else{return}
                 self.task=nil;self.epoch=nil;self.refresh();self.progress?.doubleValue=100
-                self.status?.stringValue=verifyOnly ? "所选模型完整性校验通过。":"安装完成，模型完整性校验通过；可在本地 AI 审阅中选择。"
+                self.status?.stringValue=discard ? "已清除Kimi未完成下载；其他模型和文稿保留。" : (verifyOnly ? "所选模型完整性校验通过。":"安装完成，模型完整性校验通过；可在本地 AI 审阅中选择。")
             }catch{
                 guard self.epoch==token else{return}
                 let cancelled=Task.isCancelled
                 self.task=nil;self.epoch=nil;self.refresh()
-                self.status?.stringValue=cancelled ? "任务已取消；未完成文件未发布。":(self.lastError ?? "任务未完成。请检查网络、磁盘空间、模型完整性或运行环境，现有文稿及模型未覆盖。")
+                self.status?.stringValue=cancelled ? (backend == .kimilinear && !verifyOnly && source == nil && !discard ? "任务已取消；未完成模型未发布，已完成的分段将保留供下次确认续传。" : "任务已取消；未完成文件未发布。"):(self.lastError ?? "任务未完成。请检查网络、磁盘空间、模型完整性或运行环境，现有文稿及模型未覆盖。")
             }
         }
     }
@@ -317,7 +353,12 @@ final class NativeModelManager:NSObject {
                           "dependency_install_failed":"固定依赖下载安装未通过，请检查网络后重试。",
                           "dependency_check_failed":"运行依赖校验不通过，未发布环境。",
                           "destination_exists":"模型目录已存在，不会覆盖，请先确认删除。",
-                          "local_asset_or_network_error":"网络或本地文件读取失败；未安装未验证文件。"]
+                          "local_asset_or_network_error":"网络或本地文件读取失败；未安装未验证文件。",
+                          "download_paused":"网络异常，已暂停。已完成分段保留；再次确认下载可续传。",
+                          "download_already_active":"已有同版本下载或清除任务在运行，未启动重复任务。",
+                          "invalid_segment_range":"下载服务器未返回精确字节范围，未发布模型。",
+                          "invalid_resume_state":"暂存结构或清单异常；未发布模型。请明确清除暂存后重试。",
+                          "resume_digest_mismatch":"暂存分段哈希不符；未发布模型。请明确清除暂存后重试。"]
             let message=messages[event.code ?? ""] ?? "安装或校验未通过，未发布未验证文件。"
             lastError=message
             status?.stringValue=message
@@ -375,7 +416,7 @@ final class NativeModelManager:NSObject {
     }
 
     @objc private func closeOrCancel(){
-        if let task {status?.stringValue="正在取消并清理暂存文件…";task.cancel();close?.isEnabled=false
+        if let task {status?.stringValue="正在取消任务；Kimi已完成分段将保留，其他临时内容将清理…";task.cancel();close?.isEnabled=false
             Task{[weak self] in await task.value;self?.close?.isEnabled=true}
             return
         }
