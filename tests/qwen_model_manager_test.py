@@ -177,7 +177,8 @@ class ManagerTest(unittest.TestCase):
             root=Path(tmp);src=root/"src";src.mkdir();dst=root/"dst"
             (src/"model.safetensors").write_bytes(content)
             (src/"cache-file").write_text("not imported")
-            with patch.dict(manager.qwen.MODELS,{"qwen25":manifest}),patch.object(manager,"emit"):
+            with patch.dict(manager.qwen.MODELS,{"qwen25":manifest}),patch.object(manager,"emit"),\
+                    patch.object(manager,"opener",side_effect=AssertionError("unexpected network access")):
                 manager.import_model("qwen25",src,dst)
                 self.assertEqual({p.name for p in dst.iterdir()},{"model.safetensors"})
                 with self.assertRaisesRegex(manager.qwen.Rejected,"destination_exists"):
@@ -209,8 +210,24 @@ class ManagerTest(unittest.TestCase):
                 manager.install_kimi_segmented(dest,manifest,cancelled,segment_bytes=4)
             self.assertEqual(part.read_bytes(),b"abcd")
             self.assertFalse(dest.exists())
+            # A different repository must not inherit the paused transfer, even
+            # with an identical revision and file name.
+            saved=cp.read_bytes()
+            wrong=ScriptedFetch([])
+            with self.assertRaisesRegex(manager.qwen.Rejected,"invalid_resume_state"):
+                manager.install_kimi_segmented(dest,{**manifest,"repository":"mlx-community/other"},wrong,segment_bytes=4)
+            self.assertFalse(wrong.requests)
+            other=root/"deepseek14"
+            payload=b"other"
+            fetch2=ScriptedFetch([FakeResponse(payload)])
+            manager.install_model("deepseek14",other,{**self.fixture(payload),"repository":"mlx-community/other"},fetch2)
+            self.assertEqual([r[1] for r in fetch2.requests],[None])
+            self.assertIn("/mlx-community/other/",fetch2.requests[0][0])
+            self.assertEqual(cp.read_bytes(),saved)
+            self.assertEqual(part.read_bytes(),b"abcd")
             retry=ScriptedFetch([segment(4,7),segment(8,11)])
             manager.install_kimi_segmented(dest,manifest,retry,segment_bytes=4)
+            self.assertEqual((other/"model.safetensors").read_bytes(),payload)
             self.assertEqual([r[1] for r in retry.requests],["bytes=4-7","bytes=8-11"])
             self.assertEqual((dest/"model.safetensors").read_bytes(),content)
             self.assertEqual(foreign.read_text(),"keep")

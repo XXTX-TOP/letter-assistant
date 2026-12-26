@@ -31,6 +31,18 @@ import Foundation
         do { _=try await cancelled.value; preconditionFailure("cancelled preparation was accepted") }
         catch is CancellationError {}
         precondition(calls==1)
-        print("PASS 6 runtime decisions, 1 stub preparation, no network or model")
+        // Cancellation can arrive while a non-cooperative preparation is suspended.
+        let during=Task { @MainActor in
+            try await NativeModelManager.resolveRuntime(current:nil,allowRuntimeDownload:true) {
+                withUnsafeCurrentTask {$0?.cancel()}
+                return prepared
+            }
+        }
+        do {
+            _=try await during.value
+            print("FAIL accepted runtime returned by cancelled preparation")
+            exit(1)
+        } catch is CancellationError {}
+        print("PASS runtime refusal, local reuse, explicit consent, cancellation before and during preparation")
     }
 }
