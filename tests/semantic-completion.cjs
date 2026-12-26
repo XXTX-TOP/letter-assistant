@@ -38,6 +38,23 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
   assert.equal(await provider.suggest(make('函',prefix,prior+'\n'+prefix),new AbortController().signal),null);
  }
  assert.equal(calls.length,n);
+ // Block the same sensitive labels before either a portable provider or
+ // the native bridge can observe them. Fixtures contain no real identifiers.
+ const gate=context.letterSemanticCompletion.providerContext;
+ assert.deepEqual(gate('函',prefix,prior+'\n'+prefix),wrapped);
+ assert.equal(gate('函',prefix,'甲'.repeat(240-prefix.length)+prefix,'乙'),null);
+ assert.deepEqual(gate('函',prefix,'前文。'+prefix,'乙'),make('函',prefix,prefix));
+ for(const marker of ['账号','密 钥','账户','密码','银行卡','合同编号','金额','单价','邮箱','验证码','联系人','设备编号']){
+  const text=marker+'待核实。';
+  assert.equal(gate('函',text,text),null,'protected current line');
+  assert.equal(gate('函',prefix,text+'\n'+prefix),null,'protected recent context');
+  for(const ctx of [{kind:'函',prefix:text},{...good,recent:text}]){
+   const rejected=provider.suggest(ctx,new AbortController().signal);
+   assert.equal(calls.length,n,'no protected request may reach the bridge');
+   assert.equal(await rejected,null);
+  }
+ }
+ assert.equal(gate('函',prefix,'密\n钥待核实。\n'+prefix),null);
  pending=provider.suggest(wrapped,new AbortController().signal);
  assert.deepEqual(Object.keys(calls.at(-1)).sort(),['action','id','kind','prefix','recent']);
  assert.equal(calls.at(-1).recent,wrapped.recent);

@@ -243,7 +243,9 @@
     const c=new AbortController();controller=c;
     try{
      if(!provider.enabled())return clear();
-     const context=globalThis.letterSemanticCompletion?.contextFor?.(s.kind,s.prefix,s.value.slice(Math.max(0,s.pos-240),s.pos))??Object.freeze({kind:s.kind,prefix:s.prefix});
+     const start=Math.max(0,s.pos-240);
+     const context=globalThis.letterSemanticCompletion?.providerContext?.(s.kind,s.prefix,s.value.slice(start,s.pos),s.value[start-1]);
+     if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
      const suffix=await provider.suggest(context,c.signal);
      if(token!==generation||c.signal.aborted||state!==s)return;
      if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
