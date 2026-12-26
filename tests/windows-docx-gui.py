@@ -190,6 +190,27 @@ class Editor:
             h, msg, length, C.addressof(buf), 0x22, 1500, C.byref(result)), 'Control message failed')
         return result.value
 
+    def type_path(self, edit, path):
+        # DirectUI caches its suggested name. WM_SETTEXT alone may update
+        # the visible control but not the Shell's internal choice. Deliver
+        # edit notifications through the owned control, never SendInput.
+        target = str(path)
+        require(path.is_absolute() and not path.exists()
+                and not set(target).intersection('\r\n\x00'), 'Unexpected sample location')
+        result = C.c_size_t()
+
+        def send(msg, first, second):
+            require(self.ready(edit) and self.user.SendMessageTimeoutW(
+                edit, msg, first, second, 0x22, 1500, C.byref(result)), 'Dialog edit unavailable')
+
+        time.sleep(.25)  # Initial Shell selection is outside the two measured intervals.
+        send(0x00B1, 0, -1)  # EM_SETSEL all
+        encoded = target.encode('utf-16le')
+        for i in range(0, len(encoded), 2):
+            send(0x0102, int.from_bytes(encoded[i:i+2], 'little'), 1)  # WM_CHAR
+        time.sleep(.25)
+        require(self.text(edit) == target, 'Filename changed during Shell validation')
+
     def text(self, h):
         buf = C.create_unicode_buffer(1024)
         self.message(h, 0x000D, len(buf), buf)  # WM_GETTEXT
@@ -255,8 +276,11 @@ class Editor:
             self.diagnose(key)
             raise
         ready = CLOCK()
-        value = C.create_unicode_buffer(str(path))
-        require(self.message(edit, 0x000C, 0, value), 'Filename rejected')
+        if key == 104:
+            self.type_path(edit, path)
+        else:
+            value = C.create_unicode_buffer(str(path))
+            require(self.message(edit, 0x000C, 0, value), 'Filename rejected')
         self.wait(lambda: self.text(edit) == str(path) and self.ready(ok), 'Filename mismatch')
         require(self.user.GetWindow(dialog, 4) == self.main and
                 self.user.GetDlgItem(dialog, 2 if cancel else 1) == (no if cancel else ok),
@@ -266,7 +290,17 @@ class Editor:
         if cancel or key == 102:
             self.wait(lambda: not self.visible(dialog) and self.ready(self.main), 'Dialog did not close')
             return
-        root = self.wait(lambda: reopen(path), 'No reopenable DOCX', 45)
+        try:
+            root = self.wait(lambda: reopen(path), 'No reopenable DOCX', 45)
+        except (TimeoutError, RuntimeError):
+            self.diagnose(key)
+            status = self.text(self.item(206)) if self.visible(self.main) else ''
+            print('Export diagnostics', dict(dialog=bool(self.visible(dialog)),
+                  archived='已保存并存档' in status, expected_name=path.name in status,
+                  writing='正在后台导出' in status, fault=(self.profile/'failure.txt').exists(),
+                  archives=len(list(self.profile.glob('Records/*'))),
+                  files=[(p.suffixes, p.stat().st_size) for p in path.parent.glob('*')]), flush=True)
+            raise
         done = CLOCK()
         self.wait(lambda: self.ready(button) and '已保存并存档' in self.text(self.item(206)),
                   'Export did not finish archiving')
