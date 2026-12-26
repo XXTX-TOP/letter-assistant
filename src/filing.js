@@ -9,6 +9,18 @@ const filing=(()=>{
  let followUps=0;
  const nativeSave=()=>!!(window.webkit?.messageHandlers?.fileStream||window.webkit?.messageHandlers?.saveFile);
  let connection,sequence=0,serial=Promise.resolve(),session=null,activePDF=null;
+ let metadataEpoch=0,metadataChannel;
+ function watchMetadata(){
+  if(metadataChannel||typeof BroadcastChannel!=='function')return;
+  try{metadataChannel=new BroadcastChannel('letter.filing.metadata.v1');metadataChannel.onmessage=e=>{
+   if(e.data==='begin'||e.data==='settled')metadataChanged(e.data,false)
+  }}catch(_){metadataChannel=null}
+ }
+ function metadataChanged(phase,relay=true){
+  metadataEpoch++;
+  document.dispatchEvent(new CustomEvent('filingmetadatachange',{detail:phase}));
+  if(relay)try{metadataChannel?.postMessage(phase)}catch(_){}
+ }
  const supported=()=>!!(window.indexedDB&&window.crypto?.subtle);
  function db(){
   if(connection)return connection;
@@ -39,14 +51,18 @@ const filing=(()=>{
   const d=await open();
   return new Promise((ok,fail)=>{
    const tx=d.transaction(keys,mode);
+   const metadataWrite=open===db&&mode==='readwrite'&&keys.includes('rows');
+   if(metadataWrite){watchMetadata();metadataChanged('begin')}
+   let metadataSettled=false;
+   const settleMetadata=()=>{if(metadataWrite&&!metadataSettled){metadataSettled=true;metadataChanged('settled')}};
    const get=key=>tx.objectStore(key);
    let value,reason;
-   const abort=e=>{reason=e;try{tx.abort()}catch(_){fail(e)}};
+   const abort=e=>{reason=e;try{tx.abort()}catch(_){settleMetadata();fail(e)}};
    const then=(request,callback=x=>{value=x})=>{
     request.onsuccess=()=>{try{callback(request.result)}catch(e){abort(e)}};
    };
-   tx.oncomplete=()=>ok(value);
-   tx.onabort=()=>fail(reason||tx.error||Error('本机存储事务中止。'));
+   tx.oncomplete=()=>{settleMetadata();ok(value)};
+   tx.onabort=()=>{settleMetadata();fail(reason||tx.error||Error('本机存储事务中止。'))};
    try{body(get,then,x=>{value=x})}catch(e){abort(e)}
   });
  }
@@ -425,5 +441,5 @@ const filing=(()=>{
    get nativeSave(){return nativeSave()},
    get printing(){return !!activePDF},
    get printChanged(){return !!activePDF&&(activePDF.version!==revision||activePDF.stamp!==projectUI.stamp)},
-   get pending(){return waiting.size+copying.size+writes.size+followUps},get database(){return connection}};
+   get pending(){return waiting.size+copying.size+writes.size+followUps},watchMetadata,get metadataEpoch(){return metadataEpoch},get database(){return connection}};
 })();

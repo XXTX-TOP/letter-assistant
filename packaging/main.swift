@@ -113,6 +113,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
+    private lazy var filingSQLite = NativeFilingSQLite(page)
     private lazy var transfers = NativeFiles(page)
     private let quickLook = NativeQuickLook()
     private let docKind = NativeDocKind()
@@ -137,7 +138,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
-        if webView===web {semanticCompletion.stop()}
+        if webView===web {
+            semanticCompletion.stop()
+            filingSQLite.stop()
+        }
         guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
         // Only an active trace, the opted-in synthetic executable, or the
         // explicit hosted installed-app probe needs this check.
@@ -214,6 +218,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"layoutProof")
         config.userContentController.addScriptMessageHandler(vault,contentWorld:.page,name:"letterVault")
+        config.userContentController.addScriptMessageHandler(filingSQLite,contentWorld:.page,name:"filingSQLiteMetadata")
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
@@ -490,14 +495,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         diagnosticAI.stop()
         thumbnails.stop()
         fileIntegrity.stop()
-        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
         thumbnails.stop()
-        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer();filingSQLite.stop()
     }
     @objc private func showLanguageReview() {languageTool.open(for:window)}
     @objc private func showSpeechTool() {speechTool.open(for:window)}

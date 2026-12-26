@@ -113,6 +113,7 @@ jobs:
         run: |
           node tests/personal-templates.cjs
           node tests/register.cjs
+          node tests/filing-sqlite.cjs
           node tests/interview.cjs
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
@@ -156,6 +157,7 @@ jobs:
           NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
           node tests/export-time.cjs dist/LetterAssistant.html
           NOTICE_PROOF=notice-proof node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          node tests/filing-sqlite-ui.cjs dist/LetterAssistant.html
           node tests/vault-ui.cjs dist/macos/LetterAssistant.html
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/photo-drafts.cjs dist/LetterAssistant.html chrome

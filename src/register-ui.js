@@ -4,6 +4,61 @@ const dispatchHub=(()=>{
  const R=dispatchRules,archive=filing;
  let pane,body,list,detail,summary,note,rows=[],filtered=[],selected='',section='all',requestToken=0,editing=false,focusBefore;
  let index=R.catalog([]),pager,currentPage=0,viewing=null;
+ const sqlMeta=filingSQLite.create({send:filingSQLite.native(),normalize:R.projectKey,numberKey:R.numberKey});
+ const keyFor=mode=>mode==='number'?R.numberKey:R.projectKey;
+ let advancedToken=0,advancedPending=false,advancedResult=null,metadataDirty=false,metadataEnabled=false,exporting=false;
+ function syncActions(){
+  $('archiveBackup').disabled=advancedPending||metadataDirty;
+  $('archiveExport').disabled=advancedPending||metadataDirty||exporting;
+ }
+ function cancelAdvanced(clearIndex=false){
+  advancedToken++;advancedPending=false;
+  // A refresh or period change cancels work, not the user's exact-number filter.
+  if(clearIndex||advancedResult?.search!==$('archiveSearch').value)advancedResult=null;
+  if(clearIndex&&metadataEnabled){metadataEnabled=false;sqlMeta.clear()}
+  syncActions();
+ }
+ function installRows(found,result=null){
+  rows=found;index=R.catalog(found);
+  if(!result&&advancedResult){
+   const {search,mode}=advancedResult;
+   result={search,mode,ids:new Set(filingSQLite.fallback(found,search,keyFor(mode),mode)),source:'js'};
+  }
+  advancedResult=result;
+  const kind=$('archiveKind'),prior=kind.value;
+  options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
+  if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
+  options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
+  options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+  metadataDirty=false;syncActions();
+ }
+ async function advancedSearch(mode){
+  if(!sqlMeta.available()||pane.hidden||!discard())return;
+  if(!metadataEnabled){
+   if(!confirm('在本机内存 SQLite 中使用标题、完整文号、项目、收发单位和日期搜索？元数据可能含敏感信息。不读取正文或附件，不落盘、新建索引仅在本窗口有效。关闭台账时清除。'))return;
+   archive.watchMetadata();metadataEnabled=true;
+  }
+  requestToken++;cancelAdvanced(false);advancedPending=true;syncActions();
+  const token=advancedToken,epoch=archive.metadataEpoch,search=$('archiveSearch').value;
+  const snapshot=fields.map(k=>$('archive'+k).value),scope=section;
+  const live=()=>token===advancedToken&&!pane.hidden&&!editing&&epoch===archive.metadataEpoch&&scope===section&&fields.every((k,i)=>snapshot[i]===$('archive'+k).value);
+  message('正在核对最新台账并执行本机高级搜索…');
+  try{
+   await archive.flush();const found=await archive.summary();if(!live())return;
+   const result=await sqlMeta.run(found,search,live,mode);if(!live()||!result)return;
+   const latest=await archive.summary();if(!live())return;
+   const after=filingSQLite.projection(latest,keyFor(mode));
+   const same=filingSQLite.same(result.projection,after);
+   if(!same){await sqlMeta.clear();if(!live())return}
+   const ids=same?result.ids:filingSQLite.fallback(latest,search,keyFor(mode),mode);
+   installRows(latest,{ids:new Set(ids),source:same?result.source:'js',mode,search});
+   selected='';render(true,true);
+  }catch(_){if(live()){
+   metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();
+   message('未能核对最新台账，请刷新并重新查询后再导出。',true);
+  }}
+  finally{if(token===advancedToken){advancedPending=false;syncActions()}}
+ }
  let period='',viewDay='',rollover;
  const pageSize=60,lastFilter={};
  const fields=['Search','Kind','Project','Room','Sender','State','By','From','To'];
@@ -48,6 +103,7 @@ const dispatchHub=(()=>{
     <input id="archiveFrom" type="date" aria-label="开始日期"><input id="archiveTo" type="date" aria-label="结束日期">
     <button type="button" class="link" id="archiveClear">清除</button>
    </div>
+   <div class="archiveAdvanced" id="archiveAdvanced" hidden><button type="button" id="archiveMetaSearch">本机元数据查询（实验）</button><button type="button" id="archiveExactNumber">精确完整文号查询（实验）</button></div>
    <div id="archiveFailures" hidden></div><div class="archiveSummary" aria-live="polite"></div>
    <div class="archiveBody">
     <div class="archiveColumn">
@@ -68,14 +124,23 @@ const dispatchHub=(()=>{
    if(!discard()){e.target.value=lastFilter[field]??'';return}
    selected='';render(true);
   };
+  $('archiveAdvanced').hidden=!sqlMeta.available();
+  $('archiveMetaSearch').onclick=()=>advancedSearch('metadata');
+  $('archiveExactNumber').onclick=()=>advancedSearch('number');
   $('archiveClear').onclick=()=>{if(discard()){clear();render(true)}};
   $('archiveClose').onclick=close;
   // Some input methods commit on blur without a final non-composing
   // input event. Reconcile the visible selection before either export.
-  const syncScope=()=>{if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render()};
+  const syncScope=()=>{
+   const changed=advancedResult&&advancedResult.search!==$('archiveSearch').value;
+   if(fields.some(k=>lastFilter[k]!==$('archive'+k).value))render();
+   if(changed)message('搜索内容已改变，请重新核对查询范围。',true);
+   return !changed;
+  };
   $('archiveBackup').onclick=()=>{
-   if(!discard())return;
-   syncScope();backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim());
+   if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
+   if(!discard()||!syncScope())return;
+   backupUI.open(pane,filtered.map(r=>r.id),$('archiveProject').value.trim(),advancedResult?archive.metadataEpoch:null,new Map(filtered.map(r=>[r.id,r])));
   };
   $('archiveSemantic').onclick=()=>{
    if(!discard())return;
@@ -98,39 +163,64 @@ const dispatchHub=(()=>{
   $('archiveReload').onclick=()=>{if(discard())refresh()};
   $('archiveManual').onclick=()=>{if(discard())form(null)};
   $('archiveExport').onclick=async()=>{
-   syncScope();
+   if(advancedPending||metadataDirty)return message('请先完成台账刷新和查询。',true);
+   if(!syncScope())return;
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
+   const snapshot=filtered,advanced=advancedResult;
    const follow=section==='today',count=filtered.length;
    const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
    const button=$('archiveExport');
    if(button.disabled)return;
-   button.disabled=true;
+   exporting=true;syncActions();
    try{
+    // Older windows do not broadcast commits. Verify the chosen rows against IndexedDB.
+    if(advanced){
+     const latest=await archive.summary();
+     if(pane.hidden||advanced!==advancedResult||advancedPending||metadataDirty||!syncScope()||snapshot!==filtered)return;
+     const current=new Map(latest.map(r=>[r.id,r]));
+     if(snapshot.some(r=>!archivePack.sameRow(r,current.get(r.id)))){
+      metadataDirty=true;syncActions();sqlMeta.clear();
+      return message('台账已变动，请刷新并重新核对筛选范围后再导出。',true);
+     }
+    }
     if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false)
      return message('未完成保存，请核对保存位置或重新导出。');
     message('已生成 '+count+' 条'+(follow?'跟进明细，未附标题、':'登记，未附')+'原稿、经办人、接收方及跟进依据。');
-   }catch(e){fail(e)}finally{button.disabled=false}
+   }catch(e){fail(e)}finally{exporting=false;syncActions()}
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
    const project=$('archiveProject').value;
    section=btn.dataset.scope;clear();$('archiveProject').value=project;render(true);
   };
-  document.addEventListener('filingchange',()=>{if(!pane.hidden&&!editing)refresh()});
+  document.addEventListener('filingchange',()=>{
+   if(pane.hidden)return;
+   if(!editing)refresh();
+   else{metadataDirty=true;syncActions()}
+  });
+  document.addEventListener('filingmetadatachange',e=>{
+   if(!metadataEnabled||pane.hidden)return;
+   requestToken++;metadataDirty=true;cancelAdvanced(false);sqlMeta.clear();
+   // Do not discard the open form or mark stale data as refreshed on 'settled'.
+   if(e.detail==='settled'&&!editing)refresh();
+   else message(editing?'台账已有变动，保留本次填写，返回后刷新。':'正在更新台账，暂不能导出。');
+  });
   document.dispatchEvent(new CustomEvent('registerready'));
  }
- function discard(){
+ function discard(closing=false){
   if(editing&&!confirm('放弃尚未登记的内容？'))return false;
+  if(editing&&metadataDirty&&!closing){editing=false;refresh();return false}
   editing=false;return true;
  }
  function clear(){
-  period='';viewing=null;
+  period='';viewing=null;advancedResult=null;
   for(const key of fields)$('archive'+key).value=key==='By'?(section==='today'?'due':'created'):'';
   selected='';currentPage=0;
  }
  function close(){
-  if(!pane||pane.hidden||!discard())return;
+  if(!pane||pane.hidden||!discard(true))return;
   if(backupUI.visible){backupUI.close();return}
+  metadataDirty=false;cancelAdvanced(true);
   clearTimeout(rollover);pane.hidden=true;requestToken++;rows=[];filtered=[];viewing=null;index=R.catalog([]);
   detail.replaceChildren();list.replaceChildren();pager.replaceChildren();pager.hidden=true;
   $('filingButton').setAttribute('aria-expanded','false');
@@ -156,21 +246,19 @@ const dispatchHub=(()=>{
  }
  async function refresh(){
   if(!pane||pane.hidden)return;
+  if(metadataEnabled)metadataDirty=true;
+  cancelAdvanced(false);
   const token=++requestToken;recovery();
   try{
    await archive.flush();const found=await archive.summary();
    if(token!==requestToken||pane.hidden||editing)return;
-   rows=found;index=R.catalog(found);
-   const kind=$('archiveKind'),prior=kind.value;
-   options(kind,[['','全部文种'],...new Set(rows.map(r=>r.kind))]);
-   if(prior&&rows.some(r=>r.kind===prior))kind.value=prior;
-   options($('archiveSenders'),[...new Set(rows.map(r=>r.sender).filter(Boolean))]);
-   options($('archiveProjects'),[...new Set(rows.map(r=>r.project).filter(Boolean))]);
+   installRows(found);
    render();return true;
-  }catch(e){fail(e)}
+  }catch(e){if(token===requestToken&&!pane.hidden)fail(e)}
  }
  // Refresh the date at local midnight without discarding a registration in progress.
- function render(top=false){
+ function render(top=false,keepAdvanced=false){
+  if(!keepAdvanced)cancelAdvanced(false);
   const today=R.local().slice(0,10),follow=section==='today';
   viewDay=today;
   clearTimeout(rollover);
@@ -186,8 +274,9 @@ const dispatchHub=(()=>{
   const from=val('From'),to=val('To');
   for(const t of pane.querySelectorAll('[data-scope]'))t.setAttribute('aria-pressed',String(t.dataset.scope===section));
   for(const field of fields)lastFilter[field]=val(field);
-  filtered=index.list({scope:follow?'pending':section,q:val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
+  filtered=index.list({scope:follow?'pending':section,q:advancedResult?'':val('Search'),project:val('Project'),room:val('Room'),kind:val('Kind'),
    sender:val('Sender'),state:val('State'),by:val('By'),from,to},today);
+  if(advancedResult)filtered=filtered.filter(r=>advancedResult.ids.has(r.id));
   summary.replaceChildren();summary.classList.toggle('archivePeriods',follow);
   if(follow){
    const {items,counts}=R.followList(filtered,today,period);
@@ -211,6 +300,7 @@ const dispatchHub=(()=>{
   message(from&&to&&from>to?'起始日期不得晚于结束日期。':follow?
    today+' · 按有效发出版本计。整改件跟进至销项，其他文书跟进至回复。未来7天从明天算起。清单含项目、房号及编号，请妥善保管。':
    (window.letterVault?.active?'已连接同步目录。':'保存在本机。')+'生成、复制和保存均不自动登记发出。整改户数按项目与房号去重，撤回另列。',!!(from&&to&&from>to));
+  if(advancedResult&&!(from&&to&&from>to))message((advancedResult.source==='sqlite'?'本机 SQLite 内存索引':'本机兼容查询')+' · '+(advancedResult.mode==='number'?'完整文号精确匹配':'仅标题、编号、项目、收发单位、日期字面匹配')+'；原有筛选和版本口径不变。');
   const position=selected?filtered.findIndex(r=>r.id===selected):-1;
   drawPage(Math.max(0,position),top);
  }
@@ -461,7 +551,11 @@ const dispatchHub=(()=>{
     if(deadlineOnly)note.placeholder='请说明补录期限的依据';
    }
    const tools=el('div','archiveTags wide');
-   tools.append(control('返回',()=>{editing=false;if(r&&viewDay===R.local().slice(0,10))show(r,true);else render()}));
+   tools.append(control('返回',()=>{
+    editing=false;
+    if(metadataDirty)return refresh();
+    if(r&&viewDay===R.local().slice(0,10))show(r,true);else render();
+   }));
    const b=el('button','primary',manual?'保存补录':'确认登记');b.id='archiveConfirm';b.type='submit';
    tools.append(b);f.append(tools);
   }
