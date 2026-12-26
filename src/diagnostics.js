@@ -35,7 +35,7 @@
  const number=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<1e15;
  const safe=data=>{
   const clean={};
-  if(data)for(const k of fields)if(number(data[k]))clean[k]=data[k];
+  if(data)for(const k of fields){const value=data[k];if(number(value))clean[k]=value}
   return clean;
  };
  const clock=()=>performance.now(), now=()=>Date.now();
@@ -88,22 +88,28 @@
   return archive.slice();
  }
  const enabled=module=>mode>0&&(!scope||scope===module);
+ // Never expose mutable ring/incident entries to diagnostic readers.
+ const copyEvent=e=>({...e,values:{...e.values}});
+ const currentEvents=()=>events().map(copyEvent);
+ const currentIncident=()=>(incident||[]).map(copyEvent);
  function validEvent(r){
-  if(!r||!own(rules,r.code)||!['time','mono','id','doc','trace','parent','ms','repeat'].every(k=>number(r[k])))return null;
-  return {code:r.code,time:r.time,mono:r.mono,id:r.id,doc:r.doc,trace:r.trace,parent:r.parent,
-   ms:r.ms,repeat:r.repeat,values:safe(r.values)};
+  if(!r)return null;
+  const {code,time,mono,id,doc,trace,parent,ms,repeat}=r;
+  if(!own(rules,code)||![time,mono,id,doc,trace,parent,ms,repeat].every(number))return null;
+  return {code,time,mono,id,doc,trace,parent,ms,repeat,values:safe(r.values)};
  }
  // Decode by allow-list even when reopening local data. Unknown schema versions
  // are not reinterpreted as current records or copied to an export.
  function decode(s){
-  if(!s||s.schema!==schema||typeof s.session!=='string'||!/^[a-f0-9]{16}$/.test(s.session)||
-     typeof s.version!=='string'||!/^\d+\.\d+\.\d+$/.test(s.version)||
-     typeof s.commit!=='string'||!/^([a-f0-9]{40}|unknown)$/.test(s.commit)||
-     !['macOS','Windows','Linux','other'].includes(s.platform)||!['arm64','x86_64','unknown'].includes(s.arch)||
-     !number(s.date)||s.date<now()-lifetime||!Array.isArray(s.events))return null;
+  if(!s||s.schema!==schema)return null;
+  const {session,version,commit,platform,arch,date,events}=s;
+  if(typeof session!=='string'||!/^[a-f0-9]{16}$/.test(session)||
+     typeof version!=='string'||!/^\d+\.\d+\.\d+$/.test(version)||
+     typeof commit!=='string'||!/^([a-f0-9]{40}|unknown)$/.test(commit)||
+     !['macOS','Windows','Linux','other'].includes(platform)||!['arm64','x86_64','unknown'].includes(arch)||
+     !number(date)||date<now()-lifetime||!Array.isArray(events))return null;
   const read=(a,n)=>Array.isArray(a)?a.slice(-n).map(validEvent).filter(Boolean):[];
-  return {schema,session:s.session,version:s.version,commit:s.commit,platform:s.platform,arch:s.arch,
-   date:s.date,events:read(s.events,capacity),incident:read(s.incident,48)};
+  return {schema,session,version,commit,platform,arch,date,events:read(events,capacity),incident:read(s.incident,48)};
  }
  function offline(){storage='仅内存';db?.close();db=null;changed()}
  function flush(){
@@ -165,7 +171,10 @@
   const stamp=now(),prev=ring[(slot+capacity-1)%capacity];
   const trouble=level==='ERROR'||level==='FATAL'||code==='MARK';
   if(!chain&&prev?.code===code&&prev.doc===doc&&stamp-prev.time<1000&&code!=='MARK'&&!values){
-   prev.repeat++;prev.time=stamp;prev.ms=number(ms)?ms:0;if(trouble||mode||tail)schedule();changed();return prev.id;
+   prev.repeat++;prev.time=stamp;
+   const elapsed=number(ms)?ms:0;
+   prev.ms=trouble?Math.max(prev.ms,elapsed):elapsed;
+   if(trouble||mode||tail)schedule();changed();return prev.id;
   }
   const row={time:stamp,mono:clock(),id:++sequence,doc,trace:number(chain)?chain:0,
              parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:safe(values)};
@@ -212,7 +221,7 @@
  const tests={'预览':'tests/live-preview-ui.cjs','输入':'tests/live-preview.cjs','排版':'tests/editor.cjs',
               '草稿':'tests/filing-ui.cjs','系统':'tests/diagnostics-ui.cjs'};
  function report(saved){
-  const data=saved?decode(saved):{...metadata,date:now(),events:events(),incident:incident||[]};
+  const data=saved?decode(saved):{...metadata,date:now(),events:currentEvents(),incident:currentIncident()};
   if(!data)throw Error('unsupported log schema');
   const issues=new Map();
   for(const e of [...new Map([...data.incident,...data.events].map(r=>[r.id,r])).values()]){
@@ -231,10 +240,10 @@
           capabilities:{physicalDisplay:false,webContentMemory:false,nativeIME:false}};
  }
  globalThis.letterLog=Object.freeze({add,enabled,stats,sample:(key,n)=>{if(own(rules,key))sample(key,n)},
-  report,diagnosticSnapshot,configure,clear,events,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
+  report,diagnosticSnapshot,configure,clear,events:currentEvents,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
   newDocument(){doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
-  incident(){return incident?.slice()||[]},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});
+  incident:currentIncident,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});
  window.addEventListener('error',e=>add(e.target===window?'JS':'RESOURCE'),true);
  window.addEventListener('unhandledrejection',()=>add('PROMISE'));
  window.addEventListener('pagehide',()=>{add('END');flush()});

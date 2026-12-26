@@ -109,6 +109,9 @@ DIAGNOSTIC_INSTRUCTIONS = """你是本机故障排查顺序辅助工具。输入
 one/few/many 为粗略次数，short/medium/slow 为耗时档，不是确切测量。
 固定代码含义：PROCESS=网页进程异常退出；JS=脚本异常；PROMISE=异步任务失败；STALE=预览版本不一致；FAILED=预览更新失败；DIFF=完整重排发现差异；WRITE=草稿保存失败；WORD_FAIL=Word生成失败；FILE_FAIL=原生保存失败。"""
 def validate_diagnostic(text):
+    # A version and at most six bounded rows. Bound before splitting.
+    if not isinstance(text, str) or len(text) > 160:
+        fail("invalid_diagnostic_evidence")
     parts = text.split(";")
     if not 2 <= len(parts) <= 7 or not re.fullmatch(r"v=(?:unknown|[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3})", parts[0]):
         fail("invalid_diagnostic_evidence")
@@ -131,8 +134,11 @@ def diagnostic_order(evidence, response):
             fail("invalid_diagnostic_order")
         return dict(pairs)
     try:
+        # Match LocalDiagnosticEvidence.checkedOrder before stripping whitespace.
+        if not isinstance(response, str) or len(response) > 1024 or len(response.encode("utf-8")) > 1024:
+            fail("invalid_diagnostic_order")
         value = json.loads(checked_response(response), object_pairs_hook=unique_keys)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, RecursionError):
         fail("invalid_diagnostic_order")
     order = value.get("order") if isinstance(value, dict) and set(value) == {"order"} else None
     if (not isinstance(order, list) or len(order) != len(expected) or

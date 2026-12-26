@@ -62,7 +62,10 @@
   clearTimeout(diagnosticRetryTimer);diagnosticRetryTimer=null;
   diagnosticKey=key;diagnosticLast=Date.now();diagnosticPending=true;diagnosticResult='';
   const ticket=++diagnosticEpoch;
-  Promise.resolve().then(()=>bridge().postMessage({op:'review',events:rows})).then(reply=>{
+  Promise.resolve().then(()=>{
+   if(ticket!==diagnosticEpoch||!diagnosticOptIn||!panel.open||prior||tab!=='diagnosis')return;
+   return bridge().postMessage({op:'review',events:rows});
+  }).then(reply=>{
    if(ticket!==diagnosticEpoch)return;
    diagnosticPending=false;
    const order=diagnosticOrder(reply,rows);
