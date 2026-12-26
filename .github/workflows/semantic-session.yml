@@ -3,6 +3,10 @@ on:
   push:
     branches: ['codex/integrate-105-112-1226']
     paths:
+      - 'src/diagnostics.js'
+      - 'src/log-ui.js'
+      - 'tests/diagnostic-privacy.cjs'
+      - 'tests/mac-perf/native-review-state.cjs'
       - 'src/semantic-completion.js'
       - 'src/inline-completion.js'
       - 'src/completion-policy.js'
@@ -21,6 +25,11 @@ on:
       - '.github/workflows/semantic-session.yml'
   pull_request:
     paths:
+      - 'src/diagnostics.js'
+      - 'src/log-ui.js'
+      - 'tests/diagnostic-privacy.cjs'
+      - 'tests/mac-perf/native-review-state.cjs'
+      - 'packaging/MacWorkspace.swift'
       - 'packaging/NativeSemanticCompletion.swift'
       - 'packaging/NativeAI.swift'
       - 'packaging/NativeModelManager.swift'
@@ -58,6 +67,10 @@ jobs:
           persist-credentials: false
       - name: Check combined Mac source lists, link flags and bridge cleanup without Swift
         run: python3 -B tests/mac-build-inputs.py
+      - name: Reject stale review choices, withdrawn consent and private diagnostic fields
+        run: |
+          node tests/mac-perf/native-review-state.cjs
+          node --test tests/diagnostic-privacy.cjs
       - uses: ./.github/actions/npm-test-cache
       - name: Verify actual production provider with synthetic browser messages
         run: |
@@ -67,6 +80,11 @@ jobs:
         run: |
           python3 -B build.py
           node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome
+      - name: Check offline diagnostic controls in the integrated editor
+        if: github.event_name == 'push'
+        run: |
+          node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
+          node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
       - name: Exercise ordinary Mac build and web fallback with offline synthetic drafts
         run: |
           node tests/short-completion.cjs

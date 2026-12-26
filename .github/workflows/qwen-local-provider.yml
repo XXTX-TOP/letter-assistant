@@ -4,6 +4,7 @@ on:
     branches: ['codex/integrate-105-112-1226']
     paths:
       - 'local_ai/**'
+      - 'tests/diagnostic_order_test.py'
       - 'tests/qwen_provider_test.py'
       - 'tests/qwen_model_manager_test.py'
       - 'tests/completion_session_test.py'
@@ -13,6 +14,7 @@ on:
   pull_request:
     paths:
       - 'local_ai/**'
+      - 'tests/diagnostic_order_test.py'
       - 'tests/qwen_provider_test.py'
       - 'tests/qwen_model_manager_test.py'
       - 'tests/local-ai-selection.cjs'
@@ -35,6 +37,7 @@ jobs:
       - name: Verify protocol and pinned file integrity checks without model downloads
         run: |
           python3 -B tests/qwen_provider_test.py
+          python3 -B tests/diagnostic_order_test.py
           python3 -B tests/qwen_model_manager_test.py
           node tests/local-ai-selection.cjs
           python3 -B tests/completion_session_test.py

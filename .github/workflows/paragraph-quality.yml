@@ -108,3 +108,5 @@ jobs:
           swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift tests/NativeParagraphCacheTest.swift tests/NativeParagraphReport.swift -o "$RUNNER_TEMP/paragraph-native-proof"
           test "$(lipo -archs "$RUNNER_TEMP/paragraph-native-proof")" = "$ARCH"
           "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/native-contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/native-results.jsonl" "$RUNNER_TEMP/paragraph-proof/fixed-expected.jsonl"
+      - name: Require explicit rejection of incomplete, duplicate and inconsistent fixtures
+        run: python3 -IB tests/paragraph_fixture_check.py "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof"
