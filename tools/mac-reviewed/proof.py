@@ -31,7 +31,7 @@ def mark(phase):
 def fetch(item):
     path, (sha, size, expected) = item
     assert re.fullmatch(r"[a-f0-9]{40}", sha)
-    assert re.fullmatch(r"(packaging|tests|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py)",path)
+    assert re.fullmatch(r"(packaging|tests|local_ai|tools/apple-reviewed-fixtures)/[A-Za-z0-9_-]+[.](swift|py|json)",path)
     assert 0 < size < 500000
     url = f"https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/{sha}/{path}"
     # A failed HTTP response must never be concatenated with a successful retry.
@@ -99,7 +99,7 @@ else: raise SystemExit(3)""", negative.name)
     version=versions[0]
     assert re.fullmatch(r"[0-9.]+",version) and int(version.split('.')[0])>=26
     mark("SDK "+version)
-    if case in ("compile105","compile112","compilecombo"):
+    if case in ("compile105","compile112","compilecombo","compile39","compile43"):
         build = [*py,"packaging/swift_build.py","arm64","--module-cache",str(base/"modules")]
         options = {"LETTER_SWIFT_OBJECT_CACHE":str(base/"objects")} if case=="compile105" else {}
         result = stage(case, *build,"--output",str(base/"one"), extra=options,seconds=360)
@@ -110,14 +110,36 @@ else: raise SystemExit(3)""", negative.name)
             assert b"Swift object cache HIT: 24 objects" in relink and b"Swift object cache MISS" not in relink
             stage("relinked architecture","/usr/bin/lipo","-archs","two",marker="arm64")
             mark("PASS fresh link and 24 object cache hit (no install)")
-        else:
+        elif case in ("compile112","compilecombo"):
             libs = stage("linked frameworks","/usr/bin/otool","-L","one")
             assert b"/Vision.framework/" in libs and b"libsqlite3" in libs
             mark("PASS Vision and SQLite present")
         return
     args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0",
             "-D","LETTER_TEST_FIXTURES","-module-cache-path",str(base/"modules")]
-    if case == "language":
+    inputs = []
+    if case == "intent":
+        args[args.index("arm64-apple-macos11.0")]="arm64-apple-macos13.0"
+        args += ["-D","LETTER_APP_INTENTS_PREVIEW","packaging/NativeIntents.swift","tests/AppIntentsPreviewTest.swift"]
+        token="App Intent typed dispatch, latest/expired startup, busy and direct perform fixture passed; no system Shortcut invoked"
+    elif case == "metadata":
+        args += ["packaging/NativeSpotlight.swift","tests/NativeSpotlightTest.swift"]
+        # Deliberately no --real argument. Test only the synthetic bookmark / whitelist.
+        token="Registry, explicit title privacy, UUID bookmark and UI list PASS"
+    elif case == "pdf":
+        args += ["-framework","Cocoa","-framework","PDFKit","packaging/NativePDFReview.swift","tools/apple-reviewed-fixtures/pdf-core.swift"]
+        token="PASS native PDFKit generated two-page import, annotation stripping, text search, source bytes and invalid/remote rejection; non-GUI"
+    elif case == "policy":
+        args += ["-O","-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
+                 "packaging/NativeAI.swift","tests/NativeFunctionPolicyTest.swift"]
+        inputs = ["tests/route-policy-90.json"]
+        token=None
+    elif case == "semantic":
+        args += ["-framework","Cocoa","-framework","WebKit","packaging/NativeAI.swift",
+                 "packaging/NativeSemanticCompletion.swift","tests/NativeSemanticCompletionTest.swift"]
+        inputs = ["local_ai"]
+        token="PASS native semantic candidate and contextual policy, privacy and repetition rejection; no inference"
+    elif case == "language":
         args += ["packaging/NativeLanguage.swift","tests/NativeLanguageTest.swift"]
         token="NaturalLanguage actual Chinese/English segments, supported tag schemes, safe UTF16/emoji ranges, bounds and native UI PASS"
     elif case == "speech":
@@ -135,7 +157,16 @@ else: raise SystemExit(3)""", negative.name)
         raise ValueError("unknown case")
     stage("fixture build",*args,"-o","Test")
     stage("test architecture","/usr/bin/lipo","-archs","Test",marker="arm64")
-    evidence=stage(case,"./Test",marker=token,seconds=160)
+    evidence=stage(case,"./Test",*inputs,marker=token,seconds=160)
+    if case=="policy":
+        report=json.loads(evidence)
+        assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
+        assert report["real_model_calls"]==0 and report["actual_tools_executed"]==0
+        assert (report["strong"],report["weak_model_gate"],report["negative_rejected"])==(42,4,44)
+        mark("PASS 90 routes, 44 rejected, no model or tool invocation")
+    if case=="semantic":
+        assert b"PASS actual cancelled manual task drained before one-time continuation" in evidence.splitlines()
+        mark("PASS cancelled task, context and privacy checks without model calls")
     if case=="speech":
         assert b"Native speech asset explicit confirmation, progress, language switch, cancellation/stale completion and error UI PASS (synthetic asset state only; no asset download or audio inference)" in evidence.splitlines()
     if case=="vision":
@@ -152,7 +183,7 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in {"language","speech","vision","sqlite","compile105","compile112","compilecombo"}
+    assert case in {"language","speech","vision","sqlite","intent","metadata","pdf","semantic","policy","compile105","compile112","compilecombo","compile39","compile43"}
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
