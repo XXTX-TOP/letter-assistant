@@ -2,7 +2,6 @@
 #include <DFileDialog>
 #include <DMainWindow>
 #include "editor-theme.h"
-#include <DToolButton>
 #include <DTitlebar>
 #include <QAction>
 #include <QCoreApplication>
@@ -49,6 +48,7 @@
 #include <utility>
 
 #include "body-editor.h"
+#include "body-find.h"
 #include "plain-paste.h"
 #include "letter-docx.h"
 #include "letter-draft.h"
@@ -181,6 +181,8 @@ public:
         auto *column = new QVBoxLayout(sheet);
         column->setContentsMargins(18, 12, 18, 20);
         column->setSpacing(10);
+        // Recompute the scroll range when DDE changes the inherited font.
+        column->setSizeConstraint(QLayout::SetMinimumSize);
         QWidget *last = nullptr;
         const auto bind = [this, &last](QWidget *field, const QString &key, const QString &label) {
             field->setObjectName(key);
@@ -192,6 +194,7 @@ public:
             last = field;
         };
         const auto section = [column, sheet](const QString &name) {
+            if (column->count()) column->addSpacing(6);
             auto *caption = new QLabel(name, sheet);
             auto font = caption->font();
             font.setBold(true);
@@ -200,6 +203,7 @@ public:
             auto *form = new QFormLayout;
             form->setFieldGrowthPolicy(QFormLayout::AllNonFixedFieldsGrow);
             form->setRowWrapPolicy(QFormLayout::WrapLongRows);
+            form->setHorizontalSpacing(12);
             form->setVerticalSpacing(8);
             form->setLabelAlignment(Qt::AlignLeft | Qt::AlignVCenter);
             column->addLayout(form);
@@ -232,6 +236,10 @@ public:
             form->addRow(caption);
             form->addRow(edit);
             connect(edit, &QPlainTextEdit::textChanged, this, [this] { changed(); });
+            connect(edit, &QPlainTextEdit::cursorPositionChanged, this, [this, edit] {
+                if (focusWidget() == edit && edit->height() > scroll->viewport()->height())
+                    queueReveal();
+            });
             return edit;
         };
         line("subject", QStringLiteral("主题"), QStringLiteral("输入事由，无需加“主题：”"), "Alt+T");
@@ -259,6 +267,7 @@ public:
         attachment->setMaximumHeight(attachment->fontMetrics().lineSpacing() * 5 + 16);
         column->addStretch(1);
         scroll->setWidget(sheet);
+        scroll->viewport()->installEventFilter(this);
         preview = new LetterPreview(panes);
         preview->setObjectName(QStringLiteral("letterPreview"));
         preview->setAccessibleName(QStringLiteral("工作联系函 A4 预览"));
@@ -270,6 +279,9 @@ public:
         status->setTextFormat(Qt::PlainText);
         status->setWordWrap(true);
         status->setAccessibleName(QStringLiteral("联系函状态"));
+        finder = new BodyFind<LineEdit>(page, body, [this] { return ready(); },
+                                         [this] { keepVisible(body); });
+        stack->addWidget(finder);
         stack->addWidget(status);
         configureActions();
         new EditorTheme::FocusEdge(preview, true);
@@ -360,12 +372,15 @@ protected:
             field->setMinimumHeight(row * (field == body ? 7 : 3) + 16);
             if (field == attachment) field->setMaximumHeight(row * 5 + 16);
         }
-        // Only the 13 input widgets register here. Do not track focus globally.
+        if (scroll && watched == scroll->viewport() && event->type() == QEvent::Resize)
+            queueReveal();
+        // Track only fields on the sheet, not the viewport or preview.
         if (event->type() == QEvent::FocusIn && !loading && scroll &&
                 watched->parent() == scroll->widget()) {
             lastField = qobject_cast<QWidget *>(watched);
             if (lastField == lines.value(QStringLiteral("subject")))
                 scroll->verticalScrollBar()->setValue(0);
+            queueReveal();
         }
         return Ui::DMainWindow::eventFilter(watched, event);
     }
@@ -380,8 +395,10 @@ protected:
             EditorTheme::apply(centralWidget(), preview);
             for (const auto &tool : tools) tool.refresh();
         }
-        if (type == QEvent::FontChange || type == QEvent::StyleChange || type == QEvent::ThemeChange)
+        if (type == QEvent::FontChange || EditorTheme::changed(type)) {
             updateLayout();
+            queueReveal();
+        }
     }
 
 private:
@@ -390,6 +407,7 @@ private:
     QScrollArea *scroll = nullptr;
     QMap<QString, LineEdit *> lines;
     LetterBodyEditor *body = nullptr, *attachment = nullptr;
+    BodyFind<LineEdit> *finder = nullptr;
     QComboBox *level = nullptr;
     LetterPreview *preview = nullptr;
     QLabel *status = nullptr;
@@ -437,14 +455,35 @@ private:
             }
         }
     }
+    // A large-font multiline field can be taller than the outer viewport.
+    // Centering the entire field would put its first/last lines off screen.
+    bool revealPending = false;
+    void queueReveal() {
+        if (revealPending || loading || !lastField) return;
+        revealPending = true;
+        QTimer::singleShot(0, this, [this] {
+            revealPending = false;
+            if (!lastField || loading || focusWidget() != lastField || !lastField->isVisible()) return;
+            keepVisible(lastField);
+        });
+    }
+    void keepVisible(QWidget *field) {
+        if (field == lines.value(QStringLiteral("subject"))) {
+            scroll->verticalScrollBar()->setValue(0);
+            return;
+        }
+        if ((field == body || field == attachment) && field->height() > scroll->viewport()->height()) {
+            auto *edit = static_cast<LetterBodyEditor *>(field);
+            const auto point = edit->viewport()->mapTo(scroll->widget(), edit->cursorRect().center());
+            scroll->ensureVisible(point.x(), point.y(), 8, edit->fontMetrics().lineSpacing());
+        } else {
+            scroll->ensureWidgetVisible(field, 0, 20);
+        }
+    }
     void reveal(QWidget *field) {
         lastField = field;
         field->setFocus(Qt::ShortcutFocusReason);
-        // ensureWidgetVisible(field) alone can crop the group caption above it.
-        if (field == lines.value(QStringLiteral("subject")))
-            scroll->verticalScrollBar()->setValue(0);
-        else
-            scroll->ensureWidgetVisible(field, 0, 20);
+        keepVisible(field);
     }
     bool reading() const {
         return focusWidget() == preview || (focusWidget() && preview->isAncestorOf(focusWidget()));
@@ -488,15 +527,8 @@ private:
                                             const char *icon, QStyle::StandardPixmap fallback) {
             auto *action = menu->addAction(name);
             action->setShortcut(QKeySequence(key));
-            action->setToolTip(name + QStringLiteral("  ") + key);
             addAction(action);
-            auto *button = new Ui::DToolButton(bar);
-            button->setDefaultAction(action);
-            button->setAccessibleName(name);
-            button->setAutoRaise(true);
-            button->setFocusPolicy(Qt::TabFocus);
-            tools.append(EditorTheme::Tool{button, QString::fromLatin1(icon), fallback});
-            tools.last().refresh();
+            auto *button = EditorTheme::addTool(tools, bar, action, icon, fallback);
             bar->addWidget(button, Qt::AlignLeft);
             return action;
         };
@@ -514,6 +546,7 @@ private:
         auto *paste = PlainPaste::add(this, menu, QStringLiteral("粘贴为纯文本"),
                                       [this] { return pasteTarget() != nullptr; });
         connect(paste, &QAction::triggered, this, [this] { pasteText(); });
+        finder->attach(this, menu);
         switchPane = menu->addAction(QStringLiteral("切换填写和预览"));
         switchPane->setShortcuts({QKeySequence(Qt::Key_F6), QKeySequence(Qt::SHIFT | Qt::Key_F6)});
         addAction(switchPane);
@@ -580,7 +613,7 @@ private:
     }
     bool composing() const {
         for (auto *edit : lines) if (edit->composing) return true;
-        return body->composing() || attachment->composing();
+        return body->composing() || attachment->composing() || (finder && finder->composing());
     }
     bool ready() {
         if (busy || loading) return false;
@@ -596,7 +629,7 @@ private:
     void reflect(bool dirty) {
         const QString name = fileName.isEmpty() ? QStringLiteral("新工作联系函") : fileName;
         setWindowTitle((dirty ? QStringLiteral("• ") : QString()) + name);
-        status->setText(dirty ? QStringLiteral("草稿未保存")
+        status->setText(dirty ? QStringLiteral("草稿未保存 · Ctrl+S 另存")
                               : fileName.isEmpty() ? QStringLiteral("填写主题、收发单位与正文后可导出 Word")
                                                    : QStringLiteral("草稿已保存"));
     }
@@ -912,7 +945,12 @@ public:
         CHECK_LETTER(focusWidget() == subject && scroll->verticalScrollBar()->value() == 0);
         CHECK_LETTER(tools.size() == 5 && !exportWord->icon().isNull());
         for (const auto &tool : tools)
-            CHECK_LETTER(!tool.button->accessibleName().isEmpty() && tool.button->focusPolicy() == Qt::TabFocus);
+            CHECK_LETTER(!tool.button->accessibleName().isEmpty() && tool.button->focusPolicy() == Qt::TabFocus &&
+                         tool.button->testAttribute(Qt::WA_Hover) && !tool.button->accessibleDescription().isEmpty());
+        exportWord->setEnabled(false);
+        CHECK_LETTER(!tools.last().button->isEnabled());
+        exportWord->setEnabled(true);
+        CHECK_LETTER(tools.last().button->isEnabled() && fields() == first);
         const auto originalSize = size();
         resize(440, 660);
         updateLayout();
@@ -926,6 +964,19 @@ public:
         CHECK_LETTER(attachment->minimumHeight() >= 3 * attachment->fontMetrics().lineSpacing());
         CHECK_LETTER(attachment->maximumHeight() == 5 * attachment->fontMetrics().lineSpacing()+16);
         CHECK_LETTER(focusWidget() == subject && !exportWord->iconText().isEmpty());
+        reveal(dateInput);
+        const auto originalCursor = body->textCursor();
+        finder->begin();
+        auto *dateQuery = finder->findChild<QLineEdit *>();
+        CHECK_LETTER(dateQuery && !finder->isHidden());
+        dateQuery->setText(QStringLiteral("第二段"));
+        finder->step(false);
+        CHECK_LETTER(body->textCursor().selectedText() == QStringLiteral("第二段"));
+        finder->finish(false);
+        CHECK_LETTER(focusWidget() == dateInput && finder->isHidden() && fields() == first &&
+                     body->textCursor().anchor() == originalCursor.anchor() &&
+                     body->textCursor().position() == originalCursor.position());
+        reveal(subject);
         setFont(initialFont);
         QEvent changedPalette(QEvent::ApplicationPaletteChange);
         QCoreApplication::sendEvent(this, &changedPalette);
@@ -940,6 +991,8 @@ public:
         CHECK_LETTER(composing() && fields() == first && focusWidget() == body);
         switchPane->trigger();
         CHECK_LETTER(focusWidget() == body);
+        finder->begin();
+        CHECK_LETTER(finder->isHidden() && body->composing());
         CHECK_LETTER(composing() && !submit(Operation::Word) && !changeDraft(false) && choices == count);
         QInputMethodEvent cancel;
         QCoreApplication::sendEvent(body, &cancel);
@@ -1039,6 +1092,22 @@ public:
             CHECK_LETTER(fields() == first);
         }
         reveal(body);
+        body->moveCursor(QTextCursor::Start);
+        finder->begin();
+        auto *query = finder->findChild<QLineEdit *>();
+        CHECK_LETTER(query && !finder->isHidden());
+        query->setText(QStringLiteral("段"));
+        finder->step(false);
+        const auto firstHit = body->textCursor().selectionStart();
+        CHECK_LETTER(body->textCursor().selectedText() == QStringLiteral("段") && firstHit == 2);
+        finder->step(true);
+        CHECK_LETTER(body->textCursor().selectionStart() == 7);
+        finder->step(false);
+        CHECK_LETTER(body->textCursor().selectionStart() == firstHit);
+        finder->finish(true);
+        CHECK_LETTER(finder->isHidden() && focusWidget() == body && fields() == first &&
+                     saved == first && body->document()->isRedoAvailable());
+        std::puts("DTK6 letter find forward/back wrap, jump and redo preserved OK");
         body->moveCursor(QTextCursor::End);
         moveDuringRead = true;
         plain->trigger();

@@ -10,6 +10,7 @@
 #include <QDropEvent>
 #include <QEvent>
 #include <QFileInfo>
+#include <QFocusEvent>
 #include <QFont>
 #include <QFontMetrics>
 #include <QIcon>
@@ -96,6 +97,8 @@ public:
         };
         field(QStringLiteral("标题(&T)"), title, 0);
         field(QStringLiteral("正文(&B)"), body, 1);
+        finder = new BodyFind<TitleEdit>(page, body, [this] { return ready(); });
+        layout->addWidget(finder);
         layout->addWidget(status);
         preview = new LetterBodyPreview(title, body, panes);
         panes->addWidget(preview);
@@ -261,6 +264,7 @@ private:
     friend class WindowCheck;
     TitleEdit *title;
     LetterBodyEditor *body;
+    BodyFind<TitleEdit> *finder = nullptr;
     QLabel *status;
     QSplitter *panes = nullptr;
     LetterBodyPreview *preview;
@@ -320,7 +324,7 @@ private:
         menu->addAction(newDraft);
         auto *letter = tool(QStringLiteral("新建工作联系函"),
                             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N),
-                            "document-new-from-template", QStyle::SP_FileDialogContentsView, true);
+                            "document-new-from-template", QStyle::SP_FileDialogContentsView);
         menu->addAction(letter);
         connect(letter, &QAction::triggered, this, [this] {
             if (ready()) ContactLetter::launch();
@@ -332,6 +336,7 @@ private:
             return !busy && !composing() && PlainPaste::accepts(this, body);
         });
         connect(pastePlain, &QAction::triggered, this, [this] { pasteBodyText(); });
+        finder->attach(this, menu);
         menu->addAction(togglePreview);
         focusNextPane = menu->addAction(QStringLiteral("切换编辑区域"));
         focusNextPane->setShortcut(QKeySequence(Qt::Key_F6));
@@ -381,26 +386,17 @@ private:
     bool busy = false;
 
     QAction *tool(const QString &name, const QKeySequence &key,
-                  const char *icon, QStyle::StandardPixmap fallback, bool primary = false) {
+                  const char *icon, QStyle::StandardPixmap fallback) {
         auto *action = new QAction(name, this);
         action->setShortcut(key);
         addAction(action);
-        QToolButton *button = primary ? new DtkUi::DToolButton(titlebar()) : new QToolButton(titlebar());
-        button->setAutoRaise(true);
-        button->setToolButtonStyle(Qt::ToolButtonTextOnly);
-        action->setToolTip(name + QStringLiteral("  ") + key.toString(QKeySequence::NativeText));
-        button->setDefaultAction(action);
-        tools.append(EditorTheme::Tool{button, QString::fromLatin1(icon), fallback});
-        tools.last().refresh();
-        button->setAccessibleName(name);
-        // A mouse click must not commit the input method by taking focus first.
-        button->setFocusPolicy(Qt::TabFocus);
+        auto *button = EditorTheme::addTool(tools, titlebar(), action, icon, fallback);
         titlebar()->addWidget(button, Qt::AlignLeft);
         return action;
     }
 
     bool dirty() const { return title->text() != savedTitle || body->document()->isModified(); }
-    bool composing() const { return title->composing || body->composing(); }
+    bool composing() const { return title->composing || body->composing() || (finder && finder->composing()); }
     bool ready() {
         if (busy) return false;
         if (!composing()) return true;
@@ -414,7 +410,7 @@ private:
         const QString name = fileName.isEmpty() ? QStringLiteral("新草稿") : fileName;
         setWindowTitle((changed ? QStringLiteral("• ") : QString()) + name);
         status->setText(QStringLiteral("仅标题和正文  ·  .ladraft  ·  ") +
-            (changed ? QStringLiteral("未保存") : fileName.isEmpty() ? QStringLiteral("新草稿") : QStringLiteral("已保存")));
+            (changed ? QStringLiteral("未保存 · Ctrl+S 另存") : fileName.isEmpty() ? QStringLiteral("新草稿") : QStringLiteral("已保存")));
     }
 
     void checkpoint(const QString &path) {
@@ -624,7 +620,12 @@ public:
         CHECK_WINDOW(tools.size() == 5 && tools.last().button->toolButtonStyle() == Qt::ToolButtonIconOnly);
         for (const auto &item : tools)
             CHECK_WINDOW(!item.button->icon().isNull() && !item.button->accessibleName().isEmpty() &&
-                         item.button->focusPolicy() == Qt::TabFocus);
+                         item.button->focusPolicy() == Qt::TabFocus && item.button->testAttribute(Qt::WA_Hover) &&
+                         !item.button->accessibleDescription().isEmpty());
+        openDraft->setEnabled(false);
+        CHECK_WINDOW(!tools.at(1).button->isEnabled());
+        openDraft->setEnabled(true);
+        CHECK_WINDOW(tools.at(1).button->isEnabled());
         setFont(originalFont);
         CHECK_WINDOW(panes->orientation() == Qt::Horizontal && !dirty());
         const auto inherited = palette();
@@ -887,6 +888,45 @@ public:
         selection.setPosition(1);
         selection.setPosition(2, QTextCursor::KeepAnchor);
         body->setTextCursor(selection);
+        finder->begin();
+        auto *query = finder->findChild<QLineEdit *>();
+        CHECK_WINDOW(query && !finder->isHidden() && query->text() == QStringLiteral("乙"));
+        finder->step(false);
+        QInputMethodEvent composingQuery(QStringLiteral("bing"), {});
+        QCoreApplication::sendEvent(query, &composingQuery);
+        finder->finish(false);
+        CHECK_WINDOW(!finder->isHidden() && finder->composing() && body->textCursor().selectedText() == QStringLiteral("乙"));
+        QInputMethodEvent cancelQuery;
+        QCoreApplication::sendEvent(query, &cancelQuery);
+        CHECK_WINDOW(!finder->composing() && query->text() == QStringLiteral("乙"));
+        query->setText(QStringLiteral("甲"));
+        CHECK_WINDOW(finder->pending());
+        QFocusEvent lostQueryFocus(QEvent::FocusOut, Qt::TabFocusReason);
+        QCoreApplication::sendEvent(query, &lostQueryFocus);
+        CHECK_WINDOW(!finder->pending());
+        query->setText(QStringLiteral("丙"));
+        CHECK_WINDOW(finder->pending());
+        QInputMethodEvent pendingQuery(QStringLiteral("jia"), {});
+        QCoreApplication::sendEvent(query, &pendingQuery);
+        CHECK_WINDOW(finder->composing() && !finder->pending());
+        QInputMethodEvent stopQuery;
+        QCoreApplication::sendEvent(query, &stopQuery);
+        CHECK_WINDOW(!finder->composing() && !finder->pending() &&
+                     query->text() == QStringLiteral("丙") && body->textCursor().selectedText() == QStringLiteral("乙"));
+        std::puts("DTK6 find delay invalidated on blur and synthetic preedit OK");
+        finder->step(false);
+        CHECK_WINDOW(body->textCursor().selectedText() == QStringLiteral("丙"));
+        query->setText(QStringLiteral("无此字"));
+        finder->step(false);
+        auto *feedback = finder->findChild<QLabel *>(QStringLiteral("bodyFindResult"));
+        CHECK_WINDOW(feedback && feedback->text() == QStringLiteral("未找到"));
+        finder->finish(true);
+        CHECK_WINDOW(!finder->isHidden());
+        finder->finish(false);
+        CHECK_WINDOW(finder->isHidden() && focusWidget() == body &&
+                     body->textCursor().position() == 2 && body->textCursor().anchor() == 1 &&
+                     !body->document()->isModified() && !body->document()->isUndoAvailable());
+        std::puts("DTK6 body find, no hit and selection restore OK");
         syntheticClipboard.setText(QStringLiteral("第一行\n第二行"));
         syntheticClipboard.setUrls({local});
         pastePlain->trigger();

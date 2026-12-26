@@ -1,6 +1,8 @@
 #pragma once
 
 #include <DIconTheme>
+#include <DToolButton>
+#include <QList>
 #include <QAction>
 #include <QEvent>
 #include <QPainter>
@@ -108,10 +110,34 @@ struct Tool {
     QString name;
     QStyle::StandardPixmap fallback;
     void refresh() const {
-        button->defaultAction()->setIcon(DTK_GUI_NAMESPACE::DIconTheme::findQIcon(
-            name, button->style()->standardIcon(fallback, nullptr, button)));
+        const auto backup = button->style()->standardIcon(fallback, nullptr, button);
+        auto icon = DTK_GUI_NAMESPACE::DIconTheme::findQIcon(name, backup);
+        if (icon.isNull()) icon = backup;
+        // During a theme switch both providers may briefly be empty. Keep
+        // the previous icon and the compact button's hit area in that case.
+        if (!icon.isNull()) button->defaultAction()->setIcon(icon);
     }
 };
+
+// Same native control for both windows. Leave hover, checked, focus and
+// disabled rendering to the system and share a single action with the menu.
+inline QToolButton *addTool(QList<Tool> &tools, QWidget *parent, QAction *action,
+                           const char *icon, QStyle::StandardPixmap fallback) {
+    auto *button = new DTK_WIDGET_NAMESPACE::DToolButton(parent);
+    button->setAutoRaise(true);
+    button->setAttribute(Qt::WA_Hover);
+    button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+    const auto key = action->shortcut().toString(QKeySequence::NativeText);
+    action->setToolTip(action->text() + QStringLiteral("  ") + key);
+    button->setDefaultAction(action);
+    button->setAccessibleName(action->text());
+    button->setAccessibleDescription(key);
+    // Clicking preview must not blur an editor during IME composition.
+    button->setFocusPolicy(Qt::TabFocus);
+    tools.append(Tool{button, QString::fromLatin1(icon), fallback});
+    tools.last().refresh();
+    return button;
+}
 
 // A focus cue in the frame gutter, even for styles that draw no focus on a
 // read-only scroll area. No layout margin, document format or mouse target.

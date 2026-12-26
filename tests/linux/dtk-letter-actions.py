@@ -108,6 +108,7 @@ def desktop():
         api['run']('fcitx5-remote', '-c')
         work = Path(tempfile.mkdtemp(prefix='letter-', dir=home))
         exercise(api, work)
+        runpy.run_path(str(Path(__file__).with_name('dtk-find-actions.py')))['exercise'](api)
     except Exception:
         api['frame']('letter-failure')
         raise
