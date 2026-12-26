@@ -8,13 +8,16 @@ on:
       - 'src/editor.js'
       - 'tests/windows-resize.cjs'
       - 'tests/windows-desktop.cjs'
-      - 'tests/windows-size-fixture.py'
       - '.github/workflows/desktop-window.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   visible-edge:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [native, wide]
     runs-on: windows-2022
     timeout-minutes: 10
     steps:
@@ -28,11 +31,11 @@ jobs:
           if ($env:RUNNER_ENVIRONMENT -ne "github-hosted") { throw "Requires an isolated hosted VM" }
           python -B build.py
           if ($LASTEXITCODE) { throw "Editor build failed" }
-          node tests/windows-desktop.cjs dist/LetterAssistant.html
+          node tests/windows-desktop.cjs dist/LetterAssistant.html ${{ matrix.mode }}
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: edge-window-${{ github.sha }}
+          name: edge-window-${{ matrix.mode }}-${{ github.sha }}
           path: ${{ runner.temp }}/edge-window/
           retention-days: 5
           if-no-files-found: warn
