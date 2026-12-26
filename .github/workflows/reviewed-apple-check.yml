@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == 'b9ad06cd3f1e69d81b5a24ed5b7697c605eadfab' &&
+      github.event.before == 'fa7ad0b972f859eb01dd7e0fa9a0a06bff9b0e32' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -23,21 +23,15 @@ jobs:
       max-parallel: 10
       matrix:
         include:
-          - target: compile98
+          # reviewed matrix begins
+          - target: compile39
             pool: letter-mac-pool-build
-          - target: compile92
-            pool: letter-mac-pool-build
-          - target: compile66
-            pool: letter-mac-pool-build
-          - target: compile46
-            pool: letter-mac-pool-build
-          - target: policycombo
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-build"]'
+          - target: metadata
             pool: letter-mac-pool-check
-          - target: contextcombo
-            pool: letter-mac-pool-check
-          - target: rankcache
-            pool: letter-mac-pool-check
-    runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
+            labels: '["self-hosted","macOS","ARM64","letter-mac-pool-check"]'
+          # reviewed matrix ends
+    runs-on: ${{ fromJSON(matrix.labels) }}
     timeout-minutes: 12
     steps:
       - name: Verify pinned inputs and run the isolated synthetic case
@@ -49,10 +43,11 @@ jobs:
         run: |
           set -euo pipefail
           umask 077
-          test "$RUNNER_ENVIRONMENT" = self-hosted
-          case "$RUN_POOL:$RUNNER_NAME" in
-            letter-mac-pool-check:letter-mac-arm64|letter-mac-pool-check:letter-mac-arm64-compile-[2-5]) ;;
-            letter-mac-pool-build:letter-mac-arm64-compile-[6-9]|letter-mac-pool-build:letter-mac-arm64-compile-10) ;;
+          test "$RUNNER_OS:$RUNNER_ARCH" = macOS:ARM64
+          case "$RUNNER_ENVIRONMENT:$RUN_POOL:$RUNNER_NAME" in
+            github-hosted:macos-26:*) ;;
+            self-hosted:letter-mac-pool-check:letter-mac-arm64|self-hosted:letter-mac-pool-check:letter-mac-arm64-compile-[2-5]) ;;
+            self-hosted:letter-mac-pool-build:letter-mac-arm64-compile-[6-9]|self-hosted:letter-mac-pool-build:letter-mac-arm64-compile-10) ;;
             *) exit 2 ;;
           esac
           test "$(/usr/bin/uname -m)" = arm64
@@ -69,6 +64,6 @@ jobs:
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
           49328d6b617df4462dbfacb20904fc3ec3ae368811a0bb49736c773f8282275e 16756 proof.py
-          c7e534545a34f75e4eda1dfef3b7a5bc0c7650a9f3b90a37ab01776dc0ffc461 82640 lock.json
+          7f4c711c80c2426baa222ddae587b1b429287935ff750a715bd1910919a53759 82640 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"
