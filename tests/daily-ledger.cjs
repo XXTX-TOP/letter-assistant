@@ -1,5 +1,6 @@
 'use strict';
 require('./hosted-only.cjs');
+require('./daily-room-scope.cjs');
 const assert=require('node:assert/strict');
 const docs=require('../src/project.js'),api=require('../src/daily-ledger.js'),daily=require('../src/daily.js');
 const head=api.headings.join('\t'),project='测试区';
@@ -56,7 +57,9 @@ const units=[head+'\t楼栋\t单元',
  'U1\t101室\t已售\t是\t甲\t强电\t已销项\t1栋\t2单元',
  'U2\t2单元101室\t已售\t否\t甲\t弱电\t已返单待复查\t1栋\t2单元',
  'U3\t1栋3单元101室\t未售\t是\t乙\t门窗\t已销项\t1栋\t3单元'].join('\n');
-const byUnit=api.parse(units,project),unitDaily=api.propose(docs.blank(daily.kind),byUnit).next.daily;
+const unitDraft=docs.blank(daily.kind);
+unitDraft.daily.project=project;
+const byUnit=api.parse(units,project),unitDaily=api.propose(unitDraft,byUnit).next.daily;
 assert.deepEqual([unitDaily.homes,unitDaily.full,unitDaily.waiting,unitDaily.urgentFull,unitDaily.urgentRate,unitDaily.urgentHomeRate],
  ['2','1','1','1','100%','50%']);
 assert.deepEqual(daily.reconcile(unitDaily).notes,[]);

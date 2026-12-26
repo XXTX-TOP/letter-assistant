@@ -14,7 +14,7 @@ const dailyLedger=(()=>{
   need(typeof raw==='string'&&raw.length<=maxLength,'完整台账最多 400 万字。请仅复制需要的列，勿拆成多次覆盖。');
   const key=v=>v.normalize('NFKC').replace(/\s+/g,'').toLowerCase();
   const ident=projectKey(project);
-  need(ident,'请先填写日报项目名称。');
+  need(ident&&!/^(?:[-_—]+|待核实?|待定|未知|未确认|待确认)$/.test(ident),'请先填写日报项目名称。');
   const cols={
    id:['问题编号','问题序号','问题id','编号','报事编号','工单编号','工单号','问题单号'],
    room:['房号','户号','完整房号','楼栋房号','房间号','房屋编号','房间编号','楼栋单元房号'],
@@ -22,7 +22,8 @@ const dailyLedger=(()=>{
    rush:['是否加急','加急','加急标记','是否加急户','加急户','加急事项'],
    company:['施工单位','整改单位','责任单位','责任施工单位'],trade:['工种','专业','责任工种','专业工种','整改工种'],
    state:['销项状态','整改状态','当前状态','问题状态','是否销项','是否正式销项','状态'],
-   site:['项目','项目名称','项目名'],building:['楼栋','楼栋号','栋号','楼号','栋'],unit:['单元','单元号'],
+   site:['项目','项目名称','项目名','所属项目','所属项目名称'],building:['楼栋','楼栋号','栋号','楼号','栋'],unit:['单元','单元号'],
+   floor:['楼层','所在楼层','楼层号','层号'],
    amount:['条数','数量(条)','问题数量','问题条数']
   };
   const byName=new Map();
@@ -51,6 +52,11 @@ const dailyLedger=(()=>{
   ])for(const name of options)states.set(name,k);
   if(boolClose){states.set('是','closed');states.set('否','unknownOpen')}
   const issueIDs=new Map(),homes=new Map(),businesses=new Map(),urgent=[];
+  // The worker serializes scan alone. Match dailyRoomKey before separators
+  // collapse, and normalize only the floor, never the room's leading zeroes.
+  const level=(sign,n)=>(sign&&sign!=='+'?'负':'')+(/^[一二三四五六七八九]$/.test(n)?'〇一二三四五六七八九'.indexOf(n):n)+'层';
+  const inlineLevel=/(^|栋|幢|号楼|单元|[-#~—])([+负−-]?)([\d一二三四五六七八九十]+)[层楼]/g;
+  const location=s=>keyForRoom(/[层楼]/.test(s)?key(s).replace(inlineLevel,(_,start,sign,n)=>start+level(sign,n)).replace(/层(?=[^-])/g,'层-'):s);
   const data={total:0,closed:0,homes:0,full:0,urgentHomes:0,urgentFull:0,urgentTotal:0,urgentClosed:0,
    soldTotal:0,soldClosed:0,unsoldTotal:0,unsoldClosed:0,unassigned:0,assigned:0,waiting:0,rework:0};
   let unknown=0,workCount=0;
@@ -72,31 +78,41 @@ const dailyLedger=(()=>{
    const component=k=>{
     if(index[k]===undefined)return '';
     const v=keyForRoom(cell(k)).replace(/-$/,'');
-    need(!uncertainRoom(v),prefix+'请核对楼栋和单元。');
+    need(!uncertainRoom(v)&&v!=='待确认',prefix+'请核对楼栋和单元。');
     return v;
    };
-   const building=component('building'),unit=component('unit'),base=[building,unit].filter(Boolean).join('-');
-   const room=cell('room'),normalized=keyForRoom(room);
-   // A room may already include the unit, e.g. 2单元101室. Require
-   // explicit matching columns before discarding any repeated prefix.
-   let label=room;
-   const rawRoom=key(room),explicitUnit=rawRoom.split('单元');
-   const explicitBuilding=/^(.+?)(?:#?(?:幢|栋|号楼)|#)(.*)$/.exec(rawRoom);
-   if(building&&explicitBuilding)need(keyForRoom(explicitBuilding[1])===building,prefix+'房号中的楼栋与分列信息不符。');
-   if(building&&unit&&explicitUnit.length>1){
-    const prefixID=keyForRoom(explicitUnit[0]);
-    need(explicitUnit.length===2&&(prefixID===unit||prefixID===base),prefix+'房号中的楼栋或单元与分列信息不符。');
-    if(prefixID===unit)label=building+'-'+room;
-   }else if(building&&unit&&explicitBuilding&&!normalized.startsWith(base+'-')){
-    // 5栋704室 plus explicit 5栋 / 1单元 columns is 5-1-704.
-    // A second, ambiguous separator could hide a conflicting unit.
-    const tail=keyForRoom(explicitBuilding[2]);
-    need(!uncertainRoom(tail)&&!tail.includes('-'),prefix+'房号有误，请核对楼栋和单元。');
-    label=base+'-'+tail;
-   }else if(base&&!normalized.startsWith(base+'-'))label=base+'-'+room;
-   const roomID=keyForRoom(label),suffix=base?roomID.slice(base.length+1):roomID;
-   need(suffix&&!uncertainRoom(roomID)&&label.length<=60,
-    prefix+'房号有误，请使用含楼栋、单元的唯一房号。');
+   const building=component('building'),unit=component('unit');
+   const room=cell('room'),normalized=location(room);
+   need(!uncertainRoom(normalized)&&!/(?:^|-)待确认(?:-|$)/.test(normalized),prefix+'房号有误，请核对楼栋和单元。');
+   let roomID=normalized;
+   if(building||unit||index.floor!==undefined){
+    // Resolve from the right. A separate unit goes AFTER a building already
+    // present in the room cell. Strip an inline floor before checking units.
+    const address=normalized.split('-'),number=address.pop();
+    let floor=address.length&&address[address.length-1].endsWith('层')?address.pop():'';
+    need(!address.some(v=>v.endsWith('层')),prefix+'房号有误，请核对楼层。');
+    if(index.floor!==undefined){
+     const parts=/^([+负−-]?)([\d一二三四五六七八九十]+)(?:层|楼)?$/.exec(key(cell('floor')));
+     need(parts,prefix+'楼层有误，请核对正负楼层。');
+     const stated=level(parts[1],parts[2]);
+     need(!floor||floor===stated,prefix+'房号中的楼层与分列信息不符。');
+     floor=stated;
+    }
+    if(building||unit){
+     const rawRoom=key(room),hasBuilding=/(?:栋|幢|号楼|#)/.test(rawRoom),hasUnit=rawRoom.includes('单元');
+     const mismatch=prefix+'房号中的楼栋或单元与分列信息不符，请核对楼栋和单元。';
+     need(address.length<=2&&address.length>=Number(hasBuilding)+Number(hasUnit),mismatch);
+     // With both columns, a compact N-room can only repeat unit N.
+     const unitOnly=address.length===1&&!hasBuilding&&(hasUnit||unit||address[0]!==building);
+     const [roomBuilding,roomUnit]=unitOnly?['',address[0]]:address;
+     need(!roomBuilding||!building||roomBuilding===building,prefix+'房号中的楼栋与分列信息不符。');
+     need(!roomUnit||!unit||roomUnit===unit,mismatch);
+     roomID=[roomBuilding||building,roomUnit||unit,floor,number].filter(Boolean).join('-');
+    }else roomID=[...address,floor,number].filter(Boolean).join('-');
+   }
+   // Only synthesize a review label if separate columns supplied extra parts.
+   const label=roomID===normalized?room:roomID.endsWith('-'+normalized)?roomID.slice(0,-normalized.length)+room:roomID;
+   need(!uncertainRoom(roomID)&&label.length<=60,prefix+'房号有误，请使用含楼栋、单元的唯一房号。');
    let sale=key(cell('sale'));
    if(boolSale&&['是','否'].includes(sale))sale=sale==='是'?'已售':'未售';
    need(['已售','未售'].includes(sale),prefix+'销售状态请填已售或未售。');
@@ -143,13 +159,14 @@ const dailyLedger=(()=>{
   counts.workRates=[];
   for(const {types}of businesses.values())for(const r of types.values())
    counts.workRates.push({...r,total:String(r.total),closed:String(r.closed)});
-  return {counts,urgent,unknown,checkedProject:index.site!==undefined,byHome,companies:businesses.size};
+  return {counts,urgent,unknown,project:ident,checkedProject:index.site!==undefined,byHome,companies:businesses.size};
  }
  const parse=(raw,project)=>scan(raw,project,roomKey,headings,limit,report.maxRows);
  function propose(d,result){
   const {counts,companies,unknown,checkedProject,byHome}=result;
   const current=d.daily;
   if(!current||d.kind!==report.kind)throw Error('请在户内整改日报中汇总台账。');
+  if(!result.project||result.project!==projectKey(current.project))throw Error('项目已变更或缺失，请在当前日报重新汇总台账。');
   const q={...current,...counts,salesAuto:true,sourceRate:''};
   for(const [,,,field]of report.balances)q[field]='';
   // Recompute before normalization so earlier derived values cannot appear
@@ -159,9 +176,9 @@ const dailyLedger=(()=>{
   if(!checkedProject)notes.push('台账没有项目列，请确认所有行都属于本项目。');
   if(unknown)notes.push(unknown+' 条未销项尚不能细分状态，保留原有四项分布，请另行核对。');
   if(q.urgentUnits?.length){
-   const indexed=new Map(result.urgent.map(x=>[roomKey(x.room),x]));
+   const indexed=new Map(result.urgent.map(x=>[report.dailyRoomKey(x.room),x]));
    const diff=q.urgentUnits.filter(x=>{
-    const r=indexed.get(roomKey(x.room));
+    const r=indexed.get(report.dailyRoomKey(x.room));
     return !r||!r.open||x.count!==String(r.total-r.closed);
    }).length;
    notes.push(diff?'原加急清单有 '+diff+' 户与本次待销项数不同，请核对原文。':'原有加急户说明保留，请核对是否齐全。');

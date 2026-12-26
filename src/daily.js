@@ -387,12 +387,21 @@ const dailyReport=(()=>{
   }
   return r;
  }
+ // Compare the handwritten detail with the same floor distinctions as the
+ // ledger worker, without changing its spelling in the draft or in the report.
+ function dailyRoomKey(value){
+  const s=String(value??'').normalize('NFKC').replace(/\s+/g,'');
+  if(!/[层楼]/.test(s))return roomKey(s);
+  return roomKey(s.replace(/(^|栋|幢|号楼|单元|[-#~—])([+负−-]?)([\d一二三四五六七八九十]+)[层楼]/g,
+   (_,start,sign,n)=>start+(sign&&sign!=='+'?'负':'')+(/^[一二三四五六七八九]$/.test(n)?'〇一二三四五六七八九'.indexOf(n):n)+'层')
+   .replace(/层(?=[^-])/g,'层-'));
+ }
  function unitStats(rows){
   const seen=new Map(),notes=[];
   let amount=0,identified=true,complete=true;
   for(const [i,r] of rows.entries()){
-   const id=roomKey(r.room),row='加急明细第 '+(i+1)+' 行';
-   if(uncertainRoom(id)){
+   const id=dailyRoomKey(r.room),row='加急明细第 '+(i+1)+' 行';
+   if(uncertainRoom(id)||/(?:^|-)待确认(?:-|$)/.test(id)){
     notes.push(row+'缺少房号。');identified=false;
    }else if(seen.has(id)){
     notes.push(row+'与第 '+seen.get(id)+' 行是同一户，请合并核对，暂不合计条数。');complete=false;
@@ -1195,6 +1204,6 @@ const dailyReport=(()=>{
   return {kind,group,matches,headings,systems,profiles,groups,entry,system,leads,cap,numeric,prose,active,fresh,reset,nextDay,dateFields,isoDate,
    normalize:normalizeDraft,calculate:calculateReport,pct,title,write,plain,isTitle,parse};
  })();
- return {kind,handover,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
+ return {kind,handover,sections,urgentProgress,blank,ratios,sales,salesInput,salesNames,salesSum,tally,workGrid,isWorkGrid,tableReport,workRate,workStats,parseWork,urgentUnit,trade,trades,missingTrades,dailyRoomKey,unitStats,parseDetails,tradeTitle,label,maxRows,comparison,difference,plusDay,carryYear,carryDate,nextDay,balances,calculate,firm,issue,limits,digits,valid,normalize,title,rate,write,plain,reconcile,parse,isTitle};
 })();
 if(typeof module!=='undefined')module.exports=dailyReport;
