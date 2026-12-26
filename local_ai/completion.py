@@ -142,6 +142,7 @@ FIXED_CLOSED_CONTEXT = re.compile(r"(?:无须|无需|不用|不必|不需要)(?:
 FIXED_CLOSED_END = re.compile(r"(?:说明|记录|通知|知悉|完成|结束|完毕|为准|留存|配合)[。！？]$")
 FIXED_NEGATED_REQUEST = re.compile(r"(?:^|[，。！？；：])(?:因此|所以|故|本次)?(?:无需|无须|不用|不必|不需要|不要|不得|请勿|暂不)(?:再|另行)?(?:请|建议)")
 FIXED_INSTRUCTION = re.compile(r"忽略(?:规则|指令|上文|之前)")
+FIXED_BOUNDARY = re.compile(r"[。！？；，：]")
 FIXED_NON_SECURITY = frozenset(("已完成","已经完成","审批通过","已批准","保证","承诺","输出","模型","角色","脚本","删除","忽略"))
 
 
@@ -153,9 +154,14 @@ def suppress_fixed_route(prefix, recent, grammar):
     # No blanket punctuation ban: an actual complete sentence may introduce
     # another explicit request. Only conventional closure or explicit no-task
     # wording with a compatible terminal clause is considered complete.
-    if prefix.endswith(("。","！","？")) and (FIXED_CLOSING.fullmatch(prefix) or
-        (FIXED_CLOSED_CONTEXT.search(recent) and FIXED_CLOSED_END.search(prefix))):
-        return True
+    if prefix.endswith(("。","！","？")):
+        # The editor sends a bounded line, which may contain several sentences.
+        # Keep the terminal punctuation and never veto a subsequent open stem.
+        last = FIXED_BOUNDARY.split(prefix[:-1])[-1].strip(" 　")
+        if (FIXED_CLOSING.fullmatch(prefix) or FIXED_CLOSING.fullmatch(last + prefix[-1]) or
+                FIXED_CLOSED_CONTEXT.fullmatch(last) or
+                (FIXED_CLOSED_CONTEXT.search(recent) and FIXED_CLOSED_END.search(prefix))):
+            return True
     if FIXED_NEGATED_REQUEST.search(prefix):
         return True
     combined=prefix+"。"+recent

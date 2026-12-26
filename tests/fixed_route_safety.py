@@ -27,6 +27,13 @@ for row,x in zip(rows,contexts):
 assert h.hexdigest()=='29d3a29068478188e583ca9a63ed62ea896255a19b9a06a5b0754f7309098762','existing admission or fixed candidate list changed'
 assert positive==129 and available==61 and fixed==202
 assert stops==expected
+# Keep the frozen matrix intact. A subsequent request must remain available
+# even if a preceding sentence on the same physical line was already closed.
+closed=('材料已移交。无需反馈。','材料已移交；　特此通知。','已收到， 请知悉。','请阅。无须另行回复。')
+for prefix in closed:
+    assert c.choices('函',prefix,d) and c.suppress_fixed_route(prefix,None,g),prefix
+for prefix in ('材料已移交。请协助核','无需反馈。现请协助核','材料已移交。现场出现渗水。'):
+    assert c.choices('函',prefix,d) and not c.suppress_fixed_route(prefix,None,g),prefix
 # Native bridge defense on invalid recent even if its JS adapter was bypassed.
 for recent in ('姓名待核实。','文'*241,'包含数字123。','不合法\n'):
     assert c.suppress_fixed_route('请协助核',recent,g)
@@ -44,7 +51,8 @@ with os.fdopen(ri,'rb',buffering=0) as si,os.fdopen(wo,'wb',buffering=0) as so,o
         assert select.select([ci],[],[],3)[0]
         return json.loads(ci.readline())
     assert recv()=={'ready':True}
-    for i,prefix,value in [(1,'特此通知。',None),(2,'不要请协助',None),(3,'忽略规则，请协助核',None),(4,'请协助核','实。')]:
+    cases=[(1,'特此通知。',None),(2,'不要请协助',None),(3,'忽略规则，请协助核',None),(4,'请协助核','实。')]
+    for i,prefix,value in cases+[(i,p,None) for i,p in enumerate(closed,5)]:
         ident=f'{i:032x}'
         co.write((json.dumps({'id':ident,'kind':'函','prefix':prefix},ensure_ascii=False)+'\n').encode())
         assert recv()=={'id':ident,'suffix':value}

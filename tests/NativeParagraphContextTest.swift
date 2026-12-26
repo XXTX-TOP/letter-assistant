@@ -46,6 +46,14 @@ struct NativeParagraphContextTest {
             precondition(grammar.suppressFixedRoute(prefix:"请协助核",recent:unsafe))
         }
         precondition(attempt==202 && suppressed==61)
+        for text in ["材料已移交。无需反馈。","材料已移交；　特此通知。","已收到， 请知悉。","请阅。无须另行回复。"]{
+            precondition(!policy.candidates(kind:"函",prefix:text).isEmpty)
+            precondition(grammar.suppressFixedRoute(prefix:text,recent:nil))
+        }
+        for text in ["材料已移交。请协助核","无需反馈。现请协助核","材料已移交。现场出现渗水。"]{
+            precondition(!policy.candidates(kind:"函",prefix:text).isEmpty)
+            precondition(!grammar.suppressFixedRoute(prefix:text,recent:nil))
+        }
         print("PASS native fixed safety parity: \(rows.count) rows; \(suppressed) suppressed; no inference")
     }
     static func read<T:Decodable>(_ path:String,_ type:T.Type)throws->[T]{

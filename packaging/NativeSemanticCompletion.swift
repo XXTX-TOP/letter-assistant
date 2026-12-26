@@ -137,9 +137,16 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
         let closedContext=#"(?:无须|无需|不用|不必|不需要)(?:再|另行)?(?:协调|反馈|回复|办理|补充|采取新工作|再作准备)|无(?:后续处理请求|其他请求)|没有待办"#
         let closedEnd=#"(?:说明|记录|通知|知悉|完成|结束|完毕|为准|留存|配合)[。！？]$"#
         let negated=#"(?:^|[，。！？；：])(?:因此|所以|故|本次)?(?:无需|无须|不用|不必|不需要|不要|不得|请勿|暂不)(?:再|另行)?(?:请|建议)"#
-        if ["。","！","？"].contains(where:prefix.hasSuffix),
-           SemanticCompletionPolicy.matches(prefix,closing) ||
-           (SemanticCompletionPolicy.matches(recent,closedContext) && SemanticCompletionPolicy.matches(prefix,closedEnd)){return true}
+        if let end=prefix.last,"。！？".contains(end){
+            // A bounded line can contain multiple sentences. Check the last
+            // clause only in addition to the existing whole-prefix guard.
+            let body=prefix.dropLast()
+            let start=body.lastIndex(where:{"。！？；，：".contains($0)}).map{body.index(after:$0)} ?? body.startIndex
+            let last=String(body[start...]).trimmingCharacters(in:CharacterSet(charactersIn:" 　"))
+            if SemanticCompletionPolicy.matches(prefix,closing) || SemanticCompletionPolicy.matches(last+String(end),closing) ||
+               SemanticCompletionPolicy.matches(last,"^(?:"+closedContext+")$") ||
+               (SemanticCompletionPolicy.matches(recent,closedContext) && SemanticCompletionPolicy.matches(prefix,closedEnd)){return true}
+        }
         if SemanticCompletionPolicy.matches(prefix,negated){return true}
         let combined=prefix+"。"+recent
         let nonSecurity:Set<String>=["已完成","已经完成","审批通过","已批准","保证","承诺","输出","模型","角色","脚本","删除","忽略"]
