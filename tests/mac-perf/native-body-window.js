@@ -107,7 +107,7 @@ try{
  const visible=text=>paper.textContent.replace(/\s/g,'').includes(text);
  await wait(()=>visible(original)&&docSaved()?.body===original,'initial announcement');
  doc.focus();doc.setSelectionRange(3,5);
- docButton.click();await wait(()=>docButton.disabled,'announcement lock');
+ await run('menu');await wait(()=>docButton.disabled,'announcement lock');
  await pause(450);await run('ready');
  await run('mark');await run('cancel');await run('mark');
  check(doc.value===original&&projectUI.stamp===stamp&&docSaved().body===original,'announcement preedit');
@@ -127,6 +127,17 @@ try{
  await run('done');await wait(()=>native('closed'),'close announcement');
  check(!docButton.disabled&&document.activeElement===doc&&doc.selectionStart===4&&doc.selectionEnd===4,'announcement caret');
  report.phases.push('announcement saved, restored selection, letter intact');
+ // Force the production page-loss hook without navigating this test driver.
+ // Do not detach a session with the same numeric id from a replacement page.
+ change(doc,original);
+ doc.focus();doc.setSelectionRange(3,5);
+ docButton.click();await wait(()=>docButton.disabled,'second announcement lock');
+ await pause(450);await run('ready');
+ const lastStamp=projectUI.stamp;
+ await run('navigation');await run('discard');
+ await wait(()=>native('closed'),'close disconnected sheet');
+ check(doc.value===original&&lastStamp===projectUI.stamp&&docButton.disabled,'old session touched a replacement page');
+ report.phases.push('disconnected sheet retained for copy, no detach to next page');
  report.passed=true;
 }catch(e){
  report.failure=String(e?.message||e).slice(0,156);report.phase=phase;

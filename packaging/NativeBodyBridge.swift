@@ -3,9 +3,11 @@ import WebKit
 
 /// One plain body, one attached editor, one in-flight WebKit revision.
 /// Registered only for the local desktop page on macOS 14 or newer.
-@MainActor final class NativeBodyBridge: NSObject, WKScriptMessageHandlerWithReply, NSWindowDelegate {
+@MainActor final class NativeBodyBridge: NSObject, WKScriptMessageHandlerWithReply, NSWindowDelegate, NSMenuItemValidation {
     private let page: URL
+    private weak var host: WKWebView?
     private weak var web: WKWebView?
+    private var opening: UUID?
     private var sheet: NSPanel?
     private var input: NativeBodyInput?
     // Created with the sheet, never during routine app startup.
@@ -27,8 +29,43 @@ import WebKit
         super.init()
     }
 
+    /// Both the menu and the inline button use the same page-side IME,
+    /// draft, collaboration, field visibility and rich text checks.
+    func bind(to view: WKWebView, editMenu: NSMenu) {
+        guard host == nil else { return }
+        host = view
+        let item = editMenu.addItem(withTitle: "原生编辑正文（试用）…", action: #selector(openCurrent), keyEquivalent: "e")
+        item.keyEquivalentModifierMask = [.command, .option]
+        item.target = self
+    }
+
+    private var canOpen: Bool {
+        guard !presented, opening == nil, let host, let window = host.window,
+              window.isVisible, window.attachedSheet == nil, NSApp.modalWindow == nil,
+              NSApp.keyWindow == nil || NSApp.keyWindow === window,
+              (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+              accepts(host) else { return false }
+        return true
+    }
+
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action == #selector(openCurrent) && canOpen
+    }
+
+    @objc private func openCurrent() {
+        guard canOpen, let host else { return }
+        let ticket = UUID()
+        opening = ticket
+        host.callAsyncJavaScript("return await globalThis.letterNativeBody.openCurrent()",
+                                  arguments: [:], in: nil, in: .page) { [weak self] result in
+            guard let self, self.opening == ticket else { return }
+            self.opening = nil
+            if case .failure = result { NSSound.beep() }
+        }
+    }
+
     private func accepts(_ view: WKWebView?) -> Bool {
-        guard let url = view?.url, url.isFileURL, url.host?.isEmpty != false else { return false }
+        guard view === host, let url = view?.url, url.isFileURL, url.host?.isEmpty != false else { return false }
         return url.standardizedFileURL.resolvingSymlinksInPath() == page
     }
 
@@ -207,6 +244,7 @@ import WebKit
     // A new page can reuse a numeric session ID. Never send a late patch
     // or a detach into it. Keep the old text copyable until the user closes.
     func pageLost() {
+        opening = nil
         guard presented else { return }
         token = UUID()
         web = nil
@@ -272,6 +310,7 @@ import WebKit
     }
 
     private func close() {
+        opening = nil
         token = UUID()
         deadline?.cancel()
         deadline = nil

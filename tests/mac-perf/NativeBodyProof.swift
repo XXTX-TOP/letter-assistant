@@ -4,6 +4,7 @@ import WebKit
 
 /// Strictly synthetic UI driver. No pasteboard, HID, accessibility or system events.
 @MainActor final class NativeBodyProof: NSObject, WKScriptMessageHandlerWithReply {
+    let menu = NSMenu(title: "编辑")
     let bridge: NativeBodyBridge
     init(_ bridge: NativeBodyBridge) { self.bridge = bridge }
 
@@ -22,6 +23,15 @@ import WebKit
                                replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
         guard message.frameInfo.isMainFrame, let web = message.webView, let parent = web.window, parent.isVisible,
               let operation = message.body as? String else { replyHandler(nil, "test source"); return }
+        if operation == "menu" {
+            guard menu.items.count == 1, let entry = menu.items.first,
+                  entry.title == "原生编辑正文（试用）…", entry.target === bridge,
+                  entry.keyEquivalent == "e", entry.keyEquivalentModifierMask == [.command, .option],
+                  bridge.validateMenuItem(entry) else { replyHandler(false, nil); return }
+            menu.performActionForItem(at: 0)
+            replyHandler(true, nil)
+            return
+        }
         if operation == "closed" {
             replyHandler(!bridge.presented && parent.attachedSheet == nil, nil)
             return
@@ -62,7 +72,7 @@ import WebKit
             return
         #endif
         case "ready":
-            ok = panel.isVisible && panel.firstResponder === input && input.string == original &&
+            ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
                  input.selectedRange() == selected && input.canLeave && !history.canUndo
         case "mark":
             mark()
@@ -101,6 +111,10 @@ import WebKit
             ok = !input.canLeave
         case "blocked":
             ok = bridge.fixtureBlocked && !input.isEditable && input.string.contains("错")
+        case "navigation":
+            let old = input.string
+            bridge.pageLost()
+            ok = !input.isEditable && bridge.fixtureBlocked && input.string == old && bridge.presented
         case "discard":
             bridge.fixtureRelease()
             ok = true

@@ -307,6 +307,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
+        nativeBody?.bind(to:web,editMenu:edit)
         semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self

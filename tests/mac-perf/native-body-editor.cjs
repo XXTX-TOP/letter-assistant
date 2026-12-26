@@ -54,7 +54,12 @@ const path=require('node:path');
     const field=other?doc:body,id=other?2:1;
     const button=p.locator(other?'#nativeDocBodyOpen':'#nativeBodyOpen');
     await select(field);
-    await button.click();
+    if(!other)await button.click();
+    else{
+     assert(await button.isVisible());
+     assert(await p.evaluate(()=>letterNativeBody.openCurrent()));
+     assert(!await p.evaluate(()=>letterNativeBody.openCurrent()));
+    }
     assert.deepEqual(await p.evaluate(()=>window.opens.at(-1)),{key:'open',id,text:'甲𠮷旧稿乙',start:3,count:2});
     assert(await edit(id));assert(!await edit(id));
     await saved(other);

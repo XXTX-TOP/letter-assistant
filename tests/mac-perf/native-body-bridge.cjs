@@ -14,14 +14,14 @@ function fixture(value='甲𠮷旧稿乙'){
  const project={...input,id:'docBody',value:'通知𠮷待修',selectionStart:4,selectionEnd:6,
   dispatchEvent(e){assert.equal(e.type,'input');assert(e.bubbles);++ctx.projectUI.stamp}
  };
- const ctx={Event,addEventListener:(k,fn)=>{if(k==='storage')listener=fn},
+ const ctx={Event,dispatchHub:{},letterGuide:{},filing:{},addEventListener:(k,fn)=>{if(k==='storage')listener=fn},
   photoDrafts:{checkWriter(){}},letterPeers:{summary:()=>''},
   formatUI:{bodyStyled:other=>!!(other?ctx.projectUI.get():ctx.getDraft()).marks?.body?.length},revision:13,letterIdentity:Symbol(),pending:0,activeSaves:0,
   $:key=>({body:input,docBody:project,count:{before(node){button=node}},docCount:{before(node){projectButton=node}}})[key],ready:()=>true,
   projectUI:{active:false,kind:'对外通知',stamp:3,get:()=>({body:project.value})},
   previewSync:{read:el=>el.value,composing:()=>false},
   getDraft:()=>({}),notify:()=>{notifyCount++},
-  document:{querySelector:()=>null,body:{classList:{contains:()=>false}},createElement(){return {addEventListener(k,fn){this[k]=fn}}}},
+  document:{querySelector:()=>null,body:{classList:{contains:()=>false}},createElement(){return {addEventListener(k,fn){this[k]=fn},setAttribute(k,v){this[k]=v}}}},
   webkit:{messageHandlers:{nativeBody:{postMessage:async m=>{message=m;return true}}}}
  };
  vm.runInNewContext(source,ctx);
@@ -29,6 +29,21 @@ function fixture(value='甲𠮷旧稿乙'){
 }
 (async()=>{
  vm.runInNewContext(source,{}); // not registered without the native capability
+ const menu=fixture();
+ assert.equal(menu.button['aria-keyshortcuts'],'Alt+Meta+E');
+ assert(await menu.receiver.openCurrent(),'Edit menu must use the ordinary letter field');
+ assert(!await menu.receiver.openCurrent(),'ignore a second command while the sheet is active');
+ assert(menu.receiver.finish(1,0,3,2));
+ menu.ctx.projectUI.active=true;
+ assert(await menu.receiver.openCurrent());
+ assert.equal(menu.message.text,menu.project.value);
+ assert(menu.receiver.finish(2,0,4,2));
+ for(const flag of [q=>q.dispatchHub.active=true,q=>q.letterGuide.active=true,q=>q.filing.printing=true,
+                    q=>q.previewSync.imePending=true,q=>q.document.querySelector=()=>({}),
+                    q=>q.letterVault={busy:true},q=>q.document.body.classList.contains=key=>key==='reading']){
+  const x=fixture();flag(x.ctx);
+  assert(!await x.receiver.openCurrent());assert.equal(x.message,undefined);
+ }
  const f=fixture(),r=f.receiver;
  await f.button.click();
  assert.equal(f.message.text,f.input.value);

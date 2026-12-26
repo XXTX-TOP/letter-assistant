@@ -95,32 +95,41 @@ function release(s){
 globalThis.addEventListener('storage',()=>{
  if(active&&!writing(active.kind))active.displaced=true;
 });
-async function open(field,button,other){
- if(active||!editing(field,other)||!field.getClientRects().length||!ready(true)||activeSaves||pending||
-    globalThis.letterVault?.busy||document.querySelector('dialog[open],.tplBox[open]'))return;
+const entries=new Map();
+async function openCurrent(){
+ const other=projectUI.active;
+ const {field,button}=entries.get(other);
+ if(active||dispatchHub.active||letterGuide.active||filing.printing||
+    document.querySelector('dialog[open],.tplBox[open]'))return false;
+ if(!editing(field,other)||!field.getClientRects().length){
+  notify('请在支持纯文本正文的可编辑文稿中打开原生编辑。');return false;
+ }
+ if(!ready(true))return false;
+ if(activeSaves||globalThis.letterVault?.busy){notify('请等当前保存或恢复完成后再编辑。');return false}
  if(previewSync.imePending||previewSync.composing(field)||previewSync.read(field)!==field.value){
-  notify('请先确认或取消当前输入。');return;
+  notify('请先确认或取消当前输入。');return false;
  }
  if(formatUI.bodyStyled(other)){
-  notify('正文有局部格式，请继续在原输入框编辑，已有格式会保留。');return;
+  notify('正文有局部格式，请继续在原输入框编辑，已有格式会保留。');return false;
  }
  const source=field.value,start=field.selectionStart,count=field.selectionEnd-start;
  const kind=other?projectUI.kind:'工作联系函';
- if(!writing(kind)){notify('当前草稿的存储状态已变化，请先另存一份。');return}
- if(other&&projectUI.get().body!==source){notify('该模板有专用正文，请继续在原输入框编辑。');return}
+ if(!writing(kind)){notify('当前草稿的存储状态已变化，请先另存一份。');return false}
+ if(other&&projectUI.get().body!==source){notify('该模板有专用正文，请继续在原输入框编辑。');return false}
  if(!Number.isSafeInteger(start)||!Number.isSafeInteger(count)||count<0||start<0||start+count>source.length||
     /[\udc00-\udfff]/.test(source.charAt(start)+source.charAt(start+count))||source.length>field.maxLength||
     source.length>50000||/[\r\u0000]|[\ud800-\udfff]/u.test(source)){
-  notify('正文超长或含不支持的字符，请继续在原输入框编辑。');return;
+  notify('正文超长或含不支持的字符，请继续在原输入框编辑。');return false;
  }
  const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source,field,other,button,kind};
  button.disabled=true;
  try{
   const ok=await bridge.postMessage({key:'open',id:s.id,text:source,start,count});
   if(ok!==true)throw Error();
+  return active===s;
  }catch(_){
-  if(active!==s)return;
-  release(s);notify('原生编辑窗口未打开，仍可在原输入框编辑。');
+  if(active!==s)return false;
+  release(s);notify('原生编辑窗口未打开，仍可在原输入框编辑。');return false;
  }
 }
 function apply(d){
@@ -177,11 +186,13 @@ for(const other of [false,true]){
  button.className='link';
  button.id=other?'nativeDocBodyOpen':'nativeBodyOpen';
  button.textContent='原生编辑（试用）';
- button.title='在 Mac 原生输入框中编辑纯文本正文，预览和草稿随确认的文字更新';
+ button.title='在 Mac 原生输入框中编辑纯文本正文（⌥⌘E），预览和草稿随确认的文字更新';
+ button.setAttribute('aria-keyshortcuts','Alt+Meta+E');
  button.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
- button.addEventListener('click',()=>open(field,button,other));
+ entries.set(other,{field,button});
+ button.addEventListener('click',()=>projectUI.active===other&&openCurrent());
  // Completion panels may also be inserted immediately after the textarea.
  $(other?'docCount':'count').before(button);
 }
-Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({apply,finish,detach})});
+Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,finish,detach})});
 })();

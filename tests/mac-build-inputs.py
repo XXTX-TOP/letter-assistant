@@ -63,6 +63,7 @@ for obj, channel in [("semanticCompletion", "letterSemantic"), ("filingSQLite", 
         shutdown = "nativeBody?.pageLost()" if obj == "nativeBody" else obj + ".stop()"
         assert shutdown in block, (hook, obj)
 assert "PREVIEW_TEXTKIT" not in main
+assert main.count("nativeBody?.bind(to:web,editMenu:edit)") == 1
 assert main.count("if nativeBody?.presented == true") == 2
 assert 'if #available(macOS 14.0, *) {\n            let nativeBody = NativeBodyBridge(page: page)' in main
 print(f"PASS {len(sources)} Swift sources, direct/cached links, NativeQA/DesktopQA, probe sources and three bridge lifecycles (no compiler)")

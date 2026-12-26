@@ -116,7 +116,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         web.callAsyncJavaScript("""
             return !dispatchHub.active && !letterGuide.active && !filing.printing &&
                 document.body.classList.contains('reading') === reading &&
-                !previewSync.composing(document.activeElement) &&
+                !previewSync.imePending && !previewSync.composing(document.activeElement) &&
                 !document.querySelector('dialog[open]') &&
                 !Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length);
             """, arguments:["reading":mode], in:nil, in:.page) { [weak self] result in

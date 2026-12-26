@@ -76,7 +76,8 @@ import WebKit
         #if LETTER_BODY_PROOF
         let bridge = NativeBodyBridge(page: page)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "nativeBody")
-        config.userContentController.addScriptMessageHandler(NativeBodyProof(bridge), contentWorld: .page, name: "fixtureBody")
+        let driver = NativeBodyProof(bridge)
+        config.userContentController.addScriptMessageHandler(driver, contentWorld: .page, name: "fixtureBody")
         let frame = NSRect(x: 0, y: 0, width: 1120, height: 748)
         #elseif LETTER_WINDOW_PROOF
         let proof = WindowProof()
@@ -88,6 +89,9 @@ import WebKit
         creating = elapsed
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
+        #if LETTER_BODY_PROOF
+        bridge.bind(to: browser, editMenu: driver.menu)
+        #endif
         if hosted {
             #if LETTER_WINDOW_PROOF || LETTER_BODY_PROOF
             window = NSWindow(contentRect: frame, styleMask: [.titled, .resizable], backing: .buffered, defer: false)
