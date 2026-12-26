@@ -63,6 +63,20 @@ def exercise(api):
         raise AssertionError('pane navigation changed the saved draft')
     print('PASS narrow F6 and Shift+F6 wrap through title, body and preview')
 
+    # Read the private display's clipboard only through the explicit action.
+    key('alt+b', 'ctrl+End')
+    note = '【值班复核】'
+    api['clipboard'](note)
+    key('ctrl+shift+v')
+    copied(draft['body'] + note)
+    key('F6')
+    copied(draft['body'] + note)
+    key('shift+F6', 'ctrl+z')
+    copied(draft['body'])
+    if '•' in name():
+        raise AssertionError('plain paste undo missed the original checkpoint')
+    print('PASS explicit plain paste shortcut, preview and checkpoint undo')
+
     # Leave a selection in the edit field. Hiding the focused read-only pane
     # must return to that exact selection, not the first titlebar action.
     key('alt+b', 'ctrl+End', 'shift+Left')
@@ -153,3 +167,52 @@ def exercise(api):
         raise AssertionError('toolbar sequence changed an original or left a dirty copy')
     frame('actions-reopened')
     print('PASS narrow toolbar save, new, reopen, exact preview and originals, undo/redo after cancel')
+
+    # Simulate the desktop's %f invocation with a single argument (no shell).
+    # Keep the original instance open to catch focus and instance mix-ups.
+    check_local_launch(api, copy, draft['title'], text)
+    if original != (saved.read_bytes(), other.read_bytes()) or '•' in name():
+        raise AssertionError('external launch modified the first editor or original files')
+
+
+def check_local_launch(api, path, title, body):
+    x, key, wait = api['x'], api['key'], api['wait_for']
+    first = api['window']
+    before = path.read_bytes()
+    child = subprocess.Popen([api['app'].args[0], str(path)], cwd=api['HOME'])
+    try:
+        def find_loaded():
+            if child.poll() is not None:
+                raise AssertionError(f'file launch exited prematurely: {child.returncode}')
+            try:
+                ids = x('search', '--onlyvisible', '--all', '--pid', child.pid, '--name', '值班')
+            except subprocess.CalledProcessError as error:
+                if error.returncode != 1:
+                    raise
+                return False
+            return next((w for w in ids.splitlines()
+                         if w != first and x('getwindowname', w).startswith(path.name)), False)
+
+        target = wait('new process opened the given Chinese path', find_loaded)
+        x('windowactivate', '--sync', target)
+        wait('launched draft focus', lambda: x('getactivewindow') == target)
+        key('alt+t')
+        api['copied'](title)
+        key('alt+b')
+        api['copied'](body)
+        key('F6')
+        api['copied'](body)
+        key('F6')
+        api['copied'](title)
+        if x('getactivewindow') != target or '•' in x('getwindowname', target):
+            raise AssertionError('file launch did not leave the new instance clean and active')
+        key('alt+F4')
+        if child.wait(timeout=5) != 0 or path.read_bytes() != before:
+            raise AssertionError('file launch changed the saved copy or failed to exit')
+    finally:
+        if child.poll() is None:
+            child.terminate()
+            child.wait(timeout=5)
+    x('windowactivate', '--sync', first)
+    wait('returned to original draft', lambda: x('getactivewindow') == first)
+    print('PASS single local %f argument in second process, title, body, preview and unchanged bytes')

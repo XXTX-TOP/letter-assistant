@@ -3,6 +3,7 @@
 #include <DMainWindow>
 #include <DTitlebar>
 #include <QAction>
+#include <QClipboard>
 #include <QCloseEvent>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -223,6 +224,10 @@ protected:
     }
 
     using Answer = QMessageBox::StandardButton;
+    virtual const QMimeData *clipboardSource() {
+        return QGuiApplication::clipboard()->mimeData();
+    }
+
     virtual Answer ask() {
         return QMessageBox::question(this, QStringLiteral("草稿尚未保存"),
             QStringLiteral("是否先将标题和正文另存为新草稿？放弃会丢失本次修改。"),
@@ -274,13 +279,49 @@ private:
     QLabel *status;
     QSplitter *panes = nullptr;
     LetterBodyPreview *preview;
-    QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane;
+    QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane, *pastePlain;
 
     void updatePaneLayout() {
         if (!panes) return;
         const int threshold = qMax(640, fontMetrics().horizontalAdvance(QStringLiteral("文")) * 42);
         const auto orientation = width() < threshold ? Qt::Vertical : Qt::Horizontal;
         if (panes->orientation() != orientation) panes->setOrientation(orientation);
+    }
+
+    // Explicit plain text only. Do not inspect clipboard content on startup,
+    // focus changes or menu display. Keep the normal paste policy intact.
+    void pasteBodyText() {
+        if (!ready()) return;
+        if (focusWidget() != body || body->isReadOnly()) {
+            status->setText(QStringLiteral("请先在正文中选择粘贴位置。"));
+            QTimer::singleShot(2500, this, [this] { refresh(); });
+            return;
+        }
+        QScopedValueRollback<bool> guard(busy, true);
+        const auto before = body->textCursor();
+        const auto revision = body->document()->revision();
+        const auto *data = clipboardSource();
+        QString text;
+        if (data && data->hasFormat(QStringLiteral("text/plain")) &&
+            !data->hasUrls() && !data->hasImage())
+            text = data->text();
+        // A Wayland clipboard read may process events while waiting.
+        if (focusWidget() != body || composing() || body->isReadOnly() ||
+            body->document()->revision() != revision ||
+            body->textCursor().position() != before.position() ||
+            body->textCursor().anchor() != before.anchor()) return;
+        if (text.isEmpty() || !text.isValidUtf16() || text.contains(QChar::Null)) {
+            status->setText(QStringLiteral("请复制可用的纯文字，文件和图片不能粘贴到正文。"));
+            QTimer::singleShot(2500, this, [this] { refresh(); });
+            return;
+        }
+        auto cursor = body->textCursor();
+        cursor.beginEditBlock();
+        cursor.insertText(text);
+        cursor.endEditBlock();
+        body->setTextCursor(cursor);
+        body->ensureCursorVisible();
+        refresh();
     }
 
     void configureMenu() {
@@ -292,6 +333,10 @@ private:
         menu->addAction(openDraft);
         menu->addAction(saveCopy);
         menu->addSeparator();
+        pastePlain = menu->addAction(QStringLiteral("正文粘贴为纯文本"));
+        pastePlain->setShortcut(QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_V));
+        addAction(pastePlain);
+        connect(pastePlain, &QAction::triggered, this, [this] { pasteBodyText(); });
         menu->addAction(togglePreview);
         focusNextPane = menu->addAction(QStringLiteral("切换编辑区域"));
         focusNextPane->setShortcut(QKeySequence(Qt::Key_F6));
@@ -310,7 +355,14 @@ private:
         // Use the same native popup for F10 and the titlebar button.
         auto *openMenu = new QShortcut(QKeySequence(Qt::Key_F10), this);
         connect(openMenu, &QShortcut::activated, this, [this, bar] {
-            if (ready() && !bar->menuIsDisabled()) bar->optionClicked();
+            if (!ready() || bar->menuIsDisabled()) return;
+            // DTitlebar opens a mouse-oriented menu with no active row.
+            // For F10, select the first command once QMenu::exec is running.
+            auto *popup = bar->menu();
+            QTimer::singleShot(0, popup, [this, popup] {
+                if (popup->isVisible()) popup->setActiveAction(newDraft);
+            });
+            bar->optionClicked();
         });
     }
 
@@ -495,6 +547,12 @@ class WindowCheck final : public EditorWindow {
     int prompts = 0, errors = 0, choices = 0;
     Answer answer = QMessageBox::Cancel;
     QString source, destination;
+    QMimeData syntheticClipboard;
+    int clipboardReads = 0;
+    const QMimeData *clipboardSource() override {
+        ++clipboardReads;
+        return &syntheticClipboard;
+    }
     Answer ask() override { ++prompts; return answer; }
     QString choose(bool saving) override { ++choices; return saving ? destination : source; }
     void report(const QString &) override { ++errors; }
@@ -538,7 +596,7 @@ public:
         CHECK_WINDOW(panes->orientation() == Qt::Horizontal && !dirty());
         CHECK_WINDOW(preview->focusProxy() && !preview->focusProxy()->accessibleDescription().isEmpty());
         const auto items = titlebar()->menu()->actions();
-        for (auto *item : {newDraft, openDraft, saveCopy, togglePreview, focusNextPane, closeDraft})
+        for (auto *item : {newDraft, openDraft, saveCopy, togglePreview, focusNextPane, closeDraft, pastePlain})
             CHECK_WINDOW(items.count(item) == 1 && actions().contains(item));
         CHECK_WINDOW(!titlebar()->menuIsDisabled() && togglePreview->isChecked());
         title->setFocus();
@@ -626,6 +684,8 @@ public:
         focusNextPane->trigger();
         CHECK_WINDOW(retainsPreedit(body));
         CHECK_WINDOW(body->composing());
+        pastePlain->trigger();
+        CHECK_WINDOW(clipboardReads == 0 && body->composing() && matches());
         newDraft->trigger();
         openDraft->trigger();
         saveCopy->trigger();
@@ -743,6 +803,29 @@ public:
         CHECK_WINDOW(openLocalDraft(cnPath) && preview->previewTitle() == heading);
         std::puts("DTK6 Chinese local draft, copy-only drop, cancel, duplicate and undo OK");
         CHECK_WINDOW(checkBodyPreview(body, title, preview));
+        title->setFocus();
+        pastePlain->trigger();
+        CHECK_WINDOW(clipboardReads == 0);
+        body->setPlainText(QStringLiteral("甲乙丙"));
+        body->setFocus();
+        auto selection = body->textCursor();
+        selection.setPosition(1);
+        selection.setPosition(2, QTextCursor::KeepAnchor);
+        body->setTextCursor(selection);
+        syntheticClipboard.setText(QStringLiteral("第一行\n第二行"));
+        syntheticClipboard.setUrls({local});
+        pastePlain->trigger();
+        CHECK_WINDOW(clipboardReads == 1 && body->textCursor().selectedText() == QStringLiteral("乙"));
+        syntheticClipboard.clear();
+        syntheticClipboard.setHtml(QStringLiteral("<b>不能插入</b>"));
+        pastePlain->trigger();
+        CHECK_WINDOW(clipboardReads == 2 && body->textCursor().selectedText() == QStringLiteral("乙"));
+        syntheticClipboard.setText(QStringLiteral("第一行\n第二行"));
+        pastePlain->trigger();
+        CHECK_WINDOW(clipboardReads == 3 && preview->previewBody() == QStringLiteral("甲第一行\n第二行丙"));
+        body->undo();
+        CHECK_WINDOW(body->toPlainText() == QStringLiteral("甲乙丙") && preview->previewBody() == body->toPlainText());
+        std::puts("DTK6 explicit body plain paste, URL rejection, preview and undo OK");
 #undef CHECK_WINDOW
         std::puts("DTK6 window self-test OK");
         return 0;
