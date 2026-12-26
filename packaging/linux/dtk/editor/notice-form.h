@@ -1,0 +1,348 @@
+#pragma once
+
+#include "letter-form.h"
+#include "notice-document.h"
+#include <QScreen>
+#include <QScrollArea>
+#include <QTemporaryDir>
+#include <cstdio>
+#include <QScrollBar>
+#include <QTextEdit>
+#include <QVBoxLayout>
+
+namespace PublicNotice {
+namespace Ui = DTK_WIDGET_NAMESPACE;
+
+class Window : public Ui::DMainWindow {
+    using Line = ContactLetter::LineEdit;
+    QSplitter *panes = nullptr;
+    QScrollArea *scroll = nullptr;
+    QTextEdit *paper = nullptr;
+    Line *topic, *to, *issuer, *date;
+    LetterBodyEditor *body;
+    QLabel *status;
+    QList<EditorTheme::Tool> tools;
+    QTimer debounce;
+    QJsonObject saved;
+    QString name;
+    bool busy = false;
+    enum class Op { Open, Save, Word };
+
+public:
+    Window() {
+        panes = new QSplitter(Qt::Horizontal, this);
+        panes->setChildrenCollapsible(false);
+        setCentralWidget(panes);
+        scroll = new QScrollArea(panes);
+        scroll->setWidgetResizable(true);
+        scroll->setFrameShape(QFrame::NoFrame);
+        auto *page = new QWidget;
+        scroll->setWidget(page);
+        auto *layout = new QVBoxLayout(page);
+        auto field = [&](const QString &label, QWidget *edit) {
+            auto *caption = new QLabel(label,page);
+            caption->setBuddy(edit);
+            edit->setAccessibleName(label);
+            edit->setAcceptDrops(false);
+            layout->addWidget(caption);
+            layout->addWidget(edit);
+            new EditorTheme::FocusEdge(edit);
+        };
+        auto line = [&](const QString &label, const QString &hint) {
+            auto *edit = new Line(page);
+            edit->setPlaceholderText(hint);
+            field(label,edit);
+            return edit;
+        };
+        topic = line("通知主题","只填事项，例如电梯保养");
+        to = line("称谓","例如各位业主");
+        body = new LetterBodyEditor(page);
+        body->setPlaceholderText("每行一段，段首自动缩进两字");
+        body->setTabChangesFocus(true);
+        field("正文",body);
+        layout->setStretchFactor(body,1);
+        issuer = line("落款单位","填写发文单位");
+        date = line("发文日期","年-月-日，例如 2026-12-01");
+        status = new QLabel(page);
+        status->setWordWrap(true);
+        status->setTextFormat(Qt::PlainText);
+        status->setAccessibleName("通知保存状态");
+        layout->addWidget(status);
+        paper = new QTextEdit(panes);
+        paper->setAccessibleName("通知内容预览");
+        paper->setReadOnly(true);
+        paper->setAcceptDrops(false);
+        paper->setUndoRedoEnabled(false);
+        paper->setTabChangesFocus(true);
+        paper->document()->setDocumentMargin(22);
+        new EditorTheme::FocusEdge(paper,true);
+        auto *bar = titlebar();
+        bar->setMenuVisible(true);
+        bar->setQuitMenuVisible(false);
+        bar->setFocusPolicy(Qt::TabFocus);
+        auto *menu = bar->menu();
+        const auto tool = [&](const QString &name, const QString &key, const char *icon,
+                              QStyle::StandardPixmap fallback, Op op) {
+            auto *action = menu->addAction(name);
+            action->setShortcut(QKeySequence(key));
+            action->setAutoRepeat(false);
+            addAction(action);
+            auto *button = EditorTheme::addTool(tools,bar,action,icon,fallback);
+            bar->addWidget(button,Qt::AlignLeft);
+            connect(action,&QAction::triggered,this,[this,op] {
+                if (!ready()) return;
+                QScopedValueRollback<bool> guard(busy,true);
+                if (op == Op::Open) openDraft();
+                else save(op);
+            });
+            return action;
+        };
+        tool("打开通知草稿","Ctrl+O","document-open",QStyle::SP_DialogOpenButton,Op::Open);
+        tool("另存草稿","Ctrl+S","document-save-as",QStyle::SP_DialogSaveButton,Op::Save);
+        auto *wordAction = tool("导出 Word","Ctrl+E","document-export",QStyle::SP_ArrowForward,Op::Word);
+        auto *closeAction = menu->addAction("关闭通知");
+        closeAction->setShortcut(QKeySequence::Close);
+        addAction(closeAction);
+        connect(closeAction,&QAction::triggered,this,[this] { close(); });
+        auto *showMenu = new QShortcut(QKeySequence(Qt::Key_F10),this);
+        connect(showMenu,&QShortcut::activated,this,[this,bar] {
+            if (ready()) bar->optionClicked();
+        });
+        debounce.setSingleShot(true);
+        connect(&debounce,&QTimer::timeout,this,[this] { render(); });
+        for (auto *edit : {topic,to,issuer,date}) {
+            edit->wordExport = wordAction;
+            connect(edit,&QLineEdit::textChanged,this,[this] { changed(); });
+        }
+        connect(body,&QPlainTextEdit::textChanged,this,[this] { changed(); });
+        setMinimumSize(430,420);
+        resize(QSize(1080,720).boundedTo(screen()->availableGeometry().size()));
+        styleForm();
+        restore(blank(),{});
+    }
+
+protected:
+    void closeEvent(QCloseEvent *event) override {
+        if (!ready()) { event->ignore(); return; }
+        QScopedValueRollback<bool> guard(busy,true);
+        if (mayLeave()) event->accept();
+        else event->ignore();
+    }
+    void resizeEvent(QResizeEvent *event) override {
+        Ui::DMainWindow::resizeEvent(event);
+        if (panes && paper) arrange();
+    }
+    void changeEvent(QEvent *event) override {
+        Ui::DMainWindow::changeEvent(event);
+        if (paper && (EditorTheme::changed(event->type()) || event->type() == QEvent::FontChange))
+            styleForm();
+    }
+
+private:
+    friend int selfTest(const QString &root);
+    void arrange() {
+        const bool narrow = width() < qMax(740,fontMetrics().horizontalAdvance(QStringLiteral("文"))*45);
+        const auto orientation = narrow ? Qt::Vertical : Qt::Horizontal;
+        if (panes->orientation() != orientation) {
+            panes->setOrientation(orientation);
+            panes->setSizes({360,440});
+        }
+        for (const auto &tool : tools)
+            tool.button->setToolButtonStyle(tool.button->icon().isNull() ? Qt::ToolButtonTextOnly :
+                narrow ? Qt::ToolButtonIconOnly : Qt::ToolButtonTextBesideIcon);
+    }
+    void styleForm() {
+        EditorTheme::apply(panes);
+        QPalette white;
+        white.setColor(QPalette::Base,Qt::white);
+        white.setColor(QPalette::Text,Qt::black);
+        paper->setPalette(white);
+        body->setMinimumHeight(body->fontMetrics().lineSpacing()*7 + 16);
+        for (const auto &tool : tools) tool.refresh();
+        arrange();
+    }
+    QJsonObject values() const {
+        auto text = body->document()->toRawText();
+        text.replace(QChar::ParagraphSeparator,'\n');
+        return {{"topic",topic->text()},{"to",to->text()},{"body",text},
+                {"issuer",issuer->text()},{"date",date->text()}};
+    }
+    bool ready() {
+        if (busy) return false;
+        if (!body->composing() && !topic->composing && !to->composing &&
+            !issuer->composing && !date->composing) return true;
+        status->setText("请先完成或取消输入法组词。");
+        return false;
+    }
+    void changed() {
+        if (busy) return;
+        reflect();
+        debounce.start(90);
+    }
+    void reflect() {
+        const bool dirty = saved != values();
+        setWindowTitle((dirty ? QStringLiteral("• ") : QString()) +
+            (name.isEmpty() ? QStringLiteral("新对外通知") : name));
+        status->setText(dirty ? "通知未保存 · Ctrl+S 另存草稿" :
+            name.isEmpty() ? "对外通知 · Ctrl+O 打开 .lanotice 草稿" : "草稿已保存");
+    }
+    void render() {
+        debounce.stop();
+        const Content c(values());
+        const int top = paper->verticalScrollBar()->value();
+        QTextCursor cursor(paper->document());
+        cursor.select(QTextCursor::Document);
+        cursor.removeSelectedText();
+        bool first = true;
+        auto paragraph = [&](const QString &text, Qt::Alignment align, int size, int space, int indent) {
+            if (text.isEmpty()) return;
+            QTextBlockFormat block;
+            block.setAlignment(align);
+            block.setTopMargin(space);
+            block.setLineHeight(150,QTextBlockFormat::ProportionalHeight);
+            QTextCharFormat style;
+            style.setFontFamilies({size == 20 ? QStringLiteral("宋体") : QStringLiteral("仿宋_GB2312")});
+            style.setFontPointSize(size);
+            style.setFontWeight(size == 20 ? QFont::Bold : QFont::Normal);
+            block.setTextIndent(indent * QFontMetricsF(style.font()).horizontalAdvance(QStringLiteral("文")));
+            if (first) cursor.setBlockFormat(block);
+            else cursor.insertBlock(block);
+            first = false;
+            cursor.insertText(text,style);
+        };
+        paragraph(c.heading,Qt::AlignHCenter,20,4,0);
+        paragraph(c.greeting,Qt::AlignLeft,14,16,0);
+        for (const auto &line : c.paragraphs) paragraph(line,Qt::AlignJustify,14,0,2);
+        paragraph(c.issuer,Qt::AlignRight,14,20,0);
+        paragraph(c.date,Qt::AlignRight,14,0,0);
+        paper->verticalScrollBar()->setValue(top);
+    }
+    void restore(const QJsonObject &f, const QString &path) {
+        QScopedValueRollback<bool> guard(busy,true);
+        topic->setText(f["topic"].toString());
+        to->setText(f["to"].toString());
+        body->setPlainText(f["body"].toString());
+        issuer->setText(f["issuer"].toString());
+        date->setText(f["date"].toString());
+        saved = f;
+        name = QFileInfo(path).fileName();
+        topic->setFocus();
+        scroll->verticalScrollBar()->setValue(0);
+        reflect();
+        render();
+    }
+    QString choose(Op op) {
+        const bool writing = op != Op::Open, docx = op == Op::Word;
+        Ui::DFileDialog dialog(this);
+        dialog.setOption(QFileDialog::DontResolveSymlinks);
+        dialog.setSupportedSchemes({"file"});
+        dialog.setWindowTitle(docx ? "导出通知 Word" : writing ? "另存通知草稿" : "打开通知草稿");
+        dialog.setNameFilter(docx ? "Word 文档 (*.docx)" : "对外通知草稿 (*.lanotice)");
+        dialog.setAcceptMode(writing ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
+        dialog.setFileMode(writing ? QFileDialog::AnyFile : QFileDialog::ExistingFile);
+        if (writing) {
+            dialog.setDefaultSuffix(docx ? "docx" : "lanotice");
+            dialog.setOption(QFileDialog::DontConfirmOverwrite);
+        }
+        return dialog.exec() == QDialog::Accepted ? ContactLetter::localSelection(dialog.selectedUrls()) : QString();
+    }
+    bool save(Op op) {
+        const auto f = values();
+        const bool docx = op == Op::Word;
+        auto why = problem(f,docx);
+        if (why.isEmpty()) {
+            const auto path = choose(op);
+            if (path.isEmpty() || f != values()) return false;
+            return publish(path,f,docx);
+        }
+        status->setText(why);
+        scroll->ensureWidgetVisible(status);
+        return false;
+    }
+    bool publish(const QString &path, const QJsonObject &f, bool docx) {
+        const auto why = write(path,f,docx);
+        if (why.isEmpty()) {
+            if (!docx) {
+                saved = f;
+                name = QFileInfo(path).fileName();
+                reflect();
+            }
+            status->setText(docx ? (saved == f ? "Word 已导出。" : "Word 已导出，通知草稿仍未保存。")
+                                 : "通知草稿已另存。");
+            return true;
+        }
+        status->setText(why);
+        scroll->ensureWidgetVisible(status);
+        return false;
+    }
+    bool mayLeave() {
+        const auto before = values();
+        if (before == saved) return true;
+        const auto answer = QMessageBox::question(this,"通知尚未保存","是否先另存通知草稿？",
+            QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel,QMessageBox::Cancel);
+        return before == values() && (answer == QMessageBox::Discard ||
+            (answer == QMessageBox::Save && save(Op::Save)));
+    }
+    void openDraft() {
+        const auto before = values();
+        const auto path = choose(Op::Open);
+        if (path.isEmpty() || before != values()) return;
+        QJsonObject next;
+        if (!load(path,next)) {
+            status->setText("无法打开此通知草稿，当前内容已保留。");
+            scroll->ensureWidgetVisible(status);
+            return;
+        }
+        if (mayLeave()) restore(next,path);
+    }
+};
+
+inline int selfTest(const QString &root) {
+    if (QGuiApplication::platformName() != "offscreen" || root.isEmpty()) return 2;
+    QTemporaryDir temp(root + "/notice-XXXXXX");
+    if (!temp.isValid()) return 2;
+    Window w;
+    const auto file = temp.filePath("原稿 # 1.lanotice");
+    const auto docx = temp.filePath("合成通知.docx");
+    const auto failure = [](int line) {
+        std::fprintf(stderr,"DTK6 notice check failed at %d\n",line);
+        return 1;
+    };
+    w.topic->setText("关于设备检查的通知");
+    w.to->setText("各位业主");
+    w.body->setPlainText("首段。\n次段。");
+    w.issuer->setText("合成服务中心");
+    w.date->setText("2024-02-29");
+    w.render();
+    const auto original = w.values();
+    const auto view = w.paper->toPlainText();
+    if (!w.paper->isReadOnly() || view != QStringLiteral(
+        "关于设备检查的通知\n各位业主：\n首段。\n次段。\n合成服务中心\n2024年2月29日")) return failure(__LINE__);
+    if (!w.publish(file, original, false) || w.saved != original) return failure(__LINE__);
+    QInputMethodEvent preedit("pin",{});
+    QCoreApplication::sendEvent(w.body,&preedit);
+    w.render();
+    if (w.ready() || w.values() != original || w.paper->toPlainText() != view) return failure(__LINE__);
+    QInputMethodEvent commit;
+    commit.setCommitString("拼");
+    QCoreApplication::sendEvent(w.body,&commit);
+    w.render();
+    if (!w.ready() || w.values() == original || !w.paper->toPlainText().contains("拼")) return failure(__LINE__);
+    if (!w.publish(docx,w.values(),true) || w.saved != original || w.saved == w.values() ||
+        w.publish(file,w.values(),false)) return failure(__LINE__);
+    w.body->undo();
+    if (w.values() != original) return failure(__LINE__);
+    QJsonObject next;
+    if (!load(file,next) || next != original) return failure(__LINE__);
+    w.restore(next,file);
+    if (w.paper->toPlainText() != view || w.body->document()->isUndoAvailable()) return failure(__LINE__);
+    std::puts("DTK6 notice fields, composition, preview, new-only export, undo and reopen OK");
+    return 0;
+}
+
+inline void launch() {
+    auto *window = new Window;
+    window->setAttribute(Qt::WA_DeleteOnClose);
+    window->show();
+}
+}

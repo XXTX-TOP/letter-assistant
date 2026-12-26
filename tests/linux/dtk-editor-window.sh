@@ -46,6 +46,7 @@ with tempfile.TemporaryDirectory(prefix='letter-window-smoke-', dir=os.path.real
                    'DTK6 letter find forward/back wrap, jump and redo preserved OK',
                    'DTK6 explicit body plain paste, URL rejection, preview and undo OK',
                    'DTK6 letter form OK: 13 fields, draft, Word, no overwrite, cancel, undo, IME',
+                   'DTK6 notice fields, composition, preview, new-only export, undo and reopen OK',
                    'DTK6 window self-test OK'):
         if marker not in result.stdout.splitlines():
             sys.exit('missing receipt: ' + marker)

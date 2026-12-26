@@ -44,6 +44,13 @@ run_case() {
                 export DTK_CAPTURE_LETTER_PROBE=1
             fi
             timeout 30s "$work/$1" ;;
+        notice)
+            read -r -a flags <<<"$(pkg-config --cflags --libs Qt6Core)"
+            g++ -std=c++17 -Wall -Wextra -fPIC -pthread -I"$editor" tests/linux/dtk-notice.cpp \
+                "${flags[@]}" -o "$work/notice"
+            notice_out=$(mktemp -d "$work/notice-files.XXXXXXXX")
+            timeout 30s "$work/notice" "$notice_out"
+            python3 -IB tests/linux/dtk-notice-verify.py "$notice_out" ;;
         window)
             python3 -IB "$editor/build-editor.py" "$work/compiled"
             binary="$work/compiled/letter-dtk-editor"
@@ -84,7 +91,7 @@ run_case() {
     esac
 }
 status=0
-for part in draft input letter-draft letter-preview window package wayland desktop-1 desktop-2; do
+for part in draft input letter-draft letter-preview notice window package wayland desktop-1 desktop-2; do
     echo "DTK $part start"
     set +e
     (set -e; run_case "$part")

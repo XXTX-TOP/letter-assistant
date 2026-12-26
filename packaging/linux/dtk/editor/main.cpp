@@ -24,6 +24,7 @@
 #include <QShortcut>
 #include <QScopedValueRollback>
 #include <QScreen>
+#include <QHBoxLayout>
 #include <QSplitter>
 #include <QResizeEvent>
 #include <QStyle>
@@ -43,6 +44,7 @@
 #include "body-preview.h"
 #include "body-preview-check.h"
 #include "letter-form.h"
+#include "notice-form.h"
 #include "plain-paste.h"
 
 static_assert((DTK_VERSION >> 24) == 6 && (QT_VERSION >> 16) == 6, "Requires DTK6 and Qt6");
@@ -133,6 +135,26 @@ public:
             saveAs();
         });
         configureMenu();
+        auto *notice = titlebar()->menu()->addAction(QStringLiteral("新建对外通知"));
+        notice->setShortcut(QKeySequence(QStringLiteral("Ctrl+Shift+T")));
+        notice->setAutoRepeat(false);
+        addAction(notice);
+        connect(notice, &QAction::triggered, this, [this] {
+            if (ready()) PublicNotice::launch();
+        });
+        shortcuts = new QWidget(page);
+        auto *row = new QHBoxLayout(shortcuts);
+        row->setContentsMargins(0, 0, 0, 0);
+        for (auto *command : {newLetter, notice}) {
+            auto *button = new DtkUi::DToolButton(shortcuts);
+            button->setDefaultAction(command);
+            button->setToolButtonStyle(Qt::ToolButtonTextOnly);
+            button->setAccessibleName(command->text());
+            button->setFocusPolicy(Qt::TabFocus);
+            row->addWidget(button);
+        }
+        row->addStretch();
+        layout->insertWidget(layout->indexOf(status), shortcuts);
         new EditorTheme::FocusEdge(title);
         new EditorTheme::FocusEdge(body);
         new EditorTheme::FocusEdge(preview->focusProxy());
@@ -268,6 +290,8 @@ private:
     QLabel *status;
     QSplitter *panes = nullptr;
     LetterBodyPreview *preview;
+    QWidget *shortcuts = nullptr;
+    QAction *newLetter = nullptr;
     QAction *newDraft, *openDraft, *saveCopy, *togglePreview, *closeDraft, *focusNextPane, *pastePlain;
 
     QList<EditorTheme::Tool> tools;
@@ -322,11 +346,11 @@ private:
         auto *bar = titlebar();
         auto *menu = bar->menu();
         menu->addAction(newDraft);
-        auto *letter = tool(QStringLiteral("新建工作联系函"),
+        newLetter = tool(QStringLiteral("新建工作联系函"),
                             QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N),
                             "document-new-from-template", QStyle::SP_FileDialogContentsView);
-        menu->addAction(letter);
-        connect(letter, &QAction::triggered, this, [this] {
+        menu->addAction(newLetter);
+        connect(newLetter, &QAction::triggered, this, [this] {
             if (ready()) ContactLetter::launch();
         });
         menu->addAction(openDraft);
@@ -407,6 +431,7 @@ private:
 
     void refresh() {
         const bool changed = dirty();
+        if (shortcuts) shortcuts->setVisible(!changed && fileName.isEmpty());
         const QString name = fileName.isEmpty() ? QStringLiteral("新草稿") : fileName;
         setWindowTitle((changed ? QStringLiteral("• ") : QString()) + name);
         status->setText(QStringLiteral("仅标题和正文  ·  .ladraft  ·  ") +
@@ -975,7 +1000,8 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
         std::printf("DTK6 editor version %s\n", qPrintable(app.applicationVersion()));
         WindowCheck window;
         if (const int result = window.run(testRoot)) return result;
-        return ContactLetter::selfTest(testRoot);
+        if (const int result = ContactLetter::selfTest(testRoot)) return result;
+        return PublicNotice::selfTest(testRoot);
     }
     if (letterMode) {
         ContactLetter::launch(initial);
