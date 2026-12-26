@@ -101,7 +101,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let pdfReview = NativePDFReview()
     private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
+    private let localFunctions = NativeFunctionDispatch()
+    private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
     private let localModelManager = NativeModelManager()
+    private var localAIInterlock=LocalAIModelInterlock()
+    private lazy var diagnosticAI = NativeDiagnosticAI(page:page,admit:{[weak self] in
+        guard let self,self.window != nil else{return false}
+        return self.localAIInterlock.permitsDiagnostic(semanticBusy:self.semanticCompletion.isBusyForDiagnostic,
+                   diagnosticBusy:false,sheetVisible:self.window.attachedSheet != nil)
+    })
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -129,6 +137,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
+        if webView===web {semanticCompletion.stop()}
         guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
         // Only an active trace, the opted-in synthetic executable, or the
         // explicit hosted installed-app probe needs this check.
@@ -165,8 +174,17 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
         edit.addItem(.separator())
+        let smart = edit.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
+        smart.target=self
         let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
+        for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
+            let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
+        }
+        let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
+        semanticMenu.target=self
+        let expansionMenu=edit.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
+        expansionMenu.target=self
         let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
         let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
@@ -190,6 +208,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+        config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
         if helpBook != nil {config.userContentController.add(self,name:"nativeGuide")}
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
@@ -198,6 +217,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
+        config.userContentController.addScriptMessageHandler(diagnosticAI,contentWorld:.page,name:"letterDiagnosticAI")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -206,6 +226,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
+        semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
@@ -272,12 +293,55 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    // All local manual model tools share one temporary pause. The callback
+    // comes from the actual selection/sheet lifecycle, after task cancellation
+    // has drained, and cannot resume an older or explicitly disabled session.
+    private func withLocalModelTool(_ reason:SemanticSessionLifecycle.Reason,
+                                    _ open:(@escaping ()->Void)->Void) {
+        guard window.attachedSheet==nil,!semanticCompletion.isPaused else{return}
+        guard let invocation=localAIInterlock.beginManual(diagnosticBusy:diagnosticAI.isBusy,
+                                                         sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
+        let token=semanticCompletion.pauseForLocalTool(reason)
+        open { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.localAIInterlock.finishManual(invocation) else{return}
+                if let token {self.semanticCompletion.resumeAfterLocalTool(token,window:self.window)}
+            }
+        }
+    }
     @objc private func openModelManager() {
-        localModelManager.show(in:window)
+        withLocalModelTool(.modelManager){localModelManager.show(in:window,finished:$0)}
     }
-    @objc private func openLocalAI() {
-        localAI.open(window:window,web:web,trustedPage:page)
+    private func showDiagnosticBusy(){
+        guard window.attachedSheet==nil else{return}
+        let alert=NSAlert()
+        alert.messageText="本机诊断正在运行"
+        alert.informativeText="请等待本机诊断完成，或在日志面板取消实验分析后再使用此功能。不会自动启动其他模型。"
+        alert.addButton(withTitle:"确定")
+        alert.beginSheetModal(for:window,completionHandler:nil)
     }
+    @objc private func toggleSemanticCompletion(){
+        guard localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,diagnosticBusy:diagnosticAI.isBusy,
+                                                      sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
+        semanticCompletion.toggle(window:window)
+    }
+    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
+    @objc private func openLocalFunctions() {
+        withLocalModelTool(.function){localFunctions.open(window:window,web:web,trustedPage:page,finished:$0)}
+    }
+    private func openReview(_ action:LocalAIAction? = nil) {
+        withLocalModelTool(.review){localAI.open(window:window,web:web,trustedPage:page,requestedAction:action,finished:$0)}
+    }
+    @objc private func openLocalAI() {openReview()}
+    @objc private func localAIPolish() {openReview(.polish)}
+    @objc private func localAISummary() {openReview(.summary)}
+    @objc private func localAITitle() {openReview(.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"
@@ -416,15 +480,21 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        localAIInterlock.close()
         officeLinks.stop()
         docKind.stop()
+        semanticCompletion.stop()
+        localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
         quickLook.stop()
+        diagnosticAI.stop()
         thumbnails.stop()
         fileIntegrity.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        semanticCompletion.stop()
+        diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
         thumbnails.stop()
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()

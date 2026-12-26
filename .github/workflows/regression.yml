@@ -142,7 +142,9 @@ jobs:
         run: |
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
+          node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
+          node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
           node tests/professional-review-ui.cjs dist/LetterAssistant.html "$RUNNER_TEMP/professional-review-proof"
           node tests/layout/word-host.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
