@@ -55,8 +55,22 @@ try {
            signDate:'2026-01-02',closing:'特此函告。',seq,stem:'TEST',embed:false,blocks:structuredClone(images)});
   await document.fonts.ready;
   await new Promise(resolve=>requestAnimationFrame(resolve));
-  const pictures=Array.from($('sheets').querySelectorAll('img'));
-  await Promise.all(pictures.map(pic=>pic.decode()));
+  // Production previews lazy-load offscreen pages. Decode the same Blob
+  // URLs in detached images, never wait for an unscrolled lazy element.
+  const pictures=Array.from($('sheets').querySelectorAll('.pics img'));
+  check(pictures.length===images.length,'preview photos');
+  if(pictures.length){
+   result.stage='decode '+seq;
+   await Promise.race([
+    Promise.all(pictures.map(async pic=>{
+     const detached=new Image();
+     detached.src=pic.src;
+     await detached.decode();
+     check(detached.naturalWidth===360&&detached.naturalHeight===240,'preview image dimensions');
+    })),
+    sleep(7000).then(()=>{throw Error('decode timeout')})
+   ]);
+  }
   await new Promise(resolve=>requestAnimationFrame(resolve));
   const pages=$('sheets').childElementCount;
   check(pages>0 && (i || pages===1) && $('sheets').textContent.includes(body),'preview');
