@@ -37,17 +37,51 @@ namespace DtkUi = DTK_WIDGET_NAMESPACE;
 namespace {
 class TitleEdit final : public QLineEdit {
 public:
-    using QLineEdit::QLineEdit;
+    explicit TitleEdit(QWidget *parent) : QLineEdit(parent) {
+        const auto reset = [this] {
+            if (!receiving) {
+                anchor = -1;
+                composing = false;
+            }
+        };
+        connect(this, &QLineEdit::textChanged, this, reset);
+        connect(this, &QLineEdit::cursorPositionChanged, this, reset);
+    }
     bool composing = false;
 
 protected:
     void inputMethodEvent(QInputMethodEvent *event) override {
-        composing = !event->preeditString().isEmpty();
+        QScopedValueRollback<bool> inside(receiving, true);
+        const bool pending = !event->preeditString().isEmpty();
+        const bool replace = !event->commitString().isEmpty() || event->replacementLength() != 0;
+        // QLineEdit deletes its selection on preedit, even if the candidate
+        // is cancelled. Collapse it first and replace only on actual commit.
+        if (pending && !replace && hasSelectedText()) {
+            caret = cursorPosition();
+            anchor = caret == selectionStart() ? selectionEnd() : selectionStart();
+            const int start = selectionStart();
+            deselect();
+            setCursorPosition(start);
+        } else if (replace) {
+            restoreSelection();
+        }
+        composing = pending;
         QLineEdit::inputMethodEvent(event);
+        if (!pending) restoreSelection();
     }
     void focusOutEvent(QFocusEvent *event) override {
         QLineEdit::focusOutEvent(event);
         composing = false;
+        restoreSelection();
+    }
+
+private:
+    int anchor = -1, caret = 0;
+    bool receiving = false;
+
+    void restoreSelection() {
+        const int start = std::exchange(anchor, -1);
+        if (start >= 0) setSelection(start, caret - start);
     }
 };
 
@@ -125,6 +159,7 @@ protected:
 
     virtual QString choose(bool saving) {
         DtkUi::DFileDialog dialog(this);
+        dialog.setOption(QFileDialog::DontResolveSymlinks);
         dialog.setWindowTitle(saving ? QStringLiteral("另存草稿（请使用新文件名）") : QStringLiteral("打开草稿"));
         dialog.setNameFilter(QStringLiteral("标题和正文草稿 (*.ladraft)"));
         dialog.setAcceptMode(saving ? QFileDialog::AcceptSave : QFileDialog::AcceptOpen);
@@ -259,7 +294,21 @@ private:
         return true;
     }
 
+    bool checkTitle(const QString &value) {
+        if (value.contains(QChar('\n')) || value.contains(QChar('\r')) ||
+            value.contains(QChar::LineSeparator) || value.contains(QChar::ParagraphSeparator)) {
+            report(QStringLiteral("当前窗口仅支持单行标题，请去掉标题中的换行。"));
+            return false;
+        }
+        if (value.size() > title->maxLength()) {
+            report(QStringLiteral("标题超出编辑框长度，无法完整载入。"));
+            return false;
+        }
+        return true;
+    }
+
     bool saveAs() {
+        if (!checkTitle(title->text())) return false;
         QString path = choose(true);
         if (path.isEmpty() || composing()) return false;
         const QString suffix = QStringLiteral(".ladraft");
@@ -300,15 +349,7 @@ private:
                 report(error);
                 return;
             }
-            if (next.title.contains(QChar('\n')) || next.title.contains(QChar('\r')) ||
-                next.title.contains(QChar::LineSeparator) || next.title.contains(QChar::ParagraphSeparator)) {
-                report(QStringLiteral("草稿含多行标题，当前窗口仅支持单行标题。"));
-                return;
-            }
-            if (next.title.size() > title->maxLength()) {
-                report(QStringLiteral("标题超出编辑框长度，无法完整载入。"));
-                return;
-            }
+            if (!checkTitle(next.title)) return;
         }
         // Never clear the working copy or undo history before both checks pass.
         if (!mayLeave()) return;
@@ -411,12 +452,25 @@ public:
         QInputMethodEvent cancel;
         QCoreApplication::sendEvent(body, &cancel);
         CHECK_WINDOW(!body->composing());
+        title->setSelection(2, -2);
         QInputMethodEvent pendingTitle(QStringLiteral("cao"), {});
         QCoreApplication::sendEvent(title, &pendingTitle);
         newDraft->trigger();
         CHECK_WINDOW(title->composing && !requestClose() && matches());
         QInputMethodEvent cancelTitle;
         QCoreApplication::sendEvent(title, &cancelTitle);
+        CHECK_WINDOW(matches() && !dirty() && title->selectedText() == heading.left(2));
+        CHECK_WINDOW(title->cursorPosition() == 0 && preview->previewTitle() == heading);
+        QInputMethodEvent again(QStringLiteral("xin"), {});
+        QCoreApplication::sendEvent(title, &again);
+        CHECK_WINDOW(matches() && preview->previewTitle() == heading && !dirty());
+        QInputMethodEvent commit;
+        commit.setCommitString(QStringLiteral("新"));
+        QCoreApplication::sendEvent(title, &commit);
+        CHECK_WINDOW(!title->composing && title->text() == QStringLiteral("新草稿") && dirty());
+        CHECK_WINDOW(preview->previewTitle() == title->text());
+        title->undo();
+        CHECK_WINDOW(matches() && !dirty() && preview->previewTitle() == heading);
         const QString unusual = QStringLiteral("首段\r\n第二段\u00a0中\u2028文\u2029末段");
         const QString fixture = dir + QStringLiteral("/mixed.ladraft");
         QString error;
@@ -451,6 +505,18 @@ public:
         answer = QMessageBox::Save;
         CHECK_WINDOW(requestClose() && !dirty() && !isVisible());
         CHECK_WINDOW(LetterDraft::load(destination, copy, error) && copy.title == title->text() && copy.body == finalText);
+        const int oldErrors = errors;
+        destination = dir + QStringLiteral("/multiline.ladraft");
+        title->setText(QStringLiteral("第一行\n第二行"));
+        saveCopy->trigger();
+        CHECK_WINDOW(errors == oldErrors + 1 && dirty() && !QFileInfo::exists(destination));
+        CHECK_WINDOW(title->text() == QStringLiteral("第一行\n第二行"));
+        CHECK_WINDOW(LetterDraft::saveNew(destination, {title->text(), text}, error));
+        source = destination;
+        title->setText(heading);
+        answer = QMessageBox::Discard;
+        openDraft->trigger();
+        CHECK_WINDOW(errors == oldErrors + 2 && dirty() && title->text() == heading);
         CHECK_WINDOW(checkBodyPreview(body, title, preview));
 #undef CHECK_WINDOW
         std::puts("DTK6 window self-test OK");
