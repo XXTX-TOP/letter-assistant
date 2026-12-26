@@ -1,5 +1,15 @@
 name: Qwen local provider contract
 on:
+  push:
+    branches: ['codex/integrate-105-112-1226']
+    paths:
+      - 'local_ai/**'
+      - 'tests/qwen_provider_test.py'
+      - 'tests/qwen_model_manager_test.py'
+      - 'tests/completion_session_test.py'
+      - 'tests/local-ai-selection.cjs'
+      - 'tests/semantic-completion.cjs'
+      - '.github/workflows/qwen-local-provider.yml'
   pull_request:
     paths:
       - 'local_ai/**'

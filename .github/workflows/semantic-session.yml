@@ -1,5 +1,17 @@
 name: Semantic session lifecycle
 on:
+  push:
+    branches: ['codex/integrate-105-112-1226']
+    paths:
+      - 'src/semantic-completion.js'
+      - 'src/inline-completion.js'
+      - 'tests/semantic-*.cjs'
+      - 'packaging/*.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/mac-build-inputs.py'
+      - 'tests/native.sh'
+      - 'build.py'
+      - '.github/workflows/semantic-session.yml'
   pull_request:
     paths:
       - 'packaging/NativeSemanticCompletion.swift'
@@ -42,7 +54,7 @@ jobs:
           python3 -B build.py
           node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome
       - name: Check read-only local commands alongside exact filing search (synthetic bridges)
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         run: |
           node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
           node tests/filing-sqlite.cjs

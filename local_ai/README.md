@@ -83,11 +83,11 @@ MLX LM：[开源仓库](https://github.com/ml-explore/mlx-lm)；固定运行时�
 
 2026-12-24 固定真实Qwen3隔离测试（拒网、拒读用户目录，已核验模型副本）：同一当前短语“有关事项，敬请”，不同前文公开线索分别选出“核实排水情况。”“检查配电设施。”“核实设备状态。”“核实联动情况。”“核对有关资料。”；已写对象的三项选取不同对象，8项合成有效/8，4项歧义、未知、注入、含数字先验拒绝，0超时。ready1.286秒、首0.657秒、暖0.129–0.184秒，正常退出。小样本只证明受控上下文模式真实工作，不能外推准确率。初版自由组合提示只3/8通过，模型曾把排水示例错误用于其他主题；候选方案是为避免此缺陷，而不是放宽词组门禁。
 
-与共享控制器合流时，在 `src/inline-completion.js` 的 semantic `schedule` 中，将构造 `{kind,prefix}` 的一行改为 `const context=globalThis.letterSemanticCompletion?.contextFor?.(s.kind,s.prefix,s.value.slice(Math.max(0,s.pos-240),s.pos))??Object.freeze({kind:s.kind,prefix:s.prefix});`。此候选基于#53，未复制独立#51/#52/#54控制器；合流后必须重跑 `tests/semantic-completion-integration.cjs`（包括中间行右侧隔离、实际Tab、私密前文拒绝）。
+共享控制器通过 `providerContext` 检查已提交的左侧上下文和截断边界，检查未通过时停止本次建议。禁止退回原始前缀或未检查的上下文。
 
 ### Kimi Linear 本地审阅协议
 
-Kimi Linear 使用一次性本地 MLX `generate_step`，4096 token 总上下文、最多512生成 token，接受[EOS]/im_end才返回、拒绝保留/工具调用 token、截断和无效UTF-8，并复用公文关键字段检查与原生网络隔离。只支持润色、摘要、拟标题；不启用Kimi的任意工具调用，不自动写文档。正式发行还需真实完整27.64GB权重、macOS设备内存和推理质量验收；本候选不会自动下载或改当前用户模型。
+Kimi Linear 使用一次性本地 MLX `generate_step`，4096 token 总上下文、最多512生成 token，接受[EOS]/im_end才返回、拒绝保留/工具调用 token、截断和无效UTF-8，并复用公文关键字段检查与原生网络隔离。文稿审阅入口只支持润色、摘要和拟标题。单独的只读入口可做功能分类和脱敏事件排序，结果须通过相应格式检查。禁止任意工具调用，不自动写入文档。正式发行还需真实完整27.64GB权重、macOS设备内存和推理质量验收；本候选不会自动下载或改当前用户模型。
 
 ### Kimi 大文件断点续传（候选）
 
