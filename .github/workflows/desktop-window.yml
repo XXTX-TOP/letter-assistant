@@ -8,6 +8,7 @@ on:
       - 'src/editor.js'
       - 'tests/windows-resize.cjs'
       - 'tests/windows-desktop.cjs'
+      - 'tests/windows-size-fixture.py'
       - '.github/workflows/desktop-window.yml'
   workflow_dispatch:
 permissions:

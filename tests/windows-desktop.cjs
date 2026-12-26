@@ -26,6 +26,10 @@ mkdirSync(output,{recursive:true});
   if(bounds.windowState!=='normal'){
    await cdp.send('Browser.setWindowBounds',{windowId,bounds:{windowState:'normal'}});
   }
+  const system=await browser.newBrowserCDPSession();
+  const processes=await system.send('SystemInfo.getProcessInfo');
+  const pid=processes.processInfo.find(p=>p.type==='browser')?.id;
+  assert.ok(Number.isSafeInteger(pid)&&pid>0);
   const receipt=[];
   const size=()=>page.evaluate(()=>({width:innerWidth,height:innerHeight,
    paper:document.querySelector('.paper').getBoundingClientRect().width,
@@ -37,11 +41,19 @@ mkdirSync(output,{recursive:true});
   const change=async({width,height})=>{
    // Frame/border sizes depend on the VM. Compute the delta from the live
    // top-level window, leaving the browser's own resize and layout path intact.
-   const a=await size();
-   const b=(await cdp.send('Browser.getWindowBounds',{windowId})).bounds;
-   const target={left:0,top:0,width:b.width+width-a.width,height:b.height+height-a.height};
-   await cdp.send('Browser.setWindowBounds',{windowId,bounds:target});
-   await paint();
+   const adjust=async()=>{
+    const now=await size();
+    const outer=(await cdp.send('Browser.getWindowBounds',{windowId})).bounds;
+    const invoke=require('node:child_process').execFileSync;
+    invoke('python',['-IB',path.join(__dirname,'windows-size-fixture.py'),String(pid),
+     String(outer.width+width-now.width),String(outer.height+height-now.height)],{timeout:7000,stdio:'inherit'});
+    await paint();
+   };
+   const fits=({width:w,height:h})=>Math.abs(w-width)<=1&&Math.abs(h-height)<=1;
+   // A framed browser may update the available client area on its first resize.
+   // Only compensate the measured frame, never accept a clamped viewport.
+   await adjust();
+   if(!fits(await size()))await adjust();
    const state=await size();
    const actual=(await cdp.send('Browser.getWindowBounds',{windowId})).bounds;
    console.log('Edge window',JSON.stringify({requested:{width,height},actual,state}));
