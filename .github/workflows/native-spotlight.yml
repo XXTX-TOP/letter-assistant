@@ -9,6 +9,11 @@ on:
       - 'tests/SpotlightLaunchWatch.m'
       - '.github/workflows/native-spotlight.yml'
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      intel_control:
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -16,11 +21,12 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: macos-26
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
+        # PRs and regular checks must always run both of the original platforms.
+        # The single Intel control is diagnostic only and cannot satisfy either job.
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.intel_control &&
+              '[{"runner":"macos-26-intel","arch":"x86_64"}]' ||
+              '[{"runner":"macos-26","arch":"arm64"},{"runner":"macos-15-intel","arch":"x86_64"}]') }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 15
     steps:
@@ -38,6 +44,7 @@ jobs:
       - name: Test protected metadata and actual isolated Spotlight service
         env:
           ARCH: ${{ matrix.arch }}
+          HOST_LABEL: ${{ matrix.runner }}
         run: |
           set -euo pipefail
           app="$RUNNER_TEMP/SpotlightFixture.app"
@@ -56,7 +63,16 @@ jobs:
             packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$app/Contents/MacOS/SpotlightChecks"
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"
-          if [ "$ARCH" = arm64 ]; then
+          if [ "$ARCH" = arm64 ] || [ "$HOST_LABEL" = macos-26-intel ]; then
+            # Compare OS builds, not just major labels. Never suppress the ARM proof.
+            os="$(sw_vers -productVersion)"
+            build="$(sw_vers -buildVersion)"
+            echo "HOST: arch=$ARCH os=$os build=$build sdk=$(xcrun --sdk macosx --show-sdk-version)"
+            swiftc --version
+            if [ "$HOST_LABEL" = macos-26-intel ] && [ "$os/$build" != 26.7.3/25G342 ]; then
+              echo 'UNVERIFIED: Intel control differs from SPOT-26B ARM baseline'
+              exit 2
+            fi
             # Launch the exact signed app via LaunchServices, not its internal
             # executable. Reject a missing kernel exit status, even if it logs PASS.
             watcher="$RUNNER_TEMP/SpotlightLaunchWatch"

@@ -13,7 +13,7 @@ on:
         description: '对照对象。默认保留离线打包内核测试。'
         type: choice
         default: engine
-        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel]
+        options: [engine, profile, compare, compare15, compare13, appkit, isolate, startup, startup15, queue, window-intel, spotlight-control]
       apple_scalars:
         description: '追加 Apple Silicon 的 UTF-16 跨语言内核实验'
         type: boolean
@@ -59,7 +59,7 @@ jobs:
           retention-days: 14
 
   preview:
-    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel'
+    if: github.event_name == 'workflow_dispatch' && inputs.preview != 'engine' && inputs.preview != 'compare13' && inputs.preview != 'window-intel' && inputs.preview != 'spotlight-control'
     runs-on: macos-26
     timeout-minutes: 14
     steps:
@@ -255,3 +255,8 @@ jobs:
             ${{ runner.temp }}/mac-gui26/*.png
             ${{ runner.temp }}/mac-gui26/source.sha
             ${{ runner.temp }}/mac-gui26/result.json
+  spotlight-control:
+    if: github.event_name == 'workflow_dispatch' && inputs.preview == 'spotlight-control'
+    uses: ./.github/workflows/native-spotlight.yml
+    with:
+      intel_control: true

@@ -102,7 +102,7 @@ struct NativeSpotlightTest {
         mark("UNVERIFIED: kernel exit watch was not armed")
         throw CheckFailure.unavailable
     }
-    private static func markSession() {
+    private static func markSession() throws {
         let session=CGSessionCopyCurrentDictionary() as? [String:Any]
         let console=session?[kCGSessionOnConsoleKey as String] as? Bool
         let same=(session?[kCGSessionUserIDKey as String] as? NSNumber).map{$0.uint32Value==getuid()}
@@ -110,6 +110,12 @@ struct NativeSpotlightTest {
         let onConsole=console.map{$0 ? "yes":"no"} ?? "unknown"
         let uidMatch=same.map{$0 ? "yes":"no"} ?? "unknown"
         mark("SESSION: gui=\(gui) on-console=\(onConsole) uid-match=\(uidMatch)")
+        // The two hosted LaunchServices legs must prove their own session
+        // before the real fixture can construct or write a protected index.
+        guard session != nil, console == true, same == true else {
+            mark("UNVERIFIED: matching GUI console session required")
+            throw CheckFailure.unavailable
+        }
     }
     @MainActor private final class LaunchState {var began=false}
     @MainActor static func main() {
@@ -129,7 +135,7 @@ struct NativeSpotlightTest {
                 mark("BEGIN: AppKit launch finished")
                 do {
                     if let proof {
-                        markSession()
+                        try markSession()
                         try await awaitLaunchGate(proof)
                         if CommandLine.arguments.contains("--watch-exit-probe") {
                             mark("PROBE: expected normal exit 7");exit(7)
