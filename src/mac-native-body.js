@@ -88,7 +88,14 @@ function current(s){
   !previewSync.imePending&&!previewSync.composing(field)&&previewSync.read(field)===s.source&&field.value===s.source;
 }
 function release(s){
- if(active===s){active=null;s.button.disabled=false}
+ if(active!==s)return;
+ active=null;
+ s.button.disabled=false;
+ if(s.sideButton)s.sideButton.disabled=false;
+ if(s.side){
+  document.documentElement.classList.remove('nativeBodySide');
+  schedulePreviewView(true);
+ }
 }
 // Avoid synchronous storage reads on each keystroke. A concurrent write in
 // another window invalidates this session; checkWriter also runs at save/exit.
@@ -96,13 +103,16 @@ globalThis.addEventListener('storage',()=>{
  if(active&&!writing(active.kind))active.displaced=true;
 });
 const entries=new Map();
-async function openCurrent(){
+async function openCurrent(side=false){
  const other=projectUI.active;
- const {field,button}=entries.get(other);
+ const {field,button,sideButton}=entries.get(other);
  if(active||dispatchHub.active||letterGuide.active||filing.printing||
     document.querySelector('dialog[open],.tplBox[open]'))return false;
  if(!editing(field,other)||!field.getClientRects().length){
   notify('请在支持纯文本正文的可编辑文稿中打开原生编辑。');return false;
+ }
+ if(side&&(!sideButton||innerWidth<=760||document.documentElement.classList.contains('macPaperOnly'))){
+  notify('当前显示区域不适合分栏，请使用原生编辑窗口。');return false;
  }
  if(!ready(true))return false;
  if(activeSaves||globalThis.letterVault?.busy){notify('请等当前保存或恢复完成后再编辑。');return false}
@@ -121,10 +131,15 @@ async function openCurrent(){
     source.length>50000||/[\r\u0000]|[\ud800-\udfff]/u.test(source)){
   notify('正文超长或含不支持的字符，请继续在原输入框编辑。');return false;
  }
- const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source,field,other,button,kind};
+ const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source,field,other,button,sideButton,kind,side};
  button.disabled=true;
+ if(sideButton)sideButton.disabled=true;
  try{
-  const ok=await bridge.postMessage({key:'open',id:s.id,text:source,start,count});
+  if(side){
+   document.documentElement.classList.add('nativeBodySide');
+   schedulePreviewView(true);
+  }
+  const ok=await bridge.postMessage({key:side?'openSide':'open',id:s.id,text:source,start,count});
   if(ok!==true)throw Error();
   return active===s;
  }catch(_){
@@ -189,10 +204,25 @@ for(const other of [false,true]){
  button.title='在 Mac 原生输入框中编辑纯文本正文（⌥⌘E），预览和草稿随确认的文字更新';
  button.setAttribute('aria-keyshortcuts','Alt+Meta+E');
  button.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
- entries.set(other,{field,button});
  button.addEventListener('click',()=>projectUI.active===other&&openCurrent());
  // Completion panels may also be inserted immediately after the textarea.
- $(other?'docCount':'count').before(button);
+ const counter=$(other?'docCount':'count');
+ let sideButton=null;
+ if(document.documentElement?.classList.contains('macOffice')&&globalThis.webkit.messageHandlers.letterDesktop){
+  sideButton=document.createElement('button');
+  sideButton.type='button';
+  sideButton.className='link nativeSideButton';
+  sideButton.id=other?'nativeDocBodySide':'nativeBodySide';
+  sideButton.textContent='分栏编辑';
+  sideButton.title='左侧原生输入，右侧查看排版；完成后返回表单';
+  sideButton.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
+  sideButton.addEventListener('click',()=>projectUI.active===other&&openCurrent(true));
+  const modes=document.createElement('span');
+  modes.className='nativeBodyModes';
+  modes.append(sideButton,button);
+  counter.before(modes);
+ }else counter.before(button);
+ entries.set(other,{field,button,sideButton});
 }
 Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,finish,detach})});
 })();

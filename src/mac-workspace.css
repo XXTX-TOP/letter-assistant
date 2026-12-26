@@ -26,3 +26,11 @@
 @media(max-width:760px){
  .macOffice body main,.macOffice.narrowRail body main{grid-template-columns:minmax(0,1fr)}
 }
+/* Keep the same A4 renderer visible alongside the native input sheet. */
+.macOffice .nativeBodyModes{display:inline-flex;align-items:center;gap:9px;white-space:nowrap}
+.macOffice .sublabel:has(.nativeBodyModes){flex-wrap:wrap}
+.macOffice .sublabel:has(.nativeBodyModes)>span:first-child{flex:1 1 95px}
+.macOffice .nativeSideButton{font-weight:600}
+:root.macOffice.nativeBodySide body main{grid-template-columns:0 420px minmax(0,1fr)}
+.macOffice.nativeBodySide .editor,.macOffice.nativeBodySide .byline{visibility:hidden}
+@media(max-width:760px){.macOffice .nativeSideButton{display:none}}

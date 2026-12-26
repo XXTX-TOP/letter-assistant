@@ -497,6 +497,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var approvedClose=false
     private var closingProof=false
     private var closeTimeout: Timer?
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        nativeBody?.attachment(for: sheet, in: window, proposed: rect) ?? rect
+    }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
         if nativeBody?.presented == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}

@@ -86,6 +86,42 @@ try{
  await run('done');await wait(()=>native('closed'),'close');
  check(!button.disabled&&field.selectionStart===6&&field.selectionEnd===6&&document.activeElement===field,'restored web caret');
  check(!leaked&&changes.join('|')===[next,original,next,'甲𠮷新一乙','甲𠮷新一二乙'].join('|'),'revision history');
+ // Compare the actual sheet frame in the disposable Mac desktop with
+ // the real A4 pane in WebKit. A passing text assertion alone cannot prove
+ // that the user can see the result on the right.
+ report.sideBySide=[];
+ async function openSide(other){
+  const opener=$(other?'nativeDocBodySide':'nativeBodySide');
+  const plain=other?$('nativeDocBodyOpen'):button;
+  check(opener&&opener.getClientRects().length&&!opener.disabled,'missing side entry');
+  opener.click();
+  await wait(()=>opener.disabled&&plain.disabled,'side session');
+  await pause(450);
+  await run('ready');
+  const box=await native('side-frame');
+  const view=document.querySelector('main .view').getBoundingClientRect();
+  const work={...box,previewLeft:view.left,previewWidth:view.width,webWidth:innerWidth};
+  report.sideBySide.push(work);
+  check(Math.abs(box.width-innerWidth)<2&&box.left>=0&&box.right<=view.left&&
+        box.right-box.left>=380&&box.bottom>=-1&&box.input&&box.controls&&
+        view.width>=300&&view.right<=innerWidth+1,'side overlap '+JSON.stringify(work));
+  check(!await globalThis.letterNativeBody.openCurrent(),'second editor during side session');
+  return async()=>{
+   await run('done');await wait(()=>native('closed'),'side close');
+   check(!plain.disabled&&!opener.disabled&&!document.documentElement.classList.contains('nativeBodySide'),
+         'side session not released');
+  };
+ }
+ load();
+ const closeLetter=await openSide(false),rev=revision;
+ await run('mark');await run('find-marked');await pause(280);
+ check(!leaked&&field.value===original&&revision===rev,'side preedit leaked');
+ await run('commit');
+ await wait(async()=>{const s=await native('sync');return s.n===1&&s.settled&&!s.blocked&&
+    painted(next)&&saved(next)&&revision===rev+1},'side confirmed preview and autosave');
+ await closeLetter();
+ check(document.activeElement===field&&field.selectionStart===4&&field.selectionEnd===4,'side caret');
+ report.phases.push('side letter synced and visible');
  // A sheet must refuse to overwrite an independently changed document.
  load();await open();
  field.value='已切换的合成稿';field.dispatchEvent(new Event('input',{bubbles:true}));
@@ -131,6 +167,19 @@ try{
  await run('done');await wait(()=>native('closed'),'close announcement');
  check(!docButton.disabled&&document.activeElement===doc&&doc.selectionStart===4&&doc.selectionEnd===4,'announcement caret');
  report.phases.push('announcement saved, restored selection, letter intact');
+ await run('side-size');
+ await wait(()=>innerWidth===840,'narrow desktop');
+ change(doc,original);doc.focus();doc.setSelectionRange(3,5);
+ const closeDoc=await openSide(true),prior=projectUI.stamp;
+ await run('mark');await run('cancel');await run('mark');await run('commit');
+ await wait(async()=>{const s=await native('sync');return s.n===1&&s.settled&&!s.blocked&&visible(next)&&
+    docSaved()?.body===next&&doc.value===next&&projectUI.stamp===prior+1},'side announcement');
+ await run('undo');
+ await wait(async()=>{const s=await native('sync');return s.n===2&&s.settled&&visible(original)&&
+    docSaved()?.body===original&&doc.value===original&&projectUI.stamp===prior+2},'side announcement undo');
+ await closeDoc();
+ check(getDraft().body==='已切换的合成稿'&&revision===before,'side announcement touched letter');
+ report.phases.push('side announcement synced, undone and isolated');
  // Force the production page-loss hook without navigating this test driver.
  // Do not detach a session with the same numeric id from a replacement page.
  change(doc,original);

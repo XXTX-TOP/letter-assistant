@@ -3,10 +3,16 @@
 import Cocoa
 import WebKit
 
-@main @MainActor final class PreviewProbe: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
+@main @MainActor final class PreviewProbe: NSObject, WKNavigationDelegate, WKScriptMessageHandler, NSWindowDelegate {
     private let start = ProcessInfo.processInfo.systemUptime
     private var browser: WKWebView!
     private var window: NSWindow?
+    #if LETTER_BODY_PROOF
+    private var bodyBridge: NativeBodyBridge?
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        bodyBridge?.attachment(for: sheet, in: window, proposed: rect) ?? rect
+    }
+    #endif
     // The hosted input probe talks only to the responder in this disposable
     // WKWebView. Never synthesize system events, activate another process, or
     // register an input bridge in the desktop product or a local test run.
@@ -76,6 +82,7 @@ import WebKit
         #if LETTER_BODY_PROOF
         let bridge = NativeBodyBridge(page: page)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "nativeBody")
+        bodyBridge = bridge
         let driver = NativeBodyProof(bridge)
         config.userContentController.addScriptMessageHandler(driver, contentWorld: .page, name: "fixtureBody")
         let frame = NSRect(x: 0, y: 0, width: 1120, height: 748)
@@ -100,6 +107,9 @@ import WebKit
             window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
             #endif
             window?.contentView = browser
+            #if LETTER_BODY_PROOF
+            window?.delegate = self
+            #endif
             if inputProbe || window?.styleMask.contains(.titled) == true {
                 window?.makeKeyAndOrderFront(nil)
                 window?.makeFirstResponder(browser)

@@ -9,6 +9,17 @@ import WebKit
     private weak var web: WKWebView?
     private var opening: UUID?
     private var sheet: NSPanel?
+    private var side = false
+    // Keep in sync with the reserved column in mac-workspace.css. The web
+    // view may start after an AppKit sidebar, not at the window origin.
+    private static let columnWidth: CGFloat = 420
+
+    func attachment(for panel: NSWindow, in parent: NSWindow, proposed rect: NSRect) -> NSRect {
+        guard side, panel === sheet, let view = host, view.window === parent else { return rect }
+        let bounds = view.convert(view.bounds, to: nil)
+        return NSRect(x: bounds.minX, y: min(bounds.maxY, rect.minY),
+                      width: Self.columnWidth, height: 0)
+    }
     private var input: NativeBodyInput?
     private var finder: NativeBodyFindBar?
     // Created with the sheet, never during routine app startup.
@@ -80,7 +91,9 @@ import WebKit
         guard #available(macOS 14.0, *), !presented, message.name == "nativeBody", message.frameInfo.isMainFrame,
               let view = message.webView, accepts(view), let parent = view.window,
               parent.attachedSheet == nil, parent.isVisible,
-              let body = message.body as? [String: Any], body["key"] as? String == "open",
+              let body = message.body as? [String: Any], let action = body["key"] as? String,
+              action == "open" || (action == "openSide" && view.bounds.width > 760 &&
+                 view.bounds.height >= 360 && view.pageZoom == 1 && view.magnification == 1),
               body.count == 5, let text = body["text"] as? String,
               text.utf16.count <= NativeBodyDelta.bodyLimit, !text.contains("\r"), !text.contains("\0"),
               let info = try? JSONSerialization.data(withJSONObject: body.filter { $0.key != "text" }),
@@ -111,15 +124,17 @@ import WebKit
             guard let self, token == nonce else { return }
             if editor?.failure != nil { stop() } else { status(reason, warning: true) }
         }
+        side = action == "openSide"
         present(editor, in: parent)
         replyHandler(true, nil)
     }
 
     private func present(_ editor: NativeBodyInput, in parent: NSWindow) {
-        let width = min(560, max(400, (parent.contentLayoutRect.width * 0.44).rounded()))
-        let height = min(610, max(300, parent.contentLayoutRect.height - 100))
+        let width = side ? Self.columnWidth - 24 : min(560, max(400, (parent.contentLayoutRect.width * 0.44).rounded()))
+        let height = side ? max(260, min(850, (host?.bounds.height ?? 400) - 56))
+                          : min(610, max(300, parent.contentLayoutRect.height - 100))
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: width, height: height),
-                            styleMask: [.titled, .resizable], backing: .buffered, defer: false)
+                            styleMask: side ? [.titled] : [.titled, .resizable], backing: .buffered, defer: false)
         panel.title = "编辑正文"
         panel.isReleasedWhenClosed = false
         panel.hidesOnDeactivate = false
@@ -325,6 +340,7 @@ import WebKit
         input?.endSession()
         if let sheet { sheet.sheetParent?.endSheet(sheet) }
         sheet = nil
+        side = false
         web?.window?.makeFirstResponder(web)
         input = nil
         web = nil

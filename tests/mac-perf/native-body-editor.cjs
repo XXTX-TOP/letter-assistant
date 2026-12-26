@@ -30,6 +30,7 @@ const path=require('node:path');
    assert.deepEqual(await p.evaluate(()=>[!!window.letterNativeBody,
     document.querySelectorAll('#nativeBodyOpen,#nativeDocBodyOpen').length]),[expected,expected?2:0]);
    assert.deepEqual(failures,[]);
+   assert.equal(await p.locator('#nativeBodySide,#nativeDocBodySide').count(),expected?2:0);
    if(!expected){await p.close();continue}
    await p.evaluate(()=>{
     restore({...defaults(),subject:'原生输入复验',to:'单位甲',org:'单位乙',body:'甲𠮷旧稿乙',embed:false});
@@ -73,11 +74,37 @@ const path=require('node:path');
    assert(!await edit(3));
    assert(await p.evaluate(()=>letterNativeBody.detach(3)));
    assert.equal(await doc.inputValue(),'甲𠮷新稿乙');
+   const side=p.locator('#nativeDocBodySide');
+   await p.setViewportSize({width:740,height:640});
+   assert(!await side.isVisible());
+   assert(!await p.evaluate(()=>letterNativeBody.openCurrent(true)));
+   assert.equal(await p.evaluate(()=>window.opens.length),3);
+   await p.setViewportSize({width:840,height:640});
+   await doc.fill('甲𠮷旧稿乙');
+   await select(doc);
+   await side.click();
+   assert.deepEqual(await p.evaluate(()=>window.opens.at(-1)),{key:'openSide',id:4,text:'甲𠮷旧稿乙',start:3,count:2});
+   assert.deepEqual(await p.evaluate(()=>[document.querySelector('main .view').getBoundingClientRect().left,
+    $('nativeDocBodyOpen').disabled,$('nativeDocBodySide').disabled]),[420,true,true]);
+   assert(await edit(4));await saved(true);
+   assert(await finish(4));
+   assert(await side.isEnabled());
+   assert(await doc.isVisible());
+   await select(doc);
+   assert.deepEqual(await p.evaluate(async()=>{
+    const handler=webkit.messageHandlers.nativeBody,post=handler.postMessage;
+    handler.postMessage=()=>Promise.resolve(false);
+    try{
+     return [await letterNativeBody.openCurrent(true),document.documentElement.classList.contains('nativeBodySide'),
+             $('nativeDocBodyOpen').disabled,$('nativeDocBodySide').disabled];
+    }finally{handler.postMessage=post}
+   }),[false,false,false,false]);
    await select(doc);await p.evaluate(()=>formatUI.command('bold'));
    const ranges=await p.evaluate(()=>projectUI.get().marks?.body);
    assert(ranges?.length);
    await p.click('#nativeDocBodyOpen');
-   assert.equal(await p.evaluate(()=>window.opens.length),3);
+   await side.click();
+   assert.equal(await p.evaluate(()=>window.opens.length),4);
    assert.deepEqual(await p.evaluate(()=>projectUI.get().marks.body),ranges);
    assert.equal(await body.inputValue(),'甲𠮷新乙');
    assert.deepEqual(failures,[]);

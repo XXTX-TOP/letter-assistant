@@ -32,6 +32,12 @@ import WebKit
             replyHandler(true, nil)
             return
         }
+        if operation == "side-size" {
+            guard !bridge.presented else { replyHandler(false, nil); return }
+            parent.setContentSize(NSSize(width: 840, height: 630))
+            replyHandler(true, nil)
+            return
+        }
         if operation == "closed" {
             replyHandler(!bridge.presented && parent.attachedSheet == nil, nil)
             return
@@ -82,6 +88,15 @@ import WebKit
             replyHandler(["ms": duration, "exact": input.failure == nil && !input.hasMarkedText()], nil)
             return
         #endif
+        case "side-frame":
+            let viewport = parent.convertToScreen(web.convert(web.bounds, to: nil))
+            let left = panel.frame.minX - viewport.minX
+            let right = panel.frame.maxX - viewport.minX
+            replyHandler(["left": left, "right": right, "width": viewport.width,
+                          "height": panel.frame.height, "bottom": panel.frame.minY - viewport.minY,
+                          "input": panel.firstResponder === input,
+                          "controls": trailing(find.show) && trailing(bridge.fixtureDoneButton)], nil)
+            return
         case "ready":
             ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
                  input.selectedRange() == selected && input.canLeave && !history.canUndo &&
