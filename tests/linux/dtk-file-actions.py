@@ -16,7 +16,7 @@ def exercise(api):
             or not re.fullmatch(r':[0-9]+', os.environ.get('DISPLAY', ''))):
         raise RuntimeError('requires the isolated DTK desktop test')
 
-    _check_actions(api)
+    return _check_actions(api)
 
 
 def _check_actions(api):
@@ -25,10 +25,11 @@ def _check_actions(api):
     paste, copied, click = api['paste'], api['copied'], api['click']
     original, revision = home / 'vm-test.ladraft', home / 'vm-revision.ladraft'
     cancelled, broken = home / 'vm-cancelled.ladraft', home / 'vm-broken.ladraft'
+    recovery = home / 'vm-recovered.ladraft'
     saved = {p: p.read_bytes() for p in (original, revision)}
     doc = json.loads(saved[revision])
     marker = '【未保存的校对】'
-    if saved[original] == saved[revision] or cancelled.exists():
+    if saved[original] == saved[revision] or cancelled.exists() or recovery.exists():
         raise AssertionError('expected the original and its distinct revision')
 
     def active(title=None):
@@ -43,14 +44,14 @@ def _check_actions(api):
         except subprocess.CalledProcessError:
             return False
 
-    def check(dirty):
-        expected = ('• ' if dirty else '') + revision.name
+    def check(dirty, path=revision):
+        expected = ('• ' if dirty else '') + path.name
         wait('revision and modification indicator', lambda: x('getwindowname', window).startswith(expected))
         if any(p.read_bytes() != data for p, data in saved.items()):
             raise AssertionError('file action changed an existing draft')
         if set(home.glob('*.ladraft')) != files or any(home.glob('.la-*')):
             raise AssertionError('unexpected saved copy or staging file')
-        body = doc['body'] + (marker if dirty else '')
+        body = doc['body'] + (marker if dirty or path == recovery else '')
         key('alt+t')
         copied(doc['title'])
         key('alt+b')
@@ -100,5 +101,23 @@ def _check_actions(api):
     check(True)
     key('alt+b', 'ctrl+z')
     check(False)
+    # Exercise the real save/open dialogs, then let the driver close the
+    # process and reopen the exact same bytes in another instance.
+    key('alt+b', 'ctrl+End')
+    paste(marker)
+    api['dialog']('ctrl+s', recovery)
+    wait('save after failed open', recovery.is_file)
+    saved[recovery] = recovery.read_bytes()
+    files.add(recovery)
+    if json.loads(saved[recovery]) != dict(doc, body=doc['body'] + marker):
+        raise AssertionError('post-error save changed the edited document')
+    key('ctrl+n')
+    wait('clear edited copy', lambda: '新草稿' in x('getwindowname', window))
+    api['dialog']('ctrl+o', recovery)
+    check(False, recovery)
+    api['dialog']('ctrl+o', revision)
+    check(False)
     broken.unlink()
+    print('PASS after three rejected actions, edited copy saved and reopened, originals intact')
     print('PASS editor remains usable, revision restored and clean')
+    return saved[recovery]

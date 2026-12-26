@@ -304,26 +304,55 @@ def exercise():
     print('PASS edit reopened file, save a revision, original bytes unchanged and revision reloaded')
 
 
-def run_window(part, originals=None):
+def verify_restarted_copy(raw):
+    path = HOME / 'vm-recovered.ladraft'
+    if not raw or path.is_symlink() or path.read_bytes() != raw:
+        raise AssertionError('saved copy changed at process exit')
+    doc = json.loads(raw)
+    dialog('ctrl+o', path)
+    wait_for('saved copy in fresh instance', lambda: x('getwindowname', window).startswith(path.name))
+    key('alt+t')
+    copied(doc['title'])
+    key('alt+b')
+    copied(doc['body'])
+    click(.75, .55)
+    copied(doc['body'])
+    click(.84, .64)
+    frame('restart-recovered')
+    if path.read_bytes() != raw or any(HOME.glob('.la-*')):
+        raise AssertionError('reopen wrote the copy or left a staging file')
+
+
+def run_window(part, originals=None, recovery=None):
     global app
     print('X11 exercise', part)
     app = sp.Popen([sys.argv[1]], cwd=HOME)
     try:
         map_window()
         run('fcitx5-remote', '-c')
+        result = None
         if part == 'baseline':
             exercise()
+        elif part == 'restart':
+            verify_restarted_copy(recovery)
         else:
             revision = HOME / 'vm-revision.ladraft'
             dialog('ctrl+o', revision)
             wait_for('clean revision', lambda: revision.name in x('getwindowname', window))
             actions = Path(__file__).with_name(f'dtk-{part}-actions.py')
-            runpy.run_path(str(actions))['exercise'](globals())
+            result = runpy.run_path(str(actions))['exercise'](globals())
         key('alt+F4')
         if app.wait(timeout=5) != 0:
             raise RuntimeError('unclean window close')
         if originals and any(path.read_bytes() != data for path, data in originals.items()):
             raise AssertionError('an original was modified by ' + part)
+        if part == 'restart':
+            path = HOME / 'vm-recovered.ladraft'
+            if path.read_bytes() != recovery:
+                raise AssertionError('closing fresh editor changed recovered copy')
+            path.unlink()
+            print('PASS new process reopened edited copy, exact title, body, preview and original file bytes')
+        return result
     except Exception:
         frame('failure-' + part)
         sp.run(['xwininfo', '-root', '-tree'], timeout=3)
@@ -348,7 +377,9 @@ if __name__ == '__main__':
         failures = []
         for part in ('preedit', 'body', 'file', 'window'):
             try:
-                run_window(part, originals)
+                result = run_window(part, originals)
+                if part == 'file':
+                    run_window('restart', originals, result)
             except Exception:
                 failures.append(part)
                 traceback.print_exc()

@@ -75,7 +75,7 @@ jobs:
                   compose-{title,body}-{zhong,guo,commit}
                   body-{cancel,replace}-{before,pending,after}
                   save-cancel save-exists open-broken actions-hidden actions-confirm actions-reopened
-                  failure-{baseline,preedit,body,file,window})
+                  restart-recovered failure-{baseline,preedit,body,file,window,restart})
           for label in "${labels[@]}"; do
             for scale in 1 2; do
               file="$RUNNER_TEMP/dtk-ui/$label-${scale}x.png"
