@@ -93,6 +93,29 @@ def verify(path, draft, root):
         return len(positions)
 
 
+def filename_edit(chain):
+    """Identify the filename control, never a search box or address bar."""
+    if not chain or chain[0][0] != 'edit':
+        return False
+    # Old Common Dialog: edt1 or a child of cmb13. Vista Shell save dialog:
+    # a DirectUI FileNameControlHost; combo and its host both have ID zero.
+    if chain[0][1] == 1152 or any(kind in ('combobox', 'comboboxex32') and key == 1148
+                                   for kind, key in chain[1:]):
+        return True
+    return chain == [('edit', 1001), ('combobox', 0), ('floatnotifysink', 0),
+                     ('directuihwnd', 0), ('duiviewwndclassname', 0)]
+
+
+def check_filename_edit():
+    shell = [('edit', 1001), ('combobox', 0), ('floatnotifysink', 0),
+             ('directuihwnd', 0), ('duiviewwndclassname', 0)]
+    require(filename_edit(shell) and filename_edit([('edit', 1152)])
+            and filename_edit([('edit', 1001), ('combobox', 1148)]), 'Missing file dialog type')
+    for chain in ([], shell[:2], shell[:-1], shell[:2]+[('searcheditboxwrapperclass', 0)],
+                  shell[:2]+[('address band root', 0)], [('edit', 1001), ('search box', 0)]):
+        require(not filename_edit(chain), 'Ambiguous control accepted as a filename')
+
+
 class Editor:
     """Inspect this instance only, including its Shell-owned UI threads. Dialog controls must belong to the same PID."""
     def __init__(self, exe, folder):
@@ -188,15 +211,18 @@ class Editor:
             ok, cancel = (self.user.GetDlgItem(h, i) for i in (1, 2))
             if not self.visible(ok) or not self.ready(cancel):
                 continue
-            # Explorer-style file name combo cmb13 or classic edt1.
+            candidates = []
             for edit in self.windows(h):
                 if self.cls(edit) != 'edit' or not self.ready(edit):
                     continue
-                parent = edit
-                while parent and parent != h and self.owned(parent):
-                    if self.user.GetDlgCtrlID(parent) in (1148, 1152):
-                        return h, edit, ok, cancel
+                parent, chain = edit, []
+                while parent and parent != h and self.owned(parent) and len(chain) < 12:
+                    chain.append((self.cls(parent), self.user.GetDlgCtrlID(parent)))
                     parent = self.user.GetParent(parent)
+                if parent == h and filename_edit(chain):
+                    candidates.append(edit)
+            if len(candidates) == 1:
+                return h, candidates[0], ok, cancel
         return None
 
     def diagnose(self, key):
@@ -300,6 +326,7 @@ def run_case(exe, folder, name, draft, pages):
 
 
 def main():
+    check_filename_edit()
     require(sys.platform == 'win32' and os.getenv('GITHUB_ACTIONS') == 'true'
             and os.getenv('RUNNER_ENVIRONMENT') == 'github-hosted', 'Requires GitHub-hosted Windows')
     exe = Path(os.environ['LOCALAPPDATA']) / 'Programs/XXTX-Letter-Native/LetterNative.exe'
