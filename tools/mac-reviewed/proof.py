@@ -111,7 +111,9 @@ else: raise SystemExit(3)""", negative.name)
         stage("preview variant", "/usr/bin/xcrun","swiftc","-parse-as-library",
               "-target","arm64-apple-macos13.0","-module-name","LetterIntentsPreview",
               "-D","LETTER_APP_INTENTS_PREVIEW","-module-cache-path",str(base/"modules"),
-              "-framework","Cocoa","-framework","WebKit",*names,"-o","one",seconds=360)
+              "-framework","Cocoa","-framework","WebKit",
+              *(["-lsqlite3"] if "packaging/NativeFilingSQLite.swift" in names else []),
+              *names,"-o","one",seconds=360)
         stage("preview architecture","/usr/bin/lipo","-archs","one",marker="arm64")
         return
     if case.startswith("compile"):
@@ -135,7 +137,7 @@ else: raise SystemExit(3)""", negative.name)
     args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0",
             "-D","LETTER_TEST_FIXTURES","-module-cache-path",str(base/"modules")]
     inputs = []
-    if case in ("consent70","consent105"):
+    if case in ("consent70","consent105","consentcombo"):
         args+=["-D","LETTER_DISABLE_FOUNDATION_MODELS","-framework","Cocoa","-framework","WebKit",
                "packaging/NativeAI.swift","packaging/NativeModelManager.swift","tests/ModelRuntimeConsentTest.swift"]
         token="PASS 6 runtime decisions, 1 stub preparation, no network or model"
@@ -226,7 +228,7 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in ('compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile49', 'compile53', 'compile61', 'compile70', 'compile72', 'compile74', 'compile87', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
+    assert case in ('compile105', 'compile112', 'compile37', 'compile39', 'compile43', 'compile44', 'compile45', 'compile49', 'compile53', 'compile61', 'compile70', 'compile72', 'compile74', 'compile87', 'compilecombo', 'compileintents', 'consent105', 'consent70', 'consentcombo', 'context56', 'context66', 'context72', 'context87', 'context92', 'context98', 'intent', 'kimi70', 'language', 'metadata', 'pdf', 'policy', 'policy74', 'semantic', 'speech', 'sqlite', 'vision') and case in lock
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
