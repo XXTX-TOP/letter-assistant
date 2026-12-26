@@ -123,7 +123,13 @@ public:
         togglePreview = tool(QStringLiteral("预览"), QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_P));
         togglePreview->setCheckable(true);
         togglePreview->setChecked(true);
-        connect(togglePreview, &QAction::toggled, preview, &QWidget::setVisible);
+        connect(togglePreview, &QAction::toggled, this, [this](bool visible) {
+            // Hiding a focused preview makes Qt tab to New. Resume editing at
+            // the body selection, without stealing focus from the title.
+            if (!visible && preview->isAncestorOf(focusWidget()))
+                body->setFocus(Qt::OtherFocusReason);
+            preview->setVisible(visible);
+        });
         connect(newDraft, &QAction::triggered, this, [this] { changeDocument(false); });
         connect(openDraft, &QAction::triggered, this, [this] { changeDocument(true); });
         connect(saveCopy, &QAction::triggered, this, [this] {

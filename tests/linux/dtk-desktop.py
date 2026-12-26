@@ -2,6 +2,7 @@
 import json
 import os
 import re
+import runpy
 import subprocess as sp
 import sys
 import time
@@ -241,6 +242,10 @@ if __name__ == '__main__':
     app = sp.Popen([sys.argv[1]], cwd=HOME)
     try:
         exercise()
+        for part in ('body', 'file', 'window'):
+            print('X11 exercise', part)
+            actions = Path(__file__).with_name(f'dtk-{part}-actions.py')
+            runpy.run_path(str(actions))['exercise'](globals())
         key('alt+F4')
         if app.wait(timeout=5) != 0:
             raise RuntimeError('unclean window close')

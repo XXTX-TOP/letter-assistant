@@ -53,7 +53,7 @@ run_case() {
             export XDG_CACHE_HOME="$private/cache" XDG_STATE_HOME="$private/state"
             export QT_QPA_PLATFORM=xcb QT_SCALE_FACTOR="$scale" QT_X11_NO_MITSHM=1
             export LIBGL_ALWAYS_SOFTWARE=1
-            timeout 70s xvfb-run -a -s "-screen 0 $((1280*scale))x$((800*scale))x24 -nolisten tcp" \
+            timeout 180s xvfb-run -a -s "-screen 0 $((1280*scale))x$((800*scale))x24 -nolisten tcp" \
                 dbus-run-session -- bash tests/linux/dtk-desktop.sh "$work/compiled/letter-dtk-editor" ;;
         *) exit 2 ;;
     esac
