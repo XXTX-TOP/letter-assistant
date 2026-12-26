@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-letter-assistant-letter">
+    <comment>Letter Assistant native letter draft</comment>
+    <comment xml:lang="zh_CN">工作联系函助手原生函件草稿</comment>
+    <glob pattern="*.laletter" case-sensitive="true"/>
+  </mime-type>
+</mime-info>

@@ -47,4 +47,8 @@ done
 kill -0 "$ime" "$wm"
 owns_input_bus
 export QT_IM_MODULE=fcitx XMODIFIERS=@im=fcitx
-python3 -IBu tests/linux/dtk-desktop.py "$1"
+case "${2:-draft}" in
+    draft) python3 -IBu tests/linux/dtk-desktop.py "$1" ;;
+    letter) python3 -IBu tests/linux/dtk-letter-actions.py "$1" ;;
+    *) exit 64 ;;
+esac

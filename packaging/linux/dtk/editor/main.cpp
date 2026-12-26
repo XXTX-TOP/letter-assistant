@@ -41,60 +41,13 @@
 #include "draft-file.h"
 #include "body-preview.h"
 #include "body-preview-check.h"
+#include "letter-form.h"
 
 static_assert((DTK_VERSION >> 24) == 6 && (QT_VERSION >> 16) == 6, "Requires DTK6 and Qt6");
 namespace DtkUi = DTK_WIDGET_NAMESPACE;
 
 namespace {
-class TitleEdit final : public QLineEdit {
-public:
-    explicit TitleEdit(QWidget *parent) : QLineEdit(parent) {
-        const auto reset = [this] {
-            if (!receiving) {
-                anchor = -1;
-                composing = false;
-            }
-        };
-        connect(this, &QLineEdit::textChanged, this, reset);
-        connect(this, &QLineEdit::cursorPositionChanged, this, reset);
-    }
-    bool composing = false;
-
-protected:
-    void inputMethodEvent(QInputMethodEvent *event) override {
-        QScopedValueRollback<bool> inside(receiving, true);
-        const bool pending = !event->preeditString().isEmpty();
-        const bool replace = !event->commitString().isEmpty() || event->replacementLength() != 0;
-        // QLineEdit deletes its selection on preedit, even if the candidate
-        // is cancelled. Collapse it first and replace only on actual commit.
-        if (pending && !replace && hasSelectedText()) {
-            caret = cursorPosition();
-            anchor = caret == selectionStart() ? selectionEnd() : selectionStart();
-            const int start = selectionStart();
-            deselect();
-            setCursorPosition(start);
-        } else if (replace) {
-            restoreSelection();
-        }
-        composing = pending;
-        QLineEdit::inputMethodEvent(event);
-        if (!pending) restoreSelection();
-    }
-    void focusOutEvent(QFocusEvent *event) override {
-        QLineEdit::focusOutEvent(event);
-        composing = false;
-        restoreSelection();
-    }
-
-private:
-    int anchor = -1, caret = 0;
-    bool receiving = false;
-
-    void restoreSelection() {
-        const int start = std::exchange(anchor, -1);
-        if (start >= 0) setSelection(start, caret - start);
-    }
-};
+using TitleEdit = ContactLetter::LineEdit;
 
 // File managers pass one absolute local file (%f). Do not normalize through
 // symlinks or collapse ".."; the file layer checks every path component.
@@ -330,6 +283,12 @@ private:
         auto *bar = titlebar();
         auto *menu = bar->menu();
         menu->addAction(newDraft);
+        auto *letter = tool(QStringLiteral("新建工作联系函"),
+                            QKeySequence(Qt::CTRL | Qt::SHIFT | Qt::Key_N));
+        menu->addAction(letter);
+        connect(letter, &QAction::triggered, this, [this] {
+            if (ready()) ContactLetter::launch();
+        });
         menu->addAction(openDraft);
         menu->addAction(saveCopy);
         menu->addSeparator();
@@ -832,7 +791,8 @@ public:
     }
 };
 
-int start(char *program, const QString &testRoot = {}, const QString &initial = {}) {
+int start(char *program, const QString &testRoot = {}, const QString &initial = {},
+          bool letterMode = false) {
     int argc = 1;
     char *argv[] = {program, nullptr};
     DtkUi::DApplication app(argc, argv);
@@ -849,7 +809,12 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
     if (!testRoot.isEmpty()) {
         if (app.platformName() != QStringLiteral("offscreen")) return 2;
         WindowCheck window;
-        return window.run(testRoot);
+        if (const int result = window.run(testRoot)) return result;
+        return ContactLetter::selfTest(testRoot);
+    }
+    if (letterMode) {
+        ContactLetter::launch(initial);
+        return app.exec();
     }
     EditorWindow window;
     window.show();
@@ -862,9 +827,12 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
 
 int main(int argc, char **argv) {
     if (argc == 1) return start(argv[0]);
+    if (argc == 2 && std::strcmp(argv[1], "--letter") == 0) return start(argv[0], {}, {}, true);
     if (argc == 2 && argv[1][0] == '/') {
         const auto path = QString::fromUtf8(argv[1]);
-        if (!draftPath(path) || path.toUtf8() != argv[1]) return 2;
+        if (path.toUtf8() != argv[1]) return 2;
+        if (ContactLetter::accepts(path)) return start(argv[0], {}, path, true);
+        if (!draftPath(path)) return 2;
         return start(argv[0], {}, path);
     }
     // No Qt argument forwarding or inherited user profile in test mode.

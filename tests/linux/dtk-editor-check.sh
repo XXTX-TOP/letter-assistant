@@ -25,8 +25,12 @@ python3 -IB "$editor/test-build-editor.py"
 # Report independent failures in a single run. Every failure blocks this job.
 run_case() {
     case "$1" in
-        draft|input)
-            if [[ "$1" == draft ]]; then
+        draft|input|letter-draft|letter-preview)
+            if [[ "$1" == letter-* ]]; then
+                name=$1
+                module=Qt6Core
+                if [[ "$1" == letter-preview ]]; then module=Qt6Widgets; fi
+            elif [[ "$1" == draft ]]; then
                 module=Qt6Core
                 name=draft-file
             else
@@ -43,6 +47,21 @@ run_case() {
             readelf -h -d "$binary" | grep -E 'Machine:|NEEDED'
             sha256sum "$binary"
             sh tests/linux/dtk-editor-window.sh "$binary" ;;
+        package)
+            python3 -IB "$editor/test-package-deb.py" -v
+            binary="$work/compiled/letter-dtk-editor"
+            python3 -IB "$editor/package-deb.py" "$binary" "$work/deb-out"
+            files=("$work"/deb-out/*.deb)
+            test "${#files[@]}" = 1
+            deb=${files[0]}
+            test -f "$deb" && test ! -L "$deb"
+            test "$(dpkg-deb -f "$deb" Architecture)" = "$(dpkg --print-architecture)"
+            dpkg-deb -f "$deb" Package Version Architecture Depends
+            dpkg-deb --contents "$deb"
+            sha256sum "$deb"
+            install -m 644 "$deb" /transfer/
+            sha256sum "$binary" | cut -d' ' -f1 > /transfer/editor.sha
+            chmod 644 /transfer/editor.sha ;;
         wayland)
             python3 -IB tests/linux/dtk-wayland-check.py
             bash tests/linux/dtk-wayland.sh "$work/compiled/letter-dtk-editor" ;;
@@ -62,7 +81,7 @@ run_case() {
     esac
 }
 status=0
-for part in draft input window wayland desktop-1 desktop-2; do
+for part in draft input letter-draft letter-preview window package wayland desktop-1 desktop-2; do
     echo "DTK $part start"
     set +e
     (set -e; run_case "$part")

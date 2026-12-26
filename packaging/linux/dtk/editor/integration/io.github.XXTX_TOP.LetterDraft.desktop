@@ -1,12 +1,20 @@
 [Desktop Entry]
 Type=Application
-Name=Letter Assistant Drafts
-Name[zh_CN]=工作联系函助手 · 草稿
-Comment=Edit and preview the title and body of a local draft
-Comment[zh_CN]=编辑、预览和另存本地草稿的标题与正文
+Name=Letter Assistant (Native Preview)
+Name[zh_CN]=工作联系函助手（原生预览版）
+Comment=Edit local drafts, prepare contact letters and export Word documents
+Comment[zh_CN]=编辑本地草稿，填写工作联系函并导出 Word 文档
+Keywords=letter;draft;preview;
+Keywords[zh_CN]=工作联系函;草稿;预览;
 TryExec=letter-dtk-editor
 Exec=letter-dtk-editor %f
 Icon=accessories-text-editor
 Terminal=false
 Categories=Office;TextEditor;
-MimeType=application/x-letter-assistant-draft;
+MimeType=application/x-letter-assistant-draft;application/x-letter-assistant-letter;
+Actions=NewLetter;
+
+[Desktop Action NewLetter]
+Name=New Contact Letter
+Name[zh_CN]=新建工作联系函
+Exec=letter-dtk-editor --letter

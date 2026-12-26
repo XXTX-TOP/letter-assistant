@@ -59,14 +59,57 @@ jobs:
       - name: Check synthetic draft and attachment contracts
         run: node tests/linux/dtk-samples.cjs
       - name: Compile, run offline checks and drive the native window on private Wayland and X11 desktops
+        id: compile
         run: |
           set -euo pipefail
-          mkdir -m 1733 "$RUNNER_TEMP/dtk-ui"
+          mkdir -m 1733 "$RUNNER_TEMP/dtk-ui" "$RUNNER_TEMP/dtk-pack"
           docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
             --read-only --tmpfs /tmp:exec,nosuid,nodev,mode=1777,size=1400m \
             --mount "type=bind,src=$RUNNER_TEMP/dtk-ui,dst=/evidence" \
+            --mount "type=bind,src=$RUNNER_TEMP/dtk-pack,dst=/transfer" \
             --env RUNNER_ENVIRONMENT --env GITHUB_ACTIONS --user 10001:10001 --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" \
             --workdir /src dtk-sdk:checked /bin/bash tests/linux/dtk-editor-check.sh "$ARCH" "$CPU"
+      - name: Install in clean Deepin 25, drive letter and Word dialogs, reopen, remove offline
+        if: ${{ !cancelled() && steps.compile.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          (
+            cd "$RUNNER_TEMP/dtk-pack"
+            files=(*.deb)
+            test "${#files[@]}" = 1
+            test -f "${files[0]}" && test ! -L "${files[0]}"
+            [[ ${files[0]} =~ ^letter-dtk-editor-preview_[0-9]+\.[0-9]+\.[0-9]+~dtk\.preview\.1_(amd64|arm64)\.deb$ ]]
+            test "${BASH_REMATCH[1]}" = "$ARCH"
+            test -f editor.sha && test ! -L editor.sha
+            test ! -e SHA256SUMS.txt && test ! -L SHA256SUMS.txt
+            sha256sum -- "${files[0]}" > SHA256SUMS.txt
+            cat SHA256SUMS.txt
+          )
+          files=("$RUNNER_TEMP"/dtk-pack/*.deb)
+          sha=$(cut -d' ' -f1 "$RUNNER_TEMP/dtk-pack/SHA256SUMS.txt")
+          elf=$(cat "$RUNNER_TEMP/dtk-pack/editor.sha")
+          [[ $sha =~ ^[a-f0-9]{64}$ && $elf =~ ^[a-f0-9]{64}$ ]]
+          docker create --name runtime "$IMAGE" /bin/bash /tmp/setup-runtime.sh "$ARCH" "$CPU" runtime
+          docker cp /etc/ssl/certs/ca-certificates.crt runtime:/tmp/build-ca.crt
+          docker cp tests/linux/dtk-sdk.sh runtime:/tmp/setup-runtime.sh
+          docker cp "${files[0]}" runtime:/letter-preview.deb
+          docker start --attach runtime
+          test "$(docker inspect -f '{{.State.ExitCode}}' runtime)" = 0
+          docker commit runtime dtk-runtime:checked
+          docker run --rm --network none --security-opt no-new-privileges \
+            --mount "type=bind,src=$RUNNER_TEMP/dtk-ui,dst=/evidence" \
+            --env RUNNER_ENVIRONMENT --env GITHUB_ACTIONS \
+            --mount "type=bind,src=$GITHUB_WORKSPACE,dst=/src,readonly" --workdir /src \
+            dtk-runtime:checked /bin/bash tests/linux/dtk-installed.sh "$ARCH" "$CPU" "$sha" "$elf"
+      - name: Collect only the installed and tested trial package
+        uses: actions/upload-artifact@v4
+        with:
+          name: dtk-preview-${{ matrix.arch }}-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/dtk-pack/*.deb
+            ${{ runner.temp }}/dtk-pack/SHA256SUMS.txt
+          retention-days: 10
+          if-no-files-found: error
       - name: Archive private-display screenshots of synthetic drafts
         if: always()
         run: |
@@ -77,6 +120,8 @@ jobs:
                   compose-{title,body}-{zhong,guo,commit}
                   body-{cancel,replace}-{before,pending,after}
                   save-cancel save-exists open-broken dde-menu actions-hidden actions-confirm actions-reopened
+                  letter-{empty,preview,repaint,hidden,exported,reopened,restarted,standalone,blank-blocked,failure}
+                  letter-{cancel,protected}-{laletter,docx}
                   restart-recovered failure-{baseline,preedit,body,file,window,restart})
           for label in "${labels[@]}"; do
             for scale in 1 2; do

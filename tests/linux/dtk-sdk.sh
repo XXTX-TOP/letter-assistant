@@ -17,15 +17,28 @@ opts=(-o Dir::Etc::sourcelist=/tmp/sdk.list -o Dir::Etc::sourceparts=-
       -o Acquire::AllowInsecureRepositories=false -o APT::Get::AllowUnauthenticated=false
       -o APT::Update::Error-Mode=any)
 mkdir -p /tmp/dtk-indices/partial
-packages=(python3 g++ pkg-config binutils libdtk6widget-dev libdtk6gui-dev libdtk6core-dev
-          qt6-base-dev qt6-qpa-plugins fonts-noto-cjk fonts-noto-color-emoji fonts-dejavu-core libxcb-cursor0
-          weston qt6-wayland xvfb xauth openbox xdotool xclip x11-utils dbus-daemon passwd
+packages=(python3 fonts-noto-cjk fonts-noto-color-emoji fonts-dejavu-core
+          xvfb xauth openbox xdotool xclip x11-utils dbus-daemon passwd util-linux
           python3-xlib python3-pil fcitx5 fcitx5-pinyin fcitx5-frontend-qt6)
+mode=${3:-sdk}
+case "$mode" in
+    sdk) packages+=(g++ pkg-config binutils libdtk6widget-dev libdtk6gui-dev libdtk6core-dev
+                    qt6-base-dev qt6-qpa-plugins libxcb-cursor0 weston qt6-wayland
+                    dpkg-dev desktop-file-utils shared-mime-info) ;;
+    runtime)
+        test "$(dpkg-deb -f /letter-preview.deb Package)" = letter-dtk-editor-preview
+        test "$(dpkg-deb -f /letter-preview.deb Architecture)" = "$1"
+        deps=$(dpkg-deb -f /letter-preview.deb Depends)
+        test -n "$deps"
+        ;;
+    *) exit 64 ;;
+esac
 for base in https://community-packages.deepin.com/beige https://mirror.nju.edu.cn/deepin/beige; do
     printf 'deb %s crimson main\n' "$base" >/tmp/sdk.list
-    echo "Deepin 25 SDK from $base"
+    echo "Deepin 25 $mode from $base"
     if apt-get "${opts[@]}" update &&
-        apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}"; then
+        apt-get "${opts[@]}" install -y --no-install-recommends "${packages[@]}" &&
+        { [[ "$mode" == sdk ]] || apt-get "${opts[@]}" -y --no-install-recommends satisfy "$deps"; }; then
         dpkg-query -W "${packages[@]}"
         useradd --no-create-home --uid 10001 --home-dir /tmp/letter-vm --shell /usr/sbin/nologin letter-vm
         exit 0
