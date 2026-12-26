@@ -53,6 +53,23 @@ class MacPolicy(unittest.TestCase):
             case.pop(path)
             self.assertTrue(scan(case))
 
+    def test_direct_vm_first_step(self):
+        sources = POLICY['workflow_sources'](ROOT)
+        for flow, marker in [('mac-swift-cache', 'case "$RUNNER_NAME"'),
+                             ('engine-compare', 'case "$(/usr/sbin/sysctl -n hw.model)"')]:
+            path = f'.github/workflows/{flow}.yml'
+            text = sources[path]
+            if flow == 'engine-compare':
+                start = text.index('  apple-scalars:')
+            else:
+                start = text.index('  proof:')
+            # Leave the previous job intact, and retain the text as a comment.
+            broken = text[:start] + text[start:].replace(marker, '# ' + marker, 1)
+            self.assertNotEqual(text, broken)
+            with self.subTest(flow=flow):
+                errors = POLICY['scan']({**sources, path: broken})
+                self.assertTrue(any(path in problem for problem in errors), errors)
+
     def test_every_workflow_and_composite(self):
         paths = [p for folder in (WORKFLOWS, ROOT / '.github/actions')
                  for p in folder.rglob('*') if p.suffix.lower() in ('.yml', '.yaml')]

@@ -20,6 +20,24 @@ def scan(sources):
         for pattern, reason in ((HOSTED, 'hosted Mac ARM label'), (DYNAMIC, 'unbounded runner expression')):
             for hit in pattern.finditer(source):
                 issues.append(f"{path}:{1 + source.count(chr(10), 0, hit.start())} {reason}")
+        # Check each direct isolated job independently, including matrix jobs.
+        # A guard in another job, a comment or a later step is not evidence.
+        if not path.startswith('.github/workflows/'):
+            continue
+        for job in re.finditer(r'(?ms)^  ([\w-]+): *\n(.*?)(?=^  [\w-]+:|\Z)', source):
+            plan, _, steps = job[2].partition('    steps:\n')
+            if 'runs-on:' not in plan or f'["self-hosted","macOS","ARM64","{VM}"]' not in plan:
+                continue
+            first = steps.split('\n      - ', 1)[0]
+            lines = {line.strip() for line in first.splitlines()}
+            if not first.strip().startswith('- name: ' + GUARD + '\n') or 'uses:' in first or not {
+                'test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64',
+                f'case "$RUNNER_NAME" in {VM}|{VM}-*) ;; *) exit 1 ;; esac',
+                'test "$(/usr/bin/uname -m)" = arm64',
+                'case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac',
+                "echo 'LETTER_MAC_ISOLATED=1' >> \"$GITHUB_ENV\"",
+            } <= lines:
+                issues.append(f'{path} {job[1]} incomplete first-step VM guard')
     for workflow, name in (('platforms', 'apple-silicon'), ('peer', 'peer')):
         path = f'.github/workflows/{workflow}.yml'
         match = re.search(rf'(?ms)^  {name}: *\n(.*?)(?=^  [\w-]+:|\Z)', sources.get(path, ''))
