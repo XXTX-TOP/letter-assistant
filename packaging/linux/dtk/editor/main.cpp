@@ -961,7 +961,7 @@ int start(char *program, const QString &testRoot = {}, const QString &initial = 
 #ifdef LETTER_DTK_VERSION
     app.setApplicationVersion(QStringLiteral(LETTER_DTK_VERSION));
 #endif
-    app.setProductName(QStringLiteral("工作联系函助手（原生预览版）"));
+    app.setProductName(QStringLiteral("工作联系函助手（DTK 原生预览版）"));
     app.setApplicationDescription(QStringLiteral("编辑本地草稿，填写工作联系函并导出 Word 文档。"));
     app.setVisibleMenuShortcutText(true);
     app.setDesktopFileName(QStringLiteral("io.github.XXTX_TOP.LetterDraft"));

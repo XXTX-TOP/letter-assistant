@@ -135,6 +135,9 @@ class Package(unittest.TestCase):
         folder = self.base/'integration'
         shutil.copytree(deb.HERE/'integration', folder)
         for suffix, old, new in (
+                ('.desktop', 'DTK 原生预览版', '测试版'),
+                ('.desktop', 'DTK Native Preview', 'Test Version'),
+                ('.desktop', 'letter-dtk-editor', 'letter-assistant-preview'),
                 ('.desktop', ' %f', ' %U'),
                 ('.desktop', ' %f', ' %F'),
                 ('.desktop', ' %f', ' %f %f'),
@@ -160,6 +163,13 @@ class Package(unittest.TestCase):
             with self.subTest(self.reject), self.assertRaises((ValueError, subprocess.CalledProcessError)):
                 deb.package(self.binary, self.out)
             self.assertFalse(self.out.exists())
+
+    def test_no_dependency_on_full_workbench(self):
+        for unrelated in ('letter-assistant-preview', 'electron', 'libc6 | letter-assistant-preview (>= 1.6)'):
+            with self.subTest(unrelated=unrelated), patch.object(self, 'deps', self.deps + ', ' + unrelated):
+                with self.assertRaisesRegex(ValueError, 'runtime dependency'):
+                    deb.package(self.binary, self.out)
+                self.assertFalse(self.out.exists())
 
     def test_no_overwrite(self):
         self.reject = 'collision'

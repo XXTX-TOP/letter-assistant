@@ -19,7 +19,7 @@ def check(root):
     assert entry['Exec'] == 'letter-dtk-editor %f'
     assert entry['MimeType'] == ''.join(mime+';' for _, mime, _ in types)
     assert entry['Icon'] == 'accessories-text-editor'
-    assert entry['Name[zh_CN]'] == '工作联系函助手（原生预览版）'
+    assert entry['Name[zh_CN]'] == '工作联系函助手（DTK 原生预览版）'
     assert '工作联系函' in entry['Comment[zh_CN]']
     assert entry['Actions'] == 'NewLetter;'
     action = config['Desktop Action NewLetter']

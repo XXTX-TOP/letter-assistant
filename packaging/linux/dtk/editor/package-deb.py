@@ -75,7 +75,8 @@ def dependencies(work, binary, machine):
     packages = re.findall(r'(?:^|[,|])\s*([a-z0-9][a-z0-9+.\-]*)', value)
     require(all(any(name.startswith(lib) for name in packages)
                 for lib in ('libdtk6widget', 'libqt6widgets', 'libc6', 'libstdc++6'))
-            and not any(name.endswith('-dev') for name in packages), 'incomplete runtime dependency map')
+            and not any(name.endswith('-dev') or name.startswith(('letter-assistant', 'electron'))
+                            for name in packages), 'incomplete runtime dependency map')
     return ', '.join([value, *(name for name in EXTRA if name not in packages)])
 
 
@@ -90,7 +91,8 @@ def launcher(folder):
     require(entry.get('Type') == 'Application' and entry.get('Terminal') == 'false'
             and entry.get('Actions') == 'NewLetter;' and entry.get('DBusActivatable', 'false') == 'false'
             and entry.get('MimeType') == ''.join(mime+';' for mime, _ in MIMES.values())
-            and entry.get('Name[zh_CN]') and entry.get('Comment[zh_CN]')
+            and 'DTK' in entry.get('Name', '') and 'DTK' in entry.get('Name[zh_CN]', '')
+            and entry.get('Comment[zh_CN]')
             and action.get('Name[zh_CN]') == '新建工作联系函', 'unexpected desktop associations')
     for group, key, args in ((entry, 'TryExec', ''), (entry, 'Exec', ' %f'), (action, 'Exec', ' --letter')):
         require(group.get(key) == NAME+args, 'changed desktop launch contract')

@@ -51,7 +51,7 @@ dpkg-deb --contents /tmp/deb-out/*.deb
 
 ### 桌面打开与新建
 
-需要同时集成支持 `--letter` 和绝对路径 `.laletter` 的原生主窗口及 letter-form.h。安装后启动器显示“工作联系函助手（原生预览版）”。保留 io.github.XXTX_TOP.LetterDraft 和原独立包名。
+需要同时集成支持 `--letter` 和绝对路径 `.laletter` 的原生主窗口及 letter-form.h。安装后启动器显示“工作联系函助手（DTK 原生预览版）”。保留 io.github.XXTX_TOP.LetterDraft 和原独立包名。
 
 | 操作 | 安装后的命令 | 预期 |
 |---|---|---|
