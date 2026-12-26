@@ -90,11 +90,14 @@ app.once('browser-window-created',(_,win)=>{
      }
      await filing.flush();
      const rows=await filing.summary();
-     return {numbers:JSON.parse(localStorage.getItem('bfwy.document.numbers.1')||'[]'),
+     // The Linux public editor rewrites the prefix in neutral_assets.source.
+     return {numbers:JSON.parse(localStorage.getItem('letter.rc2.document.numbers.1')||'[]'),
+      companyLedger:localStorage.getItem('bfwy.document.numbers.1'),
       rows:rows.map(({number,title,mode,sha,bytes,name})=>({number,title,mode,sha,bytes,name})),
       failed:filing.failures.size,message:$('flash').textContent};
     })()`);
     assert.equal(state.failed,0);
+    assert.equal(state.companyLedger,null);
     assert.equal(state.rows.length,Number(saved));
     assert.equal(state.numbers.length,Number(saved));
     if(!saved){
