@@ -75,21 +75,42 @@ function createLivePreview(){
  // session without cancelling the control's own input or undo events.
  const guarded=el=>isBody(el)||el.id==='subject'||el.id==='docTitle';
  let draftIME=null;
- const read=el=>draftIME?.el===el?draftIME.value:el.value;
+ // A switch reuses the same textarea. Track the originating composition
+ // independently of focus, which can already belong to the next draft.
+ const sessions=new WeakMap();
+ function observed(el){
+  const value=el.value,session=sessions.get(el);
+  // Observe both restores (including a delayed draft) and ordinary edits.
+  // Keep the change-event repair baseline in seen independent of reads.
+  if(session&&session.start!==generation){
+   session.clean=value;session.owner=generation;
+  }
+  return value;
+ }
+ const read=el=>draftIME?.el===el?draftIME.value:observed(el);
  document.addEventListener('compositionstart',({target:el})=>{
   if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
  });
  function held(e){
-  if(!draftIME||e.target!==draftIME.el)return false;
+  const session=sessions.get(e.target);
+  if(session&&session.start!==generation&&(e.type==='compositionend'||e.isComposing||
+   ['insertFromComposition','insertCompositionText','deleteCompositionText','deleteByComposition'].includes(e.inputType))){
+   if(e.type!=='beforeinput'&&session.owner===generation&&e.target.value!==session.clean)e.target.value=session.clean;
+   return true;
+  }
+  if(e.type==='compositionend'||!draftIME||e.target!==draftIME.el)return false;
   // Preserve the original selection for styled replacements.
   if(e.type==='beforeinput'){
    const first=draftIME.first;draftIME.first=false;
    return !first;
   }
-  if(!draftIME.ended)return true;
+  // A committed history event can precede compositionend. Do not let
+  // blur roll it back. A cancelled beforeinput alone changes nothing.
+  const history=e.type==='input'&&!e.isComposing&&(e.inputType==='historyUndo'||e.inputType==='historyRedo');
+  if(!draftIME.ended&&!history)return true;
   if(e.type==='input'){
    // A cancellation can be followed by a redundant native input.
-   if(e.inputType!=='historyUndo'&&e.inputType!=='historyRedo'&&e.target.value===draftIME.value)return true;
+   if(!history&&e.target.value===draftIME.value)return true;
    draftIME=null;
   }
   return false;
@@ -109,13 +130,14 @@ function createLivePreview(){
    if(type!=='input')endings.get(el)?.();
    if(type==='compositionstart'){
     endings.delete(el);
+    if(guarded(el))sessions.set(el,{start:generation});
     if(nativeBody(el))markedBody.set(el,generation);
    }
-   seen.set(el,{value:el.value,generation});
+   seen.set(el,{value:observed(el),generation});
   }
   function finish(e){
    const {target:el,type}=e;
-   if(!accepts(el)||type==='change'&&held(e))return;
+   if(!accepts(el)||held(e))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
    if(type==='compositionend'){

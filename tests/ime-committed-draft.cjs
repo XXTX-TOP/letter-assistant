@@ -123,5 +123,67 @@ for(const project of [false,true]){
  vm.runInContext('previewSync.reset()',scope);field.value='另一稿';clock(400);
  assert.equal(count(),stable);assert.equal(read().body,'另一稿');
  input(field,'普通输入');clock(400);assert.equal(writes.at(-1).body,'普通输入');
+ // Exercise the Mac path on both forms. Begin the second composition
+ // before the first one's deferred commit can fire.
+ scope.window.webkit={messageHandlers:{letterDesktop:{}}};scope.bodyPlan=null;
+ const enter=(word,pin)=>{
+  begin(field);mark(field,pin);mark(field,word);end(field,word.at(-1));
+ };
+ const beforePair=count();
+ enter('工程','gong');enter('工程部','工程bu');clock(400);
+ assert.equal(count(),beforePair+2);assert.equal(read().body,'工程部');
+ assert.equal(writes.at(-1).body,'工程部');assert.equal(paints.at(-1).body,'工程部');
+ const history=(type,value)=>{
+  send(field,'beforeinput',{isComposing:false,inputType:type});
+  input(field,value,{isComposing:false,inputType:type});
+ };
+ history('historyUndo','工程');clock(400);assert.equal(writes.at(-1).body,'工程');
+ history('historyRedo','工程部');clock(400);assert.equal(writes.at(-1).body,'工程部');
+ // A cancelled history request and a marked edit do not commit preedit.
+ const priorHistory=count();
+ begin(field);mark(field,'工程部pin');
+ send(field,'beforeinput',{isComposing:false,inputType:'historyUndo'});
+ input(field,'工程部pi',{isComposing:true,inputType:'historyUndo'});
+ send(field,'focusout');clock(400);
+ assert.equal(count(),priorHistory);assert.equal(field.value,'工程部');
+ // A non-composing history input wins even if focus leaves before end.
+ for(const [type,next] of [['historyUndo','工程'],['historyRedo','工程部']]){
+  input(field,type==='historyUndo'?'工程部':'工程');clock(400);
+  const n=count();
+  begin(field);mark(field,field.value+'pin');history(type,next);
+  send(field,'focusout');clock(400);
+  assert.equal(count(),n+1,type);assert.equal(read().body,next,type);
+  assert.equal(paints.at(-1).body,next);assert.equal(writes.at(-1).body,next);
+ }
+ // Switch before compositionend or after it but before the final input.
+ // Letter and project forms restore their controls on opposite sides of reset.
+ for(const waiting of [false,true]){
+  input(field,'原稿正文');clock(400);
+  begin(field);mark(field,'原稿正文pin');
+  if(waiting){field.value='原稿正文拼';end(field,'拼')}
+  const activity=()=>[count(),peers,writes.length,paints.length],old=activity();
+  if(project)vm.runInContext('previewSync.reset()',scope);
+  field.value='另一份稿';
+  if(!project)vm.runInContext('previewSync.reset()',scope);
+  assert.equal(read().body,'另一份稿');
+  send(field,'focusin');
+  if(!waiting){
+   mark(field,'原稿正文pin');assert.equal(field.value,'另一份稿');
+   field.value='原稿正文拼';end(field,'拼');assert.equal(field.value,'另一份稿');
+  }
+  const late=()=>input(field,'原稿正文拼',{inputType:'insertFromComposition',isComposing:false,data:'拼'});
+  late();clock(400);
+  assert.equal(field.value,'另一份稿');assert.deepEqual(activity(),old);
+  if(project){
+   // A saved project draft can finish restoring after the first render.
+   field.value='恢复的稿';assert.equal(read().body,'恢复的稿');
+   late();assert.equal(field.value,'恢复的稿');
+  }
+  input(field,'新稿',{inputType:'insertText'});late();clock(400);
+  assert.equal(read().body,'新稿');assert.equal(writes.at(-1).body,'新稿');
+  assert.deepEqual(activity(),old.map(n=>n+1));
+  enter('新稿件','新稿jian');clock(400);
+  assert.equal(writes.at(-1).body,'新稿件');assert.deepEqual(activity(),old.map(n=>n+2));
+ }
 }
-console.log('PASS letter and project IME: queued paint/save, selection, cancel, title, final input, switch');
+console.log('PASS letter and project IME: queued paint/save, selection, cancel, title, final input, consecutive commits, undo/redo, late events after switch');
