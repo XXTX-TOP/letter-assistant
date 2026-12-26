@@ -14,7 +14,7 @@ jobs:
       github.repository_id == '1494600358' && github.actor_id == '69441812' &&
       github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.ref == 'refs/heads/codex/selfhost-mac-arm64-smoke-1224' &&
-      github.event.before == '5928cc3e52f4aed1920b3370d129d8afd8ab5d3a' &&
+      github.event.before == '0d2bd50c87e24eb37c2765aefd7a673f1230024d' &&
       !github.event.created && !github.event.deleted && !github.event.forced &&
       github.run_attempt == '1' && github.workflow_sha == github.sha
     name: ARM64 · ${{ matrix.target }}
@@ -23,20 +23,10 @@ jobs:
       max-parallel: 7
       matrix:
         include:
-          - target: intent
+          - target: kimi70
             pool: letter-mac-pool-check
           - target: metadata
             pool: letter-mac-pool-check
-          - target: semantic
-            pool: letter-mac-pool-check
-          - target: pdf
-            pool: letter-mac-pool-check
-          - target: policy
-            pool: letter-mac-pool-check
-          - target: compile43
-            pool: letter-mac-pool-build
-          - target: compile39
-            pool: letter-mac-pool-build
     runs-on: [self-hosted, macOS, ARM64, '${{ matrix.pool }}']
     timeout-minutes: 12
     steps:
@@ -66,7 +56,7 @@ jobs:
               -o "$file" "https://raw.githubusercontent.com/XXTX-TOP/letter-assistant/$CONTROL_COMMIT/tools/mac-reviewed/$file"
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
-          df99190b20ccfab247d0dc87f5bd5e265fbe1e6597d704b04288a13b3483d6b7 proof.py
-          cdcb5f37703735a880cbf5c8403b5de8cb7ba40aa79aeda6a611e3681782d1ad lock.json
+          f7251025d0bb41ed46ab7fabeeae2527c2e56fab1b9ef337428d685c62bcbb6e proof.py
+          fa723efdf63e6512260273454eb1865ce1522d84dd96c04daa796821aecde6b2 lock.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py "$CASE_NAME"

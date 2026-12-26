@@ -626,6 +626,23 @@
       "9ae889d44a7d47511b47d3c8b9e1da403a5705a153accaac87be4b833e308832"
     ]
   },
+  "kimi70": {
+    "packaging/NativeAI.swift": [
+      "64da5866e30892cd92d9590c87cb8c56efc6220c",
+      38759,
+      "18f6bee74c172a80efa3475f851674cab979dbff50c7759d0d6a62a8a4685fdd"
+    ],
+    "packaging/NativeModelManager.swift": [
+      "64da5866e30892cd92d9590c87cb8c56efc6220c",
+      27430,
+      "f20adc72337ef04843f7b324e0d96a66f51ff888f5a8645a7d6420ad92321ed1"
+    ],
+    "tests/NativeAITest.swift": [
+      "64da5866e30892cd92d9590c87cb8c56efc6220c",
+      11260,
+      "cf1b55f8c84989c4340fe76ef3a66ada27a57c76bd391f1381ae0f84e2ae1828"
+    ]
+  },
   "language": {
     "packaging/NativeLanguage.swift": [
       "8a6c7ba297d0b8dd000238a1898709949c482eb6",

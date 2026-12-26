@@ -74,6 +74,10 @@ def stage(label, *cmd, seconds=130, marker=None, extra=None):
         reasons = [s for s in ("permission denied", "operation not permitted", "sandbox",
                                "precondition failed", "assertion failed", "error:", "fatal error")
                    if s.encode() in (data+Path("errors.log").read_bytes()).lower()]
+        for domain,num in re.findall(rb"domain=(NS[A-Za-z]+ErrorDomain|CSIndexErrorDomain|other) code=(-?[0-9]{1,10})\b",data):
+            mark("STATUS "+domain.decode()+" "+num.decode())
+        for source,line in re.findall(rb"(Native(?:AI|Spotlight)Test[.]swift):([0-9]{1,5})",data)[:1]:
+            mark("TEST LOCATION "+source.decode()+" line "+line.decode())
         mark(f"FAIL {label} exit={code} reason={','.join(reasons) or 'result'}")
         sys.exit(1)
     mark("PASS "+label)
@@ -118,7 +122,13 @@ else: raise SystemExit(3)""", negative.name)
     args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0",
             "-D","LETTER_TEST_FIXTURES","-module-cache-path",str(base/"modules")]
     inputs = []
-    if case == "intent":
+    if case == "kimi70":
+        args = ["/usr/bin/xcrun","swiftc","-parse-as-library","-D","LETTER_DISABLE_FOUNDATION_MODELS",
+                "-target","arm64-apple-macos11.0","-module-cache-path",str(base/"modules"),
+                "-framework","Cocoa","-framework","WebKit","packaging/NativeAI.swift",
+                "packaging/NativeModelManager.swift","tests/NativeAITest.swift"]
+        token="Local AI input bounds, output validation, cancellation and availability checks passed; no inference performed"
+    elif case == "intent":
         args[args.index("arm64-apple-macos11.0")]="arm64-apple-macos13.0"
         args += ["-D","LETTER_APP_INTENTS_PREVIEW","packaging/NativeIntents.swift","tests/AppIntentsPreviewTest.swift"]
         token="App Intent typed dispatch, latest/expired startup, busy and direct perform fixture passed; no system Shortcut invoked"
@@ -158,6 +168,9 @@ else: raise SystemExit(3)""", negative.name)
     stage("fixture build",*args,"-o","Test")
     stage("test architecture","/usr/bin/lipo","-archs","Test",marker="arm64")
     evidence=stage(case,"./Test",*inputs,marker=token,seconds=160)
+    if case=="kimi70":
+        assert b"Qwen OS-sandboxed synthetic subprocess, byte limit and cancellation checks passed" in evidence.splitlines()
+        mark("PASS PR 70 arm64 native card, limits and cancellation; synthetic only, no inference")
     if case=="policy":
         report=json.loads(evidence)
         assert report["failures"]==[] and report["wrongly_allowed"]==0 and len(report["rows"])==90
@@ -183,7 +196,7 @@ def launch():
     os.umask(0o077)
     case=sys.argv[1]
     lock=json.loads(Path("lock.json").read_bytes())
-    assert case in {"language","speech","vision","sqlite","intent","metadata","pdf","semantic","policy","compile105","compile112","compilecombo","compile39","compile43"}
+    assert case in {"kimi70","language","speech","vision","sqlite","intent","metadata","pdf","semantic","policy","compile105","compile112","compilecombo","compile39","compile43"}
     prefix="letter-"+("ocr" if case=="vision" else case)+"-reviewed."
     with tempfile.TemporaryDirectory(dir="/private/tmp",prefix=prefix) as root, \
          tempfile.NamedTemporaryFile(dir="/private/tmp",prefix="letter-deny-") as negative:
