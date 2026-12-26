@@ -342,6 +342,7 @@ def exercise(api, work):
     frame('letter-exported')
     key('ctrl+w')
     wait('legacy editor retained', lambda: active(legacy.name) == old)
+    api['window'] = old  # The just-closed letter is no longer the dialog owner.
     key('alt+t')
     copied('合成保留草稿')
     key('alt+b')
