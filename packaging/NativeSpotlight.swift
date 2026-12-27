@@ -246,19 +246,19 @@ final class NativeSpotlightTool {
         let root=base.appendingPathComponent(id,isDirectory:true).appendingPathComponent("PrivateSpotlightTitles",isDirectory:true)
         return SpotlightRegistry(root:root)
     }
-    func open(for parent:NSWindow,focusID:UUID?=nil) {
-        if let sheet {sheet.focus(focusID);return}
-        guard parent.attachedSheet==nil,let registry=registry() else {return}
-        if let focusID {
-            guard let items=try? registry.load(),items.contains(where:{$0.id==focusID}) else {
-                let alert=NSAlert();alert.messageText="索引记录不存在";alert.informativeText="此记录可能已移除，请在本机索引管理中核对。"
-                alert.beginSheetModal(for:parent,completionHandler:nil);return
-            }
+    @discardableResult
+    func open(for parent:NSWindow,focusID:UUID?=nil)->Bool {
+        if let sheet {
+            guard sheet.isAttached(to:parent) else {return false}
+            guard let focusID else {return true}
+            return sheet.focus(focusID)
         }
+        guard parent.attachedSheet==nil,let registry=registry() else {return false}
         let next=SpotlightSheet(registry:registry,index:LocalSpotlightIndex())
+        if let focusID,!next.focus(focusID) {return false}
         sheet=next
         next.present(for:parent){[weak self] in self?.sheet=nil}
-        next.focus(focusID)
+        return true
     }
     func continueActivity(_ activity:NSUserActivity,for window:NSWindow)->Bool {
         guard activity.activityType==CSSearchableItemActionType,
@@ -266,8 +266,7 @@ final class NativeSpotlightTool {
               let id=UUID(uuidString:raw),raw==id.uuidString else {return false}
         // No path from the activity is trusted; select only a locally
         // authorized UUID, and never open/modify a document automatically.
-        open(for:window,focusID:id)
-        return true
+        return open(for:window,focusID:id)
     }
 }
 
@@ -310,8 +309,23 @@ final class SpotlightSheet:NSObject {
         parent=window;done=completion
         window.beginSheet(panel){[weak self] _ in self?.done?()}
     }
-    func focus(_ id:UUID?) {
-        if let id,let i=rows.firstIndex(where:{$0.id==id}) {items.selectItem(at:i);changed()}
+    func isAttached(to window:NSWindow)->Bool {
+        parent === window && window.attachedSheet === panel
+    }
+    // A removal receipt may lag behind the user’s decision. Never route a
+    // stale search result to a different selection or revive a pending removal.
+    private func active(_ row:SpotlightRecord)->Bool {
+        guard !busy,!readFailed,row.submitted,row.removalPending != true,
+              let current=try? registry.load() else {return false}
+        return current.contains {
+            $0.id==row.id && $0.title==row.title && $0.bookmark==row.bookmark &&
+            $0.submitted && $0.removalPending != true
+        }
+    }
+    func focus(_ id:UUID)->Bool {
+        guard let i=rows.firstIndex(where:{$0.id==id}),active(rows[i]) else {return false}
+        items.selectItem(at:i);changed()
+        return selected?.id==id
     }
     private var selected:SpotlightRecord? {
         let i=items.indexOfSelectedItem
@@ -331,7 +345,8 @@ final class SpotlightSheet:NSObject {
     }
     private func update() {
         addButton.isEnabled = !busy && !readFailed && CSSearchableIndex.isIndexingAvailable()
-        removeButton.isEnabled = !busy && selected != nil;revealButton.isEnabled = !busy && selected != nil
+        removeButton.isEnabled = !busy && selected != nil
+        revealButton.isEnabled = !busy && selected?.submitted == true && selected?.removalPending != true
         clearButton.isEnabled = !busy;closeButton.isEnabled = !busy;items.isEnabled = !busy
     }
     @objc private func changed(){update()}
@@ -362,6 +377,11 @@ final class SpotlightSheet:NSObject {
     }
     @objc private func reveal() {
         guard !busy,let selected else {return}
+        guard active(selected) else {
+            reload()
+            status.stringValue="该标题登记尚未确认、已变更或待移除，未定位文件。"
+            return
+        }
         do {
             let url=try SpotlightRegistry.resolve(selected)
             // Finder reveal only, never launch an arbitrary URL or bypass
@@ -381,5 +401,8 @@ final class SpotlightSheet:NSObject {
     @objc private func close() {guard !busy else {return};parent?.endSheet(panel);panel.orderOut(nil)}
 #if LETTER_TEST_FIXTURES
     var fixtureCount:Int {items.numberOfItems}
+    var fixtureSelectedID:UUID? {selected?.id}
+    var fixtureCanReveal:Bool {revealButton.isEnabled}
+    var fixtureCanRemove:Bool {removeButton.isEnabled}
 #endif
 }
