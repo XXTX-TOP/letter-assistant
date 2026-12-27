@@ -276,7 +276,10 @@
   const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
   if(title?field.value!==prefix||!titleTopic.test(prefix):!isBody(field))return null;
   // resolveInline rejects sensitive labels before it consults any dictionary.
-  const kind=title?(projectUI.active?projectUI.kind:'工作联系函'):activeKind(field);
+  const documentKind=title?(projectUI.active?projectUI.kind:'工作联系函'):activeKind(field);
+  // The two table-style meetings have separate catalogue entries. Share
+  // their local minutes vocabulary without enabling other model providers.
+  const kind=documentKind==='会议纪要'||documentKind==='会议记录'?'纪要':documentKind;
   if(!hasKind(kind))return null;
   const d=resolveCandidate(kind,prefix);
   const fits=x=>validSuffix(x)&&x.length<=room;

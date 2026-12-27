@@ -11,7 +11,7 @@ names="phrase-index general-office-lexicon professional-word-candidates original
 print(embed_completion(chr(10).join(Path("src",s+".js").read_text(encoding="utf8") for s in names),Path(".")))`],
  {cwd:root,encoding:'utf8',maxBuffer:3*1024*1024});
 const js=new vm.Script([policy,...['inline-completion','mac-form-fields'].map(n=>fs.readFileSync(root+'/src/'+n+'.js','utf8'))].join('\n'));
-function mount(id='body',limit=180){
+function mount(id='body',limit=180,kind='对外通知'){
  class Area {}
  const other=id.startsWith('doc'),multi=['body','docBody','subject'].includes(id);
  const handlers={},jobs=[],messages=[],edits=[];
@@ -36,7 +36,7 @@ function mount(id='body',limit=180){
   HTMLTextAreaElement:Area,crypto:require('node:crypto').webcrypto,Event,InputEvent:Event,
   innerWidth:800,innerHeight:640,addEventListener:listen,MutationObserver:class{observe(){}},
   webkit:{messageHandlers:{letterFormFields:host}},$:k=>nodes[k],pending:0,activeSaves:0,revision:0,
-  letterIdentity:Symbol(),projectUI:{active:other,kind:other?'对外通知':'工作联系函',stamp:1},
+  letterIdentity:Symbol(),projectUI:{active:other,kind:other?kind:'工作联系函',stamp:1},
   previewSync:{read:e=>e.value,composing:()=>false},formatUI:{bodyStyled:()=>false,fieldStyled:()=>false},
   photoDrafts:{checkWriter(){}},wordSession:{},dispatchHub:{},letterGuide:{},filing:{},
   requestAnimationFrame:f=>jobs.push(f),setTimeout:f=>jobs.push(f),clearInterval(){},clearTimeout(){}};
@@ -112,5 +112,13 @@ for(const stop of [t=>t.fire('blur'),t=>t.ctx.letterIdentity=Symbol(),t=>t.ctx.p
  const u=mount();u.host.postMessage=()=>{throw Error('offline host')};
  u.send('施工');u.tick();u.send('施工单');u.tick();
  assert.equal(u.el.value,'施工单');assert.equal(u.ctx.revision,2);
+}
+// The pinned meeting form and the generic minutes template have different catalogue names.
+for(const kind of ['会议纪要','会议记录','纪要']){
+ for(const id of ['docTitle','docBody']){
+  const t=mount(id,180,kind);
+  t.send('关于施工');t.check('',choices);
+  t.send('关于施工单');t.check('位');
+ }
 }
 console.log('PASS native suggestions: unique/shared/explicit choice, withdrawal, title scope, privacy and stale events');
