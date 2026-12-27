@@ -151,12 +151,12 @@ def checked_jobs(run, expected, skipped=(), *, local_mac=None):
         require(len(selected) == 1, "missing or duplicate local Apple Silicon job")
         job = selected[0]
         labels = job.get("labels")
-        vm = "letter-mac-arm64-isolated"
+        vm = "letter-mac-arm64-isolated-release"
         require(isinstance(labels, list) and all(isinstance(s, str) for s in labels)
                 and sorted(s.lower() for s in labels) == sorted(["self-hosted", "macos", "arm64", vm])
                 and type(job.get("runner_id")) is int and job["runner_id"] > 0
                 and isinstance(job.get("runner_name"), str)
-                and (job["runner_name"] == vm or job["runner_name"].startswith(vm + "-")),
+                and job["runner_name"].startswith(vm + "-"),
                 "missing isolated local Apple Silicon runner evidence")
         require(job.get("run_id") == run["id"] and job.get("run_attempt") == run["run_attempt"]
                 and job.get("head_sha") == run["head_sha"], "different local Mac source or attempt")

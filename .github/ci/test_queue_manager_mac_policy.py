@@ -45,7 +45,8 @@ class MacPolicy(unittest.TestCase):
             self.assertTrue(scan(case), example)
         for name in ('peer', 'platforms'):
             path = f'.github/workflows/{name}.yml'
-            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM):
+            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM, VM+'-release',
+                             'refs/heads/codex/ship-', '-${GITHUB_SHA}$ ]]', '"$GITHUB_RUN_ATTEMPT" == 1'):
                 case = dict(sources)
                 case[path] = sources[path].replace(expected, 'invalid')
                 self.assertTrue(scan(case), (name, expected))

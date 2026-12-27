@@ -45,6 +45,10 @@ def scan(sources):
         plan, separator, steps = job.partition('    steps:\n')
         first = steps.split('\n      - ', 1)[0]
         if not (separator and f'["self-hosted","macOS","ARM64","{VM}"]' in plan
+                and f'["self-hosted","macOS","ARM64","{VM}-release"]' in plan
+                and "github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/ship-')" in plan
+                and '"$GITHUB_RUN_ATTEMPT" == 1' in first and '-${GITHUB_SHA}$ ]]' in first
+                and '"$RUNNER_NAME" == letter-mac-arm64-isolated-release-*' in first
                 and "github.repository_id == '1494600358'" in plan and "github.actor_id == '69441812'" in plan
                 and first.strip().startswith('- name: ' + GUARD + '\n') and 'uses:' not in first
                 and 'self-hosted:macOS:ARM64' in first and 'VirtualMac*' in first

@@ -48,7 +48,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated-release"]' ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 15
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -61,6 +63,12 @@ jobs:
           case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/codex/ship-* ]]; then
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_NAME" == letter-mac-arm64-isolated-release-* ]]
+            [[ "$GITHUB_REF" =~ ^refs/heads/codex/ship-[0-9]+[.][0-9]+[.][0-9]+-${GITHUB_SHA}$ ]]
+          else
+            [[ "$RUNNER_NAME" != letter-mac-arm64-isolated-release-* ]]
+          fi
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:

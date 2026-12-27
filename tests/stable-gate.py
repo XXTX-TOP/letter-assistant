@@ -73,10 +73,10 @@ class GateTest(unittest.TestCase):
 
     def test_arm_job_needs_actual_isolated_runner(self):
         vm = "letter-mac-arm64-isolated"
-        expected = ["self-hosted", "macOS", "ARM64", vm]
+        expected = ["self-hosted", "macOS", "ARM64", vm+"-release"]
         for name in ("apple-silicon", f"peer ({vm})"):
             job = dict(name=name, status="completed", conclusion="success",
-                       runner_id=123, runner_name=vm+"-example", labels=expected,
+                       runner_id=123, runner_name=vm+"-release-example", labels=expected,
                        run_id=83, run_attempt=1, head_sha=SHA,
                        steps=[dict(name="Require local Apple Silicon VM before checkout", number=2,
                                    status="completed", conclusion="success"),
@@ -95,6 +95,7 @@ class GateTest(unittest.TestCase):
             for bad in (dict(job, head_sha="9"*40), dict(job, run_attempt=2), dict(job, run_id=84),
                         dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
                         dict(job, runner_name="letter-mac-arm64-compile-2"),
+                        dict(job, runner_name=vm+"-example"), dict(job, labels=expected[:-1]+[vm]),
                         dict(job, labels=["macos-26"]), dict(job, labels=["macos-15"]),
                         dict(job, labels=expected[:-1]), dict(job, labels=None)):
                 with self.assertRaises(ValueError):
