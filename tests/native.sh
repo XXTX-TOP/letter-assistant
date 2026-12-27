@@ -10,11 +10,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
 "$base/IntegrityChecks"
 
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
-  swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
-    -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-    packaging/NativeFormControl.swift packaging/NativeFormBridge.swift \
-    tests/mac-perf/NativeFormControlTest.swift -o "$base/FormChecks"
-  "$base/FormChecks"
+  bash tests/mac-perf/form-controls.sh
 fi
 
 python3 -B tests/doc-kind-model.py

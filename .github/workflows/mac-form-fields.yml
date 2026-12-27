@@ -1,0 +1,39 @@
+name: Mac inline AppKit controls
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mac-form-fields.yml'
+      - 'packaging/NativeForm*.swift'
+      - 'src/mac-form-fields.js'
+      - 'tests/mac-perf/NativeFormControlTest.swift'
+      - 'tests/mac-perf/form-controls.sh'
+permissions:
+  contents: read
+jobs:
+  form-controls:
+    if: >-
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository == 'XXTX-TOP/letter-assistant' && github.repository_id == '1494600358' &&
+      github.event.pull_request.head.repo.id == 1494600358 && github.event.pull_request.base.repo.id == 1494600358 &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' && github.triggering_actor == 'XXTX-TOP' &&
+      github.event.pull_request.user.id == 69441812 && github.workflow_sha == github.sha
+    runs-on: >-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}
+    timeout-minutes: 8
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_RUN_ATTEMPT" = 1494600358:69441812:1
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Exercise the controls with synthetic text and marked input
+        shell: bash
+        run: bash tests/mac-perf/form-controls.sh

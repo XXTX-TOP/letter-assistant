@@ -91,7 +91,17 @@ class MacPolicy(unittest.TestCase):
                         continue  # plan runs on Linux and emits only a fixed label
                     before, steps = job.split('    steps:\n', 1)
                     if 'fromJSON(needs.route.outputs.runner)' not in before:
-                        self.assertIn('["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]', before)
+                        if file.name == 'mac-form-fields.yml':
+                            # This job has no manual route. Only its per-run PR ticket can match.
+                            self.assertEqual(before.split('runs-on:', 1)[1].split('timeout-minutes:', 1)[0].strip(),
+                                             """>-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}""")
+                            self.assertIn("github.event_name == 'pull_request' && github.run_attempt == 1", before)
+                            self.assertIn("github.event.pull_request.user.id == 69441812", before)
+                            self.assertIn("github.workflow_sha == github.sha", before)
+                            self.assertIn('letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2)', steps)
+                        else:
+                            self.assertIn('["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]', before)
                         self.assertIn("github.repository_id == '1494600358'", before)
                         self.assertIn("github.actor_id == '69441812'", before)
                         self.assertIn("github.event.pull_request.head.repo.id == 1494600358", before)
