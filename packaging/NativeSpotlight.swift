@@ -7,6 +7,20 @@ enum LocalSpotlightError: Error {case invalidFile, invalidTitle, unsafeRegistry,
 // Device capability and the result of a protected write are separate signals.
 // Keep the authorization journal on failure. Never echo NSError payloads.
 enum SpotlightFeedback {
+    // A failed protected write must not leave a different, previously selected
+    // title as the target of "Remove". Never infer identity from the alias.
+    static func unconfirmed(_ attempted:SpotlightRecord, error:Error, rows:[SpotlightRecord])->(index:Int?,message:String) {
+        guard let i=rows.firstIndex(where:{
+            $0.id==attempted.id && $0.title==attempted.title && $0.bookmark==attempted.bookmark &&
+            !$0.submitted && $0.removalPending != true
+        }) else {return (nil,"未收到本次添加的确认。登记已变化，请重新核对后再操作。")}
+        let e=error as NSError
+        if e.domain==CSIndexErrorDomain && e.code==CSIndexError.Code.indexUnavailableError.rawValue {
+            return (i,"Spotlight 未确认受保护的写入（-1000）。已选中本次未确认项。请勿重复添加，如需撤销请点“移除本项”。原文件未改动。")
+        }
+        return (i,failure(error))
+    }
+
     static func failure(_ error:Error)->String {
         let e=error as NSError
         let code=e.domain==CSIndexErrorDomain ? CSIndexError.Code(rawValue:e.code):nil
@@ -288,12 +302,27 @@ final class SpotlightSheet:NSObject {
         clearButton.isEnabled = !busy;closeButton.isEnabled = !busy;items.isEnabled = !busy
     }
     @objc private func changed(){update()}
+    private func showFailedSubmission(_ record:SpotlightRecord, error:Error) {
+        reload()
+        guard !readFailed else {return}
+        let result=SpotlightFeedback.unconfirmed(record,error:error,rows:rows)
+        if let i=result.index {items.selectItem(at:i)} else {items.select(nil)}
+        update()
+        status.stringValue=result.message
+    }
+    private struct SubmissionFailure:Error {
+        let record:SpotlightRecord
+        let cause:Error
+    }
     private func perform(_ operation:@escaping @MainActor ()async throws->String) {
         guard !busy else {return};busy=true;update();status.stringValue="正在处理本机索引…"
         Task{[weak self] in
             guard let self else {return}
             let message:String
-            do {message=try await operation()} catch {message=SpotlightFeedback.failure(error)}
+            do {message=try await operation()}
+            catch let e as SubmissionFailure {
+                busy=false;showFailedSubmission(e.record,error:e.cause);return
+            } catch {message=SpotlightFeedback.failure(error)}
             busy=false;reload();status.stringValue=message
         }
     }
@@ -322,7 +351,8 @@ final class SpotlightSheet:NSObject {
             // Journal authorization before requesting index; if the system
             // or app fails, the pending row remains available for removal.
             entries.append(record);try registry.save(entries)
-            try await index.submit(record)
+            do {try await index.submit(record)}
+            catch {throw SubmissionFailure(record:record,cause:error)}
             entries=try registry.load()
             guard let i=entries.firstIndex(where:{$0.id==record.id && $0.title==title &&
                 $0.bookmark==record.bookmark && $0.removalPending != true}) else {
@@ -352,7 +382,7 @@ final class SpotlightSheet:NSObject {
     }
     @objc private func remove() {
         guard let record=selected else {return}
-        let alert=NSAlert();alert.messageText="移除该 Spotlight 标题？";alert.informativeText="仅移除本工具的索引及定位登记，不删除原始文书。";alert.addButton(withTitle:"移除");alert.addButton(withTitle:"取消")
+        let alert=NSAlert();alert.messageText="移除该 Spotlight 标题？";alert.informativeText="所选标题："+(items.titleOfSelectedItem ?? record.title)+"。仅移除索引及定位登记，不删除原始文书。";alert.addButton(withTitle:"移除");alert.addButton(withTitle:"取消")
         guard alert.runModal() == .alertFirstButtonReturn else {return}
         perform{[self] in
             try registry.markRemoval(record.id)
@@ -378,6 +408,7 @@ final class SpotlightSheet:NSObject {
     }
     @objc private func close() {guard !busy else {return};parent?.endSheet(panel);panel.orderOut(nil)}
 #if LETTER_TEST_FIXTURES
+    func fixtureFailedSubmission(_ record:SpotlightRecord,error:Error){showFailedSubmission(record,error:error)}
     var fixtureCount:Int {items.numberOfItems}
     var fixtureSelectedID:UUID? {selected?.id}
     var fixtureRevealURL:URL? {try? revealURL()}

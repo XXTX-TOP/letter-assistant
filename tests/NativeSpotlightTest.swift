@@ -231,12 +231,28 @@ struct NativeSpotlightTest {
         precondition(!live.focus(otherID))
         mark("PASS: protected continuation, duplicate titles and stale Finder target checks")
         let remaining=try registry.load();precondition(remaining.isEmpty && FileManager.default.fileExists(atPath:file.path))
+        let prior=SpotlightRecord(id:UUID(),title:record.title,bookmark:record.bookmark,submitted:true)
+        try registry.save([prior,record])
+        let recovery=SpotlightSheet(registry:registry,index:index)
+        precondition(recovery.focus(prior.id) && recovery.fixtureCanReveal)
+        recovery.fixtureFailedSubmission(record,error:refused)
+        precondition(recovery.fixtureSelectedID==record.id && !recovery.fixtureCanReveal && recovery.fixtureCanRemove)
+        precondition(!recovery.focus(record.id))
+        try registry.save([prior])
+        recovery.fixtureFailedSubmission(record,error:refused)
+        precondition(recovery.fixtureSelectedID==nil && !recovery.fixtureCanRemove && !recovery.fixtureCanReveal)
+        try registry.clear()
+        mark("PASS: failed protected write selects only its own unconfirmed row")
         mark("Registry, explicit title privacy, UUID bookmark and UI list PASS")
         guard CommandLine.arguments.contains("--real") else {return}
         guard CSSearchableIndex.isIndexingAvailable() else {
             mark("UNVERIFIED: system Spotlight indexing unavailable on this hosted runner")
             throw CheckFailure.unavailable
         }
+        // Diagnostic only. The synthetic fixture volume may differ from the index store.
+        let support=try? (root as NSURL).resourceValues(forKeys:[.volumeSupportsFileProtectionKey])
+        let reported=support?[.volumeSupportsFileProtectionKey] as? Bool
+        mark("SESSION: fixture-volume-supports-file-protection="+(reported.map{$0 ? "yes":"no"} ?? "unknown"))
         var stage="first protected index submission"
         do {
             mark("BEGIN: "+stage)
