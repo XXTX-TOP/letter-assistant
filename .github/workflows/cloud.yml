@@ -43,12 +43,12 @@ jobs:
     if: >-
       github.event_name == 'workflow_dispatch' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.ref == 'refs/heads/codex/linux-readback-1617' && github.actor == 'XXTX-TOP' &&
-      inputs.phase == 'linux-fill' && inputs.release_id != '' && inputs.previous == '17748836451' &&
-      inputs.seal == 'bc8997a1007e0a51d41290463f1aa919486aa93b9dbeeb0bf20314af26eaafcc'
+      inputs.phase == 'linux-fill' && inputs.release_id != '' && inputs.previous == '17961186048' &&
+      inputs.seal == 'b2e907e317bac8bd7fb38abb90b330bd56ba5967d8c40d50956a8092dcdb3c55'
     runs-on: ubuntu-24.04
     timeout-minutes: 18
     concurrency:
-      group: linux-fill-1617
+      group: linux-fill-1618
       cancel-in-progress: false
     permissions:
       actions: read
@@ -67,11 +67,11 @@ jobs:
           rid = int(os.environ['DRAFT_ID'])
           if not (0 < rid < 10**19):
               raise ValueError('expected a draft number')
-          artifact = 17748836451
-          source = 'c8bda8952d85e2986e6c3287787aaeda9eda3704'
-          tree = '14d78b1d121b671484d391d0207c86bc23a25e41'
-          archive_sha = 'bc8ab32092489af754c55ac9af7d3f8a17c0086607bc516ad5c72693438d458f'
-          version = '1.6.17+preview.1798097641.c8bda8952'
+          artifact = 17961186048
+          source = 'ca277d240613342d7012722b0b2dee6b2cbacf6d'
+          tree = 'f593551a7749d6e7a9cf0aaf04bd4cd38ab7f6f3'
+          archive_sha = 'b8b4a8b03562585fd7eed9313f074f3d249d380fceb36203d5e6a3d664fa8a81'
+          version = '1.6.18+preview.1798353927.ca277d240'
           names = ['letter-assistant-preview_' + version + '_' + arch + '.deb'
                    for arch in ('amd64', 'arm64', 'loongarch64', 'loong64')] + ['Linux-README.txt', 'SHA256SUMS.txt']
           expected = {}
@@ -90,11 +90,11 @@ jobs:
 
           def draft():
               r = get('releases/' + str(rid))
-              require(r['id'] == rid and r['tag_name'] == 'v1.6.17-linux.1' and
+              require(r['id'] == rid and r['tag_name'] == 'v1.6.18-linux.1' and
                       r['author']['login'] == 'XXTX-TOP' and r['target_commitish'] == source and
                       r['draft'] is True and r['prerelease'] is True, 'draft identity changed')
               markers = [s for s in r['body'].splitlines() if s.startswith(('Linux-Source:', 'Linux-Tree:', 'Linux-Run:'))]
-              require(markers == ['Linux-Source: ' + source, 'Linux-Tree: ' + tree, 'Linux-Run: 51537057562/1'],
+              require(markers == ['Linux-Source: ' + source, 'Linux-Tree: ' + tree, 'Linux-Run: 52070743005/1'],
                       'draft points at another build')
               files = get('releases/' + str(rid) + '/assets?per_page=100')
               require(len(files) == len(r['assets']), 'upload in progress')
@@ -123,14 +123,14 @@ jobs:
                   'fresh hosted run required')
           info = get('actions/artifacts/' + str(artifact))
           require(info['id'] == artifact and not info['expired'] and info['digest'] == 'sha256:' + archive_sha and
-                  info['workflow_run']['id'] == 51538454377 and info['workflow_run']['head_sha'] == source and
+                  info['workflow_run']['id'] == 52071702260 and info['workflow_run']['head_sha'] == source and
                   info['name'] == 'linux-final-' + source, 'wrong approved archive')
-          require(get('releases/latest')['tag_name'] == 'v1.6.17' and
-                  get('git/ref/tags/v1.6.17')['object']['sha'] == '4955821bd8b4c09481827dd3f3c403eedf4aa5c2',
+          require(get('releases/latest')['tag_name'] == 'v1.6.18' and
+                  get('git/ref/tags/v1.6.18')['object']['sha'] == '265fcb0111917f8424f1b63eac97193e70e28082',
                   'the desktop version must already be published')
           with tempfile.TemporaryFile() as f:
               subprocess.run(['gh', 'api', '--hostname', 'github.com', '--method', 'GET',
-                              repo + 'actions/artifacts/17748836451/zip'], stdout=f, check=True, timeout=210)
+                              repo + 'actions/artifacts/17961186048/zip'], stdout=f, check=True, timeout=210)
               f.seek(0)
               require(hashlib.file_digest(f, 'sha256').hexdigest() == archive_sha, 'archive digest')
               with zipfile.ZipFile(f) as z:
@@ -141,7 +141,7 @@ jobs:
                       with z.open(n) as stream:
                           expected[n] = (size, 'sha256:' + hashlib.file_digest(stream,'sha256').hexdigest())
                   manifest = ''.join(expected[n][1][7:] + '  ' + n + '\n' for n in names[:-1]).encode()
-                  require(expected[names[-1]][1] == 'sha256:bc8997a1007e0a51d41290463f1aa919486aa93b9dbeeb0bf20314af26eaafcc' and z.read(names[-1]) == manifest,
+                  require(expected[names[-1]][1] == 'sha256:b2e907e317bac8bd7fb38abb90b330bd56ba5967d8c40d50956a8092dcdb3c55' and z.read(names[-1]) == manifest,
                           'wrong checksum table')
                   original, known = draft()
                   for name, (size, digest) in expected.items():
@@ -194,8 +194,8 @@ jobs:
           def snapshot():
               r = json.loads(get(rid))
               if not (str(r['id']) == rid and r['draft'] is True and r['prerelease'] is True
-                      and r['tag_name'] == 'v1.6.17-linux.1' and len(r['assets']) == 6
-                      and r['target_commitish'] == 'c8bda8952d85e2986e6c3287787aaeda9eda3704'):
+                      and r['tag_name'] == 'v1.6.18-linux.1' and len(r['assets']) == 6
+                      and r['target_commitish'] == 'ca277d240613342d7012722b0b2dee6b2cbacf6d'):
                   raise ValueError('Expected a pinned Linux draft')
               full = json.loads(get(rid + '/assets?per_page=100'))
               if len(full) != 6 or sorted(a['id'] for a in full) != sorted(a['id'] for a in r['assets']):
@@ -251,7 +251,7 @@ jobs:
         run: python3 -IB packaging/linux/readback.py
 
   linux-release:
-    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1'
+    if: github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -490,7 +490,7 @@ jobs:
           retention-days: 30
 
   offline:
-    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
+    if: (github.event_name == 'release' || inputs.phase == 'archive' || !inputs.phase) && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

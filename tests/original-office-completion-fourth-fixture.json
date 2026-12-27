@@ -1,0 +1,2482 @@
+[
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "本次核验重点包括：电能表运行",
+    "mode": "exact",
+    "expected": [
+      "状态"
+    ],
+    "source": "电气运维与计量",
+    "term": "电能表运行状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "现场拟进一步核对，电能计量回",
+    "mode": "exact",
+    "expected": [
+      "路"
+    ],
+    "source": "电气运维与计量",
+    "term": "电能计量回路"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "后续需补充有关资料：电表底数签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "电气运维与计量",
+    "term": "电表底数签认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "建议纳入专项检查，用电负荷统",
+    "mode": "exact",
+    "expected": [
+      "计"
+    ],
+    "source": "电气运维与计量",
+    "term": "用电负荷统计"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "有关检查事项包括：配电房照",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "电气运维与计量",
+    "term": "配电房照明"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟对以下内容进行复核：电缆标",
+    "mode": "exact",
+    "expected": [
+      "志牌"
+    ],
+    "source": "电气运维与计量",
+    "term": "电缆标志牌"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "请协助明确相关事项：开关柜防凝",
+    "mode": "exact",
+    "expected": [
+      "露"
+    ],
+    "source": "电气运维与计量",
+    "term": "开关柜防凝露"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "本次计划重点关注，电压指示装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "电气运维与计量",
+    "term": "电压指示装置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "本次核验重点包括：电流指示仪",
+    "mode": "exact",
+    "expected": [
+      "表"
+    ],
+    "source": "电气运维与计量",
+    "term": "电流指示仪表"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "现场拟进一步核对，开关分合位",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "电气运维与计量",
+    "term": "开关分合位置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "后续需补充有关资料：电气设备",
+    "mode": "exact",
+    "expected": [
+      "铭牌"
+    ],
+    "source": "电气运维与计量",
+    "term": "电气设备铭牌"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "建议纳入专项检查，配电柜接线",
+    "mode": "exact",
+    "expected": [
+      "图"
+    ],
+    "source": "电气运维与计量",
+    "term": "配电柜接线图"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "有关检查事项包括：电气联锁状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "电气运维与计量",
+    "term": "电气联锁状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "拟对以下内容进行复核：电气防护隔",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "电气运维与计量",
+    "term": "电气防护隔板"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助明确相关事项：设备接地标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "电气运维与计量",
+    "term": "设备接地标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "本次计划重点关注，电缆桥架",
+    "mode": "exact",
+    "expected": [
+      "盖板"
+    ],
+    "source": "电气运维与计量",
+    "term": "电缆桥架盖板"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "本次核验重点包括：备用回路标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "电气运维与计量",
+    "term": "备用回路标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "现场拟进一步核对，高压柜温湿",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "电气运维与计量",
+    "term": "高压柜温湿度"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "后续需补充有关资料：电气设备台",
+    "mode": "exact",
+    "expected": [
+      "账"
+    ],
+    "source": "电气运维与计量",
+    "term": "电气设备台账"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "建议纳入专项检查，配电系统图核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "电气运维与计量",
+    "term": "配电系统图核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "有关检查事项包括：消防水压",
+    "mode": "exact",
+    "expected": [
+      "监测"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防水压监测"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "拟对以下内容进行复核：消防管道标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防管道标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "请协助明确相关事项：消防稳压装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防稳压装置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "本次计划重点关注，消防水泵控制",
+    "mode": "exact",
+    "expected": [
+      "柜"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防水泵控制柜"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "本次核验重点包括：消防阀门启",
+    "mode": "exact",
+    "expected": [
+      "闭"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防阀门启闭"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "现场拟进一步核对，消火栓",
+    "mode": "exact",
+    "expected": [
+      "箱门"
+    ],
+    "source": "消防与应急运行",
+    "term": "消火栓箱门"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "后续需补充有关资料：消防设备状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防设备状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "建议纳入专项检查，消防主机屏",
+    "mode": "exact",
+    "expected": [
+      "蔽"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防主机屏蔽"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "有关检查事项包括：消防报警记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防报警记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "拟对以下内容进行复核：消防广播测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防广播测试"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "请协助明确相关事项：消防联动",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防联动反馈"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "本次计划重点关注，消防模块地",
+    "mode": "exact",
+    "expected": [
+      "址"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防模块地址"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "本次核验重点包括：防火分区标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防与应急运行",
+    "term": "防火分区标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "现场拟进一步核对，排烟口启闭状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "消防与应急运行",
+    "term": "排烟口启闭状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "后续需补充有关资料：正压送风系",
+    "mode": "exact",
+    "expected": [
+      "统"
+    ],
+    "source": "消防与应急运行",
+    "term": "正压送风系统"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "建议纳入专项检查，应急疏散",
+    "mode": "exact",
+    "expected": [
+      "演练"
+    ],
+    "source": "消防与应急运行",
+    "term": "应急疏散演练"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "有关检查事项包括：消防通道检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "消防与应急运行",
+    "term": "消防通道检查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "拟对以下内容进行复核：应急物资清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "消防与应急运行",
+    "term": "应急物资清单"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "请协助明确相关事项：应急照明回",
+    "mode": "exact",
+    "expected": [
+      "路"
+    ],
+    "source": "消防与应急运行",
+    "term": "应急照明回路"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "本次计划重点关注，应急出口标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防与应急运行",
+    "term": "应急出口标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "本次核验重点包括：生活水箱",
+    "mode": "exact",
+    "expected": [
+      "清洗"
+    ],
+    "source": "给排水与防水",
+    "term": "生活水箱清洗"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "现场拟进一步核对，给水泵组运",
+    "mode": "exact",
+    "expected": [
+      "行"
+    ],
+    "source": "给排水与防水",
+    "term": "给水泵组运行"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "后续需补充有关资料：给水压力记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "给排水与防水",
+    "term": "给水压力记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "建议纳入专项检查，管道支吊",
+    "mode": "exact",
+    "expected": [
+      "架"
+    ],
+    "source": "给排水与防水",
+    "term": "管道支吊架"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "有关检查事项包括：管道阀门标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "给排水与防水",
+    "term": "管道阀门标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟对以下内容进行复核：水泵基础",
+    "mode": "exact",
+    "expected": [
+      "减振"
+    ],
+    "source": "给排水与防水",
+    "term": "水泵基础减振"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "请协助明确相关事项：排水泵控制",
+    "mode": "exact",
+    "expected": [
+      "箱"
+    ],
+    "source": "给排水与防水",
+    "term": "排水泵控制箱"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "本次计划重点关注，污水泵运行状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "给排水与防水",
+    "term": "污水泵运行状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "本次核验重点包括：排水井盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "给排水与防水",
+    "term": "排水井盖板"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "现场拟进一步核对，集水井清",
+    "mode": "exact",
+    "expected": [
+      "掏"
+    ],
+    "source": "给排水与防水",
+    "term": "集水井清掏"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "后续需补充有关资料：排水口",
+    "mode": "exact",
+    "expected": [
+      "防护"
+    ],
+    "source": "给排水与防水",
+    "term": "排水口防护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "建议纳入专项检查，雨水管道检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "给排水与防水",
+    "term": "雨水管道检查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "有关检查事项包括：排水管道坡",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "给排水与防水",
+    "term": "排水管道坡度"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "拟对以下内容进行复核：管道渗漏",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "给排水与防水",
+    "term": "管道渗漏点"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助明确相关事项：排水设施维",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "给排水与防水",
+    "term": "排水设施维护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "本次计划重点关注，水表底数",
+    "mode": "exact",
+    "expected": [
+      "签认"
+    ],
+    "source": "给排水与防水",
+    "term": "水表底数签认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "本次核验重点包括：水表编码核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "给排水与防水",
+    "term": "水表编码核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "现场拟进一步核对，供水管道冲",
+    "mode": "exact",
+    "expected": [
+      "洗"
+    ],
+    "source": "给排水与防水",
+    "term": "供水管道冲洗"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "后续需补充有关资料：防水层保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "给排水与防水",
+    "term": "防水层保护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "建议纳入专项检查，渗漏原因核",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "给排水与防水",
+    "term": "渗漏原因核查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "有关检查事项包括：新风系统",
+    "mode": "exact",
+    "expected": [
+      "运行"
+    ],
+    "source": "暖通与环境",
+    "term": "新风系统运行"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "拟对以下内容进行复核：空调水系",
+    "mode": "exact",
+    "expected": [
+      "统"
+    ],
+    "source": "暖通与环境",
+    "term": "空调水系统"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "请协助明确相关事项：空调出风",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "暖通与环境",
+    "term": "空调出风口"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "本次计划重点关注，空调回风",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "暖通与环境",
+    "term": "空调回风口"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "本次核验重点包括：空气过滤装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "暖通与环境",
+    "term": "空气过滤装置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "现场拟进一步核对，风机运行",
+    "mode": "exact",
+    "expected": [
+      "电流"
+    ],
+    "source": "暖通与环境",
+    "term": "风机运行电流"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "后续需补充有关资料：风机异常振",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "暖通与环境",
+    "term": "风机异常振动"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "建议纳入专项检查，风机进出风",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "暖通与环境",
+    "term": "风机进出风口"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "有关检查事项包括：排风设备检",
+    "mode": "exact",
+    "expected": [
+      "修"
+    ],
+    "source": "暖通与环境",
+    "term": "排风设备检修"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "拟对以下内容进行复核：通风系统检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "暖通与环境",
+    "term": "通风系统检查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "请协助明确相关事项：风量平衡",
+    "mode": "exact",
+    "expected": [
+      "调节"
+    ],
+    "source": "暖通与环境",
+    "term": "风量平衡调节"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "本次计划重点关注，管道保温",
+    "mode": "exact",
+    "expected": [
+      "层"
+    ],
+    "source": "暖通与环境",
+    "term": "管道保温层"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "本次核验重点包括：冷凝水排",
+    "mode": "exact",
+    "expected": [
+      "放"
+    ],
+    "source": "暖通与环境",
+    "term": "冷凝水排放"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "现场拟进一步核对，风管保温",
+    "mode": "exact",
+    "expected": [
+      "层"
+    ],
+    "source": "暖通与环境",
+    "term": "风管保温层"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "后续需补充有关资料：温湿度记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "暖通与环境",
+    "term": "温湿度记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "建议纳入专项检查，机房通风",
+    "mode": "exact",
+    "expected": [
+      "散热"
+    ],
+    "source": "暖通与环境",
+    "term": "机房通风散热"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "有关检查事项包括：设备噪声监",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "暖通与环境",
+    "term": "设备噪声监测"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟对以下内容进行复核：环境卫生巡",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "暖通与环境",
+    "term": "环境卫生巡查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "请协助明确相关事项：地下空间除",
+    "mode": "exact",
+    "expected": [
+      "湿"
+    ],
+    "source": "暖通与环境",
+    "term": "地下空间除湿"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "本次计划重点关注，除湿设备维",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "暖通与环境",
+    "term": "除湿设备维护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "本次核验重点包括：电梯厅门",
+    "mode": "exact",
+    "expected": [
+      "保护"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯厅门保护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "现场拟进一步核对，轿厢照明状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "电梯与智能化",
+    "term": "轿厢照明状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "后续需补充有关资料：轿厢顶部防",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "电梯与智能化",
+    "term": "轿厢顶部防护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "建议纳入专项检查，电梯门板间",
+    "mode": "exact",
+    "expected": [
+      "隙"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯门板间隙"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "有关检查事项包括：轿厢平层偏",
+    "mode": "exact",
+    "expected": [
+      "差"
+    ],
+    "source": "电梯与智能化",
+    "term": "轿厢平层偏差"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "拟对以下内容进行复核：电梯门锁",
+    "mode": "exact",
+    "expected": [
+      "装置"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯门锁装置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助明确相关事项：电梯故障反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯故障反馈"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "本次计划重点关注，电梯维保人",
+    "mode": "exact",
+    "expected": [
+      "员"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯维保人员"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "本次核验重点包括：电梯检验标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯检验标识"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "现场拟进一步核对，电梯应急电",
+    "mode": "exact",
+    "expected": [
+      "源"
+    ],
+    "source": "电梯与智能化",
+    "term": "电梯应急电源"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "后续需补充有关资料：对讲设备",
+    "mode": "exact",
+    "expected": [
+      "接入"
+    ],
+    "source": "电梯与智能化",
+    "term": "对讲设备接入"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "建议纳入专项检查，门禁控制电",
+    "mode": "exact",
+    "expected": [
+      "源"
+    ],
+    "source": "电梯与智能化",
+    "term": "门禁控制电源"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "有关检查事项包括：门禁开关状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "电梯与智能化",
+    "term": "门禁开关状态"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "拟对以下内容进行复核：监控设备清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "电梯与智能化",
+    "term": "监控设备清册"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "请协助明确相关事项：视频监控点",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ],
+    "source": "电梯与智能化",
+    "term": "视频监控点位"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "本次计划重点关注，摄像机安装",
+    "mode": "exact",
+    "expected": [
+      "位置"
+    ],
+    "source": "电梯与智能化",
+    "term": "摄像机安装位置"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "本次核验重点包括：设备网络地",
+    "mode": "exact",
+    "expected": [
+      "址"
+    ],
+    "source": "电梯与智能化",
+    "term": "设备网络地址"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "现场拟进一步核对，网络机柜散",
+    "mode": "exact",
+    "expected": [
+      "热"
+    ],
+    "source": "电梯与智能化",
+    "term": "网络机柜散热"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "后续需补充有关资料：弱电间环",
+    "mode": "exact",
+    "expected": [
+      "境"
+    ],
+    "source": "电梯与智能化",
+    "term": "弱电间环境"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "建议纳入专项检查，线缆敷设路",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "电梯与智能化",
+    "term": "线缆敷设路径"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "有关检查事项包括：材料质量",
+    "mode": "exact",
+    "expected": [
+      "证明"
+    ],
+    "source": "工程材料与质量",
+    "term": "材料质量证明"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "拟对以下内容进行复核：材料规格核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "工程材料与质量",
+    "term": "材料规格核验"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "请协助明确相关事项：材料样品确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程材料与质量",
+    "term": "材料样品确认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "本次计划重点关注，材料存放条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "工程材料与质量",
+    "term": "材料存放条件"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "本次核验重点包括：材料验收清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "工程材料与质量",
+    "term": "材料验收清单"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "现场拟进一步核对，施工质量",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "工程材料与质量",
+    "term": "施工质量复核"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "后续需补充有关资料：施工工序交",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "工程材料与质量",
+    "term": "施工工序交接"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "建议纳入专项检查，施工工艺复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "工程材料与质量",
+    "term": "施工工艺复核"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "有关检查事项包括：施工成品防",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "工程材料与质量",
+    "term": "施工成品防护"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "拟对以下内容进行复核：设备安装偏",
+    "mode": "exact",
+    "expected": [
+      "差"
+    ],
+    "source": "工程材料与质量",
+    "term": "设备安装偏差"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "请协助明确相关事项：现场工序",
+    "mode": "exact",
+    "expected": [
+      "检查"
+    ],
+    "source": "工程材料与质量",
+    "term": "现场工序检查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "本次计划重点关注，设备基础验",
+    "mode": "exact",
+    "expected": [
+      "收"
+    ],
+    "source": "工程材料与质量",
+    "term": "设备基础验收"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "本次核验重点包括：预埋件位置核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "工程材料与质量",
+    "term": "预埋件位置核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "现场拟进一步核对，预留孔洞核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "工程材料与质量",
+    "term": "预留孔洞核验"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "后续需补充有关资料：修补材料确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程材料与质量",
+    "term": "修补材料确认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "建议纳入专项检查，工程质量",
+    "mode": "exact",
+    "expected": [
+      "缺陷"
+    ],
+    "source": "工程材料与质量",
+    "term": "工程质量缺陷"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "有关检查事项包括：维修效果复",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "工程材料与质量",
+    "term": "维修效果复查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟对以下内容进行复核：现场验收条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "工程材料与质量",
+    "term": "现场验收条件"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "请协助明确相关事项：检测资料核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "工程材料与质量",
+    "term": "检测资料核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "本次计划重点关注，质量验收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程材料与质量",
+    "term": "质量验收记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "本次核验重点包括：发文内容",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "文书管理与行政",
+    "term": "发文内容核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "现场拟进一步核对，文书格式检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "文书管理与行政",
+    "term": "文书格式检查"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "后续需补充有关资料：拟办意见记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "文书管理与行政",
+    "term": "拟办意见记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "建议纳入专项检查，审批意见汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "文书管理与行政",
+    "term": "审批意见汇总"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "有关检查事项包括：会签意见核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "文书管理与行政",
+    "term": "会签意见核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "拟对以下内容进行复核：会议议题",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "文书管理与行政",
+    "term": "会议议题确认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助明确相关事项：会议议定事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "文书管理与行政",
+    "term": "会议议定事项"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "本次计划重点关注，会议材料汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "文书管理与行政",
+    "term": "会议材料汇总"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "本次核验重点包括：工作任务清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "文书管理与行政",
+    "term": "工作任务清单"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "现场拟进一步核对，工作推进情",
+    "mode": "exact",
+    "expected": [
+      "况"
+    ],
+    "source": "文书管理与行政",
+    "term": "工作推进情况"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "后续需补充有关资料：工作协调",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "文书管理与行政",
+    "term": "工作协调记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "建议纳入专项检查，阶段工作安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "文书管理与行政",
+    "term": "阶段工作安排"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "有关检查事项包括：事项办理进",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "文书管理与行政",
+    "term": "事项办理进度"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "拟对以下内容进行复核：事项办理结",
+    "mode": "exact",
+    "expected": [
+      "果"
+    ],
+    "source": "文书管理与行政",
+    "term": "事项办理结果"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "请协助明确相关事项：沟通反馈记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "文书管理与行政",
+    "term": "沟通反馈记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "本次计划重点关注，文书附件",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "文书管理与行政",
+    "term": "文书附件核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "本次核验重点包括：材料提交范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "文书管理与行政",
+    "term": "材料提交范围"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "现场拟进一步核对，资料版本核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "文书管理与行政",
+    "term": "资料版本核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "后续需补充有关资料：档案整理要",
+    "mode": "exact",
+    "expected": [
+      "求"
+    ],
+    "source": "文书管理与行政",
+    "term": "档案整理要求"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "建议纳入专项检查，文件流转记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "文书管理与行政",
+    "term": "文件流转记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "有关检查事项包括：服务验收",
+    "mode": "exact",
+    "expected": [
+      "标准"
+    ],
+    "source": "合同与服务验收",
+    "term": "服务验收标准"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "拟对以下内容进行复核：服务履约记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同与服务验收",
+    "term": "服务履约记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "请协助明确相关事项：服务事项清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同与服务验收",
+    "term": "服务事项清单"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "本次计划重点关注，维护服务记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同与服务验收",
+    "term": "维护服务记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "本次核验重点包括：服务验收意",
+    "mode": "exact",
+    "expected": [
+      "见"
+    ],
+    "source": "合同与服务验收",
+    "term": "服务验收意见"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "现场拟进一步核对，合同约定",
+    "mode": "exact",
+    "expected": [
+      "事项"
+    ],
+    "source": "合同与服务验收",
+    "term": "合同约定事项"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "后续需补充有关资料：合同履行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同与服务验收",
+    "term": "合同履行记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "建议纳入专项检查，合同附件核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同与服务验收",
+    "term": "合同附件核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "有关检查事项包括：合同变更确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "合同与服务验收",
+    "term": "合同变更确认"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "拟对以下内容进行复核：采购需求核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同与服务验收",
+    "term": "采购需求核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "请协助明确相关事项：采购验收",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同与服务验收",
+    "term": "采购验收记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "纪要",
+    "input": "本次计划重点关注，采购技术要",
+    "mode": "exact",
+    "expected": [
+      "求"
+    ],
+    "source": "合同与服务验收",
+    "term": "采购技术要求"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "通知",
+    "input": "本次核验重点包括：施工报价核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同与服务验收",
+    "term": "施工报价核对"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作联系函",
+    "input": "现场拟进一步核对，工程费用测",
+    "mode": "exact",
+    "expected": [
+      "算"
+    ],
+    "source": "合同与服务验收",
+    "term": "工程费用测算"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "专题报告",
+    "input": "后续需补充有关资料：费用测算依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "合同与服务验收",
+    "term": "费用测算依据"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改函",
+    "input": "建议纳入专项检查，结算资料",
+    "mode": "exact",
+    "expected": [
+      "审核"
+    ],
+    "source": "合同与服务验收",
+    "term": "结算资料审核"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "协调函",
+    "input": "有关检查事项包括：项目付款节",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "合同与服务验收",
+    "term": "项目付款节点"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "项目请示",
+    "input": "拟对以下内容进行复核：质保事项登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "合同与服务验收",
+    "term": "质保事项登记"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助明确相关事项：保修服务记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同与服务验收",
+    "term": "保修服务记录"
+  },
+  {
+    "group": "fourth-natural-word",
+    "kind": "工作报告",
+    "input": "本次计划重点关注，费用承担范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "合同与服务验收",
+    "term": "费用承担范围"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "请协助核对相关设备计量及运",
+    "mode": "exact",
+    "expected": [
+      "行记录。"
+    ],
+    "source": "原创编制表达",
+    "term": "请协助核对相关设备计量及运行记录。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "建议在专业人员指导下开展必要的现",
+    "mode": "exact",
+    "expected": [
+      "场核验。"
+    ],
+    "source": "原创编制表达",
+    "term": "建议在专业人员指导下开展必要的现场核验。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "请协助落实设备标识及相关资料的核",
+    "mode": "exact",
+    "expected": [
+      "对工作。"
+    ],
+    "source": "原创编制表达",
+    "term": "请协助落实设备标识及相关资料的核对工作。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "建议结合实际使用需求明确设施维",
+    "mode": "exact",
+    "expected": [
+      "护安排。"
+    ],
+    "source": "原创编制表达",
+    "term": "建议结合实际使用需求明确设施维护安排。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "请协助提供设备检查及后续处置的相",
+    "mode": "exact",
+    "expected": [
+      "关记录。"
+    ],
+    "source": "原创编制表达",
+    "term": "请协助提供设备检查及后续处置的相关记录。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "建议对存在异常的设备逐项核查",
+    "mode": "exact",
+    "expected": [
+      "并记录。"
+    ],
+    "source": "原创编制表达",
+    "term": "建议对存在异常的设备逐项核查并记录。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "请协助明确现场施工及成品保护的衔",
+    "mode": "exact",
+    "expected": [
+      "接安排。"
+    ],
+    "source": "原创编制表达",
+    "term": "请协助明确现场施工及成品保护的衔接安排。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "建议同步核对工程材料及实际安",
+    "mode": "exact",
+    "expected": [
+      "装情况。"
+    ],
+    "source": "原创编制表达",
+    "term": "建议同步核对工程材料及实际安装情况。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "请协助明确服务验收的具体内容及执",
+    "mode": "exact",
+    "expected": [
+      "行依据。"
+    ],
+    "source": "原创编制表达",
+    "term": "请协助明确服务验收的具体内容及执行依据。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "函",
+    "input": "建议对暂未明确的合同事项进一步共",
+    "mode": "exact",
+    "expected": [
+      "同核实。"
+    ],
+    "source": "原创编制表达",
+    "term": "建议对暂未明确的合同事项进一步共同核实。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "拟结合设备运行及计量记录分析相",
+    "mode": "exact",
+    "expected": [
+      "关情况。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟结合设备运行及计量记录分析相关情况。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "现将本阶段设施检查的有关情况汇",
+    "mode": "exact",
+    "expected": [
+      "总如下："
+    ],
+    "source": "原创编制表达",
+    "term": "现将本阶段设施检查的有关情况汇总如下："
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "下一阶段拟重点核查设备状态及相",
+    "mode": "exact",
+    "expected": [
+      "关资料。"
+    ],
+    "source": "原创编制表达",
+    "term": "下一阶段拟重点核查设备状态及相关资料。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "待相关原始记录完善后再进行分",
+    "mode": "exact",
+    "expected": [
+      "析确认。"
+    ],
+    "source": "原创编制表达",
+    "term": "待相关原始记录完善后再进行分析确认。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "部分事项仍需结合现场实际进一",
+    "mode": "exact",
+    "expected": [
+      "步核实。"
+    ],
+    "source": "原创编制表达",
+    "term": "部分事项仍需结合现场实际进一步核实。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "拟在明确实施条件后安排后续检",
+    "mode": "exact",
+    "expected": [
+      "查工作。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟在明确实施条件后安排后续检查工作。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "拟对相关工程材料及施工记录进",
+    "mode": "exact",
+    "expected": [
+      "行复核。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟对相关工程材料及施工记录进行复核。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "现阶段暂未形成最终验",
+    "mode": "exact",
+    "expected": [
+      "收结论。"
+    ],
+    "source": "原创编制表达",
+    "term": "现阶段暂未形成最终验收结论。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "拟根据服务记录进一步核对履",
+    "mode": "exact",
+    "expected": [
+      "约情况。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟根据服务记录进一步核对履约情况。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "报告",
+    "input": "相关工作进度仍需依据实际完成情",
+    "mode": "exact",
+    "expected": [
+      "况更新。"
+    ],
+    "source": "原创编制表达",
+    "term": "相关工作进度仍需依据实际完成情况更新。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟申请安排相关专业人员开展专项设",
+    "mode": "exact",
+    "expected": [
+      "备检查。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟申请安排相关专业人员开展专项设备检查。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟结合实际使用情况完善设备维",
+    "mode": "exact",
+    "expected": [
+      "护安排。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟结合实际使用情况完善设备维护安排。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "为进一步核实设备状态拟组织相关专",
+    "mode": "exact",
+    "expected": [
+      "项复核。"
+    ],
+    "source": "原创编制表达",
+    "term": "为进一步核实设备状态拟组织相关专项复核。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟按实际管理需要完善有关设",
+    "mode": "exact",
+    "expected": [
+      "备资料。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟按实际管理需要完善有关设备资料。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟就相关材料的验收要求进一步明确工",
+    "mode": "exact",
+    "expected": [
+      "作安排。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟就相关材料的验收要求进一步明确工作安排。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟结合合同约定核定相关服务验",
+    "mode": "exact",
+    "expected": [
+      "收标准。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟结合合同约定核定相关服务验收标准。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "为便于后续工作推进拟明确相关资料提",
+    "mode": "exact",
+    "expected": [
+      "交范围。"
+    ],
+    "source": "原创编制表达",
+    "term": "为便于后续工作推进拟明确相关资料提交范围。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "请示",
+    "input": "拟根据实际工作需求协调落实相关保",
+    "mode": "exact",
+    "expected": [
+      "障事项。"
+    ],
+    "source": "原创编制表达",
+    "term": "拟根据实际工作需求协调落实相关保障事项。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请提前核对相关设施的使用条件及运",
+    "mode": "exact",
+    "expected": [
+      "行状态。"
+    ],
+    "source": "原创编制表达",
+    "term": "请提前核对相关设施的使用条件及运行状态。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请配合完成设备标识及运行资料",
+    "mode": "exact",
+    "expected": [
+      "的核验。"
+    ],
+    "source": "原创编制表达",
+    "term": "请配合完成设备标识及运行资料的核验。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请按要求做好作业区域的成品防",
+    "mode": "exact",
+    "expected": [
+      "护工作。"
+    ],
+    "source": "原创编制表达",
+    "term": "请按要求做好作业区域的成品防护工作。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请及时记录巡检中发现的异",
+    "mode": "exact",
+    "expected": [
+      "常情况。"
+    ],
+    "source": "原创编制表达",
+    "term": "请及时记录巡检中发现的异常情况。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请在开展相关检查前做好现场安",
+    "mode": "exact",
+    "expected": [
+      "全准备。"
+    ],
+    "source": "原创编制表达",
+    "term": "请在开展相关检查前做好现场安全准备。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请配合完成工程材料的进场查",
+    "mode": "exact",
+    "expected": [
+      "验工作。"
+    ],
+    "source": "原创编制表达",
+    "term": "请配合完成工程材料的进场查验工作。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请将需要协调的事项及时汇总",
+    "mode": "exact",
+    "expected": [
+      "并反馈。"
+    ],
+    "source": "原创编制表达",
+    "term": "请将需要协调的事项及时汇总并反馈。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请根据实际安排准备相关工作记录",
+    "mode": "exact",
+    "expected": [
+      "及资料。"
+    ],
+    "source": "原创编制表达",
+    "term": "请根据实际安排准备相关工作记录及资料。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请对检查发现的问题逐项登记",
+    "mode": "exact",
+    "expected": [
+      "并跟进。"
+    ],
+    "source": "原创编制表达",
+    "term": "请对检查发现的问题逐项登记并跟进。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "通知",
+    "input": "请在具备相关条件后安排现",
+    "mode": "exact",
+    "expected": [
+      "场复核。"
+    ],
+    "source": "原创编制表达",
+    "term": "请在具备相关条件后安排现场复核。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议拟就设备运行记录及资料核验事项进",
+    "mode": "exact",
+    "expected": [
+      "行明确。"
+    ],
+    "source": "原创编制表达",
+    "term": "会议拟就设备运行记录及资料核验事项进行明确。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议根据实际情况完善设备维",
+    "mode": "exact",
+    "expected": [
+      "护计划。"
+    ],
+    "source": "原创编制表达",
+    "term": "会议建议根据实际情况完善设备维护计划。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "相关设施问题拟逐项确认后再确定处",
+    "mode": "exact",
+    "expected": [
+      "理安排。"
+    ],
+    "source": "原创编制表达",
+    "term": "相关设施问题拟逐项确认后再确定处理安排。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议严格按照确认的工作范围开",
+    "mode": "exact",
+    "expected": [
+      "展检查。"
+    ],
+    "source": "原创编制表达",
+    "term": "会议建议严格按照确认的工作范围开展检查。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "涉及材料验收的事项拟进一步明确核",
+    "mode": "exact",
+    "expected": [
+      "对依据。"
+    ],
+    "source": "原创编制表达",
+    "term": "涉及材料验收的事项拟进一步明确核对依据。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关工程质量问题拟结合复查结果持",
+    "mode": "exact",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创编制表达",
+    "term": "有关工程质量问题拟结合复查结果持续跟进。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议拟明确相关文件资料的提交与核",
+    "mode": "exact",
+    "expected": [
+      "对要求。"
+    ],
+    "source": "原创编制表达",
+    "term": "会议拟明确相关文件资料的提交与核对要求。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关合同服务事项拟结合实际验收记",
+    "mode": "exact",
+    "expected": [
+      "录核实。"
+    ],
+    "source": "原创编制表达",
+    "term": "有关合同服务事项拟结合实际验收记录核实。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "后续拟按事项进度及时更新有关工",
+    "mode": "exact",
+    "expected": [
+      "作记录。"
+    ],
+    "source": "原创编制表达",
+    "term": "后续拟按事项进度及时更新有关工作记录。"
+  },
+  {
+    "group": "fourth-natural-phrase",
+    "kind": "纪要",
+    "input": "未明确的工作事项拟在下一阶段继",
+    "mode": "exact",
+    "expected": [
+      "续协调。"
+    ],
+    "source": "原创编制表达",
+    "term": "未明确的工作事项拟在下一阶段继续协调。"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "工作联系函",
+    "input": "账号密码：本次核验重点包括：电能表运行",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "专题报告",
+    "input": "姓名：现场拟进一步核对，电能计量回",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改函",
+    "input": "房号A100，后续需补充有关资料：电表底数签",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "协调函",
+    "input": "金额：建议纳入专项检查，用电负荷统",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "项目请示",
+    "input": "账号密码：有关检查事项包括：配电房照",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改通知书",
+    "input": "姓名：拟对以下内容进行复核：电缆标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "工作报告",
+    "input": "房号A100，请协助明确相关事项：开关柜防凝",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "纪要",
+    "input": "金额：本次计划重点关注，电压指示装",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "通知",
+    "input": "账号密码：本次核验重点包括：电流指示仪",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "工作联系函",
+    "input": "姓名：现场拟进一步核对，开关分合位",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "专题报告",
+    "input": "房号A100，后续需补充有关资料：电气设备",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改函",
+    "input": "金额：建议纳入专项检查，配电柜接线",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "协调函",
+    "input": "账号密码：有关检查事项包括：电气联锁状",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "项目请示",
+    "input": "姓名：拟对以下内容进行复核：电气防护隔",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改通知书",
+    "input": "房号A100，请协助明确相关事项：设备接地标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "工作报告",
+    "input": "金额：本次计划重点关注，电缆桥架",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "纪要",
+    "input": "账号密码：本次核验重点包括：备用回路标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "通知",
+    "input": "姓名：现场拟进一步核对，高压柜温湿",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "工作联系函",
+    "input": "房号A100，后续需补充有关资料：电气设备台",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "专题报告",
+    "input": "金额：建议纳入专项检查，配电系统图核",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改函",
+    "input": "账号密码：有关检查事项包括：消防水压",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "协调函",
+    "input": "姓名：拟对以下内容进行复核：消防管道标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "项目请示",
+    "input": "房号A100，请协助明确相关事项：消防稳压装",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "fourth-protected",
+    "kind": "整改通知书",
+    "input": "金额：本次计划重点关注，消防水泵控制",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  }
+]

@@ -1,7 +1,8 @@
 #!/bin/bash
 # Two editor versions, same WKWebView harness, same bundled fonts and same runner.
 set -euo pipefail
-[[ "$GITHUB_ACTIONS" = true && "$RUNNER_ENVIRONMENT" = github-hosted && "$(uname -sm)" = 'Darwin arm64' ]]
+bash "$(dirname "$0")/../mac-ci-runtime.sh"
+[[ "$(uname -sm)" = 'Darwin arm64' ]]
 case "${PREVIEW_COMPARISON:-compare}" in
   compare) reference=18f90db3e30306ce063c87ff4f42ce20dd692e13 ;;
   compare15) reference=432b7d08d41613c1581234a7003ffc9598dea0a5 ;;

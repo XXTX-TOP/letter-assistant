@@ -74,15 +74,23 @@ class Writer {
         return id;
     }
     int image(int key,const Book& book){
-        Illustration original(key,book.noticeImages);
-        const int w=original.image->GetWidth(),h=original.image->GetHeight();
+        auto original=std::make_unique<Illustration>(key,book.noticeImages);
+        int w=original->image->GetWidth(),h=original->image->GetHeight();
+        // Bound the PDF raster buffer. The DOCX and the saved draft retain
+        // the original bytes independently of this print resolution.
+        if(notice::figure(key)&&std::max(w,h)>3600){
+            const int side=std::max(w,h);
+            w=std::max(1,MulDiv(w,3600,side));h=std::max(1,MulDiv(h,3600,side));
+        }
         if(w<=0||h<=0||w>6000||h>6000)throw std::runtime_error("无效的内置图片。");
         Gdiplus::Bitmap bitmap(w,h,PixelFormat24bppRGB);
         {
             Gdiplus::Graphics g(&bitmap);
             g.Clear(Gdiplus::Color(255,255,255));
-            if(g.DrawImage(original.image.get(),0,0,w,h)!=Gdiplus::Ok)throw std::runtime_error("PDF 图片绘制失败。");
+            if(g.DrawImage(original->image.get(),0,0,w,h)!=Gdiplus::Ok)throw std::runtime_error("PDF 图片绘制失败。");
         }
+        // Release the full-resolution source before allocating RGB and deflate buffers.
+        original.reset();
         Bytes rgb(size_t(w)*h*3);
         Gdiplus::BitmapData bits{};
         Gdiplus::Rect rect(0,0,w,h);
@@ -230,7 +238,19 @@ public:
         auto policy=parallel?std::launch::async:std::launch::deferred;
         auto song=std::async(policy,[this]{return prepare(1);});
         auto fang=prepare(0);
-        for(auto& [key,id]:images)id=image(key,book);
+        for(auto& [key,id]:images){
+            // Keep distinct placement names and captions, but encode identical
+            // originals only once. At most 12 bounded entries, no hash needed.
+            if(notice::figure(key)){
+                for(const auto& [prior,objectId]:images){
+                    if(prior==key)break;
+                    if(notice::figure(prior)&&book.noticeImages.at(prior)==book.noticeImages.at(key)){
+                        id=objectId;break;
+                    }
+                }
+            }
+            if(!id)id=image(key,book);
+        }
         String resources="<< /Font << ";
         for(int i=0;i<2;i++){
             font(i,i?song.get():std::move(fang));

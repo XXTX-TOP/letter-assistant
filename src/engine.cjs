@@ -8,7 +8,16 @@ const makeDocx = require('./docx.js');
 const songFace = require('./song-face.js');
 const pair = require('./paired-output.cjs');
 
-const prepare=input=>input?.format==='project-document/v1'?require('./project.js').prepare(input):tools.prepare(input);
+// The paired CLI output needs the publication controls and custom
+// properties that its independent Word reader verifies after saving.
+let publications;
+function prepare(input){
+  if(input?.format!=='project-document/v1')return tools.prepare(input);
+  const docs=require('./project.js');
+  if(input.kind!==docs.dispatch.kind)return docs.prepare(input);
+  publications||=docs.createProjectDocs(require('./dispatch-notice.js'));
+  return publications.prepare(input);
+}
 function personalFont(row){
   if(!row||!require('./font-library.js').editable(row))return null;
   const support=process.platform==='darwin'?path.join(os.homedir(),'Library/Application Support'):

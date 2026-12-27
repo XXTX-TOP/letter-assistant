@@ -1,0 +1,112 @@
+name: Paragraph context quality and native parity
+on:
+  workflow_dispatch:
+    inputs:
+      intel_diagnostic:
+        description: 'Only diagnose Intel timing. This manual result cannot validate ARM or replace a PR run.'
+        type: boolean
+        default: false
+  pull_request:
+    paths:
+      - 'local_ai/completion*.py'
+      - 'local_ai/completion*.json'
+      - 'src/semantic-completion.js'
+      - 'packaging/NativeSemanticCompletion.swift'
+      - 'tests/paragraph_*'
+      - 'tests/fixed_route_safety*'
+      - 'tests/NativeParagraphContextTest.swift'
+      - 'tests/NativeParagraphCacheTest.swift'
+      - 'tests/NativeParagraphReport.swift'
+      - 'tests/fixtures/paragraph-cache-alternate/**'
+      - '.github/workflows/paragraph-quality.yml'
+permissions:
+  contents: read
+jobs:
+  deterministic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Frozen independently labeled matrix, blind cases and bounded protocol
+        run: |
+          set -euo pipefail
+          python3 -B tests/completion_session_test.py
+          node tests/semantic-completion.cjs
+          mkdir -p "$RUNNER_TEMP/paragraph-proof"
+          p="$RUNNER_TEMP/paragraph-proof"
+          python3 -B tests/paragraph_policy_test.py "$p/independent64-results.json"
+          python3 -B tests/paragraph_corpus.py "$p/corpus.jsonl"
+          echo '039de7bb1cf38521aaf4cf8af5d53fec780d458b8c3d00f510c93c2396ebc0ff  tests/paragraph_blind.jsonl' | sha256sum -c -
+          cat tests/paragraph_blind.jsonl >> "$p/corpus.jsonl"
+          node tests/paragraph_context.cjs src/semantic-completion.js "$p/corpus.jsonl" "$p/contexts.jsonl"
+          python3 -B tests/paragraph_eval.py . "$p/corpus.jsonl" "$p/contexts.jsonl" "$p/results.jsonl" "$p/summary.json" --gate
+          cat tests/paragraph_natural100.jsonl tests/paragraph_structural28.jsonl > "$p/natural-corpus.jsonl"
+          node tests/paragraph_context.cjs src/semantic-completion.js "$p/natural-corpus.jsonl" "$p/natural-contexts.jsonl"
+          python3 -B tests/paragraph_natural_gate.py . "$p/results.jsonl" "$p/natural-corpus.jsonl" "$p/natural-contexts.jsonl" "$p/natural-results.jsonl" "$p/natural-summary.json"
+          cat "$p/contexts.jsonl" "$p/natural-contexts.jsonl" > "$p/native-contexts.jsonl"
+          cat "$p/results.jsonl" "$p/natural-results.jsonl" > "$p/native-results.jsonl"
+          node tests/paragraph_context.cjs src/semantic-completion.js tests/fixed_route_safety.jsonl "$p/fixed-contexts.jsonl"
+          python3 -B tests/fixed_route_safety.py . "$p/fixed-contexts.jsonl" "$p/fixed-expected.jsonl"
+          (cd "$p"; sha256sum corpus.jsonl contexts.jsonl results.jsonl summary.json independent64-results.json natural-corpus.jsonl natural-contexts.jsonl natural-results.jsonl natural-summary.json native-contexts.jsonl native-results.jsonl fixed-contexts.jsonl fixed-expected.jsonl > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: paragraph-context-proof
+          path: ${{ runner.temp }}/paragraph-proof/
+          retention-days: 14
+  native-parity:
+    name: >-
+      ${{ github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&
+      'Intel timing diagnostic only (not a PR check)' || format('native-parity ({0}, {1})', matrix.os, matrix.arch) }}
+    needs: deterministic
+    strategy:
+      fail-fast: false
+      matrix:
+        # Every PR and every default dispatch keeps both mandatory architectures.
+        include: >-
+          ${{ fromJSON(github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&
+          '[{"os":"macos-15-intel","arch":"x86_64"}]' ||
+          '[{"os":"letter-mac-arm64-isolated","arch":"arm64"},{"os":"macos-15-intel","arch":"x86_64"}]') }}
+    runs-on: >-
+      ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 10
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: matrix.os == 'letter-mac-arm64-isolated'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: paragraph-context-proof
+          path: ${{ runner.temp }}/paragraph-proof
+      - name: Verify exact same synthetic worker evidence
+        run: |
+          cd "$RUNNER_TEMP/paragraph-proof"
+          shasum -a 256 -c SHA256SUMS
+      - name: Verify strict timing threshold and late failure reporting
+        run: bash tests/paragraph_report_check.sh
+      - name: Compile and run actual Swift native context route and parity
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeParagraphContextTest.swift tests/NativeParagraphCacheTest.swift tests/NativeParagraphReport.swift -o "$RUNNER_TEMP/paragraph-native-proof"
+          test "$(lipo -archs "$RUNNER_TEMP/paragraph-native-proof")" = "$ARCH"
+          "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof/native-contexts.jsonl" "$RUNNER_TEMP/paragraph-proof/native-results.jsonl" "$RUNNER_TEMP/paragraph-proof/fixed-expected.jsonl"
+      - name: Require explicit rejection of incomplete, duplicate and inconsistent fixtures
+        run: python3 -IB tests/paragraph_fixture_check.py "$RUNNER_TEMP/paragraph-native-proof" local_ai "$RUNNER_TEMP/paragraph-proof"

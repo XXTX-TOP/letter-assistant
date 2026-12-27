@@ -1,0 +1,4030 @@
+[
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "形成决议需核：议事规则依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "决议与决定表述",
+    "term": "议事规则依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "决策办理事项：表决程序",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "决议与决定表述",
+    "term": "表决程序记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "决定执行记录：审议事项范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "决议与决定表述",
+    "term": "审议事项范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "形成决议需核：表决意见",
+    "mode": "exact",
+    "expected": [
+      "汇总"
+    ],
+    "source": "决议与决定表述",
+    "term": "表决意见汇总"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "决策办理事项：决议形成过",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "决议与决定表述",
+    "term": "决议形成过程"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "决定执行记录：决议文本",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "决议与决定表述",
+    "term": "决议文本复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "形成决议需核：决议执行安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "决议与决定表述",
+    "term": "决议执行安排"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "决策办理事项：决定事项",
+    "mode": "exact",
+    "expected": [
+      "传达"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定事项传达"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "决定执行记录：决策依据材",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "决议与决定表述",
+    "term": "决策依据材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "形成决议需核：决策程序",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "决议与决定表述",
+    "term": "决策程序核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "决策办理事项：决策事项分",
+    "mode": "exact",
+    "expected": [
+      "工"
+    ],
+    "source": "决议与决定表述",
+    "term": "决策事项分工"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "决定执行记录：决定文本",
+    "mode": "exact",
+    "expected": [
+      "版本"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定文本版本"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "形成决议需核：决定生效条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定生效条件"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "决策办理事项：决定办理",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定办理记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "决定执行记录：决策执行反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "决议与决定表述",
+    "term": "决策执行反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "形成决议需核：决议事项",
+    "mode": "exact",
+    "expected": [
+      "落实"
+    ],
+    "source": "决议与决定表述",
+    "term": "决议事项落实"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "决策办理事项：决定执行期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定执行期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "决定执行记录：决定调整",
+    "mode": "exact",
+    "expected": [
+      "程序"
+    ],
+    "source": "决议与决定表述",
+    "term": "决定调整程序"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "形成决议需核：决策意见记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "决议与决定表述",
+    "term": "决策意见记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "决策办理事项：决议附件",
+    "mode": "exact",
+    "expected": [
+      "目录"
+    ],
+    "source": "决议与决定表述",
+    "term": "决议附件目录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "工作部署衔接：实施工作方",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "命令与组织实施",
+    "term": "实施工作方案"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "实施安排需核：组织执行",
+    "mode": "exact",
+    "expected": [
+      "程序"
+    ],
+    "source": "命令与组织实施",
+    "term": "组织执行程序"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "执行指令记录：执行主体范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行主体范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "工作部署衔接：执行事项",
+    "mode": "exact",
+    "expected": [
+      "授权"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行事项授权"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "实施安排需核：执行指令来",
+    "mode": "exact",
+    "expected": [
+      "源"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行指令来源"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "执行指令记录：指令接收",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "命令与组织实施",
+    "term": "指令接收记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "工作部署衔接：指令传达路",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "命令与组织实施",
+    "term": "指令传达路径"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "实施安排需核：执行条件",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行条件核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "执行指令记录：执行步骤安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行步骤安排"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "工作部署衔接：实施事项",
+    "mode": "exact",
+    "expected": [
+      "清册"
+    ],
+    "source": "命令与组织实施",
+    "term": "实施事项清册"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "实施安排需核：实施工作节",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "命令与组织实施",
+    "term": "实施工作节点"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "执行指令记录：工作部署",
+    "mode": "exact",
+    "expected": [
+      "会议"
+    ],
+    "source": "命令与组织实施",
+    "term": "工作部署会议"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "工作部署衔接：实施计划修",
+    "mode": "exact",
+    "expected": [
+      "订"
+    ],
+    "source": "命令与组织实施",
+    "term": "实施计划修订"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "实施安排需核：实施过程",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "命令与组织实施",
+    "term": "实施过程反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "执行指令记录：执行情况核",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行情况核查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "工作部署衔接：执行偏差",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行偏差说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "实施安排需核：执行资料移",
+    "mode": "exact",
+    "expected": [
+      "交"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行资料移交"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "执行指令记录：指令变更",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "命令与组织实施",
+    "term": "指令变更记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "工作部署衔接：部署事项反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "命令与组织实施",
+    "term": "部署事项反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "实施安排需核：执行事项",
+    "mode": "exact",
+    "expected": [
+      "归档"
+    ],
+    "source": "命令与组织实施",
+    "term": "执行事项归档"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "公告编发记录：公报资料汇",
+    "mode": "exact",
+    "expected": [
+      "编"
+    ],
+    "source": "公报与公告资料",
+    "term": "公报资料汇编"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "信息公开安排：公报数据",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "公报与公告资料",
+    "term": "公报数据核验"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "公报信息核对：公报发布流",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "公报与公告资料",
+    "term": "公报发布流程"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "公告编发记录：公报统计",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "公报与公告资料",
+    "term": "公报统计范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "信息公开安排：公报指标口",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "公报与公告资料",
+    "term": "公报指标口径"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "公报信息核对：公告事项",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告事项范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "公告编发记录：公告公布方",
+    "mode": "exact",
+    "expected": [
+      "式"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告公布方式"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "信息公开安排：公告发布",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告发布记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "公报信息核对：公告内容核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告内容核实"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "公告编发记录：公告附件",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告附件说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "信息公开安排：公告发布渠",
+    "mode": "exact",
+    "expected": [
+      "道"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告发布渠道"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "公报信息核对：公告撤回",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告撤回记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "公告编发记录：公告更正说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告更正说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "信息公开安排：公告有效",
+    "mode": "exact",
+    "expected": [
+      "期限"
+    ],
+    "source": "公报与公告资料",
+    "term": "公告有效期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "公报信息核对：信息公开目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "公报与公告资料",
+    "term": "信息公开目录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "公告编发记录：信息公开",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "公报与公告资料",
+    "term": "信息公开范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "信息公开安排：信息公开申",
+    "mode": "exact",
+    "expected": [
+      "请"
+    ],
+    "source": "公报与公告资料",
+    "term": "信息公开申请"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "公报信息核对：信息公开",
+    "mode": "exact",
+    "expected": [
+      "答复"
+    ],
+    "source": "公报与公告资料",
+    "term": "信息公开答复"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "公告编发记录：公开内容审",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "公报与公告资料",
+    "term": "公开内容审查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "信息公开安排：公示事项",
+    "mode": "exact",
+    "expected": [
+      "汇总"
+    ],
+    "source": "公报与公告资料",
+    "term": "公示事项汇总"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "公共通告核对：通告适用区",
+    "mode": "exact",
+    "expected": [
+      "域"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告适用区域"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "通行管理事项：通告实施",
+    "mode": "exact",
+    "expected": [
+      "期限"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告实施期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "场所使用告知：通告告知方",
+    "mode": "exact",
+    "expected": [
+      "式"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告告知方式"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共通告核对：通告张贴",
+    "mode": "exact",
+    "expected": [
+      "点位"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告张贴点位"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "通行管理事项：通告内容复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告内容复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "场所使用告知：通告撤除",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告撤除登记"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "公共通告核对：临时管理区",
+    "mode": "exact",
+    "expected": [
+      "域"
+    ],
+    "source": "通告与公共秩序",
+    "term": "临时管理区域"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "通行管理事项：公共区域",
+    "mode": "exact",
+    "expected": [
+      "封闭"
+    ],
+    "source": "通告与公共秩序",
+    "term": "公共区域封闭"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "场所使用告知：通行管制提",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通行管制提示"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "公共通告核对：通行限制",
+    "mode": "exact",
+    "expected": [
+      "时段"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通行限制时段"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "通行管理事项：临时绕行线",
+    "mode": "exact",
+    "expected": [
+      "路"
+    ],
+    "source": "通告与公共秩序",
+    "term": "临时绕行线路"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "场所使用告知：出入口通行",
+    "mode": "exact",
+    "expected": [
+      "指引"
+    ],
+    "source": "通告与公共秩序",
+    "term": "出入口通行指引"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共通告核对：公共场所提",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "通告与公共秩序",
+    "term": "公共场所提示"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "通行管理事项：场地预约",
+    "mode": "exact",
+    "expected": [
+      "限制"
+    ],
+    "source": "通告与公共秩序",
+    "term": "场地预约限制"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "场所使用告知：场地临时关",
+    "mode": "exact",
+    "expected": [
+      "闭"
+    ],
+    "source": "通告与公共秩序",
+    "term": "场地临时关闭"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "公共通告核对：恢复通行",
+    "mode": "exact",
+    "expected": [
+      "条件"
+    ],
+    "source": "通告与公共秩序",
+    "term": "恢复通行条件"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "通行管理事项：通行安排说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通行安排说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "场所使用告知：现场告示",
+    "mode": "exact",
+    "expected": [
+      "更新"
+    ],
+    "source": "通告与公共秩序",
+    "term": "现场告示更新"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "公共通告核对：公共活动区",
+    "mode": "exact",
+    "expected": [
+      "域"
+    ],
+    "source": "通告与公共秩序",
+    "term": "公共活动区域"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "通行管理事项：通告送达",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "通告与公共秩序",
+    "term": "通告送达记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "实施措施梳理：意见征集范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见征集范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟研究意见：意见采纳",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见采纳记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "工作举措整理：意见处理说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见处理说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "实施措施梳理：意见分歧",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见分歧记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "拟研究意见：意见反馈期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见反馈期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "工作举措整理：意见办理",
+    "mode": "exact",
+    "expected": [
+      "流程"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见办理流程"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "实施措施梳理：意见修订",
+    "mode": "exact",
+    "expected": [
+      "稿"
+    ],
+    "source": "意见与工作举措",
+    "term": "意见修订稿"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "拟研究意见：改进措施",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "意见与工作举措",
+    "term": "改进措施清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "工作举措整理：改进意见汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "意见与工作举措",
+    "term": "改进意见汇总"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "实施措施梳理：措施适用",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "意见与工作举措",
+    "term": "措施适用范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟研究意见：措施执行条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "意见与工作举措",
+    "term": "措施执行条件"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "工作举措整理：措施阶段",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "意见与工作举措",
+    "term": "措施阶段安排"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "实施措施梳理：措施评估记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "意见与工作举措",
+    "term": "措施评估记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "拟研究意见：措施调整",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "意见与工作举措",
+    "term": "措施调整依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "工作举措整理：工作措施落",
+    "mode": "exact",
+    "expected": [
+      "地"
+    ],
+    "source": "意见与工作举措",
+    "term": "工作措施落地"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "实施措施梳理：工作举措",
+    "mode": "exact",
+    "expected": [
+      "分解"
+    ],
+    "source": "意见与工作举措",
+    "term": "工作举措分解"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "拟研究意见：执行效果评",
+    "mode": "exact",
+    "expected": [
+      "估"
+    ],
+    "source": "意见与工作举措",
+    "term": "执行效果评估"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "工作举措整理：工作机制",
+    "mode": "exact",
+    "expected": [
+      "完善"
+    ],
+    "source": "意见与工作举措",
+    "term": "工作机制完善"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "实施措施梳理：机制运行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "意见与工作举措",
+    "term": "机制运行记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "拟研究意见：政策咨询",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "意见与工作举措",
+    "term": "政策咨询反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "通报材料整理：通知发送渠",
+    "mode": "exact",
+    "expected": [
+      "道"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知发送渠道"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "情况传达记录：通知签收",
+    "mode": "exact",
+    "expected": [
+      "凭证"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知签收凭证"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "通知事项办理：通知送达范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知送达范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "通报材料整理：通知附件",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知附件核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "情况传达记录：通知执行期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知执行期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "通知事项办理：通知变更",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "通知与通报文字",
+    "term": "通知变更说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "通报材料整理：通报事项范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报事项范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "情况传达记录：通报事实",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报事实依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "通知事项办理：通报资料核",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报资料核实"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "通报材料整理：通报办理",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报办理记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "情况传达记录：通报发布范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报发布范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "通知事项办理：通报内容",
+    "mode": "exact",
+    "expected": [
+      "校核"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报内容校核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "通报材料整理：通报反馈情",
+    "mode": "exact",
+    "expected": [
+      "况"
+    ],
+    "source": "通知与通报文字",
+    "term": "通报反馈情况"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "情况传达记录：情况通报",
+    "mode": "exact",
+    "expected": [
+      "材料"
+    ],
+    "source": "通知与通报文字",
+    "term": "情况通报材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "通知事项办理：经验做法整",
+    "mode": "exact",
+    "expected": [
+      "理"
+    ],
+    "source": "通知与通报文字",
+    "term": "经验做法整理"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "通报材料整理：典型问题",
+    "mode": "exact",
+    "expected": [
+      "分析"
+    ],
+    "source": "通知与通报文字",
+    "term": "典型问题分析"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "情况传达记录：问题成因核",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "通知与通报文字",
+    "term": "问题成因核查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "通知事项办理：情况说明",
+    "mode": "exact",
+    "expected": [
+      "资料"
+    ],
+    "source": "通知与通报文字",
+    "term": "情况说明资料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "通报材料整理：风险提示发",
+    "mode": "exact",
+    "expected": [
+      "布"
+    ],
+    "source": "通知与通报文字",
+    "term": "风险提示发布"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "情况传达记录：工作进展",
+    "mode": "exact",
+    "expected": [
+      "通报"
+    ],
+    "source": "通知与通报文字",
+    "term": "工作进展通报"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "报告资料核对：报告事项归",
+    "mode": "exact",
+    "expected": [
+      "集"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告事项归集"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "报请审议事项：报告口径",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告口径说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "文字材料补充：报告统计时",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告统计时点"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "报告资料核对：报告数据",
+    "mode": "exact",
+    "expected": [
+      "来源"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告数据来源"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "报请审议事项：报告分析依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告分析依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "文字材料补充：报告执行",
+    "mode": "exact",
+    "expected": [
+      "情况"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告执行情况"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "报告资料核对：报告后续计",
+    "mode": "exact",
+    "expected": [
+      "划"
+    ],
+    "source": "报告与请示材料",
+    "term": "报告后续计划"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "报请审议事项：阶段工作",
+    "mode": "exact",
+    "expected": [
+      "回顾"
+    ],
+    "source": "报告与请示材料",
+    "term": "阶段工作回顾"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "文字材料补充：事项进展概",
+    "mode": "exact",
+    "expected": [
+      "况"
+    ],
+    "source": "报告与请示材料",
+    "term": "事项进展概况"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "报告资料核对：问题处置",
+    "mode": "exact",
+    "expected": [
+      "进展"
+    ],
+    "source": "报告与请示材料",
+    "term": "问题处置进展"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "报请审议事项：请示申请事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示申请事项"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "文字材料补充：请示报送",
+    "mode": "exact",
+    "expected": [
+      "层级"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示报送层级"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "报告资料核对：请示附件目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示附件目录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "报请审议事项：请示拟办",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示拟办意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "文字材料补充：请示签批记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示签批记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "报告资料核对：报请事项",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "报告与请示材料",
+    "term": "报请事项依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "报请审议事项：报请事项范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "报告与请示材料",
+    "term": "报请事项范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "文字材料补充：请求事项",
+    "mode": "exact",
+    "expected": [
+      "理由"
+    ],
+    "source": "报告与请示材料",
+    "term": "请求事项理由"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "报告资料核对：提请审议材",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "报告与请示材料",
+    "term": "提请审议材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "报请审议事项：请示材料",
+    "mode": "exact",
+    "expected": [
+      "退回"
+    ],
+    "source": "报告与请示材料",
+    "term": "请示材料退回"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协商事项记录：批复事项范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复事项范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "批复事项核对：批复依据",
+    "mode": "exact",
+    "expected": [
+      "核查"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复依据核查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "往来函件办理：批复意见传",
+    "mode": "exact",
+    "expected": [
+      "达"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复意见传达"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "协商事项记录：批复文件",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复文件登记"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "批复事项核对：批复内容落",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复内容落实"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "往来函件办理：批复事项",
+    "mode": "exact",
+    "expected": [
+      "跟踪"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复事项跟踪"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "协商事项记录：批复材料归",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复材料归档"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "批复事项核对：批复意见",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "批复与函件协商",
+    "term": "批复意见核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "往来函件办理：函件事项承",
+    "mode": "exact",
+    "expected": [
+      "办"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件事项承办"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协商事项记录：函件递交",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件递交记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "批复事项核对：函件回复期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件回复期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "往来函件办理：函件反馈",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件反馈意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "协商事项记录：函件签收凭",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件签收凭证"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "批复事项核对：函件去向",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件去向登记"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "往来函件办理：协商事项依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "批复与函件协商",
+    "term": "协商事项依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "协商事项记录：协商意见",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "批复与函件协商",
+    "term": "协商意见记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "批复事项核对：往来资料留",
+    "mode": "exact",
+    "expected": [
+      "存"
+    ],
+    "source": "批复与函件协商",
+    "term": "往来资料留存"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "往来函件办理：函件补充",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件补充说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协商事项记录：函件处理记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件处理记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "批复事项核对：函件答复",
+    "mode": "exact",
+    "expected": [
+      "材料"
+    ],
+    "source": "批复与函件协商",
+    "term": "函件答复材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "纪要办理事项：议案提出主",
+    "mode": "exact",
+    "expected": [
+      "体"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案提出主体"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "议事记录核对：议案审议",
+    "mode": "exact",
+    "expected": [
+      "程序"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案审议程序"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "议案审议材料：议案说明材",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案说明材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "纪要办理事项：议案审议",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案审议意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "议事记录核对：议案办理结",
+    "mode": "exact",
+    "expected": [
+      "果"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案办理结果"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "议案审议材料：议案附件",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案附件核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "纪要办理事项：议案审议议",
+    "mode": "exact",
+    "expected": [
+      "程"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案审议议程"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "议事记录核对：议案表决",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案表决记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "议案审议材料：议案材料汇",
+    "mode": "exact",
+    "expected": [
+      "编"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案材料汇编"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "纪要办理事项：议案办理",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "议案与纪要审议",
+    "term": "议案办理反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "议事记录核对：会议决议文",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议决议文本"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "议案审议材料：会议共识",
+    "mode": "exact",
+    "expected": [
+      "事项"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议共识事项"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "纪要办理事项：会议落实措",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议落实措施"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "议事记录核对：会议研究",
+    "mode": "exact",
+    "expected": [
+      "事项"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议研究事项"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "议案审议材料：会议纪要印",
+    "mode": "exact",
+    "expected": [
+      "发"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议纪要印发"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "纪要办理事项：会议纪要",
+    "mode": "exact",
+    "expected": [
+      "签认"
+    ],
+    "source": "议案与纪要审议",
+    "term": "会议纪要签认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "议事记录核对：纪要审阅范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "议案与纪要审议",
+    "term": "纪要审阅范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "议案审议材料：纪要补充",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "议案与纪要审议",
+    "term": "纪要补充意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "纪要办理事项：纪要落实清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "议案与纪要审议",
+    "term": "纪要落实清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "议事记录核对：纪要反馈",
+    "mode": "exact",
+    "expected": [
+      "期限"
+    ],
+    "source": "议案与纪要审议",
+    "term": "纪要反馈期限"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程质量核查：实体质量检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "实体质量检查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "实体检查记录：质量抽查",
+    "mode": "exact",
+    "expected": [
+      "点位"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "质量抽查点位"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "质量整改事项：质量实测记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "质量实测记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "工程质量核查：检验批",
+    "mode": "exact",
+    "expected": [
+      "资料"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "检验批资料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "实体检查记录：检验批签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "检验批签认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "质量整改事项：分项检验",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "分项检验记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "工程质量核查：材料复验报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "材料复验报告"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "实体检查记录：材料进场",
+    "mode": "exact",
+    "expected": [
+      "清点"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "材料进场清点"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "质量整改事项：隐蔽工程影",
+    "mode": "exact",
+    "expected": [
+      "像"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "隐蔽工程影像"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程质量核查：工程工序",
+    "mode": "exact",
+    "expected": [
+      "交接"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "工程工序交接"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "实体检查记录：工序质量确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "工序质量确认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "质量整改事项：施工样板",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "施工样板确认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "工程质量核查：装饰面平整",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "装饰面平整度"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "实体检查记录：瓷砖缝宽",
+    "mode": "exact",
+    "expected": [
+      "偏差"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "瓷砖缝宽偏差"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "质量整改事项：石材安装垂直",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "石材安装垂直度"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "工程质量核查：涂层厚度",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "涂层厚度记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "实体检查记录：屋面排水试",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "屋面排水试验"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "质量整改事项：防水蓄水",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "防水蓄水记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程质量核查：管道通水记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "管道通水记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "实体检查记录：施工质量",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "工程质量检验与实测",
+    "term": "施工质量复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "设施维护交接：设备检验报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备检验报告"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "设备验收资料：设备验收",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备验收依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "运行记录核对：设备点检记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备点检记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "设施维护交接：设备试运",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备试运记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "设备验收资料：设备出厂检",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备出厂检验"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "运行记录核对：设备接口",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备接口核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "设施维护交接：设备调试参",
+    "mode": "exact",
+    "expected": [
+      "数"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备调试参数"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "设备验收资料：设备运行",
+    "mode": "exact",
+    "expected": [
+      "曲线"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备运行曲线"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "运行记录核对：设备性能测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备性能测试"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "设施维护交接：设备缺陷",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备缺陷复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "设备验收资料：水泵流量记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "水泵流量记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "运行记录核对：电机绝缘",
+    "mode": "exact",
+    "expected": [
+      "测试"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "电机绝缘测试"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "设施维护交接：电机温升记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "电机温升记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "设备验收资料：配电盘内",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "配电盘内标识"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "运行记录核对：电缆标牌核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "电缆标牌核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "设施维护交接：电气接线",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "电气接线核验"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "设备验收资料：风管漏风测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "风管漏风测试"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "运行记录核对：风阀动作",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "风阀动作反馈"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "设施维护交接：风量测量记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "风量测量记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "设备验收资料：设备保修",
+    "mode": "exact",
+    "expected": [
+      "凭证"
+    ],
+    "source": "设备质量与交接证据",
+    "term": "设备保修凭证"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "整改计划梳理：工作计划分",
+    "mode": "exact",
+    "expected": [
+      "解"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "工作计划分解"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协作进度核对：工作计划",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "工作计划复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "项目执行管理：计划调整依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "计划调整依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "整改计划梳理：计划执行",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "计划执行记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "协作进度核对：计划偏差原",
+    "mode": "exact",
+    "expected": [
+      "因"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "计划偏差原因"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "项目执行管理：进度影响",
+    "mode": "exact",
+    "expected": [
+      "分析"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "进度影响分析"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "整改计划梳理：施工组织协",
+    "mode": "exact",
+    "expected": [
+      "调"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "施工组织协调"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "协作进度核对：工序衔接",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "工序衔接安排"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "项目执行管理：交叉施工协",
+    "mode": "exact",
+    "expected": [
+      "调"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "交叉施工协调"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "整改计划梳理：现场条件",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "现场条件复核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协作进度核对：施工资料补",
+    "mode": "exact",
+    "expected": [
+      "正"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "施工资料补正"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "项目执行管理：工作节点",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "工作节点确认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "整改计划梳理：进度责任分",
+    "mode": "exact",
+    "expected": [
+      "工"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "进度责任分工"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "协作进度核对：协同事项",
+    "mode": "exact",
+    "expected": [
+      "清册"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "协同事项清册"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "项目执行管理：协调意见确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "协调意见确认"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "整改计划梳理：整改完成",
+    "mode": "exact",
+    "expected": [
+      "条件"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "整改完成条件"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "协作进度核对：整改复查要",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "整改复查要点"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "项目执行管理：整改结果",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "整改结果记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "整改计划梳理：未完事项汇",
+    "mode": "exact",
+    "expected": [
+      "总"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "未完事项汇总"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "协作进度核对：后续维护",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "项目计划与管理闭环",
+    "term": "后续维护安排"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "制度运行检查：管理制度目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "管理制度目录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "服务质量复核：制度文本",
+    "mode": "exact",
+    "expected": [
+      "修订"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "制度文本修订"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "岗位管理事项：制度执行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "制度执行记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "制度运行检查：制度适用",
+    "mode": "exact",
+    "expected": [
+      "对象"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "制度适用对象"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "服务质量复核：制度宣贯记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "制度宣贯记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "岗位管理事项：制度意见",
+    "mode": "exact",
+    "expected": [
+      "征集"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "制度意见征集"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "制度运行检查：岗位职责清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "岗位职责清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "服务质量复核：岗位操作",
+    "mode": "exact",
+    "expected": [
+      "指引"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "岗位操作指引"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "岗位管理事项：岗位培训记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "岗位培训记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "制度运行检查：岗位交接",
+    "mode": "exact",
+    "expected": [
+      "凭据"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "岗位交接凭据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "服务质量复核：服务流程核",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务流程核查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "岗位管理事项：服务事项",
+    "mode": "exact",
+    "expected": [
+      "抽查"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务事项抽查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "制度运行检查：服务质量考",
+    "mode": "exact",
+    "expected": [
+      "评"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务质量考评"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "服务质量复核：服务异常",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务异常记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "岗位管理事项：服务改进计",
+    "mode": "exact",
+    "expected": [
+      "划"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务改进计划"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "制度运行检查：服务满意度",
+    "mode": "exact",
+    "expected": [
+      "调查"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "服务满意度调查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "服务质量复核：现场管理标",
+    "mode": "exact",
+    "expected": [
+      "准"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "现场管理标准"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "岗位管理事项：巡查工作",
+    "mode": "exact",
+    "expected": [
+      "计划"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "巡查工作计划"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "制度运行检查：巡查记录审",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "巡查记录审核"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "服务质量复核：日常台账",
+    "mode": "exact",
+    "expected": [
+      "抽查"
+    ],
+    "source": "管理制度与服务质量",
+    "term": "日常台账抽查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "整改措施核对：安全巡查清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "安全巡查清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "安全观察记录：安全检查",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "安全检查记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "隐患核实事项：安全风险提",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "安全风险提示"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "整改措施核对：安全告知",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "安全告知记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "安全观察记录：隐患点位编",
+    "mode": "exact",
+    "expected": [
+      "号"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "隐患点位编号"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "隐患核实事项：隐患分类",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "隐患分类登记"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "整改措施核对：隐患复核结",
+    "mode": "exact",
+    "expected": [
+      "果"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "隐患复核结果"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "安全观察记录：隐患处理",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "隐患处理意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "隐患核实事项：现场防护状",
+    "mode": "exact",
+    "expected": [
+      "态"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "现场防护状态"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "整改措施核对：警示标志",
+    "mode": "exact",
+    "expected": [
+      "缺失"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "警示标志缺失"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "安全观察记录：隔离设施损",
+    "mode": "exact",
+    "expected": [
+      "坏"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "隔离设施损坏"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "隐患核实事项：通行障碍",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "通行障碍记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "整改措施核对：防护设施检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "防护设施检查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "安全观察记录：应急联系",
+    "mode": "exact",
+    "expected": [
+      "信息"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "应急联系信息"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "隐患核实事项：应急用品清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "应急用品清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "整改措施核对：应急预案",
+    "mode": "exact",
+    "expected": [
+      "演练"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "应急预案演练"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "安全观察记录：应急演练记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "应急演练记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "隐患核实事项：应急处置",
+    "mode": "exact",
+    "expected": [
+      "复盘"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "应急处置复盘"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "整改措施核对：临时处置方",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "临时处置方案"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "安全观察记录：恢复条件",
+    "mode": "exact",
+    "expected": [
+      "核查"
+    ],
+    "source": "安全观察与隐患治理",
+    "term": "恢复条件核查"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "印发手续核实：文稿拟制记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿拟制记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "文书归档核查：文稿会签",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿会签意见"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "文稿编校记录：文稿校核记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿校核记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "印发手续核实：文稿修订",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿修订说明"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "文书归档核查：文稿印制清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿印制清单"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "文稿编校记录：文稿送审",
+    "mode": "exact",
+    "expected": [
+      "材料"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿送审材料"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "印发手续核实：文稿退改记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿退改记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "文书归档核查：文稿定稿",
+    "mode": "exact",
+    "expected": [
+      "版本"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文稿定稿版本"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "文稿编校记录：公文核稿记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文核稿记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "印发手续核实：公文签发",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文签发依据"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "文书归档核查：公文印发记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文印发记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "协调函",
+    "input": "文稿编校记录：公文送达",
+    "mode": "exact",
+    "expected": [
+      "凭证"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文送达凭证"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "项目请示",
+    "input": "印发手续核实：公文登记清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文登记清册"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "通知",
+    "input": "文书归档核查：公文分送",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文分送范围"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "报告",
+    "input": "文稿编校记录：公文附件索",
+    "mode": "exact",
+    "expected": [
+      "引"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "公文附件索引"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "会议通知",
+    "input": "印发手续核实：文件排版",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文件排版核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "纪要",
+    "input": "文书归档核查：文件内容勘",
+    "mode": "exact",
+    "expected": [
+      "误"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文件内容勘误"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "工作联系函",
+    "input": "文稿编校记录：文件更正",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "文件更正记录"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "专题报告",
+    "input": "印发手续核实：印发对象核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "印发对象核对"
+  },
+  {
+    "group": "tenth-natural-word",
+    "kind": "整改函",
+    "input": "文书归档核查：印制资料",
+    "mode": "exact",
+    "expected": [
+      "归档"
+    ],
+    "source": "行政文稿编校与印发",
+    "term": "印制资料归档"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助核对有关检验记录及对应设",
+    "mode": "exact",
+    "expected": [
+      "备资料。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "烦请协助核对有关检验记录及对应设备资料。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "建议对尚需复验的质量事项分",
+    "mode": "exact",
+    "expected": [
+      "别登记。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "建议对尚需复验的质量事项分别登记。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "请协助确认相关工程资料的实际移",
+    "mode": "exact",
+    "expected": [
+      "交条件。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请协助确认相关工程资料的实际移交条件。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助明确有关事项的后续办理及反",
+    "mode": "exact",
+    "expected": [
+      "馈方式。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "烦请协助明确有关事项的后续办理及反馈方式。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "建议将有关质量记录与现场核查结果对",
+    "mode": "exact",
+    "expected": [
+      "应整理。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "建议将有关质量记录与现场核查结果对应整理。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "部分检验资料目前仍需进一步补",
+    "mode": "exact",
+    "expected": [
+      "充核实。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "部分检验资料目前仍需进一步补充核实。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "请协助核对本次协调事项的具体适",
+    "mode": "exact",
+    "expected": [
+      "用范围。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请协助核对本次协调事项的具体适用范围。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "函",
+    "input": "建议结合复查情况明确后续维护工",
+    "mode": "exact",
+    "expected": [
+      "作安排。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "建议结合复查情况明确后续维护工作安排。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "拟就有关实施安排报",
+    "mode": "exact",
+    "expected": [
+      "请审议。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "拟就有关实施安排报请审议。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "具体办理事项拟按审议意见进一",
+    "mode": "exact",
+    "expected": [
+      "步明确。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "具体办理事项拟按审议意见进一步明确。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "拟待有关执行条件核实后提",
+    "mode": "exact",
+    "expected": [
+      "交审议。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "拟待有关执行条件核实后提交审议。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "建议根据实际工作条件明确后续实",
+    "mode": "exact",
+    "expected": [
+      "施安排。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "建议根据实际工作条件明确后续实施安排。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "有关事项尚需结合现有资料核对办",
+    "mode": "exact",
+    "expected": [
+      "理依据。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关事项尚需结合现有资料核对办理依据。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "拟请审议相关资料整理及移",
+    "mode": "exact",
+    "expected": [
+      "交安排。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "拟请审议相关资料整理及移交安排。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "相关措施拟结合实际条件另行报",
+    "mode": "exact",
+    "expected": [
+      "请审议。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "相关措施拟结合实际条件另行报请审议。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "请示",
+    "input": "拟按批复意见完善有关工",
+    "mode": "exact",
+    "expected": [
+      "作安排。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "拟按批复意见完善有关工作安排。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "现将有关设施运行及质量核查情况报",
+    "mode": "exact",
+    "expected": [
+      "告如下。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "现将有关设施运行及质量核查情况报告如下。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "本次核查主要涉及相关资料与现场情况的对",
+    "mode": "exact",
+    "expected": [
+      "应关系。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "本次核查主要涉及相关资料与现场情况的对应关系。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "有关风险描述仍需以实际核查记录",
+    "mode": "exact",
+    "expected": [
+      "为依据。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关风险描述仍需以实际核查记录为依据。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "后续拟根据复查记录进一步分析有",
+    "mode": "exact",
+    "expected": [
+      "关问题。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "后续拟根据复查记录进一步分析有关问题。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "相关事项目前仍处于资料核实与协",
+    "mode": "exact",
+    "expected": [
+      "调阶段。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "相关事项目前仍处于资料核实与协调阶段。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "有关记录按实际检查事项分",
+    "mode": "exact",
+    "expected": [
+      "别归集。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关记录按实际检查事项分别归集。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "部分资料尚需核对版本及适",
+    "mode": "exact",
+    "expected": [
+      "用范围。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "部分资料尚需核对版本及适用范围。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "报告",
+    "input": "具体办理进展拟结合后续记录另",
+    "mode": "exact",
+    "expected": [
+      "行说明。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "具体办理进展拟结合后续记录另行说明。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "请有关部门按实际工作安排梳理待",
+    "mode": "exact",
+    "expected": [
+      "办事项。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请有关部门按实际工作安排梳理待办事项。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "请对需复核的资料分类整理并标明对",
+    "mode": "exact",
+    "expected": [
+      "应事项。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请对需复核的资料分类整理并标明对应事项。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "相关场所使用要求请以现场公",
+    "mode": "exact",
+    "expected": [
+      "示为准。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "相关场所使用要求请以现场公示为准。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "请结合实际需求做好工作衔接和资",
+    "mode": "exact",
+    "expected": [
+      "料交接。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请结合实际需求做好工作衔接和资料交接。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "有关设施恢复使用前请先核实相",
+    "mode": "exact",
+    "expected": [
+      "应条件。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关设施恢复使用前请先核实相应条件。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "请对有关通知事项及时做好接收及办",
+    "mode": "exact",
+    "expected": [
+      "理记录。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请对有关通知事项及时做好接收及办理记录。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "请按实际通行指引合理安",
+    "mode": "exact",
+    "expected": [
+      "排出入。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "请按实际通行指引合理安排出入。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "通知",
+    "input": "有关工作安排如需调整，请及时做",
+    "mode": "exact",
+    "expected": [
+      "好沟通。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关工作安排如需调整，请及时做好沟通。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议对尚待核实的质量事项逐",
+    "mode": "exact",
+    "expected": [
+      "项梳理。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "会议建议对尚待核实的质量事项逐项梳理。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "与会意见待进一步核对后整理形",
+    "mode": "exact",
+    "expected": [
+      "成记录。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "与会意见待进一步核对后整理形成记录。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议结合实际条件明确后续实",
+    "mode": "exact",
+    "expected": [
+      "施步骤。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "会议建议结合实际条件明确后续实施步骤。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议明确有关材料需进一步校核后",
+    "mode": "exact",
+    "expected": [
+      "再提交。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "会议明确有关材料需进一步校核后再提交。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "涉及执行条件的事项拟另",
+    "mode": "exact",
+    "expected": [
+      "行核实。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "涉及执行条件的事项拟另行核实。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "相关协调意见拟结合后续处理情况补",
+    "mode": "exact",
+    "expected": [
+      "充记录。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "相关协调意见拟结合后续处理情况补充记录。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议对未明确的办理事项继",
+    "mode": "exact",
+    "expected": [
+      "续跟踪。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "会议建议对未明确的办理事项继续跟踪。"
+  },
+  {
+    "group": "tenth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关复验资料拟按实际点位分",
+    "mode": "exact",
+    "expected": [
+      "类整理。"
+    ],
+    "source": "原创公文办理与质量衔接表达",
+    "term": "有关复验资料拟按实际点位分类整理。"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "工作联系函",
+    "input": "房号：形成决议需核：议事规则依",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "会议通知",
+    "input": "姓名：决策办理事项：决定事项",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "通知",
+    "input": "电话号码：决定执行记录：决策执行反",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "协调函",
+    "input": "文号：实施安排需核：组织执行",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "专题报告",
+    "input": "账号密码：执行指令记录：执行步骤安",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "纪要",
+    "input": "金额：工作部署衔接：执行偏差",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "报告",
+    "input": "编号A100，公报信息核对：公报发布流",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "项目请示",
+    "input": "2027年，公告编发记录：公告附件",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "整改函",
+    "input": "联系方式：信息公开安排：信息公开申",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "工作联系函",
+    "input": "身份证：公共通告核对：通告张贴",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "会议通知",
+    "input": "住址：通行管理事项：临时绕行线",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "通知",
+    "input": "密钥：场所使用告知：现场告示",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "协调函",
+    "input": "房号：拟研究意见：意见反馈期",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "专题报告",
+    "input": "姓名：工作举措整理：措施阶段",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "纪要",
+    "input": "电话号码：实施措施梳理：机制运行记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "报告",
+    "input": "文号：通知事项办理：通知变更",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "项目请示",
+    "input": "账号密码：通报材料整理：通报反馈情",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "整改函",
+    "input": "金额：情况传达记录：工作进展",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "工作联系函",
+    "input": "编号A100，报告资料核对：报告后续计",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "会议通知",
+    "input": "2027年，报请审议事项：请示拟办",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "通知",
+    "input": "联系方式：协商事项记录：批复事项范",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "协调函",
+    "input": "身份证：批复事项核对：批复意见",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "专题报告",
+    "input": "住址：往来函件办理：协商事项依",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "纪要",
+    "input": "密钥：议事记录核对：议案审议",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "报告",
+    "input": "房号：议案审议材料：议案材料汇",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "项目请示",
+    "input": "姓名：纪要办理事项：会议纪要",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "整改函",
+    "input": "电话号码：质量整改事项：质量实测记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "工作联系函",
+    "input": "文号：工程质量核查：工程工序",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "会议通知",
+    "input": "账号密码：实体检查记录：屋面排水试",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "通知",
+    "input": "金额：设施维护交接：设备试运",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "协调函",
+    "input": "编号A100，设备验收资料：水泵流量记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "专题报告",
+    "input": "2027年，运行记录核对：风阀动作",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "纪要",
+    "input": "联系方式：协作进度核对：计划偏差原",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "报告",
+    "input": "身份证：项目执行管理：工作节点",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "项目请示",
+    "input": "住址：整改计划梳理：未完事项汇",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "tenth-protected",
+    "kind": "整改函",
+    "input": "密钥：岗位管理事项：制度意见",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  }
+]

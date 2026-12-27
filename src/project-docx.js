@@ -132,10 +132,13 @@ function writeProject(m,kit){
   if(rs.length)files.push(['word/_rels/header1.xml.rels',rels(rs)]);
   links.push([links.length+1,'header','header1.xml']);
  }
- for(const item of m.items){
+ // A dispatch title can span several grid lines. Word treats those as
+ // one title paragraph, so the editable number remains directly below it.
+ const titleLines=[];
+ for(const [index,item] of m.items.entries()){
   if(item.type==='photoLine'){
-   const f=song(10),value=item.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,'现场照片')).join(run(' ',f));
-   parts.push(p(value,{f,align:'center',line:item.line,keep:item.keep,together:true}));
+   const f=song(10),value=item.pics.map(({photo,w,h})=>imageRun(photo.url,w/20,h/20,undefined,item.label||'现场照片')).join(run(' ',f));
+   parts.push(p(value,{f,align:'center',line:item.line,keep:item.keep,together:true,pageBefore:item.pageBefore}));
   }else if(item.type==='sheetPage'){
    if(item.pageBefore)parts.push(p('',{line:20,pageBefore:true,f:song(1),keep:true}));
    const rows=item.rows.map((row,i)=>{
@@ -200,13 +203,21 @@ function writeProject(m,kit){
     item.rule?'<w:pBdr><w:bottom w:val="single" w:sz="10" w:space="'+(item.gov?Math.round(item.ruleGap/20):5)+'" w:color="'+(item.gov?'FF0000':'B02024')+'"/></w:pBdr>':'';
    const style=({title:'Title',heading:'Heading1',subheading:'Heading2',heading1:'Heading1',heading2:'Heading2',heading3:'Heading3',heading4:'Heading4'})[item.role];
    const seq=parts.length+1;
-   let block=item.noticeKey?'<w:bookmarkStart w:id="'+seq+'" w:name="'+item.noticeKey+'"/>'+content+'<w:bookmarkEnd w:id="'+seq+'"/>':content;
+   let block=content,paragraph=item;
+   if(m.kind==='印发通知'&&item.gov&&item.role==='title'){
+    titleLines.push(content);
+    if(m.items[index+1]?.role==='title')continue;
+    paragraph={...item,before:m.items[index+1-titleLines.length].before};
+    block=titleLines.join('<w:r><w:br/></w:r>');
+    titleLines.length=0;
+   }
    if(item.gov&&Object.hasOwnProperty.call(m.gov.names,item.field)){
     // Only use internal application tags. The package properties carry the
     // complete values, including a title that spans several visual lines.
     block='<w:sdt><w:sdtPr><w:alias w:val="'+m.gov.names[item.field]+'"/><w:tag w:val="LA.gov.'+item.field+'"/>'+
      '<w:id w:val="'+(30000+seq)+'"/></w:sdtPr><w:sdtContent>'+block+'</w:sdtContent></w:sdt>';
    }
+   if(item.noticeKey)block='<w:bookmarkStart w:id="'+seq+'" w:name="'+item.noticeKey+'"/>'+block+'<w:bookmarkEnd w:id="'+seq+'"/>';
    let tabs='';
    if(item.issue){
     // One paragraph with a right tab. Keep both control tags individually
@@ -217,7 +228,7 @@ function writeProject(m,kit){
      '<w:id w:val="'+(60000+seq)+'"/></w:sdtPr><w:sdtContent>'+
      segment(signer,face(font,16,false,undefined,item.tracking))+'</w:sdtContent></w:sdt>';
    }
-   parts.push(p(block,{...item,style,f,border,tabs,indent:item.issue?.inset||Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):item.indent<0?Math.round(-item.indent*item.size*20):0}));
+   parts.push(p(block,{...paragraph,style,f,border,tabs,indent:item.issue?.inset||Math.round(item.size*20*item.indent),hanging:item.list?Math.round(item.size*30):item.indent<0?Math.round(-item.indent*item.size*20):0}));
   }
  }
  return parts;

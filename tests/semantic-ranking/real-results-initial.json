@@ -1,0 +1,468 @@
+{
+  "first": {
+    "cases": 14,
+    "baseline_top1": 5,
+    "model_top1": 14,
+    "semantic_decisions": 14,
+    "baseline_correct_regressions": 0,
+    "cold_s": 12.162,
+    "warm_median_ms": 26.74,
+    "warm_max_ms": 34.02,
+    "max_rss_mib": 472.51
+  },
+  "holdout": {
+    "cases": 36,
+    "baseline_top1": 8,
+    "model_top1": 33,
+    "semantic_decisions": 34,
+    "baseline_correct_regressions": 1,
+    "not_admitted": 0,
+    "cold_s": 12.287,
+    "warm_median_ms": 25.75,
+    "warm_max_ms": 204.91,
+    "max_rss_mib": 472.54,
+    "details": [
+      {
+        "case": 1,
+        "prefix": "消",
+        "hints": [
+          "喷淋"
+        ],
+        "expected": "消防",
+        "baseline": "消防",
+        "actual": "消除",
+        "mode": "semantic"
+      },
+      {
+        "case": 2,
+        "prefix": "消",
+        "hints": [
+          "能耗"
+        ],
+        "expected": "消耗",
+        "baseline": "消防",
+        "actual": "消耗",
+        "mode": "semantic"
+      },
+      {
+        "case": 3,
+        "prefix": "消",
+        "hints": [
+          "传染消毒",
+          "日常保洁"
+        ],
+        "expected": "消毒",
+        "baseline": "消防",
+        "actual": "消毒",
+        "mode": "semantic"
+      },
+      {
+        "case": 4,
+        "prefix": "消",
+        "hints": [
+          "消防",
+          "火灾报警"
+        ],
+        "expected": "消防",
+        "baseline": "消防",
+        "actual": "消防",
+        "mode": "semantic"
+      },
+      {
+        "case": 5,
+        "prefix": "水",
+        "hints": [
+          "水电计量"
+        ],
+        "expected": "水表",
+        "baseline": "水表",
+        "actual": "水表",
+        "mode": "semantic"
+      },
+      {
+        "case": 6,
+        "prefix": "水",
+        "hints": [
+          "水泵运行"
+        ],
+        "expected": "水泵",
+        "baseline": "水表",
+        "actual": "水泵",
+        "mode": "semantic"
+      },
+      {
+        "case": 7,
+        "prefix": "水",
+        "hints": [
+          "供水管路"
+        ],
+        "expected": "水管",
+        "baseline": "水表",
+        "actual": "水管",
+        "mode": "semantic"
+      },
+      {
+        "case": 8,
+        "prefix": "水",
+        "hints": [
+          "地下水井"
+        ],
+        "expected": "水井",
+        "baseline": "水表",
+        "actual": "水井",
+        "mode": "semantic"
+      },
+      {
+        "case": 9,
+        "prefix": "水",
+        "hints": [
+          "水位监测"
+        ],
+        "expected": "水位",
+        "baseline": "水表",
+        "actual": "水位",
+        "mode": "semantic"
+      },
+      {
+        "case": 10,
+        "prefix": "电",
+        "hints": [
+          "电梯运行"
+        ],
+        "expected": "电梯",
+        "baseline": "电梯",
+        "actual": "电梯",
+        "mode": "semantic"
+      },
+      {
+        "case": 11,
+        "prefix": "电",
+        "hints": [
+          "电气安全"
+        ],
+        "expected": "电气",
+        "baseline": "电梯",
+        "actual": "电气",
+        "mode": "semantic"
+      },
+      {
+        "case": 12,
+        "prefix": "电",
+        "hints": [
+          "设备电源",
+          "供电恢复"
+        ],
+        "expected": "电源",
+        "baseline": "电梯",
+        "actual": "电源",
+        "mode": "semantic"
+      },
+      {
+        "case": 13,
+        "prefix": "电",
+        "hints": [
+          "电缆敷设",
+          "机电线路"
+        ],
+        "expected": "电缆",
+        "baseline": "电梯",
+        "actual": "电缆",
+        "mode": "semantic"
+      },
+      {
+        "case": 14,
+        "prefix": "电",
+        "hints": [
+          "水电计量"
+        ],
+        "expected": "电表",
+        "baseline": "电梯",
+        "actual": "电表",
+        "mode": "semantic"
+      },
+      {
+        "case": 15,
+        "prefix": "通",
+        "hints": [
+          "机械通风"
+        ],
+        "expected": "通风",
+        "baseline": "通风",
+        "actual": "通风",
+        "mode": "semantic"
+      },
+      {
+        "case": 16,
+        "prefix": "通",
+        "hints": [
+          "消防",
+          "人员通行"
+        ],
+        "expected": "通道",
+        "baseline": "通风",
+        "actual": "通风",
+        "mode": "baseline"
+      },
+      {
+        "case": 17,
+        "prefix": "通",
+        "hints": [
+          "人员通行"
+        ],
+        "expected": "通行",
+        "baseline": "通风",
+        "actual": "通行",
+        "mode": "semantic"
+      },
+      {
+        "case": 18,
+        "prefix": "通",
+        "hints": [
+          "设备电源",
+          "供电恢复"
+        ],
+        "expected": "通电",
+        "baseline": "通风",
+        "actual": "通电",
+        "mode": "semantic"
+      },
+      {
+        "case": 19,
+        "prefix": "通",
+        "hints": [
+          "公文通知"
+        ],
+        "expected": "通知",
+        "baseline": "通风",
+        "actual": "通知",
+        "mode": "semantic"
+      },
+      {
+        "case": 20,
+        "prefix": "配",
+        "hints": [
+          "电气配电"
+        ],
+        "expected": "配电",
+        "baseline": "配电",
+        "actual": "配电",
+        "mode": "semantic"
+      },
+      {
+        "case": 21,
+        "prefix": "配",
+        "hints": [
+          "设施配套"
+        ],
+        "expected": "配套",
+        "baseline": "配电",
+        "actual": "配电",
+        "mode": "baseline"
+      },
+      {
+        "case": 22,
+        "prefix": "配",
+        "hints": [
+          "设备配置"
+        ],
+        "expected": "配置",
+        "baseline": "配电",
+        "actual": "配置",
+        "mode": "semantic"
+      },
+      {
+        "case": 23,
+        "prefix": "配",
+        "hints": [
+          "工作配合"
+        ],
+        "expected": "配合",
+        "baseline": "配电",
+        "actual": "配合",
+        "mode": "semantic"
+      },
+      {
+        "case": 24,
+        "prefix": "门",
+        "hints": [
+          "建筑门窗"
+        ],
+        "expected": "门窗",
+        "baseline": "门窗",
+        "actual": "门窗",
+        "mode": "semantic"
+      },
+      {
+        "case": 25,
+        "prefix": "门",
+        "hints": [
+          "出入门禁"
+        ],
+        "expected": "门禁",
+        "baseline": "门窗",
+        "actual": "门禁",
+        "mode": "semantic"
+      },
+      {
+        "case": 26,
+        "prefix": "门",
+        "hints": [
+          "门锁维修"
+        ],
+        "expected": "门锁",
+        "baseline": "门窗",
+        "actual": "门锁",
+        "mode": "semantic"
+      },
+      {
+        "case": 27,
+        "prefix": "门",
+        "hints": [
+          "门框变形"
+        ],
+        "expected": "门框",
+        "baseline": "门窗",
+        "actual": "门框",
+        "mode": "semantic"
+      },
+      {
+        "case": 28,
+        "prefix": "门",
+        "hints": [
+          "门扇损坏"
+        ],
+        "expected": "门扇",
+        "baseline": "门窗",
+        "actual": "门扇",
+        "mode": "semantic"
+      },
+      {
+        "case": 29,
+        "prefix": "排",
+        "hints": [
+          "排水堵塞"
+        ],
+        "expected": "排水",
+        "baseline": "排水",
+        "actual": "排水",
+        "mode": "semantic"
+      },
+      {
+        "case": 30,
+        "prefix": "排",
+        "hints": [
+          "事项排查"
+        ],
+        "expected": "排查",
+        "baseline": "排水",
+        "actual": "排查",
+        "mode": "semantic"
+      },
+      {
+        "case": 31,
+        "prefix": "排",
+        "hints": [
+          "环境排污"
+        ],
+        "expected": "排污",
+        "baseline": "排水",
+        "actual": "排污",
+        "mode": "semantic"
+      },
+      {
+        "case": 32,
+        "prefix": "排",
+        "hints": [
+          "风机排风"
+        ],
+        "expected": "排风",
+        "baseline": "排水",
+        "actual": "排风",
+        "mode": "semantic"
+      },
+      {
+        "case": 33,
+        "prefix": "电",
+        "hints": [
+          "电缆敷设"
+        ],
+        "expected": "电缆",
+        "baseline": "电梯",
+        "actual": "电缆",
+        "mode": "semantic"
+      },
+      {
+        "case": 34,
+        "prefix": "水",
+        "hints": [
+          "地下水井"
+        ],
+        "expected": "水井",
+        "baseline": "水表",
+        "actual": "水井",
+        "mode": "semantic"
+      },
+      {
+        "case": 35,
+        "prefix": "门",
+        "hints": [
+          "出入门禁"
+        ],
+        "expected": "门禁",
+        "baseline": "门窗",
+        "actual": "门禁",
+        "mode": "semantic"
+      },
+      {
+        "case": 36,
+        "prefix": "排",
+        "hints": [
+          "机械通风",
+          "风机排风"
+        ],
+        "expected": "排风",
+        "baseline": "排水",
+        "actual": "排风",
+        "mode": "semantic"
+      }
+    ]
+  },
+  "manifest": {
+    "model": "BAAI/bge-small-zh-v1.5@7999e1d3359715c523056ef9478215996d62a620",
+    "files": {
+      "config.json": "3853a7979202c348751b753e36f579c41d8da7d36af617d3d907e1fc9b441f2a",
+      "tokenizer.json": "48cea5d44424912a6fd1ea647bf4fe50b55ab8b1e5879c3275f80e339e8fae26",
+      "tokenizer_config.json": "e6f3b96db926a37d4039995fbf5ad17de158dfb8f6343d607e4dbaad18d75f5a",
+      "special_tokens_map.json": "b6d346be366a7d1d48332dbc9fdf3bf8960b5d879522b7799ddba59e76237ee3",
+      "vocab.txt": "45bbac6b341c319adc98a532532882e91a9cefc0329aa57bac9ae761c27b291c",
+      "model.safetensors": "354763b9b1357bc9c44f62c6be2276321081ed2567773608c0d0785b61d5a026"
+    }
+  },
+  "wheel_hashes": [
+    "7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f  certifi-2026.11.20-py3-none-any.whl",
+    "e5e4785d8a0adeadfbdf75f4efc357911842674651cbafd7e97f69b11ec3cbc6  charset_normalizer-3.5.3-cp312-cp312-manylinux1_x86_64.manylinux_2_28_x86_64.manylinux_2_5_x86_64.whl",
+    "4683ff145006a0a568ae9ebcacedab5b7c36974ff1852beb8d24eb543b68769b  filelock-4.7.0-py3-none-any.whl",
+    "8dd6e646e99ea382bd85f97a45e6b526a442d79423a7dc673f1e2756d05fcb5f  fsspec-2026.9.0-py3-none-any.whl",
+    "37ca99065226ae1795d51108603d3b7822e2f95b6e643aa10a10ab59d0704802  hf_xet-1.8.2-cp38-abi3-manylinux2014_x86_64.manylinux_2_17_x86_64.whl",
+    "48f0c8eac16145dfce371e9d2d7772854a4f591bcb56c9cf548accf531d54270  huggingface_hub-0.36.2-py3-none-any.whl",
+    "31a31af1332d71003834bba75d6ace36b5c68932a27e803d745d3fb0e78988e4  idna-3.22-py3-none-any.whl",
+    "85ece4451f492d0c13c5dd7c13a64681a86afae63a5f347908daf103ce6d2f67  jinja2-3.1.6-py3-none-any.whl",
+    "8e124f974786f831d6043728e38296969d3579db8896fe004682f5758e613581  markupsafe-3.0.4-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+    "a0b2b9fe80bbcd81a6647ff13108738cfb482d481d826cc0e02f5b35e5c88d2c  mpmath-1.3.0-py3-none-any.whl",
+    "e3fd2c13a7814cee3746340d8d7f8598a67f16a58bf47fb7f8793fab6efca1b0  networkx-3.7-py3-none-any.whl",
+    "704d819265e5d1064d932968e9ee85fff2103ccc78c05b878c06943ba27b8507  numpy-2.5.5-cp312-cp312-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl",
+    "81383611a09c1bc0b08b76e0fd5829d7c6824c65b27a6aee339da133f4233ea2  packaging-26.4-py3-none-any.whl",
+    "16aa9de7f6e3f71936a4bd131b00fe968a35c5964ae7a2af6395c69686860426  pyyaml-6.0.5-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+    "9d93b0d92db32b85b124d2c00d48744485b9b82038fa7817722b647819424eab  regex-2026.12.23-cp312-cp312-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl",
+    "2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0  requests-2.34.2-py3-none-any.whl",
+    "8045db2c872db8f4cbe3faa0495932d89c38c899c603f21e9b6486951a5ecb8f  safetensors-0.6.2-cp38-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2  setuptools-84.2.1-py3-none-any.whl",
+    "e091cc3e99d2141a0ba2847328f5479b05d94a6635cb96148ccb3f34671bd8f5  sympy-1.14.0-py3-none-any.whl",
+    "51b7eabb104f46c1c50b486520555715457ae833d5aee9ff6ae853d1130506ff  tokenizers-0.21.4-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl",
+    "cb9a8ba8137ab24e36bf1742cb79a1294bd374db570f09fc15a5e1318160db4e  torch-2.8.0+cpu-cp312-cp312-manylinux_2_28_x86_64.whl",
+    "5420da0446299e28e4ffacbf567e78f76c304202c830ce2d8333284137ec592e  tqdm-4.70.2-py3-none-any.whl",
+    "df28f3849665faba4af5106f0db4510323277c4bb595055340544f7e59d06458  transformers-4.55.4-py3-none-any.whl",
+    "481caa481374e813c1b176ada14e97f1f67a4539ce9cfeb3f350d78d6370c2e8  typing_extensions-4.16.0-py3-none-any.whl",
+    "12e17a1ecf5a4b92c85b50e43c624b039033bf0ffadb98f77cd8e53fa57b0435  urllib3-2.8.1-py3-none-any.whl"
+  ]
+}

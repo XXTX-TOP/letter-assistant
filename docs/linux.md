@@ -52,6 +52,19 @@ letter-assistant-preview --preflight
 
 从应用菜单打开“工作联系函助手（测试版）”，或执行 `letter-assistant-preview`。应用只加载随包编辑页，阻止外部请求、导航、弹窗和设备权限。请自行选用本地目录保存。挂载网络盘或会被同步的目录由所在系统管理。
 
+## Deepin DDE 与 openKylin UKUI 桌面集成（候选）
+
+通用 Linux 安装包保留原程序、排版引擎和用户数据目录，不新增 Qt、DTK 或 UKUI 依赖。桌面会话按有限的 XDG 桌面标签识别 DDE 或 UKUI；缺失/矛盾的标签返回通用 Linux。它只是提示，不是系统版本、运行资格或权限依据。
+
+- 启动器与窗口共享相同应用标识，补充 StartupWMClass；Wayland 仍需实际桌面验证。
+- DDE 与 UKUI 窗口外壳背景读取系统主题并随其变化；文稿页面、字库、打印和 Word/PDF/OFD 仍原样。
+- 文件选择继续使用 Electron 系统对话框；Word、OFD 和 PDF 请使用新文件名。即使系统询问是否覆盖并选择了确认，程序也会保留已有文件，提示改名重试。下载先写入目标目录下的私有临时目录，完成后以硬链接生成最终文件。请使用允许创建目录和硬链接的本地文件系统。不强制 GTK、KDE、Portal 或 Qt 后端。实际 Portal FileChooser 版本须在目标会话核实：Electron 使用 Portal 时，低于 v4 不保证默认目录，后端也可忽略建议目录。
+- 在原生菜单“帮助 → 桌面兼容性”查看桌面/会话/主题提示，不展示用户目录或系统配置原文。
+
+这里不代表原生 Qt 界面，也未链接 [DTK Widget](https://github.com/linuxdeepin/dtkwidget)、[DTK Core](https://github.com/linuxdeepin/dtkcore) 或 [UKUI Qt 平台主题](https://github.com/ukui/qt5-ukui-platformtheme)。DTK Widget/Core 上游说明 LGPL-3.0-or-later，UKUI Qt 平台主题上游标注 LGPL-3.0，实际 openKylin 包版权文件具体区分 LGPL-3+、部分 GPL-3+ 及 GPL-2+ 源码；没有将这些库随包分发。未来若有特定的原生对话框需要，可独立评估系统原生版本、架构、ABI、许可证和署名，不能把其他发行版的 Qt 库复制到目标机。
+
+需在真实 Deepin DDE 和 openKylin UKUI 各自会话中，逐项验证 X11/Wayland（系统提供者）、任务栏分组、深浅主题切换、中文输入法提交、菜单/选择取消、无意外覆盖、导出和沙盒阻止联网；无桌面或其他 Linux 应保持原默认。上述候选尚未完成目标桌面验收。
+
 ## 首稿验收
 
 - 以虚构长函插入四张不同图片及图注，另存草稿，关闭后重开。核对图序、图注、落款和日期。旧稿若显示内置标识缺失，请另选有权使用的本机图片，或明确决定不显示。
@@ -76,3 +89,7 @@ sudo dpkg --remove letter-assistant-preview
 - `/usr/share/letter-assistant-preview/` 下的 build.json 记录版本、架构、提交、运行时、ABI 和编辑器及清单摘要。sbom.json 按 CycloneDX 1.5 列明直接组件、已知版本、输入摘要及 Debian 依赖。图标随应用分发，来源和原始提交见 sbom.json。
 - `/usr/share/doc/letter-assistant-preview/copyright` 含应用许可、Electron、字体、解压、摘要与字体子集组件声明。Chromium 明细见 `/opt/letter-assistant-preview/LICENSES.chromium.html`。系统依赖以目标机实际安装版本和各包 copyright 为准。清单没有逐项展开 Chromium 内嵌依赖，也不代表签名、漏洞扫描或分发批准。
 - 托管测试先联网准备系统库和测试工具。安装、启动、草稿写入、模拟升级（amd64 和 arm64）、重装、重开导出及卸载通过独立无外网网络命名空间执行。升级夹具只降低同一程序的包控制版本，不能证明历史版本迁移。保存路径由测试代选，原生对话框的人工操作待验。独立阅读器和 PDF 检查器在测试环境运行，不随包安装。仅以同提交同成品的实际运行回执判定通过。
+
+## 离线文字联想（候选功能）
+
+工程联系函等限定文种中的已提交文字可本地显示专业短词、短语和开放术语建议；Tab 只采纳明确的首选或所有候选共同拥有的后缀，无共同段则仅展示备选供点击。Esc 关闭，撤销按原编辑器事务处理。未采纳建议不写入正文、Word、PDF或台账；不读取其他字段、历史稿或系统输入法词库，不联网，不需要 AI 模型。现有 Linux 字体、OFD、印发通知和原生 PDF 路径不变。模型语义生成和各安装架构的验证另行处理。词库来源、许可与行为界限见 [专业短词联想](professional-word-candidates.md)及[开放术语](general-office-lexicon.md)。

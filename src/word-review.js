@@ -50,8 +50,50 @@ const wordReview=(()=>{
   return t.p.editable&&!t.p.cell&&!t.p.pictures().length&&
    ['body','heading','list','closing'].includes(t.p.role)&&!/^(\d{4}[.年-]|附[件表录]|【|第\s*\d+\s*页)/.test(t.value.trim());
  }
+ // Only filenames whose identifier is explicit enough to compare. The
+ // assistant's own export is YYYYMMDD-SSS-title; that encodes a sequence
+ // but not the separate document-number year/month. Never infer those
+ // fields from the date prefix, title digits, house numbers or suffixes.
+ function filenameNumber(filename){
+  if(typeof filename!=='string'||filename.length>256||/[\/\\\x00-\x1f]/.test(filename)||!(/\.docx$/i.test(filename)))return null;
+  const name=filename.slice(0,-5);
+  const own=/^(\d{4})(\d{2})(\d{2})-(\d{3})-(\S.*)$/.exec(name);
+  if(own&&dateOK(own[1]+'-'+own[2]+'-'+own[3]))
+   return {scope:'sequence',seq:own[4],display:own[4]};
+  // Full, literal filename-safe number at the beginning of a name. Accept
+  // an optional explicit number label; do not guess a slash-containing
+  // organization prefix from an underscore or another sanitized character.
+  const full=/^(?:(?:文件编号|发文字号|文号)\s*[:：]?\s*)?([A-Za-z][A-Za-z0-9.]{0,11})-(\d{4})-(\d{1,2})-(\d{3})(?:[-_ ]\S.*)?$/.exec(name);
+  if(!full||+full[2]<1900||+full[3]<1||+full[3]>12)return null;
+  return {scope:'full',stem:full[1],year:full[2],month:full[3].padStart(2,'0'),seq:full[4],display:full[1]+'-'+full[2]+'-'+full[3].padStart(2,'0')+'-'+full[4]};
+ }
+ function identityIssues(m,{code,day:issue},sign){
+  const issues=[];
+  // A repeated metadata/subject region is ambiguous. Leave the existing
+  // generic warning in charge instead of claiming a definitive comparison.
+  if(m.repeated.size)return issues;
+  const filename=filenameNumber(m.file?.name);
+  if(filename&&code&&/^\d{1,3}$/.test(code[4])){
+   const body={stem:code[1],year:code[2],month:code[3].padStart(2,'0'),seq:code[4].padStart(3,'0')};
+   const literalStem=/^[A-Za-z][A-Za-z0-9.]{0,11}$/.test(body.stem);
+   const comparable=filename.scope==='sequence'||literalStem;
+   const mismatch=filename.seq!==body.seq||filename.scope==='full'&&
+    (filename.stem.toUpperCase()!==body.stem.toUpperCase()||filename.year!==body.year||filename.month!==body.month);
+   if(comparable&&mismatch){
+    const actual=filename.scope==='sequence'?body.seq:[body.stem,body.year,body.month,body.seq].join('-');
+    const note='文件名'+(filename.scope==='sequence'?'序号':'文号')+' '+filename.display+' 与页首'+
+      (filename.scope==='sequence'?'文号序号':'文号')+' '+actual+' 不一致。请核对，未修改文件名或原稿。';
+    issues.push({code:'letter-filename-number-mismatch',level:'warning',field:'documentNumber',
+      filename:filename.display,document:actual,scope:filename.scope,note});
+   }
+  }
+  if(issue&&sign&&issue!==sign)
+   issues.push({code:'letter-issue-sign-date-mismatch',level:'warning',field:'issueDate/signDate',
+    issueDate:issue,signatureDate:sign,note:'发文与落款日期不同：页首 '+issue+'，落款 '+sign+'。已分别保留，请确认。'});
+  return issues;
+ }
  function inspect(m,style){
-  const punct=[],format=[],notes=[];
+  const punct=[],format=[],notes=[],consistency=[];
   const body=m.paras.filter(p=>p.prose);
   for(const t of m.fields)if(canFix(t)){
    const value=punctuation(t.value);
@@ -82,17 +124,19 @@ const wordReview=(()=>{
   if(m.publicKind===maintenance.kind)notes.push(...maintenance.notes(m.body.map(p=>p.text()).join('\n'),m.file.name));
   if(m.recognized){
    if(m.repeated.size)notes.push('表头编号或函件主题重复，请核对原稿。');
-   const {day:stamp,code}=wordSource.letterMeta(m.meta.text());
+   const meta=wordSource.letterMeta(m.meta.text()),{day:stamp,code}=meta;
    const last=m.body.slice().reverse().find(p=>p.text().trim());
    const sign=wordSource.dateLine(lines(last?.text()||'').pop()||'');
    if(!code)notes.push('文件编号不完整或不唯一，请核对原稿。');
    if(!stamp||!sign)notes.push('请核对发文和落款日期。');
-   else if(stamp!==sign)notes.push('发文与落款日期不同，已分别保留，请确认。');
+   else if(stamp!==sign&&m.repeated.size)notes.push('发文与落款日期不同，已分别保留，请确认。');
+   consistency.push(...identityIssues(m,meta,sign));
+   notes.push(...consistency.map(issue=>issue.note));
    if(!m.salute)notes.push('未能确认主送称谓，请核对主题下方原文。');
    else if(m.header.rows[1]&&wordSource.recipient(m.header.rows[1][1]?.text())!==wordSource.recipient(m.salute.text()))notes.push('收文部门与主送称谓不同，请核对。');
    if(!m.label.text().replace(/^主题\s*[:：]/,'').trim())notes.push('尚未填写主题。');
   }
-  return {punct,format,notes,body:body.length};
+  return {punct,format,notes,consistency,body:body.length};
  }
- return {standard,compatible,styleSample,applicable,inspect,punctuation};
+ return {standard,compatible,styleSample,applicable,inspect,punctuation,filenameNumber,identityIssues};
 })();

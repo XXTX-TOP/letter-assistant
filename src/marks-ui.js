@@ -96,16 +96,11 @@ const formatUI=(()=>{
   forget();
  }
  // A removed or reordered row must take its formatting with it.
- function reindex(root,at,removed=1,added=0,swap=false){
-  const v=state(!root.startsWith('blocks')),out=make(),prefix=root+'.';
+ function reindex(root,at,removed=1,added=0,swap=false,other=!root.startsWith('blocks')){
+  const v=state(other),out=make(),prefix=root+'.';
   for(const [k,value] of v.text){
-   let path=k;
-   if(k.startsWith(prefix)){
-    const n=Number(k.slice(prefix.length).split('.')[0]);
-    if(!swap&&n>=at&&n<at+removed)continue;
-    const idx=swap?(n===at?n-1:n===at-1?n+1:n):n>=at?n+added-removed:n;
-    path=prefix+idx+k.slice(prefix.length+String(n).length);
-   }
+   const path=textMarks.rowPath(k,prefix,at,removed,added,swap);
+   if(path===null)continue;
    out.text.set(path,value);out.ranges[path]=v.ranges[k];
   }
   Object.assign(v,out);forget();
@@ -196,6 +191,7 @@ const formatUI=(()=>{
  const update=e=>{if(current&&e.target===current.el)paint()};
  for(const ev of ['select','keyup','pointerup'])editor.addEventListener(ev,update,true);
  editor.addEventListener('beforeinput',e=>{
+  if(previewSync.held(e))return;
   const el=e.target;
   // No range adjustment is needed when there are no runs and no pending
   // typing style. In particular avoid asking WebKit to map the selection
@@ -212,6 +208,7 @@ const formatUI=(()=>{
   before={el,old:el.value,selection:trailing?null:[start,el.selectionEnd]};
  },true);
  editor.addEventListener('input',e=>{
+  if(previewSync.held(e))return;
   const el=e.target,f=current?.el===el?current:field(el);
   if(!f)return;
   const v=before?.el===el?before:null,old=v?.old??f.source?.value??f.state?.text.get(f.path);
@@ -248,5 +245,8 @@ const formatUI=(()=>{
   const {selectionStart:a,selectionEnd:b}=current.el;
   return (a===b&&typing?typing.range:list(current)?.find(r=>r[0]<=a&&r[1]>=b))?.[4]||'';
  }
- return {collect,load,arrangeLines,reindex,forget,command,selectionFace,setTypography,typography:other=>state(other).typography||{}};
+ // A plain TextKit session may never flatten ranges or a pending style.
+ const bodyStyled=other=>!!(state(other).ranges.body?.length||
+  typing&&current?.path==='body'&&!!current.other===other);
+ return {collect,load,arrangeLines,reindex,forget,command,selectionFace,bodyStyled,setTypography,typography:other=>state(other).typography||{}};
 })();

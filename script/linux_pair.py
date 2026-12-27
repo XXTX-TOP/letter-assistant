@@ -57,7 +57,10 @@ def generate(source, version, commit, note):
     def replace(name, a, b, count=1):
         require(result[name].count(a) == count, 'unexpected companion references in ' + name)
         result[name] = result[name].replace(a, b)
+    # A pinned .1 must not match .10, .1-rc or a longer tag in a URL.
+    exact = re.compile(r'(?<![\w.+-])' + re.escape(tag) + r'(?![\w.+-])')
     for name, count in COUNTS.items():
+        require(len(exact.findall(result[name])) == count, 'unexpected companion tag in ' + name)
         replace(name, tag, next_tag, count)
     replace(CHANNEL, f"STABLE = 'v{old}'", f"STABLE = 'v{version}'")
     replace(CHANNEL, f"STABLE_COMMIT = '{prior}'", f"STABLE_COMMIT = '{commit}'")

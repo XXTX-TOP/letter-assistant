@@ -134,7 +134,7 @@ const wordLetter=(()=>{
  async function convert(m){
   if(m.dispatchCopy&&m.publicKind===projectDocs.dispatch.kind&&m.box.sections<=1&&
     !m.media.length&&!m.tables.length&&!m.contractType&&!m.sheetKind){
-   return projectUI.parseExternal(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(m.publicKind));
+   return projectUI.parseExternal(m.body.map(p=>p.text()).join('\n'),projectDocs.blank(m.publicKind),m.dispatchMarker);
   }
   ensure(!m.unsupported&&m.box.sections<=1,'含修订、分节、域或复杂对象，请使用原稿编辑保留这些内容。');
   if(m.sheetKind)return wordForms.convert(m,{image,mediaData});
@@ -146,7 +146,7 @@ const wordLetter=(()=>{
   if(m.publicKind&&!m.media.length&&!m.tables.length){
    if(m.publicKind===projectRequest.kind)return requestDraft(m);
    const raw=m.body.map(marked).filter(Boolean).join('\n');
-   return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind));
+   return projectUI.parseExternal(raw,projectDocs.blank(m.publicKind),m.dispatchMarker);
   }
   if(!m.recognized){
    ensure(!m.tables.length&&!m.media.length,'普通 Word 包含表格或图片，请使用原稿编辑以免丢失内容。');

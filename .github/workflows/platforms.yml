@@ -82,6 +82,7 @@ jobs:
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
       - uses: ./.github/actions/apt-test-archives
         with:
           packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
@@ -89,6 +90,8 @@ jobs:
         run: |
           set -eu
           python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         with:
           name: linux-preview-${{ matrix.arch }}
@@ -130,7 +133,12 @@ jobs:
           test "$(uname -m)" = '${{ matrix.cpu }}'
           python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
       - name: Check dependency and loader policy against negative fixtures
-        run: python3 -IB tests/linux/test_abi.py
+        run: |
+          python3 -IB tests/linux/test_abi.py
+          python3 -IB tests/linux/test_preview_artifact.py
+          node tests/linux/font-linux-status.cjs
+          node tests/linux/download.cjs
+          node tests/linux/word-receipt-offline.cjs
       - name: Build isolated native desktop Debian package
         run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
       - name: Check every ELF in the final deb before installing
@@ -140,8 +148,18 @@ jobs:
           # upload-artifact nests the PDF receipts below a different prefix.
           mkdir -p "$RUNNER_TEMP/linux-evidence"
           python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
       - name: Install, run offline, verify Word, reopen after reinstall and uninstall
         run: bash tests/linux/install.sh
+      - name: Check Word cancel and retry in the packaged Linux editor, with and without pictures
+        run: bash tests/linux/word-ui-run.sh "$RUNNER_TEMP"/debs/*.deb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-word-dialog-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-evidence/word-ui
+          if-no-files-found: warn
+          retention-days: 5
       - name: Reopen and render every exported OFD page with a separate reader
         run: |
           set -euo pipefail
@@ -156,6 +174,8 @@ jobs:
             ${{ runner.temp }}/linux-evidence/render-*.png
           if-no-files-found: ignore
           retention-days: 1
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -163,7 +183,7 @@ jobs:
           path: ${{ runner.temp }}/debs/
           compression-level: 0
           if-no-files-found: error
-          retention-days: 1
+          retention-days: 7
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -265,11 +285,34 @@ jobs:
   apple-silicon:
     needs: common
     # Signed Apple packages are checked on the designated Apple silicon Mac.
-    # Dispatch manually with a tag for an additional hosted verification.
+    # Additional tag checks also require the isolated local Apple Silicon VM.
     if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally
-    runs-on: macos-26
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated-release"]' ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 18
     steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/codex/ship-* ]]; then
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_NAME" == letter-mac-arm64-isolated-release-* ]]
+            [[ "$GITHUB_REF" =~ ^refs/heads/codex/ship-[0-9]+[.][0-9]+[.][0-9]+-${GITHUB_SHA}$ ]]
+          else
+            [[ "$RUNNER_NAME" != letter-mac-arm64-isolated-release-* ]]
+          fi
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
@@ -314,7 +357,8 @@ jobs:
           sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
+          grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -368,10 +412,11 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     needs: common
     runs-on: macos-15-intel
-    timeout-minutes: 15
+    # Include post-job cache export and runner cleanup after install verification.
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
         with:
@@ -437,7 +482,8 @@ jobs:
           sudo installer -pkg dist/*-macOS-x86_64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
+          grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -483,7 +529,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     needs: common
     runs-on: windows-2022
     timeout-minutes: 12

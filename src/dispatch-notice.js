@@ -84,7 +84,7 @@ const dispatchNotice=(()=>{
   return gov.titleLines(d.title,width,phrases);
  }
  function render(d,build){
-  const view={...d,title:fullTitle(d),number:number(d.dispatch,d.date)||d.number,
+  const view={...d,originalTitle:d.title.trim(),title:fullTitle(d),number:number(d.dispatch,d.date)||d.number,
    to:d.to.trim().replace(/[：:\s]+$/u,''),masthead:d.layout==='red'?d.masthead:''};
   const m=gov.apply(view,build(view),(_,width)=>titleRows(view,width));
   // This notice never implies a classification, urgency or an official approval.
@@ -109,7 +109,7 @@ const dispatchNotice=(()=>{
    const length=Math.max(11,...rows.map(s=>Array.from(s).length));
    signature.left=Math.max(0,m.geo.width-length*320-20);
    signature.keep=d.dispatch.note;
-   if(d.dispatch.note)m.items.push({type:'p',field:'publicationNote',text:'（此件公开发布）',gov:true,
+   if(d.dispatch.note)m.items.splice(m.items.indexOf(signature)+1,0,{type:'p',field:'publicationNote',text:'（此件公开发布）',gov:true,
     font:signature.font,size:16,tracking:signature.tracking,line:m.line,align:'left',indent:2*(320+signature.tracking)/320,
     before:0,after:0,keep:false,together:true});
   }

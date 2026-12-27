@@ -132,7 +132,8 @@ const fontProof=(()=>{
  }
  function setBlank(value){
   blank=value;
-  alternative.textContent=value?'仅本次导出空白模板替代版（不嵌字）':'仅本次导出替代版（不嵌字）';
+  const label=value?'仅本次导出空白模板替代版（不嵌字）':'仅本次导出替代版（不嵌字）';
+  if(alternative.textContent!==label)alternative.textContent=label;
  }
  function summary(p,result,method,proven=true){
   report(p,result);

@@ -8,6 +8,8 @@ VENDORED = [
     ('harfbuzzjs', '1.6.4', 'src/vendor/harfbuzz-subset.wasm', 'src/vendor/harfbuzzjs-LICENSE.txt', 'MIT'),
     ('Letter Fang', '', 'fonts/LetterFang.ttf', 'fonts/Zhuque-OFL.txt', 'OFL-1.1'),
     ('Letter Song', '', 'fonts/Song.ttf', 'fonts/Noto-OFL.txt', 'OFL-1.1'),
+    ('THUOCL-derived-terms', 'a30ce79d895d01ab5132a5c74c29703ff7efb4cc', 'data/general-office-lexicon/catalog.json', 'data/general-office-lexicon/LICENSE-THUOCL.txt', 'MIT'),
+    ('Standards-derived-terms', '4c264df48ed5f2164f0acdbb57ba68e1895669e7', 'data/general-office-lexicon/catalog.json', 'data/general-office-lexicon/LICENSE-Standards.txt', 'MIT'),
 ]
 
 
@@ -30,7 +32,7 @@ def inventory(root, install, meta, depends, name):
                                   licenseSHA256=digest(install/'LICENSE'))}
     components = [runtime]
     for key, version, file, notice, license_id in VENDORED:
-        entry = {'type':'file' if file.startswith('fonts/') else 'library', 'name':key, 'bom-ref':key,
+        entry = {'type':'file' if file.startswith(('fonts/','data/')) else 'library', 'name':key, 'bom-ref':key,
                  'hashes':hashes(root/file), 'licenses':[{'license':{'id':license_id}}],
                  'properties':props(source=file, notice=notice, licenseSHA256=digest(root/notice))}
         if version:

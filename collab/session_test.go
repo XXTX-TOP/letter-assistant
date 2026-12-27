@@ -41,7 +41,9 @@ func desktop(t *testing.T, doc *document) *desk {
 	c := command{Cmd: "browse", Name: "测试同事"}
 	if doc != nil {
 		c.Cmd = "host"
-		c.Media = doc.attach.layout != ""
+		c.Media = doc.attach.layout != "" && !doc.dispatchImages()
+		c.Dispatch = doc.kind == dispatchKind
+		c.DispatchPhotos = doc.dispatchImages()
 		c.Draft = doc.raw
 		d.displayed = doc
 	}
@@ -172,7 +174,10 @@ func TestDesktopConvergence(t *testing.T) {
 	token := b.history.items[len(b.history.items)-1].token
 	a.change(t, "title", "现场记录")
 	drive(t, a, b, func() bool { return same(a.confirmed, b.confirmed) })
-	if e := b.do(command{Cmd: "restore", Key: token}); e != nil {
+	if b.do(command{Cmd: "restore", Key: token, Rev: b.rev - 1}) == nil {
+		t.Fatal("restored from a stale history panel")
+	}
+	if e := b.do(command{Cmd: "restore", Key: token, Rev: b.rev}); e != nil {
 		t.Fatal(e)
 	}
 	drive(t, a, b, func() bool { return same(a.confirmed, b.confirmed) && b.inFlight == nil })

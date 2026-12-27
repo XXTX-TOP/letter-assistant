@@ -1,0 +1,466 @@
+[
+  {
+    "group": "new-engineering-word",
+    "kind": "工作联系函",
+    "input": "变频恒压供水",
+    "mode": "choice",
+    "expected": [
+      "机组"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改函",
+    "input": "消防稳压泵",
+    "mode": "choice",
+    "expected": [
+      "组"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作报告",
+    "input": "末端试水装",
+    "mode": "choice",
+    "expected": [
+      "置"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "专题报告",
+    "input": "湿式报警阀",
+    "mode": "choice",
+    "expected": [
+      "组"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "协调函",
+    "input": "电梯五方对",
+    "mode": "choice",
+    "expected": [
+      "讲"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "项目请示",
+    "input": "轿厢应急照",
+    "mode": "choice",
+    "expected": [
+      "明"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改通知书",
+    "input": "管道伸缩接",
+    "mode": "choice",
+    "expected": [
+      "头"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作联系函",
+    "input": "排水通气立",
+    "mode": "choice",
+    "expected": [
+      "管"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作报告",
+    "input": "供水压力监",
+    "mode": "choice",
+    "expected": [
+      "测"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "协调函",
+    "input": "阀门启闭状",
+    "mode": "choice",
+    "expected": [
+      "态"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "专题报告",
+    "input": "温控模块接",
+    "mode": "choice",
+    "expected": [
+      "线"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改函",
+    "input": "门禁读卡装",
+    "mode": "choice",
+    "expected": [
+      "置"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改通知书",
+    "input": "弱电线槽防",
+    "mode": "choice",
+    "expected": [
+      "护"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作联系函",
+    "input": "消防联动测",
+    "mode": "choice",
+    "expected": [
+      "试"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "项目请示",
+    "input": "排烟风机控",
+    "mode": "choice",
+    "expected": [
+      "制柜"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作报告",
+    "input": "消防泵远程启",
+    "mode": "choice",
+    "expected": [
+      "停"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "专题报告",
+    "input": "设备维修记",
+    "mode": "choice",
+    "expected": [
+      "录"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "协调函",
+    "input": "资料移交签",
+    "mode": "choice",
+    "expected": [
+      "收"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改函",
+    "input": "竣工图纸核",
+    "mode": "choice",
+    "expected": [
+      "对"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作报告",
+    "input": "隐蔽工程验",
+    "mode": "choice",
+    "expected": [
+      "收"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "项目请示",
+    "input": "整改闭环台",
+    "mode": "choice",
+    "expected": [
+      "账"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "整改通知书",
+    "input": "隐患复查记",
+    "mode": "choice",
+    "expected": [
+      "录"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "工作联系函",
+    "input": "整改销项凭",
+    "mode": "choice",
+    "expected": [
+      "证"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-engineering-word",
+    "kind": "协调函",
+    "input": "应急值守联",
+    "mode": "choice",
+    "expected": [
+      "络"
+    ],
+    "source": "fixed human-authored engineering term target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作联系函",
+    "input": "建议逐项核对待移交",
+    "mode": "choice",
+    "expected": [
+      "资料及清单。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "协调函",
+    "input": "请协助明确后续复查",
+    "mode": "choice",
+    "expected": [
+      "的具体安排。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作报告",
+    "input": "拟对未完成事项",
+    "mode": "choice",
+    "expected": [
+      "逐项核实并记录。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "整改函",
+    "input": "请结合现场情况核定",
+    "mode": "choice",
+    "expected": [
+      "维修范围及实施条件。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作联系函",
+    "input": "建议明确核查结果的",
+    "mode": "choice",
+    "expected": [
+      "反馈方式。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "专题报告",
+    "input": "对暂不具备条件的事项，建议",
+    "mode": "choice",
+    "expected": [
+      "单独登记后续安排。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作联系函",
+    "input": "请将相关处理情况",
+    "mode": "choice",
+    "expected": [
+      "书面反馈。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "整改函",
+    "input": "建议在完成复检后",
+    "mode": "choice",
+    "expected": [
+      "更新问题记录。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "协调函",
+    "input": "请协助明确资料接收",
+    "mode": "choice",
+    "expected": [
+      "及保管要求。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作报告",
+    "input": "拟对设备运行记录",
+    "mode": "choice",
+    "expected": [
+      "进行交叉核对。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "请示",
+    "input": "建议根据实际影响",
+    "mode": "choice",
+    "expected": [
+      "合理安排处理顺序。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "项目请示",
+    "input": "请对临时措施的",
+    "mode": "choice",
+    "expected": [
+      "适用范围予以确认。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "通知",
+    "input": "如有关情况发生变化，",
+    "mode": "choice",
+    "expected": [
+      "请及时沟通核实。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "专题报告",
+    "input": "建议将尚待核实事项",
+    "mode": "choice",
+    "expected": [
+      "纳入后续工作安排。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "工作联系函",
+    "input": "请结合实际需要",
+    "mode": "choice",
+    "expected": [
+      "明确现场配合事项。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-action-phrase",
+    "kind": "请示",
+    "input": "拟就有关处理建议",
+    "mode": "choice",
+    "expected": [
+      "进一步听取意见。"
+    ],
+    "source": "fixed original neutral office phrase target"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "工作联系函",
+    "input": "房号：变频恒压供水",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "工作报告",
+    "input": "姓名末端试水装",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "整改函",
+    "input": "金额：整改销项凭",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "协调函",
+    "input": "编号A100，资料移交签",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "工作联系函",
+    "input": "变频恒压供水机组",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "工作报告",
+    "input": "电梯五方对讲",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "整改函",
+    "input": "隐患复查记录",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  },
+  {
+    "group": "new-protection-negative",
+    "kind": "协调函",
+    "input": "应急值守联络",
+    "mode": "abstain",
+    "expected": [],
+    "source": "fixed privacy or complete term"
+  }
+]

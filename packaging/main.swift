@@ -90,23 +90,70 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    private let localOCR=NativeOCRPanel()
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+    private var shortcutNavigation: UUID?
+#endif
+    private let ofdReader = OfflineOFDReader()
+    @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
+    private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
+    private let pdfReview = NativePDFReview()
+    private let reviewCenter = DocumentReviewCenter()
+    private let officeLinks = NativeOfficeLinks()
+    private let localAI = NativeAI()
+    private let localFunctions = NativeFunctionDispatch()
+    private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
+    private let localModelManager = NativeModelManager()
+    private var localAIInterlock=LocalAIModelInterlock()
+    private lazy var diagnosticAI = NativeDiagnosticAI(page:page,admit:{[weak self] in
+        guard let self,self.window != nil else{return false}
+        return self.localAIInterlock.permitsDiagnostic(semanticBusy:self.semanticCompletion.isBusyForDiagnostic,
+                   diagnosticBusy:false,sheetVisible:self.window.attachedSheet != nil)
+    })
+    private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
+    private lazy var filingSQLite = NativeFilingSQLite(page)
     private lazy var transfers = NativeFiles(page)
+    private let quickLook = NativeQuickLook()
+    private let docKind = NativeDocKind()
+    private let thumbnails = NativeThumbnails()
+    private let fileIntegrity = NativeFileIntegrity()
+    private let speechTool = NativeSpeechTool()
     fileprivate var startup:NativeStage?
+    // Explicit isolated CI validation only. Reuse the existing readiness check
+    // and emit one static status to redirected stdout, never document data.
+    private var hostedStartupProbe:Bool = {
+        let env=ProcessInfo.processInfo.environment
+        return env["LETTER_HOSTED_STARTUP_PROBE"]=="1" &&
+            ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
+             (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
+              env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358")) && env["GITHUB_ACTIONS"]=="true"
+    }()
     private func finishStartup(_ ready:Bool){
         startup?.end(ready)
         startup=nil
+        if hostedStartupProbe {
+            hostedStartupProbe=false
+            let status=ready ? "LETTER_HOSTED_EDITOR_READY\n" : "LETTER_HOSTED_EDITOR_NOT_READY\n"
+            try? FileHandle.standardOutput.write(contentsOf:Data(status.utf8))
+        }
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
-        guard startup != nil,webView===web,transfers.acceptsPage(webView.url) else {return}
-        // Only an active trace or the opted-in synthetic executable needs
-        // this check. Navigation alone can precede async draft restoration.
+        if webView===web {
+            nativeBody?.pageLost()
+            semanticCompletion.stop()
+            filingSQLite.stop()
+        }
+        guard startup != nil || hostedStartupProbe,webView===web,transfers.acceptsPage(webView.url) else {return}
+        // Only an active trace, the opted-in synthetic executable, or the
+        // explicit hosted installed-app probe needs this check.
+        // Navigation alone can precede async draft restoration.
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
@@ -123,14 +170,78 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
+        LetterIntentHandoff.attach { [weak self] template in
+            self?.offerShortcut(template) ?? false
+        }
+    }
+
+    @available(macOS 13.0, *)
+    private func offerShortcut(_ template: LetterIntentTemplate) -> Bool {
+        guard shortcutNavigation == nil, window != nil, window.attachedSheet == nil,
+              transfers.acceptsPage(web.url) else { return false }
+        let token = UUID()
+        shortcutNavigation = token
+        presentEditorWindow()
+        let ask = NSAlert()
+        ask.messageText = "打开「" + template.rawValue + "」模板"
+        ask.informativeText = "仅切换到对应文种或恢复已暂存文稿，不自动新建、清空、签发或发送。请先保存当前文稿；软件原有切换保护仍然有效。"
+        ask.addButton(withTitle: "取消")
+        ask.addButton(withTitle: "打开文种")
+        ask.beginSheetModal(for: window) { [weak self] response in
+            guard let self, self.shortcutNavigation == token else { return }
+            guard response == .alertSecondButtonReturn, self.transfers.acceptsPage(self.web.url) else {
+                self.shortcutNavigation = nil
+                return
+            }
+            // Fixed script and typed argument; existing editor chooses or
+            // restores a template, never invokes fresh/openDraft/export.
+            self.web.callAsyncJavaScript("""
+                if(document.readyState==='loading')
+                  await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+                const end=performance.now()+30000;
+                while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
+                  await new Promise(resolve=>setTimeout(resolve,30));
+                if(typeof pending!=='undefined'&&pending)return false;
+                if(document.body.classList.contains('reading')||
+                   dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))return false;
+                if(!['工作联系函','通知','请示','报告','函'].includes(kind)||
+                   !projectDocs.catalog.items.has(kind))return false;
+                return projectUI.choose(kind)===true;
+                """, arguments: ["kind": template.rawValue], in: nil, in: .page) { [weak self] result in
+                guard let self, self.shortcutNavigation == token else { return }
+                self.shortcutNavigation = nil
+                if (try? result.get() as? Bool) != true, self.window.attachedSheet == nil {
+                    let note = NSAlert()
+                    note.messageText = "未切换文种"
+                    note.informativeText = "请返回编辑区域，完成当前操作或保存文稿后重试。"
+                    note.addButton(withTitle: "知道了")
+                    note.beginSheetModal(for: self.window, completionHandler: nil)
+                }
+            }
+        }
+        return true
+    }
+#endif
+    private func presentEditorWindow() {
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps:true)
+    }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
+    private var nativeBody: NativeBodyBridge?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
         menu.addItem(first)
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "关于工作联系函助手", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+#if LETTER_APP_INTENTS_PREVIEW
+        let preview=true
+#else
         let preview=Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview"
+#endif
         if !preview {updates.add(to: appMenu)}
         appMenu.addItem(withTitle: "退出工作联系函助手", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         first.submenu = appMenu
@@ -138,7 +249,27 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         for (label,action,key) in [("撤销","undo:","z"),("重做","redo:","Z"),("剪切","cut:","x"),("复制","copy:","c"),("粘贴","paste:","v"),("全选","selectAll:","a")] {
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
+        edit.addItem(.separator())
+        let smart = edit.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
+        smart.target=self
+        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        ai.target=self
+        for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
+            let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
+        }
+        let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
+        semanticMenu.target=self
+        let expansionMenu=edit.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
+        expansionMenu.target=self
+        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        modelManager.target=self
+        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
+        let viewMenu = NSMenu(title:"阅读")
+        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
+        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
 #if arch(arm64)
@@ -151,16 +282,24 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+        if #available(macOS 14.0, *) {
+            let nativeBody = NativeBodyBridge(page: page)
+            self.nativeBody = nativeBody
+            config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
+        }
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
+        config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
         if helpBook != nil {config.userContentController.add(self,name:"nativeGuide")}
         config.setURLSchemeHandler(transfers,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")
         config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"layoutProof")
         config.userContentController.addScriptMessageHandler(vault,contentWorld:.page,name:"letterVault")
+        config.userContentController.addScriptMessageHandler(filingSQLite,contentWorld:.page,name:"filingSQLiteMetadata")
         if #available(macOS 12,*) {
             config.userContentController.addScriptMessageHandler(peers,contentWorld:.page,name:"letterPeer")
         }
+        config.userContentController.addScriptMessageHandler(diagnosticAI,contentWorld:.page,name:"letterDiagnosticAI")
         config.userContentController.add(self,name:"wordDirty")
         config.userContentController.add(self,name:"printDoc")
 #if compiler(>=6.2)
@@ -169,6 +308,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
+        nativeBody?.bind(to:web,editMenu:edit)
+        semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
@@ -179,18 +320,51 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            desktop=MacWorkspace(window:window,web:web,menu:menu)
+            let workspace = MacWorkspace(window:window,web:web,menu:menu)
+            workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            desktop = workspace
         } else {
             window.contentView=web
         }
 #else
         window.contentView=web
 #endif
+        // Keep the original menus and their targets. The center can only
+        // activate items that are already installed for this application.
+        let quickItem = quickLook.add(to:menu,owner:window)
+        let imageItem = thumbnails.add(to:menu,owner:window)
+        let integrityItem = fileIntegrity.add(to:menu,owner:window)
+        let kindItem = docKind.add(to:menu,owner:window)
+        let pdfItem = pdfReview.installMenu(menu)
+        officeLinks.add(to:menu,owner:window)
+        let toolMenu=NSMenu(title:"工具")
+        let toolEntry=NSMenuItem()
+        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
+        speechItem.target=self
+        let localTools=NSMenu(title:"本机工具")
+        let toolsEntry=NSMenuItem()
+        menu.addItem(toolsEntry)
+        toolsEntry.submenu=localTools
+        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
+        var reviewItems: [DocumentReviewCenter.Tool:NSMenuItem] = [
+            .pdf:pdfItem, .ofd:ofdItem, .quicklook:quickItem, .attachments:imageItem,
+            .ai:ai, .language:languageItem, .ocr:ocr, .speech:speechItem,
+            .kind:kindItem, .integrity:integrityItem, .models:modelManager
+        ]
+        if NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil {
+            let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
+            indexItem.target=self
+            reviewItems[.spotlight] = indexItem
+            help.addItem(.separator())
+        }
+        reviewCenter.install(in:localTools, owner:window, web:web, page:page, items:reviewItems)
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -213,10 +387,58 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         if let helpBook {NSApp.registerUserInterfaceItemSearchHandler(helpBook)}
         window.center()
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps:true)
+        presentEditorWindow()
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    // All local manual model tools share one temporary pause. The callback
+    // comes from the actual selection/sheet lifecycle, after task cancellation
+    // has drained, and cannot resume an older or explicitly disabled session.
+    private func withLocalModelTool(_ reason:SemanticSessionLifecycle.Reason,
+                                    _ open:(@escaping ()->Void)->Void) {
+        guard window.attachedSheet==nil,!semanticCompletion.isPaused else{return}
+        guard let invocation=localAIInterlock.beginManual(diagnosticBusy:diagnosticAI.isBusy,
+                                                         sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
+        let token=semanticCompletion.pauseForLocalTool(reason)
+        open { [weak self] in
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.localAIInterlock.finishManual(invocation) else{return}
+                if let token {self.semanticCompletion.resumeAfterLocalTool(token,window:self.window)}
+            }
+        }
+    }
+    @objc private func openModelManager() {
+        withLocalModelTool(.modelManager){localModelManager.show(in:window,finished:$0)}
+    }
+    private func showDiagnosticBusy(){
+        guard window.attachedSheet==nil else{return}
+        let alert=NSAlert()
+        alert.messageText="本机诊断正在运行"
+        alert.informativeText="请等待本机诊断完成，或在日志面板取消实验分析后再使用此功能。不会自动启动其他模型。"
+        alert.addButton(withTitle:"确定")
+        alert.beginSheetModal(for:window,completionHandler:nil)
+    }
+    @objc private func toggleSemanticCompletion(){
+        guard localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,diagnosticBusy:diagnosticAI.isBusy,
+                                                      sheetVisible:window.attachedSheet != nil) else{
+            if diagnosticAI.isBusy {showDiagnosticBusy()}
+            return
+        }
+        semanticCompletion.toggle(window:window)
+    }
+    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
+    @objc private func openLocalFunctions() {
+        withLocalModelTool(.function){localFunctions.open(window:window,web:web,trustedPage:page,finished:$0)}
+    }
+    private func openReview(_ action:LocalAIAction? = nil) {
+        withLocalModelTool(.review){localAI.open(window:window,web:web,trustedPage:page,requestedAction:action,finished:$0)}
+    }
+    @objc private func openLocalAI() {openReview()}
+    @objc private func localAIPolish() {openReview(.polish)}
+    @objc private func localAISummary() {openReview(.summary)}
+    @objc private func localAITitle() {openReview(.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"
@@ -239,6 +461,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             result.informativeText="未能写入 Word 加载项目录。请确认当前账户有访问权限后重试。"
         }
         result.runModal()
+    }
+    @objc private func openLocalOCR(_ sender:Any?) {
+        localOCR.open(in:window)
     }
     @objc private func showGuide(_ sender: Any?) {
         let id=(sender as? NSMenuItem)?.identifier?.rawValue
@@ -283,12 +508,21 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var approvedClose=false
     private var closingProof=false
     private var closeTimeout: Timer?
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        nativeBody?.attachment(for: sheet, in: window, proposed: rect) ?? rect
+    }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if sender === window { reviewCenter.invalidate() }
+        if nativeBody?.presented == true { return false }
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        reviewCenter.invalidate()
+        if nativeBody?.presented == true { return .terminateCancel }
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
         if closingProof {return .terminateCancel}
@@ -344,17 +578,39 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && !transfers.proofInProgress && confirmClose()
+        approvedClose=allowed && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
+        if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        nativeBody?.pageLost()
+        localAIInterlock.close()
+        officeLinks.stop()
+        docKind.stop()
+        semanticCompletion.stop()
+        localFunctions.stop()
         if let helpBook {NSApp.unregisterUserInterfaceItemSearchHandler(helpBook)}
-        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();updates.applyOnExit()
+        quickLook.stop()
+        diagnosticAI.stop()
+        thumbnails.stop()
+        fileIntegrity.stop()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost() }
+        semanticCompletion.stop()
+        diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
-        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer()
+        thumbnails.stop()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.suspendTransfer();filingSQLite.stop()
+    }
+    @objc private func showLanguageReview() {languageTool.open(for:window)}
+    @objc private func showSpeechTool() {speechTool.open(for:window)}
+    @objc private func showSpotlightTitles() {spotlightTool.open(for:window)}
+    func application(_ application:NSApplication,continue userActivity:NSUserActivity,restorationHandler:@escaping ([NSUserActivityRestoring])->Void)->Bool {
+        guard let window, NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil else {return false}
+        return spotlightTool.continueActivity(userActivity,for:window)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {

@@ -19,9 +19,9 @@ from zipfile import ZipFile
 ROOT = Path(__file__).resolve().parents[2]
 REPO = 'XXTX-TOP/letter-assistant'
 REPO_ID = 1494600358
-TAG = 'v1.6.17-linux.1'
-STABLE = 'v1.6.17'
-STABLE_COMMIT = '4955821bd8b4c09481827dd3f3c403eedf4aa5c2'
+TAG = 'v1.6.18-linux.1'
+STABLE = 'v1.6.18'
+STABLE_COMMIT = '265fcb0111917f8424f1b63eac97193e70e28082'
 PACKAGE = 'letter-assistant-preview'
 README = 'Linux-README.txt'
 SUMS = 'SHA256SUMS.txt'

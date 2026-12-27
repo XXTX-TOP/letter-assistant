@@ -1,0 +1,78 @@
+name: macOS local image recognition
+on:
+  pull_request:
+    paths:
+      - 'packaging/main.swift'
+      - 'packaging/NativeMedia.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativeOCRTest.swift'
+      - '.github/workflows/mac-ocr.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-ocr-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  local-ocr:
+    name: OCR (${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: letter-mac-arm64-isolated
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: >-
+      ${{ fromJSON(!(matrix.runner == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.runner) ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 20
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: matrix.runner == 'letter-mac-arm64-isolated'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Compile the shipped native application with its existing deployment target
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          if [[ "$TARGET_ARCH" == arm64 ]]; then
+            test "$RUNNER_ENVIRONMENT:$LETTER_MAC_ISOLATED" = self-hosted:1
+          else
+            test "$RUNNER_ENVIRONMENT:$TARGET_ARCH" = github-hosted:x86_64
+          fi
+          test "$(uname -m)" = "$TARGET_ARCH"
+          python3 -B packaging/swift_build.py "$TARGET_ARCH" --module-cache "$RUNNER_TEMP/ocr-modules" --output "$RUNNER_TEMP/LetterAssistant"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterAssistant")" = "$TARGET_ARCH"
+          # The real app must link Vision through Swift's module autolinking.
+          otool -L "$RUNNER_TEMP/LetterAssistant" | grep -F '/Vision.framework/'
+      - name: Exercise native Vision and the real AppKit result sheet with synthetic images
+        shell: bash
+        env:
+          TARGET_ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          swiftc -parse-as-library -O -target "$TARGET_ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+            -module-cache-path "$RUNNER_TEMP/ocr-modules" -framework Cocoa -framework WebKit -framework Vision \
+            packaging/Updates.swift packaging/NativeMedia.swift tests/NativeOCRTest.swift -o "$RUNNER_TEMP/NativeOCRChecks"
+          "$RUNNER_TEMP/NativeOCRChecks"

@@ -1,0 +1,60 @@
+{
+  "schema": "letter-general-office-source/v1",
+  "thuocl": {
+    "repository": "https://github.com/thunlp/THUOCL",
+    "revision": "a30ce79d895d01ab5132a5c74c29703ff7efb4cc",
+    "license": "MIT",
+    "licenseGitBlob": "968c114bb4e6b605b2e984833d89a3895d1ed2b7",
+    "files": [
+      {
+        "category": "IT",
+        "name": "THUOCL_IT.txt",
+        "bytes": 308187,
+        "git_blob_sha1": "0209242c6f47eec97301656ce6fd8b8a091a4a8f",
+        "sha256": "e8cd42c9f5559735fa3bfb91515cbe051f991efd4a803038a1d5c0da85af3526",
+        "rows": 16000,
+        "validUnique": 15999,
+        "malformed": 0
+      },
+      {
+        "category": "caijing",
+        "name": "THUOCL_caijing.txt",
+        "bytes": 62296,
+        "git_blob_sha1": "9dbd206ef6f740cdbe5015675c22298973878037",
+        "sha256": "68e63d2009e59c6f388eeaa789d19b6a681657de3e8e56cc3479b21cd8548542",
+        "rows": 3830,
+        "validUnique": 3830,
+        "malformed": 0
+      },
+      {
+        "category": "law",
+        "name": "THUOCL_law.txt",
+        "bytes": 277745,
+        "git_blob_sha1": "a18fa182de8257e919eb1094aa4c0064621c343e",
+        "sha256": "8ef1a5f41052ac95dedde88b167c5031a43b3e0211bf128b6125736cc76ef7b2",
+        "rows": 9896,
+        "validUnique": 9895,
+        "malformed": 1
+      }
+    ]
+  },
+  "standards": {
+    "repository": "https://github.com/banchengfengyu-maker/chinese-standards-termbank",
+    "hf": "https://huggingface.co/datasets/banchengfengyu/chinese-standards-termbank",
+    "revision": "4c264df48ed5f2164f0acdbb57ba68e1895669e7",
+    "license": "MIT with explicit attribution requirement",
+    "licenseGitBlob": "84f06123cf19c796d7e9784ecf852aa3b26e7332",
+    "author": "Chinese Standards Bilingual Term Bank by Bancheng Fengyu (banchengfengyu-maker)",
+    "file": {
+      "name": "standard_terms_all.jsonl",
+      "bytes": 3816801,
+      "git_blob_sha1": "96578be286493209cc7dfa356c70e19bcf45d1c1",
+      "sha256": "7060118d3d193763e60987f12d0bbc327c2cab18f0529c45ab7fc4ecc964afce",
+      "rows": 9665,
+      "uniqueZh": 9107,
+      "domains": 94,
+      "sources": 32
+    }
+  },
+  "catalog_sha256": "21dd5498ed517d4f20579791f29c32f6248abe6f23695e0a050f13854af38a16"
+}

@@ -1,0 +1,9 @@
+{
+  "id": "cpython-3.12.16-20261215",
+  "version": "3.12.16",
+  "directory": ".letter-qwen-runtime-3.12.16-20261215",
+  "url": "https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.12.16%2B20261215-aarch64-apple-darwin-install_only_stripped.tar.gz",
+  "size": 22754654,
+  "sha256": "608715a9847420a9928bdf8d2fb8138b85fdd688880a5f957c25513160597255",
+  "unpacked_size": 63009336
+}

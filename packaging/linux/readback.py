@@ -13,14 +13,14 @@ c = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(c)
 get, require = c.get, c.require
 
-SOURCE = 'c8bda8952d85e2986e6c3287787aaeda9eda3704'
-TREE = '14d78b1d121b671484d391d0207c86bc23a25e41'
-BUILD = '51537057562/1'
-PREP = '51538454377'
-ARTIFACT = 17748836451
-ARCHIVE = 'sha256:bc8ab32092489af754c55ac9af7d3f8a17c0086607bc516ad5c72693438d458f'
-SEAL = 'bc8997a1007e0a51d41290463f1aa919486aa93b9dbeeb0bf20314af26eaafcc'
-VERSION = '1.6.17+preview.1798097641.c8bda8952'
+SOURCE = 'ca277d240613342d7012722b0b2dee6b2cbacf6d'
+TREE = 'f593551a7749d6e7a9cf0aaf04bd4cd38ab7f6f3'
+BUILD = '52070743005/1'
+PREP = '52071702260'
+ARTIFACT = 17961186048
+ARCHIVE = 'sha256:b8b4a8b03562585fd7eed9313f074f3d249d380fceb36203d5e6a3d664fa8a81'
+SEAL = 'b2e907e317bac8bd7fb38abb90b330bd56ba5967d8c40d50956a8092dcdb3c55'
+VERSION = '1.6.18+preview.1798353927.ca277d240'
 
 
 def fingerprint(obj):
@@ -85,7 +85,8 @@ def baseline():
     require(type(latest['id']) is int and latest['id'] > 0 and latest['tag_name'] == c.STABLE and
             latest['draft'] is False and latest['prerelease'] is False, 'Latest changed')
     previous = {}
-    for tag, rid, size in [(c.STABLE, latest['id'], 17), ('v1.6.16', 492594286, 17),
+    for tag, rid, size in [(c.STABLE, latest['id'], 17), ('v1.6.17', 495925993, 17),
+                           ('v1.6.16-linux.3', 495893624, 6), ('v1.6.16', 492594286, 17),
                            ('v1.6.16-linux.2', 492962838, 6), ('v1.6.15', 491273690, 17),
                            ('v1.6.16-linux.1', 492619999, 4), ('v1.6.12-linux.1', 489786884, 4), ('v1.6.12-linux.2', 489831899, 4)]:
         r = get('releases/tags/' + tag)

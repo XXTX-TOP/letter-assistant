@@ -40,7 +40,7 @@ async function loadSong(){
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
   if(originalFace||fontSources.token!==token)return;
   installSong(face);render();
- }catch(_){if(!originalFace)$('songInfo').textContent='标题备用 Letter Song'}
+ }catch(_){if(!originalFace)$('songInfo').textContent='宋体未确认 · 备用 Letter Song'}
 }
 $('songFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';
