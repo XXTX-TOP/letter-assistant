@@ -6,7 +6,7 @@ const photoDrafts=(()=>{
  const name='bfwy.photo-drafts.1',prefix=name+'.active.';
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
- const tasks=new Map(),seen=new Map();
+ const tasks=new Map(),seen=new Map(),epochs=new Map();
  function open(){
   if(connection)return connection;
   connection=new Promise((ok,fail)=>{
@@ -90,13 +90,14 @@ const photoDrafts=(()=>{
   checkWriter(kind);
   const id=working(kind);
   tasks.delete(id);
+  epochs.set(id,{});
   if(active(kind))localStorage.removeItem(prefix+kind);
   seen.set(id,'');
  }
  // Snapshot captures strings synchronously. The image bytes are immutable,
  // so editing controls again cannot change an enqueued draft.
  const checksum=(raw,photos)=>A.digest(new Blob([raw,'\0',photos.join(',')]));
- async function store(snapshot,label,kind,pinned,id,token){
+ async function store(snapshot,label,kind,pinned,id,token,epoch){
   const {raw,pictures}=snapshot,blobs=new Map(),known=new Map(),photos=[];
   const current=()=>pinned||tasks.get(id)===token;
   for(const url of pictures){
@@ -128,12 +129,16 @@ const photoDrafts=(()=>{
     s('text').put(raw,id);s('heads').put(head,id);
    });
   },'readwrite');
-  if(!current())return false;
   if(!pinned){
+   // A committed autosave is this editor's new base, even when a newer
+   // autosave was queued during its commit. Never re-publish a cleared or
+   // externally displaced working draft.
+   if(epochs.get(id)!==epoch||(!current()&&!tasks.has(id)))return false;
+   checkWriter(kind);
    try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision)}
    catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
   }
-  return true;
+  return current();
  }
  function collect(s,headers,old,keep=[]){
   const used=new Set(keep);
@@ -147,8 +152,9 @@ const photoDrafts=(()=>{
    observe(kind);
    tasks.set(id,token);
   }
+  const epoch=epochs.get(id);
   waiting++;
-  const run=chain.then(()=>store(snap,label,kind,pinned,id,token));
+  const run=chain.then(()=>store(snap,label,kind,pinned,id,token,epoch));
   chain=run.then(()=>{},()=>{}).finally(()=>{
    if(tasks.get(id)===token)tasks.delete(id);
    waiting--;

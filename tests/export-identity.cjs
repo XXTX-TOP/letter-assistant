@@ -94,6 +94,23 @@ test('cancel while the fallback writer is running; neither late outcome can unlo
   h.sent[1].finish();await b;assert.equal(h.archived.length,1);
  }
 });
+test('a cancelled fallback drains before the next fallback and a cancelled waiter never writes',async()=>{
+ for(const worker of [true,false])for(const result of ['resolve','reject']){
+  const h=editor({worker});
+  const request=async()=>{
+   const pending=h.start();await tick();if(worker)h.sent.at(-1).fail();
+   h.cancel();await pending;
+  };
+  await request();await request();
+  const latest=h.start();await tick();if(worker)h.sent.at(-1).fail();
+  assert.equal(h.fallback.length,1);
+  h.fallback[0][result](result==='resolve'?'旧稿':Error('late'));await tick();
+  assert.equal(h.fallback.length,2);
+  assert.deepEqual(h.archived,[]);assert.deepEqual(h.sizes,[]);
+  h.fallback[1].resolve('最新稿');await latest;
+  assert.deepEqual(h.archived.map(r=>r.file),['最新稿']);
+ }
+});
 test('fallback success saves once and a failed fallback leaves the editor usable',async()=>{
  const h=editor(),a=h.start();await tick();h.sent[0].fail();h.fallback[0].reject(Error('failed'));await a;
  assert.deepEqual(h.archived,[]);assert.equal(h.$('export').disabled,false);

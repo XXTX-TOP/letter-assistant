@@ -5,12 +5,21 @@ const exportThread=(()=>{
  const sentArt=new Set();
  // A fallback writer may keep computing after Cancel. Only its own live
  // job may publish a result or release the slot for the next export.
+ let writing=false;
  async function direct(active){
+  // A cancelled writer cannot be interrupted. Keep only the current job
+  // waiting for it. A healthy worker can still start immediately.
+  active.fallback=true;
+  if(writing)return;
+  writing=true;
   try{
    const file=await writeLetter(active.model,nativeSong);
    if(job===active){job=null;active.resolve(file)}
   }catch(error){
    if(job===active){job=null;active.reject(error)}
+  }finally{
+   writing=false;
+   if(job?.fallback&&job!==active)direct(job);
   }
  }
  function stop(){

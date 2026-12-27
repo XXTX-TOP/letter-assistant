@@ -98,6 +98,8 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   });
   await p.waitForFunction(()=>out.some(o=>o.cmd==='edit'));
   const edit=(await call('edit'))[0];assert.equal(edit.seen,'');
+  assert.equal(edit.draft.body,'处置');
+  assert.deepEqual(await call('seen'),[]);
   const synced={...st,serial:1,rev:2};
   await deliver({event:'draft',draft:{...edit.draft,to:'示例部门'},seen:'C',serial:1});await deliver(synced);
   await deliver({event:'draft',draft:{...host.draft,body:'过期'},seen:'old',serial:0});
@@ -106,6 +108,24 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   }),['处置',1,true,'示例部门']);
   await pause(200);assert.equal((await call('edit')).length,1);
   assert.deepEqual(await call('seen'),[{cmd:'seen',seen:'C',serial:1}]);
+  // A delayed end from a cancelled composition must not release a later
+  // one. A transport change between end and repair must not strand IME.
+  await p.evaluate(()=>{
+   const field=$('body');
+   for(const type of ['compositionstart','compositionend','compositionstart'])
+    field.dispatchEvent(new CompositionEvent(type,{bubbles:true}));
+  });
+  await deliver({event:'draft',draft:{...edit.draft,to:'重新连接'},seen:'D',serial:1});
+  await pause(150);
+  assert.equal(await p.inputValue('#to'),'示例部门');
+  await p.evaluate(status=>{
+   $('body').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+   letterPeers.receive(JSON.stringify({...status,phase:'offline'}));
+   letterPeers.receive(JSON.stringify(status));
+  },synced);
+  await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'&&e.seen==='D'));
+  assert.equal(await p.inputValue('#to'),'重新连接');
+  assert.equal((await call('edit')).length,1);
   await p.evaluate(()=>projectUI.choose('对外通知'));
   assert.equal(await p.evaluate(()=>projectUI.kind),'工作联系函');
   await deliver({...synced,conflicts:[{field:'数量',local:'12',remote:'21'}],choiceKey:'proof'});
