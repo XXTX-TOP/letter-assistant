@@ -102,7 +102,7 @@ struct NativeSpotlightTest {
         mark("UNVERIFIED: kernel exit watch was not armed")
         throw CheckFailure.unavailable
     }
-    private static func markSession() {
+    private static func markSession() throws {
         let session=CGSessionCopyCurrentDictionary() as? [String:Any]
         let console=session?[kCGSessionOnConsoleKey as String] as? Bool
         let same=(session?[kCGSessionUserIDKey as String] as? NSNumber).map{$0.uint32Value==getuid()}
@@ -110,6 +110,12 @@ struct NativeSpotlightTest {
         let onConsole=console.map{$0 ? "yes":"no"} ?? "unknown"
         let uidMatch=same.map{$0 ? "yes":"no"} ?? "unknown"
         mark("SESSION: gui=\(gui) on-console=\(onConsole) uid-match=\(uidMatch)")
+        // The two hosted LaunchServices legs must prove their own session
+        // before the real fixture can construct or write a protected index.
+        guard session != nil, console == true, same == true else {
+            mark("UNVERIFIED: matching GUI console session required")
+            throw CheckFailure.unavailable
+        }
     }
     @MainActor private final class LaunchState {var began=false}
     @MainActor static func main() {
@@ -129,7 +135,7 @@ struct NativeSpotlightTest {
                 mark("BEGIN: AppKit launch finished")
                 do {
                     if let proof {
-                        markSession()
+                        try markSession()
                         try await awaitLaunchGate(proof)
                         if CommandLine.arguments.contains("--watch-exit-probe") {
                             mark("PROBE: expected normal exit 7");exit(7)
@@ -201,7 +207,29 @@ struct NativeSpotlightTest {
         let index=LocalSpotlightIndex(name:domain,domain:domain)
         let sheet=SpotlightSheet(registry:registry,index:index)
         precondition(sheet.fixtureCount==1)
+        precondition(!sheet.focus(record.id) && !sheet.fixtureCanReveal && sheet.fixtureCanRemove)
+        let unrelated=NSWindow(contentRect:.zero,styleMask:[],backing:.buffered,defer:true)
+        precondition(!sheet.isAttached(to:unrelated) && sheet.fixtureRevealURL==nil)
+        var approved=record
+        approved.submitted=true
+        let otherID=UUID()
+        let duplicate=SpotlightRecord(id:otherID,title:record.title,bookmark:record.bookmark,submitted:true)
+        try registry.save([approved,duplicate])
+        let live=SpotlightSheet(registry:registry,index:index)
+        precondition(live.fixtureCount==2 && live.focus(otherID) && live.fixtureCanReveal)
+        precondition(live.fixtureRevealURL?.standardizedFileURL==file.standardizedFileURL)
+        precondition(!live.focus(UUID()) && live.fixtureSelectedID==otherID)
+        try registry.markRemoval(otherID)
+        let denied=try registry.load()
+        precondition(denied[0].removalPending != true && denied[1].removalPending==true)
+        precondition(live.fixtureRevealURL==nil && !live.focus(otherID) && live.focus(record.id))
+        try registry.markRemoval(nil)
+        let revoked=SpotlightSheet(registry:registry,index:index)
+        precondition(!revoked.focus(record.id) && !revoked.fixtureCanReveal && revoked.fixtureCanRemove)
+        precondition(!live.focus(record.id) && live.fixtureRevealURL==nil)
         try registry.clear()
+        precondition(!live.focus(otherID))
+        mark("PASS: protected continuation, duplicate titles and stale Finder target checks")
         let remaining=try registry.load();precondition(remaining.isEmpty && FileManager.default.fileExists(atPath:file.path))
         mark("Registry, explicit title privacy, UUID bookmark and UI list PASS")
         guard CommandLine.arguments.contains("--real") else {return}
