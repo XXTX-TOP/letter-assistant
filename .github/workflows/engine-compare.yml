@@ -152,7 +152,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-legacy-preview-proof"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 16
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -165,10 +167,10 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           # PR checks compare the previously optimised revision. An explicit
           # compare13 run retains the original 1.6.13 baseline.
@@ -193,7 +195,12 @@ jobs:
           for side in base new; do
             cp fonts/{LetterFang,Song}.ttf "$dir/$side/"
           done
-          ! grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"
+          if grep -Fq 'window.letterDiagnostics=' "$dir/new/LetterAssistant.html"; then
+            echo 'Unexpected editor diagnostics in preview' >&2
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           swiftc -parse-as-library -O -D LETTER_TEST_FIXTURES -framework Cocoa -framework WebKit \
             packaging/Updates.swift packaging/NativeMedia.swift tests/mac-perf/PreviewProbe.swift -o "$dir/probe"
           printf '%s\n' "$REFERENCE" > "$out/base.sha"
@@ -206,7 +213,7 @@ jobs:
             done
           done
           python3 tests/mac-perf/legacy-report.py "$out" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: legacy-preview-metrics
@@ -221,7 +228,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-apple-scalars"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 12
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -234,7 +243,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Compare nine isolated implementations on the same ARM64 processor
@@ -248,7 +257,7 @@ jobs:
           node --version
           sysctl -n machdep.cpu.brand_string
           python3 tests/engine/scalars/run.py "$RUNNER_TEMP/scalars" | tee -a "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: scalar-kernel-metrics
           path: ${{ runner.temp }}/scalars/kernel.json
