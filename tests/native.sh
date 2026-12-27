@@ -92,10 +92,12 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_TEST_FI
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreSpotlight \
   packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$base/SpotlightRegistryChecks"
 "$base/SpotlightRegistryChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+# Same-file private access for the receipt fixture only. Both inputs stay unchanged.
+cat packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift > "$base/SemanticChecks.swift"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_SEMANTIC_RECEIPTS \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift -o "$base/SemanticCompletionChecks"
-"$base/SemanticCompletionChecks" local_ai
+  packaging/NativeAI.swift "$base/SemanticChecks.swift" -o "$base/SemanticCompletionChecks"
+"$base/SemanticCompletionChecks" local_ai -localAI.semanticComposition NO
 swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework PDFKit \
   packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$base/PDFReviewChecks"

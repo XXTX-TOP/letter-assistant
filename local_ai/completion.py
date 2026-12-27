@@ -30,7 +30,7 @@ GRAMMAR = HERE / "completion_grammar.json"
 # The exact same catalog is read by the native bridge from signed resources.
 TEXT = re.compile(r"[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+")
 SUFFIX = re.compile(r"[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+")
-PRIVATE = re.compile(r"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)")
+PRIVATE = re.compile(r"开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)")
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
@@ -54,7 +54,7 @@ def catalog(path=CATALOG):
 
 
 def choices(document_kind, prefix, data):
-    if document_kind not in data["kinds"] or not isinstance(prefix, str) or not 4 <= len(prefix) <= MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+    if document_kind not in data["kinds"] or not isinstance(prefix, str) or not 4 <= len(prefix) <= MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return []
     output = []
     for phrase in data["phrases"]:
@@ -148,7 +148,7 @@ FIXED_NON_SECURITY = frozenset(("已完成","已经完成","审批通过","已�
 
 def suppress_fixed_route(prefix, recent, grammar):
     if recent is not None and (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
-            or not TEXT.fullmatch(recent) or PRIVATE.search(recent)):
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent.replace(" ", "").replace("　", ""))):
         return True
     recent = recent or ""
     # No blanket punctuation ban: an actual complete sentence may introduce
@@ -173,7 +173,7 @@ def suppress_fixed_route(prefix, recent, grammar):
     if any(w in combined for w in grammar["blocked"]):
         return True
     focus=focused_recent(recent,grammar)
-    if any(w in focus for w in grammar["contextAmbiguous"]):
+    if focus is None or any(w in focus for w in grammar["contextAmbiguous"]):
         return True
     # Only concrete conflicting domains are sufficient to suppress a generic
     # phrase. Weak generic scoring ambiguity does not veto an otherwise valid
@@ -187,7 +187,7 @@ def suppress_fixed_route(prefix, recent, grammar):
 def composition_group(kind, prefix, data, grammar):
     # Keep original reviewed candidate path untouched; no fallback after
     # its abstention. An explicit modal clause with one topic is required.
-    if kind not in data["kinds"] or not isinstance(prefix,str) or not 8<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+    if kind not in data["kinds"] or not isinstance(prefix,str) or not 8<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return None
     if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]):
         return None
@@ -222,19 +222,33 @@ def projected_hints(text,grammar):
 def focused_recent(recent,grammar):
     # Explicit scope change only; do not presume the latest topic wins just
     # because it appears last. Full-window privacy checks happen BEFORE this.
-    start=-1
+    quoted=set()
+    if re.search(r"[“”‘’《》]",recent):
+        if "本段" not in recent and not any(m in recent for m in grammar["contextTransitions"]):return recent
+        closers={"“":"”","‘":"’","《":"》"}
+        stack=[]
+        for i,char in enumerate(recent):
+            if char in closers:stack.append(closers[char])
+            elif char in "”’》" and (not stack or stack.pop()!=char):return None
+            if stack:quoted.add(i)
+        if stack:return None
+    # Match the native projection: latest end, then longest marker.
+    last=(-1,0)
     for marker in grammar["contextTransitions"]:
         at=recent.rfind(marker)
+        while at in quoted:
+            at=recent.rfind(marker,0,at)
         if at>=0:
-            start=max(start,at+len(marker))
-    # Additional natural, explicit sectional switch: sentence boundary,
-    # bounded marker + an active work verb. Quoted/negated prose cannot
-    # introduce a switch. Existing signed transition phrases are unchanged.
+            last=max(last,(at+len(marker),-at))
     for match in re.finditer(r"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))", recent):
-        before=recent[:match.start()]
-        if before.count("“")==before.count("”") and before.count("‘")==before.count("’"):
-            start=max(start,match.end())
-    return recent[start:] if start>=0 else recent
+        if match.start() not in quoted:
+            last=max(last,(match.end(),-match.start()))
+    end,negative_start=last
+    if end<0:return recent
+    before=recent[:-negative_start].rstrip(" 　")
+    if before.endswith(("不","未","勿","不要","不再","不得","不宜","不应","不能","无需","无须","暂缓","并非","取消","禁止","避免")):
+        return None
+    return recent[end:]
 
 
 def generic_context_bridge(prefix,grammar):
@@ -284,7 +298,7 @@ def contextual_current(prefix,grammar):
 
 
 def contextual_group(kind, prefix, hints, data, grammar):
-    if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+    if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return None
     if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]+grammar["contextAmbiguous"]):
         return None
@@ -307,11 +321,11 @@ def project_context(kind,prefix,recent,data,grammar):
     # by deterministic cross-platform fixtures. Never called on actual user
     # documents by the worker; only the native bridge handles the raw window.
     if (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
-            or not TEXT.fullmatch(recent) or PRIVATE.search(recent)
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent.replace(" ", "").replace("　", ""))
             or any(word in recent for word in grammar["blocked"])):
         return None
     focus=focused_recent(recent,grammar)
-    if any(word in focus for word in grammar["contextAmbiguous"]):return None
+    if focus is None or any(word in focus for word in grammar["contextAmbiguous"]):return None
     current,ambiguous=contextual_current(prefix,grammar)
     if ambiguous:return None
     hints=projected_hints(prefix if current is not None else focus,grammar)

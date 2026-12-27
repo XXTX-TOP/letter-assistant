@@ -21,6 +21,36 @@ enum NativeParagraphCacheTest {
     static func raw(_ c:Context)->Context{
         Context(group:c.group,hints:c.hints,used:c.used)
     }
+    // Independent of the timed corpus. Python reads the very same first choices.
+    static func checkScope(_ file:URL,_ grammar:Grammar,_ policy:SemanticCompletionPolicy)throws{
+        struct Case:Decodable {let id,recent:String;let group,first:String?}
+        let metadata=try file.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey])
+        guard metadata.isRegularFile==true,metadata.isSymbolicLink==false,
+              file.resolvingSymlinksInPath().path==file.path,(metadata.fileSize ?? Int.max)<=8192
+        else{fatalError("unsafe scope fixture")}
+        let cases=try JSONDecoder().decode([Case].self,from:Data(contentsOf:file))
+        let kind="工作联系函",prefix="就该事项，建议考虑"
+        precondition(cases.count==13 && Set(cases.map{$0.id}).count==cases.count)
+        precondition(policy.candidates(kind:kind,prefix:prefix).isEmpty)
+        let fixed="就该事项，建议"
+        precondition(!policy.candidates(kind:kind,prefix:fixed).isEmpty)
+        for row in cases{
+            precondition(grammar.suppressFixedRoute(prefix:fixed,recent:row.recent)==(row.group==nil),row.id)
+            let context=grammar.contextual(kind:kind,prefix:prefix,recent:row.recent,policy:policy)
+            precondition(context?.group.id==row.group,row.id)
+            guard let context else{precondition(row.first==nil,row.id);continue}
+            let first=grammar.contextualShortlist(context).first
+            precondition(first==row.first,row.id)
+            if let first{
+                precondition(grammar.acceptsContext(first,context:context),row.id)
+                precondition(grammar.contextualFallbackOptions(context).isEmpty,row.id)
+            }else{
+                precondition(grammar.acceptsContextFallback("核实供电情况。",context:context),row.id)
+                precondition(!grammar.acceptsContext("核实供电情况。",context:context),row.id)
+            }
+        }
+        print("PASS semantic scope and deterministic first choices")
+    }
     static func run(_ directory:URL)throws{
         guard let policy=SemanticCompletionPolicy.load(directory),let grammar=Grammar.load(directory)
         else{fatalError("cache fixture policy")}
@@ -53,6 +83,7 @@ enum NativeParagraphCacheTest {
                   folder.resolvingSymlinksInPath().path==folder.path
             else{fatalError("unsafe synthetic cache fixture directory")}
         }
+        try checkScope(fixtures.appendingPathComponent("semantic-scope.json"),grammar,policy)
         let alternateFile=alternateDirectory.appendingPathComponent("completion_grammar.json")
         let values=try alternateFile.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey])
         guard values.isRegularFile==true,values.isSymbolicLink==false,

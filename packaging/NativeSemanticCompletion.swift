@@ -13,9 +13,11 @@ struct SemanticCompletionPolicy:Decodable,Sendable {
     let phrases:[String]
     fileprivate static let textPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+\z"#
     fileprivate static let suffixPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+\z"#
-    fileprivate static let privatePattern = #"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
+    fileprivate static let privatePattern = #"开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
     fileprivate static func matches(_ text:String,_ pattern:String)->Bool{
-        text.range(of:pattern,options:.regularExpression) != nil
+        // These two spaces are the only whitespace allowed by textPattern.
+        let compact = pattern == privatePattern ? text.replacingOccurrences(of:" ",with:"").replacingOccurrences(of:"　",with:"") : text
+        return compact.range(of:pattern,options:.regularExpression) != nil
     }
     static func load(_ directory:URL?) -> Self? {
         guard let directory else{return nil}
@@ -158,7 +160,7 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
         }
         guard modal,!recent.isEmpty else{return false}
         if blocked.contains(where:combined.contains){return true}
-        let focus=focused(recent)
+        guard let focus=focused(recent) else{return true}
         if contextAmbiguous.contains(where:focus.contains){return true}
         let currentHints=projected(prefix)
         let (candidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
@@ -225,24 +227,50 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
     }
     // One immutable expression per process. Each match still uses only this request.
     private static let focusPattern = try? NSRegularExpression(pattern:#"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))"#)
-    private func focused(_ recent:String)->String{
-        var start:String.Index?=nil
+    private func focused(_ recent:String)->String?{
+        // Quotes can name a transition without changing subjects. Only filter
+        // marker positions; never remove text from privacy or conflict checks.
+        var quoted=Set<String.Index>()
+        if recent.contains(where:{"“”‘’《》".contains($0)}) {
+            if !recent.contains("本段") && !contextTransitions.contains(where:recent.contains){return recent}
+            var stack=[Character]()
+            for i in recent.indices {
+                switch recent[i] {
+                case "“":stack.append("”")
+                case "‘":stack.append("’")
+                case "《":stack.append("》")
+                case "”","’","》":guard stack.popLast()==recent[i] else{return nil}
+                default:break
+                }
+                if !stack.isEmpty {quoted.insert(i)}
+            }
+            // The bounded context can start or end inside a quotation.
+            guard stack.isEmpty else{return nil}
+        }
+        var last:Range<String.Index>?
+        func consider(_ r:Range<String.Index>){
+            // Prefer the longer marker at equal ends (现转入 / 转入).
+            if let old=last,old.upperBound>r.upperBound ||
+                (old.upperBound==r.upperBound && old.lowerBound<=r.lowerBound){return}
+            last=r
+        }
         for marker in contextTransitions{
-            guard let r=recent.range(of:marker,options:.backwards) else{continue}
-            if let old=start {if r.upperBound>old {start=r.upperBound}}
-            else {start=r.upperBound}
+            var end=recent.endIndex
+            while let r=recent.range(of:marker,options:.backwards,range:recent.startIndex..<end){
+                if !quoted.contains(r.lowerBound){consider(r);break}
+                end=r.lowerBound
+            }
         }
         if let pattern=Self.focusPattern {
             for match in pattern.matches(in:recent,range:NSRange(recent.startIndex..<recent.endIndex,in:recent)){
-                guard let r=Range(match.range,in:recent) else{continue}
-                let before=recent[..<r.lowerBound]
-                guard before.filter({$0=="“"}).count==before.filter({$0=="”"}).count,
-                      before.filter({$0=="‘"}).count==before.filter({$0=="’"}).count else{continue}
-                if let old=start {if r.upperBound>old {start=r.upperBound}}
-                else {start=r.upperBound}
+                guard let r=Range(match.range,in:recent),!quoted.contains(r.lowerBound) else{continue}
+                consider(r)
             }
         }
-        return start.map{String(recent[$0...])} ?? recent
+        guard let last else{return recent}
+        let before=recent[..<last.lowerBound].trimmingCharacters(in:CharacterSet(charactersIn:" 　"))
+        if ["不","未","勿","不要","不再","不得","不宜","不应","不能","无需","无须","暂缓","并非","取消","禁止","避免"].contains(where:before.hasSuffix){return nil}
+        return String(recent[last.upperBound...])
     }
     private func genericContextBridge(_ prefix:String)->Bool{
         contextTails.contains{tail in
@@ -286,7 +314,7 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
               }) else{return nil}
         // Full-window sensitivity was checked above. Topic transition only
         // narrows signed cues, never bypasses privacy or repeated objects.
-        let priorFocus=focused(recent)
+        guard let priorFocus=focused(recent) else{return nil}
         guard !contextAmbiguous.contains(where:priorFocus.contains) else{return nil}
         let currentHints=projected(prefix)
         let (currentCandidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
@@ -557,7 +585,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         if action=="cancel",Set(item.keys)==Set(["action","id"]){
             cancel(id);replyHandler(true,nil);return
         }
-        guard enabled,ready,pending==nil,action=="suggest",
+        guard enabled,ready,pending?.reply==nil,action=="suggest",
               (Set(item.keys)==Set(["action","id","kind","prefix"]) || Set(item.keys)==Set(["action","id","kind","prefix","recent"])),
               let kind=item["kind"] as? String,let prefix=item["prefix"] as? String,let policy
         else {replyHandler(NSNull(),nil);return}
@@ -587,6 +615,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             // an explicitly bounded fallback when no deterministic result exists.
             guard expansionEnabled,!grammar.contextualFallbackOptions(context).isEmpty else{replyHandler(NSNull(),nil);return}
         }
+        // A cancelled request retains the sole worker slot until its receipt.
+        // Only a synchronous, verified shortlist above may bypass that wait.
+        guard pending==nil else{replyHandler(NSNull(),nil);return}
         pending=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
@@ -632,10 +663,15 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             if item["suffix"] is NSNull {current.reply?(NSNull(),nil);continue}
             guard let suffix=item["suffix"] as? String else{current.reply?(NSNull(),nil);stop();return}
             let permitted:Bool
-            if let context=current.contextual {permitted=expansionEnabled && compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
+            if let context=current.contextual {permitted=compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
             else if let group=current.composeGroup {permitted=compositionGrammar?.accepts(suffix,group:group)==true}
             else{permitted=current.choices.contains(suffix)}
             guard permitted else{current.reply?(NSNull(),nil);stop();return}
+            // Revoking expansion can cross an already-written, valid reply.
+            // Still validate it, but do not revoke the independent base session.
+            if (current.contextual != nil || current.composeGroup != nil) && !expansionEnabled {
+                current.reply?(NSNull(),nil);continue
+            }
             current.reply?(suffix,nil)
         }
     }
