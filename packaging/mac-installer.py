@@ -6,6 +6,7 @@ import platform
 import plistlib
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
 from xml.etree import ElementTree as ET
@@ -56,11 +57,30 @@ def verify_platform(root):
 
 
 def verify_app(payload, version):
-    contents = payload/(TITLE+".app")/"Contents"
+    app = payload / (TITLE + ".app")
+    contents = app / "Contents"
+    binaries = contents / "MacOS"
+    for directory in (payload, app, contents, binaries):
+        require(not directory.is_symlink() and directory.is_dir(), f"应用目录异常 {directory.name}")
+    require(list(payload.iterdir()) == [app], "Payload 只允许包含目标应用")
+    # Mirror MacRelease.checkExecutables before installation. lipo alone also
+    # reports arm64 for object files and follows symbolic links.
     for name in ("LetterAssistant", "LetterPeer"):
-        require(run("/usr/bin/lipo", "-archs", contents/"MacOS"/name).strip() == b"arm64",
+        path = binaries / name
+        require(not path.is_symlink() and path.is_file() and path.stat().st_mode & 0o111,
+                f"{name} 必须是普通可执行文件")
+        with path.open("rb") as stream:
+            header = stream.read(32)
+        require(len(header) == 32, f"{name} 文件头不完整")
+        magic, cpu, subtype, kind, count, size, _, _ = struct.unpack("<8I", header)
+        require((magic, cpu, subtype, kind) == (0xfeedfacf, 0x0100000c, 0, 2)
+                and count > 0 and size >= 8 and path.stat().st_size >= 32 + size,
+                f"{name} 必须是完整的单一 arm64 Mach-O 可执行文件")
+        require(run("/usr/bin/lipo", "-archs", path).strip() == b"arm64",
                 f"{name} 必须是单一 arm64 架构")
-    info = plistlib.loads((contents/"Info.plist").read_bytes())
+    plist = contents / "Info.plist"
+    require(not plist.is_symlink() and plist.is_file(), "应用信息文件异常")
+    info = plistlib.loads(plist.read_bytes())
     require(info.get("LSMinimumSystemVersion") == "26.0" and info.get("CFBundleIdentifier") == IDENTIFIER
             and info.get("CFBundleShortVersionString") == version
             and info.get("CFBundleSupportedPlatforms") == ["MacOSX"]
@@ -78,6 +98,10 @@ def check_new_component(component, work):
     require(component.name.endswith("-macOS-arm64.pkg"), "新安装包仅支持 Apple Silicon (arm64)")
     require(platform.system() == "Darwin" and platform.machine() == "arm64",
             "请使用原生 Apple Silicon 环境制作安装包，不支持 Rosetta")
+    verify_component_payload(component, work)
+
+
+def verify_component_payload(component, work):
     expanded = work/"expanded"
     run("/usr/sbin/pkgutil", "--expand-full", component, expanded)
     verify_app(expanded/"Payload", component.name.split("-")[1])
@@ -175,6 +199,9 @@ def main():
             built.replace(setup)
         else:
             verify(component, setup, work, arm_only=not historical)
+            if not historical:
+                # Matching component bytes alone do not establish a usable payload.
+                verify_component_payload(component, work)
     print(setup)
 
 
