@@ -13,29 +13,45 @@ permissions:
 jobs:
   prime:
     runs-on: >-
-      ${{ fromJSON(!(inputs.runner != 'ubuntu-latest' && inputs.runner != 'windows-2025') && format('["{0}"]', inputs.runner) ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      ${{ fromJSON(inputs.runner == 'ubuntu-latest' && '["ubuntu-latest"]' ||
+      inputs.runner == 'windows-2025' && '["windows-2025"]' ||
+      (inputs.runner == 'letter-mac-arm64-isolated' && inputs.python-path == 'bin/python' &&
+      github.workflow_ref == format('{0}/.github/workflows/dependency-cache-proof.yml@{1}', github.repository, github.ref) &&
+      github.workflow_sha == github.sha && github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-prime"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     steps:
       - name: Require local Apple Silicon VM before checkout
         if: inputs.runner != 'ubuntu-latest' && inputs.runner != 'windows-2025'
         env:
           REQUESTED: ${{ inputs.runner }}
+          CALLER: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PYTHON_RELATIVE: ${{ inputs.python-path }}
         shell: bash
         run: |
           set -euo pipefail
           test "$REQUESTED" = letter-mac-arm64-isolated
+          test "$PYTHON_RELATIVE" = bin/python
+          test "$CALLER" = "$GITHUB_REPOSITORY/.github/workflows/dependency-cache-proof.yml@$GITHUB_REF"
+          test "$WORKFLOW_SHA" = "$GITHUB_SHA"
           test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
           test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
           case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.runner == 'letter-mac-arm64-isolated' && github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
+        if: inputs.runner != 'letter-mac-arm64-isolated' || github.event_name != 'pull_request'
         with:
           persist-credentials: false
       - name: Create clean Python environment
@@ -81,29 +97,45 @@ jobs:
   restore:
     needs: prime
     runs-on: >-
-      ${{ fromJSON(!(inputs.runner != 'ubuntu-latest' && inputs.runner != 'windows-2025') && format('["{0}"]', inputs.runner) ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      ${{ fromJSON(inputs.runner == 'ubuntu-latest' && '["ubuntu-latest"]' ||
+      inputs.runner == 'windows-2025' && '["windows-2025"]' ||
+      (inputs.runner == 'letter-mac-arm64-isolated' && inputs.python-path == 'bin/python' &&
+      github.workflow_ref == format('{0}/.github/workflows/dependency-cache-proof.yml@{1}', github.repository, github.ref) &&
+      github.workflow_sha == github.sha && github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-restore"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 10
     steps:
       - name: Require local Apple Silicon VM before checkout
         if: inputs.runner != 'ubuntu-latest' && inputs.runner != 'windows-2025'
         env:
           REQUESTED: ${{ inputs.runner }}
+          CALLER: ${{ github.workflow_ref }}
+          WORKFLOW_SHA: ${{ github.workflow_sha }}
+          PYTHON_RELATIVE: ${{ inputs.python-path }}
         shell: bash
         run: |
           set -euo pipefail
           test "$REQUESTED" = letter-mac-arm64-isolated
+          test "$PYTHON_RELATIVE" = bin/python
+          test "$CALLER" = "$GITHUB_REPOSITORY/.github/workflows/dependency-cache-proof.yml@$GITHUB_REF"
+          test "$WORKFLOW_SHA" = "$GITHUB_SHA"
           test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
           test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
           case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        if: inputs.runner == 'letter-mac-arm64-isolated' && github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
       - uses: actions/checkout@v4
+        if: inputs.runner != 'letter-mac-arm64-isolated' || github.event_name != 'pull_request'
         with:
           persist-credentials: false
       - name: Create clean Python environment
