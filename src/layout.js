@@ -89,6 +89,48 @@ const northLayout=(()=>{
   return markup.includes('<span class="textMark')?
    markup.replace(/(<span class="textMark(?: markedBold| markedPlain)?" style="[^"]*?)color:#[A-Fa-f0-9]{6};">/g,'$1">'):markup;
  }
+ // A local edit can reuse the suffix only after a measured line break.
+ // rowAt(i) identifies the visual row of a UTF-16 unit in the previous
+ // paragraph. The adapter can use the host's geometry, never a glyph estimate.
+ function lineWindow(before,after,rowAt,hint){
+  if(before.length<96||Math.max(before.length,after.length)>2000||before===after||
+     /[^\u3400-\u4dbf\u4e00-\u9fff，。；：！？、（）《》“”]/.test(before+after))return null;
+  let from=0,to=before.length;
+  const delta=after.length-to,han=/^[\u3400-\u4dbf\u4e00-\u9fff]+$/;
+  while(from<Math.min(before.length,after.length)&&before[from]===after[from])from++;
+  while(to>from&&to+delta>from&&before[to-1]===after[to+delta-1])to--;
+  if(Math.max(to,to+delta)-from>24||!han.test(before.slice(from,to)+after.slice(from,to+delta)))return null;
+  // Include the unchanged glyph immediately before the edit: an insertion
+  // on a wrap boundary may pull text back onto the preceding line.
+  const first=Math.max(0,from-1),last=Math.min(before.length-1,to);
+  if(!han.test(before.slice(first,last+1)))return null;
+  // Repeated edits on the same line skip the two searches. The host
+  // must still prove both live edges and the new break on every hit.
+  if(hint&&hint.left<=first&&hint.end>last&&hint.end<=before.length&&
+     hint.left>=0&&hint.end-hint.left<=216&&hint.end-hint.left<before.length&&
+     cleanEdges(hint.left,hint.end))return {left:hint.left,end:hint.end,delta};
+  const startRow=rowAt(first),endRow=rowAt(last);
+  if(!Number.isFinite(startRow)||!Number.isFinite(endRow)||endRow<startRow)return null;
+  let lo=Math.max(0,first-96),hi=first;
+  if(lo&&rowAt(lo)===startRow)return null;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(rowAt(mid)===startRow)hi=mid;else lo=mid+1;
+  }
+  const left=lo;
+  lo=last+1;hi=Math.min(before.length,lo+96);
+  if(hi<before.length&&rowAt(hi)===endRow)return null;
+  while(lo<hi){
+   const mid=(lo+hi)>>1;
+   if(rowAt(mid)===endRow)lo=mid+1;else hi=mid;
+  }
+  const end=lo;
+  return end-left<before.length&&cleanEdges(left,end)?{left,end,delta}:null;
+  function cleanEdges(a,b){
+   return b+delta>a&&(!a||han.test(before.slice(a-1,a+1)))&&
+    (b===before.length||(han.test(before.slice(b-1,b+1))&&han.test(after.slice(b+delta-1,b+delta+1))));
+  }
+ }
  // One probe per page fragment. Reuse both formatted markup and measured
  // height during the fit, widow and punctuation passes. Never share across
  // offsets, font changes, pages, documents or preview/print switches.
@@ -117,7 +159,7 @@ const northLayout=(()=>{
  // Measure the continuation without the first-line indent or end spacing.
  // Bound the extra work for very long paragraphs. A long suffix is left
  // intact rather than building the rest of the document on every page.
- function pageCut(text,pos,index,n,probe,line,tailHeight,withSignature=false,fullHeight=0){
+ function pageCut(text,pos,index,n,probe,line,tailHeight,withSignature=false,fullHeight=0,canMove=false){
   const remaining=pos.count-index;
   if(!n||!(line>0))return n;
   const shorter=limit=>probe.fit(limit,probe.at(limit).height-line/2);
@@ -132,6 +174,7 @@ const northLayout=(()=>{
     const cut=shorter(n);
     // Prefer a single continuation line to leaving only one line here.
     if(cut&&probe.at(cut).height>=line*1.5)n=cut;
+    else if(canMove)return 0; // A 2+1 split fits intact on a fresh page.
    }
   }
   while(n>1&&n<remaining&&(/[，。！？、）】；：”’》」』]/.test(text[pos.at(index+n)])||
@@ -143,6 +186,6 @@ const northLayout=(()=>{
  function characters(s){
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
  }
- return Object.freeze({units,profiles,apply,page,title,positions,cursor,metricKey,prefixProbe,pageCut,characters,rules});
+ return Object.freeze({units,profiles,apply,page,title,positions,cursor,metricKey,lineWindow,prefixProbe,pageCut,characters,rules});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

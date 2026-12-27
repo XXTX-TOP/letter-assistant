@@ -225,7 +225,9 @@ const projectPreview=(()=>{
     if(!lo)lo=1;
     lo=northLayout.pageCut(b.text,positions,index,lo,probe,line,
      (at,shift)=>size(paragraph(b,b.text.slice(at),offset+shift,true,false)),false,
-     index+max===count?probe.at(max).height-(b.after||0)*px:0);
+     index+max===count?probe.at(max).height-(b.after||0)*px:0,
+     used>0&&index+max===count&&probe.at(max).height<=room);
+    if(!lo&&used){next();continue}
     emit(lo);offset+=positions.at(index+lo)-positions.at(index);index+=lo;
     if(index<count)next();
    }
@@ -238,6 +240,21 @@ const projectPreview=(()=>{
   function tableAt(i){
    return tables[i]??=gridModel(m.items[i],prior?.blocks[i]?.table);
   }
+  // One local proof per render. A paste across many paragraphs still uses
+  // the existing batch reader. Split blocks require full pagination.
+  let triedLine=false;
+  function reuseLines(i,b,row){
+   const old=prior?.paragraphs[i],block=prior?.blocks[i],before=old?.snapshot;
+   if(triedLine||!before||!block||block.fragments||!row.snapshot||!document.createRange||
+      before.field!=='body'||typeof before.text!=='string'||before.marks||
+      b.field!=='body'||!Number.isSafeInteger(b.offset)||before.offset!==b.offset||
+      b.text.length<96||b.strong||b.marks||heights.has(row.key)||nextHeights.has(row.key)||
+      before.text===b.text||old.html!==paragraph(b,before.text))return;
+   triedLine=true;
+   const frame=$('sheets').children[block.page];
+   const node=frame&&plainParagraphNode(frame,String(b.offset),before.text);
+   if(node&&block.h>0&&verifyLineEdit(node,before.text,b.text,measure))nextHeights.set(row.key,block.h);
+  }
   const collect=add=>m.items.forEach((b,i)=>{
    if(b.type==='grid')return;
    let row=b.type==='p'?reuseParagraph(prior?.paragraphs[i],b):null;
@@ -247,6 +264,7 @@ const projectPreview=(()=>{
     const save=b.type==='p'&&!b.reportSpacing&&
      Object.values(b).every(v=>v===null||typeof v!=='object');
     row={html,key:geometryKey(html),snapshot:save?{...b}:null};
+    if(save&&prior)reuseLines(i,b,row);
    }
    paragraphs[i]=row;
    if(add&&b.type==='p'&&b.text.length<=2000)add(row.key,row.html);
@@ -279,7 +297,7 @@ const projectPreview=(()=>{
    if(same&&!old.fragments){
     if(old.advance)next();
     pp[pp.length-1].push(part.html);used=old.exit;
-    blocks.push(old);return;
+    blocks.push(old.page===pp.length-1?old:{...old,page:pp.length-1});return;
    }
    if(same&&old.fragments&&(table?table===old.table:
       part.snapshot&&prior.paragraphs[i]===part)){
@@ -304,7 +322,7 @@ const projectPreview=(()=>{
    // or suppress a warning for an oversize block.
    const fragments=multi?pp.slice(page).map((items,j)=>items.slice(j?0:slot)):null;
    blocks.push(issues.length===warnings?{type:b.type,flags,line:b.line,entry,h,reserve,table,
-    advance:pp.length-1>page,exit:used,fragments}:null);
+    advance:pp.length-1>page,page:pp.length-1,exit:used,fragments}:null);
   });
   if(prior)pp.forEach((parts,i)=>{
    const saved=prior.pages[i];
