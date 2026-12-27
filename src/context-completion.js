@@ -63,8 +63,199 @@ const letterContextCompletion=(()=>{
  ];
  const headings=/^(?:工作联系函|函|协调函|整改函|催办函|回复函|请示|项目请示|报告|工作报告|专题报告|通知|对外通知|公告|通告|会议通知|温馨提示|整改通知书|纪要|会议纪要|会议记录)$/u;
  const notice=/^(?:通知|对外通知|公告|通告|会议通知|温馨提示)$/u;
- const safety=/姓名|人名|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
- const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|暂停办理/u;
+ // Root and expansions are both selectable. A completion for "管道渗" can
+ // stop at "漏", or finish a more specific noun if the sentence calls for it.
+ // The only strings stored in the index are public editorial vocabulary.
+ const families=[
+  '防水 维修 处理 施工 修复 层 材料',
+  '屋面防水 维修 施工 修复 层',
+  '渗漏 原因 部位 排查 维修 点',
+  '管道渗漏 原因 部位 维修 点',
+  '排水管 道 网 改造 疏通','雨水管 道 堵塞','排水沟 清理 疏通','排水系统 检查 维护',
+  '集水井 清理 液位','液位 控制器 开关','水位 控制器 开关','水泵 试运行 控制柜 维修',
+  '闸阀 更换','阀门 更换 维修','地漏 疏通','排水口 清理','防汛 物资 准备工作 应急预案',
+  '淋水试验 记录 方案','闭水试验 记录 方案','试运行 记录 情况 报告',
+  '生活水泵房 检修','二次供水 设施 系统 设备','供水设施 清洗 维护','供水设备 检修 维护',
+  '停水 检修 安排 通知','停电 检修 安排 通知','供配电 系统 设备 专业人员','配电箱 维修',
+  '配电室 设备','电缆桥架 盖板 安装','桥架盖板 更换','弱电 系统 工程 人员','强电 系统 工程 人员',
+  '照明 改造 维修 系统 设施','灯具 更换 维修','应急照明 系统 灯具','充电桩 安装 维护',
+  '通风系统 检修 维护','排风机 检修 维修','消防联动 测试 控制盘 调试','消防演练 方案 安排',
+  '消防设施 设备 维护','消防设备 维保 检查','消防通道 管理','消防系统 检修 联动测试',
+  '火灾自动报警 系统','自动喷水灭火 系统','消火栓 系统 箱','防火门 闭门器 维修',
+  '疏散通道 管理','安全出口 标识','安全警示 标志 标识','警示标志 设置','安全防护 措施 设施',
+  '高处作业 人员 方案','动火作业 审批 申请','危险源 排查','施工安全 管理 防护','成品保护 措施 工作',
+  '施工计划 安排','施工进度 计划','施工方案 及进度计划','施工现场 管理 安全','施工围挡 设置',
+  '隐蔽工程 验收 记录','整改计划 及完成时间','整改措施 及计划','整改情况 说明 报告',
+  '维修方案 及预计工期 及报价','维修计划 安排','维修记录 表','异响 问题 原因','闭门器 更换',
+  '电梯维保 人员 单位 记录 计划','电梯检修 安排 计划','电梯运行 情况 安全','电梯故障 处理 报修',
+  '监控系统 维护 检修','门禁系统 升级 调试','门禁卡 办理','道闸系统 检修','停车场 管理 出入口',
+  '车辆出入 管理 管理系统','车辆通行 管理','车辆停放 管理','通行路线 调整','地下车库 照明 通风系统',
+  '设施设备 管理 维护 检查','设备设施 管理 维护 检查','公共设施 设备 维护','设备平台 安装',
+  '外墙清洗 作业 方案','绿化养护 工作','环境卫生 整治 管理','垃圾清运 工作 时间',
+  '装修施工 时间 管理','装修管理 规定','装修手续 办理','承接查验 工作 记录 资料',
+  '竣工资料 移交 接收','竣工图 纸 核对','资料移交 清单 手续','设备移交 清单 手续',
+  '移交清单 及相关资料','工程量清单 及报价','工程量核对 工作','竣工验收 资料','验收资料 清单',
+  '现场照片 及相关资料 记录','对比照片 及说明','现场记录 表','书面反馈 处理结果 整改情况',
+  '处理结果 及后续安排','反馈意见 及建议','请予协调 解决','回复意见 及建议','沟通协调 工作',
+  '会议纪要 及相关材料','会议记录 表','会议安排 及议程','会议材料 清单','参会人员 名单',
+  '采购计划 及预算','采购申请 单','费用明细 表','费用预算 表','费用测算 依据','报价清单 及说明',
+  '合同约定 的内容','合同履行 情况','付款申请 单','能耗分析 报告','能耗统计 表','运行记录 表',
+  '现场指引 标识','客户服务 中心 人员','物业服务 中心 企业 人员','预约时间 调整','指定区域 内',
+  '储水准备 工作','减速慢行','另行通知','正常使用','暂停使用','短时噪声','短时波动','噪声控制 措施',
+  '工作人员 的引导','敬请谅解','理解与支持','理解与配合','支持与配合','尊敬的各位业主 ：',
+  '尊敬的业主 ：','各位业主 ：','请各位业主 提前做好准备','公共区域 内','出入口 通行',
+  '其他电梯 出行','出入管理 系统','工作安排 及要求','具体安排 如下','有关事项 如下',
+  '问题描述 及处理建议','相关资料 清单','现场核实 情况','处理意见 及建议','复核 相关资料',
+  '隐蔽渗水 路径','墙脚返潮 原因','墙体含湿 状态','湿度复测 记录','粉尘隔离 措施',
+  '表计倍率 复核','原始读数 留存','计量边界 核对','回路用途 变更','异常读数 追溯','分区运行 验证',
+  '复验 记录 安排','施工离场 清理','现场通行 保障','成品保护 边界','同口径能耗 分析'
+ ];
+ // These complements depend on a verb or its object. In particular, do
+ // not complete an inspector's question with a finding of fact.
+ const combinations=[
+  [/携带|补办|领取|刷卡|挂失|持有/u,/卡|证件/u],
+  [/反馈|提供|提交|查阅|调取|附上|上报|整理|收集|留存|补充|报送|签收/u,/记录|方案|资料|照片|结果|报告|清单|计划|明细|证明|图纸/u],
+  [/排查|查明|查找|分析|核实|调查|找出|确认|确定/u,/原因|位置|部位|路径|范围/u],
+  [/更换|拆除|安装|检修|修复|维修|新增|加装/u,/器|阀|盖板|标识|灯具|管道|设备|系统|设施/u],
+  [/明确|商定|拟定|安排|制定|告知|协调|督促|组织|通知/u,/计划|时间|安排|人员|单位|方案|演练|测试/u],
+  [/保障|做好|加强|加强对|注意|采取|落实|负责/u,/工作|管理|保障|防护|保护|措施|安全/u]
+ ];
+ const phrases=[
+  '请明确整改责任人和完成时限','请明确具体处理方案','请明确整改措施及完成时间',
+  '请尽快安排人员到场核查','请安排专人跟进处理','请安排专业人员现场检查',
+  '请协调相关单位共同处理','请组织相关单位进行现场复查','请及时消除安全隐患',
+  '请提前告知具体施工时间','请提前做好安全防护工作','请按计划组织实施',
+  '请及时反馈处理结果','请将整改前后照片一并反馈','请将整改情况书面回复我方',
+  '请及时与我方联系','请给予支持与配合','请予以协调解决','请予以协助',
+  '请提供相关资料','请提供整改方案及计划','请附现场照片及相关资料',
+  '请保持消防通道畅通','请保持疏散通道畅通','请保持出入口畅通','请勿占用消防通道',
+  '请注意出行安全','请注意现场安全','请按现场指引通行','请配合现场工作人员的引导',
+  '请您提前做好储水准备','请提前做好出行安排','请提前安排好出行时间',
+  '请提前安排好装修施工时间','请将车辆停放在指定区域内','请将车辆移至其他车位',
+  '请您携带相关资料','如需调整预约时间','如有特殊情况','如有其他疑问','如有不便',
+  '感谢您对我们工作的支持','给您带来的不便','感谢各位业主的理解与配合',
+  '具体时间另行通知','具体安排另行通知','请留意后续通知','请留意现场提示',
+  '为保障正常使用','为保障设施设备正常运行','为确保施工安全','为确保工作顺利开展',
+  '为进一步加强安全管理','为避免类似情况再次发生','建议尽快组织现场复查',
+  '建议采取临时防护措施','建议明确责任分工','建议结合现场实际情况',
+  '现将有关情况说明如下','经现场核查','根据现场实际情况','根据会议安排',
+  '根据合同约定','按照工作安排','现就有关事项函告如下','请审阅并提出意见',
+  '会议时间及地点','请各部门提前做好准备','请参会人员准时参会',
+  '下一步工作计划','存在的主要问题','相关情况及处理建议','以上情况请予核实'
+ ];
+ // A single lookup per possible tail length keeps latency independent
+ // of the total number of collocations and of the length of the draft.
+ let lexicon;
+ function vocabulary(){
+  if(lexicon)return lexicon;
+  const map=new Map();
+  function add(term,root,phrase){
+   const first=phrase?4:2;
+   for(let n=first;n<term.length;n++){
+    const k=term.slice(0,n);
+    if(!map.has(k))map.set(k,[]);
+    const list=map.get(k);
+    if(!list.some(x=>x.term===term))list.push({root,term,phrase});
+   }
+  }
+  for(const row of families){
+   const [root,...tails]=row.split(' ');
+   add(root,root,false);
+   for(const tail of tails)add(root+tail,root,false);
+  }
+  for(const phrase of phrases)add(phrase,phrase,true);
+  lexicon=map;
+  return map;
+ }
+ // Even one committed character can disambiguate an object after a
+ // specific verb or a known piece of equipment. Avoid free single-character
+ // lookups (which would dominate ordinary Chinese typing).
+ const slots=[
+  [/安装|更换|故障|维修|水泵房|管网|阀井|管道/u,'闸阀 阀门 止回阀 控制柜 排水管 压力表 水泵'],
+  [/风机|设备|电梯|水泵|机组|空调|运行中|运行时/u,'异响 异常 噪声 振动 故障 检修 运行记录'],
+  [/安排|协调|联系|配合|通知|专业|派驻/u,'弱电 弱电人员 强电 维保人员 技术人员 施工单位 相关人员'],
+  [/图纸|竣工图|设计图|清单|现场|点位|记录|对照|逐项|重新|组织/u,'复核 核对 核实 复查 检查 排查 确认'],
+  [/落实|做好|采取|负责|注意|加强|设置/u,'安全防护 成品保护 现场管理 防护措施 警示标志 安全措施'],
+  [/防水|渗漏|密封|蓄水|组织|进行|开展|安排/u,'淋水试验 闭水试验 通水试验 联动测试 联合检查'],
+  [/排水|管道|管网|雨水井|集水井|排污|卫生间|厨房/u,'地漏 水封 集水井 排水沟 排水管'],
+  [/计划|临时|分区|紧急|提前|检修期间|施工期间/u,'停水 停电 停气 检修 施工 调整'],
+  [/供水|水压|供电|电压|网络|噪声|可能出现|可能产生/u,'短时波动 短时中断 短时影响 暂时无法使用'],
+  [/另一侧|通过|从|前往|车库|小区|施工区域|各个|关闭|临时开放/u,'出入口 入口 通道 疏散通道 安全出口'],
+  [/将|整理|留存|提交|补充|附上|提供|核对|做好/u,'现场照片 相关资料 清单 明细 记录 方案 书面说明 回执'],
+  [/协调|编制|制定|明确|落实|完善|反馈/u,'整改方案 维修方案 施工计划 责任分工 处理措施 处理结果 具体安排'],
+  [/提前|尽快|及时|抓紧|尽早|务必|按期/u,'安排 反馈 确认 核实 提供 书面回复 报送 办理'],
+  [/召开|会议|参会|议程|发言|讨论|议题/u,'会议材料 会议议程 参会人员 意见 建议 工作安排']
+ ];
+ function slotChoices(clause,previous,hint,room){
+  if(clause.length<3)return null;
+  const base=clause.slice(0,-1),initial=clause.at(-1);
+  const choices=[];
+  for(const [cue,nouns] of slots){
+   if(!cue.test(base.slice(-10)))continue;
+   for(const term of nouns.split(' ')){
+    if(!term.startsWith(initial)||base.endsWith(term)||base.endsWith(initial))continue;
+    if(!choices.includes(term))choices.push(term);
+   }
+  }
+  const score=term=>(hint.includes(term)?2:0)+(previous.includes(term)?1:0);
+  choices.sort((a,b)=>score(b)-score(a));
+  return ranked(choices.map(t=>t.slice(1)),room);
+ }
+ const standalone=/^(?:开会|施工|移交|消防|设备|维修|整改|安全|建议|反馈|管理|核对|处理|会议|工程|物业|排查|电梯|计划|落实|工作|现场|相关|组织|进行|检查|提前|安排|项目|请您|使用|供水|请将|请予|供电|停电|保洁|出入|请各|通知|关于|同意|其他|提供|注意|时间|问题|情况|保护|暂停|保持|造成|人员|单位|正常|恢复|请提|本次|后续|台账|客户|提交|明确|道路|资料|请贵单位)$/u;
+ function wordChoices(clause,previous,heading,kind,title,room){
+  if(clause.length<2)return null;
+  const ending=title&&/^关于/u.test(clause)?
+   (notice.test(kind)?'通知':kind.endsWith('函')?'函':kind.includes('报告')?'报告':kind.includes('请示')?'请示':''):'';
+  const map=vocabulary();
+  const items=[];
+  let longest=0;
+  for(let n=Math.min(clause.length,24);n>=Math.max(2,longest-2);n--){
+   const tail=clause.slice(-n),found=map.get(tail);
+   if(!found)continue;
+   const head=clause.slice(0,-n);
+   // Preserve the dedicated short-stem/ambiguity picker for e.g. 施工.
+   if(standalone.test(tail)){
+    // Matching just a broad stem in the title must not displace the
+    // existing options (e.g. 施工单位, 施工人员) with a different list.
+    if(tail==='施工'||!found.some(x=>previous.includes(x.term)||heading.includes(x.term)))continue;
+   }
+   if(n===2&&!head&&!previous&&!heading&&found.length>1)continue;
+   if(title&&(/(?:请|尊敬|感谢|如有|本次|建议|相关单位)/u.test(tail)))continue;
+   for(const {term,root,phrase} of found){
+    if(phrase&&(title||head&&!/(?:建议|同时|因此|还|敬|烦|并|并且|特此|拟|还望|务必|首先|期间|负责|配合)$/u.test(head)))continue;
+    const suffix=term.slice(n);
+    if(!suffix||suffix.length>room||clause.endsWith(term))continue;
+    const repeats=previous.includes(term)||heading.includes(term);
+    const context=previous.includes(root)||heading.includes(root);
+    if(n===2&&!repeats&&tail===root&&(!head||!/(?:做好|请|安排|检查|复查|核查|确认|组织|协调|提供|转交|开展|核实|提交|针对|明确|保持|保障|负责|关于|完善|建议|进行|做好|注意|涉及|采取|加强|更换|安装|维修|计划|施工|现场|车库|电梯|标注|设置|停用|提前|其他|年内|清理|安排好|排查|相关|地下)$/u.test(head)))continue;
+    // Score only the proposed completion, never persist the live context.
+    const affinity=combinations.some(([a,b])=>a.test(head.slice(-12))&&b.test(term))?8:0;
+    const score=3*n+(repeats?18:context?4:0)+(term===root?5:0)+affinity+(phrase?8:0);
+    items.push({suffix,score,term,phrase,root});
+    if(!longest)longest=n;
+   }
+  }
+  if(!items.length){
+   const slot=slotChoices(clause,previous,heading,room);
+   if(!ending||!slot)return slot;
+   return ranked([...(slot.alternatives||[slot.suffix]),slot.suffix+'的'+ending],room);
+  }
+  items.sort((a,b)=>b.score-a.score);
+  const best=items[0],options=[best.suffix];
+  // Keep a compact, unpunctuated stop even when a longer phrase won.
+  if(!best.phrase&&best.root!==best.term){
+   const short=items.find(i=>i.term===best.root&&best.suffix.startsWith(i.suffix));
+   if(short)options.push(short.suffix);
+   else if(items.some(i=>i.suffix!==best.suffix&&best.suffix.startsWith(i.suffix))){
+    options.push(items.find(i=>i.suffix!==best.suffix&&best.suffix.startsWith(i.suffix)).suffix);
+   }
+  }
+  if(ending&&!/的$/u.test(best.term))options.push(best.suffix+'的'+ending);
+  for(const i of items)options.push(i.suffix);
+  return ranked(options,room);
+ }
+ const safety=/姓名|人名|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
+ const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|暂停办理/u;
  const finished=/(?:已经|已|均已)(?:办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
  const compact=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
  const allowed=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
@@ -78,8 +269,9 @@ const letterContextCompletion=(()=>{
  function choose(before,heading){
   for(const sentence of before.split(/[。！？；\n]+/u).slice(-5).reverse()){
    const line=compact(sentence);
-   if(deny.test(line)||finished.test(line))return null;
-   if(!line||safety.test(line))continue;
+   if(deny.test(line)||finished.test(line)||stop.test(line))return false;
+   if(!line)continue;
+   if(safety.test(line))return false;
    for(const clause of line.split(/[，：]/u).reverse()){
     const match=topic(clause);
     if(match)return match;
@@ -98,7 +290,7 @@ const letterContextCompletion=(()=>{
   const list=[];
   for(const item of options){
    if(item&&item.length<=Math.min(room,64)&&allowed.test(item)&&/[\u3400-\u9fff]/u.test(item)&&!list.includes(item))list.push(item);
-   if(list.length===4)break;
+   if(list.length===5)break;
   }
   if(!list.length)return null;
   return list.length===1?{suffix:list[0]}:{suffix:list[0],alternatives:list,ranked:true};
@@ -167,6 +359,9 @@ const letterContextCompletion=(()=>{
   }
   if(!lead.test(clause)||(!response.test(clause)&&!(row&&prior)))return [];
   if(!row&&clause.length<3)return [];
+  if(!row&&/(?:组织|安排|协调|督促|派人|派员|会同)$/u.test(clause)){
+   tasks=['相关人员到场核实','专人跟进处理','现场检查'];
+  }
   if(/(?:安排|组织|协调|督促|派人|派员|会同)$/u.test(clause)){
    tasks=tasks.map(t=>t.replace(/^(?:安排|组织|协调|督促)/u,''));
   }
@@ -194,6 +389,9 @@ const letterContextCompletion=(()=>{
   ['为保障广大业主的正常生活','为保障小区公共设施正常运行','为保障业主出行安全'],
   ['如遇恶劣天气，作业时间另行通知。','具体时间另行通知。','具体安排以现场通知为准。']
  ].flat();
+ function withStops(options){
+  return [...options,...options.filter(x=>x.length>1&&x.endsWith('。')).map(x=>x.slice(0,-1))];
+ }
  function convention(kind,tail){
   if(tail.length<3)return [];
   return follow(tail,forms.filter(t=>{
@@ -221,8 +419,13 @@ const letterContextCompletion=(()=>{
   const bits=sentence.split(/[，：]/u),clause=bits.at(-1);
   if(safety.test(line)||deny.test(sentence)||finished.test(sentence)||stop.test(sentence)||
      (terminal&&(deny.test(line)||finished.test(line)))||/[：:]$/u.test(line))return null;
+  const previous=compact(value).slice(0,clause? -clause.length:undefined).split(/[。！？；]/u).slice(-4)
+    .filter(t=>!safety.test(t)&&!deny.test(t)&&!finished.test(t)).join('。');
+  const hint=compact(heading.slice(0,180));
+  const words=()=>wordChoices(clause,previous,safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint,kind,title,room);
   if(title){
-   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return null;
+   if(!allowed.test(line))return null;
+   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words();
    if(notice.test(kind))return ranked(['通知'],room);
    if(kind.endsWith('函'))return ranked(['函','工作联系函'],room);
    if(kind.includes('请示'))return ranked(['请示'],room);
@@ -231,7 +434,7 @@ const letterContextCompletion=(()=>{
   }
   if(clause&&!allowed.test(clause))return null;
   const immediate=convention(kind,sentence);
-  if(immediate.length)return ranked(immediate,room);
+  if(immediate.length)return ranked(withStops(immediate),room);
   const match=choose(value,heading.slice(0,180));
   // Let a problem description lead directly into the action clause.
   // A closing sentence or an exact action must not feed back into itself.
@@ -252,9 +455,13 @@ const letterContextCompletion=(()=>{
     return ranked(['建议尽快'+match[1]+'。','请贵单位'+match[2]+'。','请及时'+match[3]+'。'],room);
    }
   }
+  if(match===false)return null;
   const result=prompt(match,kind,clause,prior);
-  if(!result.length&&clause!==sentence)return ranked(convention(kind,clause),room);
-  return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
+  if(!result.length){
+   const another=clause===sentence?[]:convention(kind,clause);
+   return another.length?ranked(withStops(another),room):words();
+  }
+  return ranked(withStops(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x)))),room);
  }
  return Object.freeze({suggest});
 })();
