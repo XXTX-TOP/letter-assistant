@@ -283,7 +283,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         localModelManager.show(in:window)
     }
     @objc private func toggleSemanticCompletion(){semanticCompletion.toggle(window:window)}
-    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
+    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion(window:window)}
     @objc private func openLocalFunctions() {semanticCompletion.stop();localFunctions.open(window:window,web:web,trustedPage:page)}
     @objc private func openLocalAI() {
         semanticCompletion.stop()

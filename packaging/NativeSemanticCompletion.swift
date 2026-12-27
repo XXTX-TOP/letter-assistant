@@ -221,7 +221,38 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     func bind(web:WKWebView,item:NSMenuItem,expansion:NSMenuItem){
         self.web=web;menuItem=item;expansionItem=expansion;updateMenu()
     }
-    func toggleExpansion(){
+    // A standalone checkout may have the provider but no inline controller.
+    // Require a live accepted registration before loading a model or enabling expansion.
+    private var checking:UUID?
+    private func withProvider(_ window:NSWindow,perform:@escaping @MainActor ()->Void){
+        guard let web,trusted(web),!web.isLoading,window.attachedSheet==nil else{return}
+        if checking != nil {checking=nil;return}
+        let token=UUID()
+        checking=token
+        DispatchQueue.main.asyncAfter(deadline:.now()+3){[weak self] in
+            if self?.checking==token {self?.checking=nil}
+        }
+        web.evaluateJavaScript("window.letterSemanticCompletion?.available?.() === true") { [weak self,weak web,weak window] value,error in
+            guard let self,self.checking==token else{return}
+            self.checking=nil
+            guard let web,web===self.web,self.trusted(web),!web.isLoading,
+                  let window,window.isVisible,window.attachedSheet==nil else{return}
+            guard error==nil,(value as? Bool)==true else{
+                let alert=NSAlert()
+                alert.messageText="当前编辑器未接入行内补全"
+                alert.informativeText="本次未启用补全，也未加载模型。可以继续编辑文稿。"
+                alert.addButton(withTitle:"知道了")
+                alert.beginSheetModal(for:window,completionHandler:nil)
+                return
+            }
+            perform()
+        }
+    }
+    func toggleExpansion(window:NSWindow){
+        if expansionEnabled {changeExpansion();return}
+        withProvider(window){[weak self] in self?.changeExpansion()}
+    }
+    private func changeExpansion(){
         UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
         if !expansionEnabled,let current=pending,(current.composeGroup != nil || current.contextual != nil) {cancel(current.id)}
         updateMenu()
@@ -238,6 +269,12 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     // Existing model/runtime must be present. No install or alternate model.
     func toggle(window:NSWindow){
         if enabled{stop();return}
+        withProvider(window){[weak self,weak window] in
+            guard let self,let window,!self.enabled else{return}
+            self.start(window:window)
+        }
+    }
+    private func start(window:NSWindow){
         guard window.attachedSheet==nil,trusted(web) else{return}
         guard let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
               let config=LocalQwen.configuration(.qwen3) else{
@@ -362,7 +399,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         }
     }
     func stop(){
-        epoch=UUID();enabled=false;ready=false
+        checking=nil;epoch=UUID();enabled=false;ready=false
         let reply=pending?.reply;pending=nil;reply?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil

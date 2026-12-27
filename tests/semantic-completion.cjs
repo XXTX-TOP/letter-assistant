@@ -4,10 +4,24 @@ const {webcrypto}=require('node:crypto');
 const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semantic-completion.js'),'utf8');
 (async()=>{
  let provider,changes=0,calls=[],reply;
- const context={letterCompletion:{registerProvider(p){assert(!provider);provider=p},providerChanged(){changes++}},
+ const context={letterCompletion:{registerProvider(p){assert(!provider);provider=p;return true},providerChanged(){changes++}},
   webkit:{messageHandlers:{letterSemantic:{postMessage(m){calls.push(JSON.parse(JSON.stringify(m)));return m.action==='suggest'?new Promise(r=>reply=r):Promise.resolve(true)}}}},
   crypto:webcrypto,setTimeout,clearTimeout,Promise,Uint8Array,AbortController};
+ for(const controller of [undefined,{},...([false,undefined,1].map(value=>({registerProvider:()=>value})))]){
+  const missing={...context,letterCompletion:controller};
+  vm.runInNewContext(source,missing);
+  assert.equal(missing.letterSemanticCompletion,undefined);
+ }
+ const offline={...context,letterCompletion:{registerProvider:()=>true},webkit:undefined};
+ vm.runInNewContext(source,offline);
+ assert.equal(offline.letterSemanticCompletion.available(),false);
+ offline.webkit=context.webkit;
+ assert.equal(offline.letterSemanticCompletion.available(),true);
+ offline.letterCompletion={};
+ assert.equal(offline.letterSemanticCompletion.available(),false);
+ assert.equal(calls.length,0);
  vm.runInNewContext(source,context);
+ assert.equal(context.letterSemanticCompletion.available(),true);
  assert(provider);assert(!provider.enabled());
  const good=Object.freeze({kind:'函',prefix:'关于事项，'});
  assert.equal(await provider.suggest(good,new AbortController().signal),null);assert.equal(calls.length,0);

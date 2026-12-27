@@ -99,6 +99,7 @@ import WebKit
         // No fallback to a model or an unfiltered query for unsupported requests.
         tool.fixtureProvider={_,_ in preconditionFailure("Refused request reached a provider")}
         for command in [
+            "查询目前记录逾期数量","统计现在的函件逾期数量",
             "统计当前函件的逾期数量","查询当前 的 联系函待跟进数量","统计当前记录已发出数量",
             "不要查询台账逾期数量","统计台账未逾期数量","统计台账待跟进、逾期未跟进各有多少份",
             "统计本月台账逾期数量","统计台账逾期未跟进、待跟进数量","统计台账待跟进和逾期数量",
@@ -113,7 +114,8 @@ import WebKit
         }
         // Keep the fail-fast fixture in place. A refusal may not reach a
         // provider, the WebKit bridge, or either model preference.
-        for command in ["无需模型，汇报进度，请推荐文种","汇报进度，请推荐文种，无须借助本地 AI",
+        for command in ["无须推荐文种，准备汇报进度","不必对这份公文进行检查","现在检查上一份公文",
+                        "无需模型，汇报进度，请推荐文种","汇报进度，请推荐文种，无须借助本地 AI",
                         "别让 Kimi 推荐文种，汇报进度","汇报进度，请推荐文种，禁用本机大模型",
                         "请不要现在检查当前公文","不要用本地 AI，汇报进度，请推荐文种",
                         "汇报进度，请推荐文种，不要用本地 AI","不要推荐模板，向上级汇报进度"] {

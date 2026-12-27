@@ -10,7 +10,7 @@
  let ready=false;
  const bridge=()=>globalThis.webkit?.messageHandlers?.letterSemantic;
  function setReady(value){
-  ready=value===true&&!!bridge();
+  ready=value===true&&available();
   controller.providerChanged?.();
  }
  function contextFor(kind,prefix,window){
@@ -23,7 +23,6 @@
   const recent=before.replace(/([。！？；])[\r\n]+/g,'$1').replace(/[\r\n]+/g,'。').split(/(?<=[。！？；])/u).filter(v=>v.trim()).slice(-3).join('').trim();
   return Object.freeze(recent?{kind,prefix,recent}:basic);
  }
- globalThis.letterSemanticCompletion=Object.freeze({setReady,contextFor});
  function valid(context){
   return context&&(Object.keys(context).length===2||Object.keys(context).length===3&&Object.hasOwn(context,'recent'))&&Object.hasOwn(context,'kind')&&Object.hasOwn(context,'prefix')&&
     kinds.has(context.kind)&&typeof context.prefix==='string'&&context.prefix.length>=4&&context.prefix.length<=120&&
@@ -32,7 +31,7 @@
  }
  function suggest(context,signal){
   const handler=bridge();
-  if(!ready||!handler||!valid(context)||!signal||signal.aborted)return Promise.resolve(null);
+  if(!ready||!available()||!handler||!valid(context)||!signal||signal.aborted)return Promise.resolve(null);
   let id;
   try{id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
   catch(_){return Promise.resolve(null)}
@@ -55,5 +54,10 @@
    catch(_){finish(null)}
   });
  }
- controller.registerProvider(Object.freeze({enabled:()=>ready&&!!bridge(),suggest}));
+ // Do not advertise a provider if the controller declined the single slot.
+ if(controller.registerProvider(Object.freeze({enabled:()=>ready&&available(),suggest}))!==true)return;
+ function available(){
+  return globalThis.letterCompletion===controller&&typeof bridge()?.postMessage==='function';
+ }
+ globalThis.letterSemanticCompletion=Object.freeze({setReady,contextFor,available});
 })();
