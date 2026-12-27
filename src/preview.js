@@ -1026,10 +1026,18 @@ function followInput(target,edited=null,knownCaret){
   if(!node||!node.firstChild)return;
   const range=document.createRange();
   let at=Math.max(0,caret-Number(node.dataset.offset)),text=node.firstChild;
-  if(text.nodeType!==Node.TEXT_NODE){
+  // Both selectionEnd and DOM text offsets are UTF-16. Keep the fast
+  // path for a plain paragraph, even when a stale caret exceeds its end.
+  if(text.nodeType!==Node.TEXT_NODE||!text.length||(at>text.length&&node.childNodes.length>1)){
    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
-   text=walker.nextNode();if(!text)return;
-   while(at>text.length){const next=walker.nextNode();if(!next)break;at-=text.length;text=next}
+   text=null;
+   for(let next=walker.nextNode();next;next=walker.nextNode()){
+    if(!next.length)continue;
+    if(text)at-=text.length;
+    text=next;
+    if(at<=text.length)break;
+   }
+   if(!text)return;
   }
   range.setStart(text,Math.min(at,text.length));
   range.collapse(true);
