@@ -230,12 +230,24 @@ import WebKit
                 }
             } else if !edit.failed {
                 edit.failed = true
-                if self.active === edit && !self.marking { self.dismiss() }
+                if self.active === edit {
+                    if #available(macOS 14, *), let field = self.overlay as? NativeFormControl, field.isComposing {
+                        // An earlier write failed while the next IME transaction
+                        // was in flight. Its final text belongs only to recovery.
+                        field.finishRejectedInput { [weak self, weak edit] value in
+                            guard let self, let edit, self.active === edit, edit.failed else { return }
+                            edit.latest = value
+                            self.dismiss()
+                            if edit.outstanding == 0 { self.recoverIfNeeded(edit) }
+                        }
+                    } else { self.dismiss() }
+                }
                 self.release(edit.id, in:view)
             }
             // Undo can return to an earlier value. Compare only after this
             // edit's replies settle. Page loss still recovers immediately.
-            if edit.failed && edit.outstanding == 0 { self.recoverIfNeeded(edit) }
+            // A failed but still active field is waiting for the IME above.
+            if edit.failed && edit.outstanding == 0 && self.active !== edit { self.recoverIfNeeded(edit) }
         }
     }
 }

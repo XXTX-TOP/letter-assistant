@@ -194,6 +194,10 @@ import CoreText
         editor?.cancelHint = cancel
     }
 
+    func finishRejectedInput(_ capture: @escaping (String) -> Void) {
+        editor?.rejectedInput = capture
+    }
+
     func trackSuggestion(session: String, seq: Int) {
         guard let editor, !ending, send != nil else { return }
         editor.track(session: session, seq: seq, value: confirmed, selection: selection)
@@ -1156,6 +1160,7 @@ struct FormTailLayout {
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
     private var changing = false
+    var rejectedInput: ((String) -> Void)?
     private var pending: (target: NSRange, original: String, selection: NSRange)?
     var composing: Bool { changing || pending != nil || hasMarkedText() }
 
@@ -1196,6 +1201,7 @@ struct FormTailLayout {
         discardSuggestion()
         choices.reset()
         cancelHint = nil
+        rejectedInput = nil
         report = nil
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: self)
@@ -1282,10 +1288,19 @@ struct FormTailLayout {
         return true
     }
 
+    private func finishInput(reportChange: Bool) {
+        changing = false
+        guard !composing else { return }
+        if let capture = rejectedInput {
+            rejectedInput = nil
+            capture(string)
+        } else if reportChange { report?("change") }
+    }
+
     override func unmarkText() {
         guard pending != nil, !changing else { super.unmarkText(); return }
         changing = true
-        defer { changing = false }
+        defer { finishInput(reportChange: false) }
         _ = restore()
     }
 
@@ -1293,7 +1308,7 @@ struct FormTailLayout {
         discardSuggestion()
         guard !changing, let raw = (value as? NSAttributedString)?.string ?? value as? String else { return }
         changing = true
-        defer { changing = false; report?("change") }
+        defer { finishInput(reportChange: true) }
         let target: NSRange
         if let pending {
             guard range.location == NSNotFound || range == markedRange() || range == pending.target,

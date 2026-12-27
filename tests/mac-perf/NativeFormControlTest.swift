@@ -21,6 +21,7 @@ import AppKit
         checkRankedOffers()
         checkHintCancellation()
         checkFields()
+        checkRejectedComposition()
         checkPointer()
         checkPartialPaint()
         checkChoiceControls()
@@ -462,6 +463,43 @@ import AppKit
         next.clearSuggestion()
         precondition(cancelled == [1, 2, 4, 5] && actions == ["cancel"])
         print("PASS marked text, late and repeated withdrawal, caret, Escape and retirement")
+    }
+
+    @available(macOS 14.0, *)
+    static func checkRejectedComposition() {
+        let implicit = NSRange(location: NSNotFound, length: 0)
+        for kind in ["text", "multiline"] {
+            for path in ["commit", "escape", "same", "limit", "pageLost"] {
+                var sent: [String] = [], recovered: [String] = []
+                let field = NativeFormControl(kind: kind, label: "合成字段", value: "𠮷旧稿", limit: 5,
+                                              start: 4, length: 0) { _, value, _ in sent.append(value) }!
+                let text = (field.subviews.first as! NSScrollView).documentView as! NSTextView
+                text.insertText("甲", replacementRange: implicit)
+                text.setSelectedRange(NSRange(location: 2, length: 2))
+                text.setMarkedText("zhong", selectedRange: NSRange(location: 5, length: 0), replacementRange: implicit)
+                precondition(field.isComposing && sent == ["𠮷旧稿甲"])
+                // Reject the first write while the second is still marked.
+                field.finishRejectedInput { value in
+                    precondition(!field.isComposing)
+                    recovered.append(value)
+                    field.retire()
+                }
+                text.insertTab(nil)
+                precondition(recovered.isEmpty && field.isComposing)
+                switch path {
+                case "escape": text.cancelOperation(nil)
+                case "same": text.insertText("旧稿", replacementRange: implicit)
+                case "limit": text.insertText("超上限", replacementRange: implicit)
+                case "pageLost": field.retire(); text.cancelOperation(nil)
+                default: text.insertText("中国", replacementRange: implicit)
+                }
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
+                precondition(sent == ["𠮷旧稿甲"] && !field.isComposing)
+                let expected = path == "commit" ? "𠮷中国甲" : "𠮷旧稿甲"
+                precondition(recovered == (path == "pageLost" ? [] : [expected]))
+            }
+        }
+        print("PASS rejected edit during IME: local recovery once, cancel, length guard and page loss")
     }
 
     @available(macOS 14.0, *)
