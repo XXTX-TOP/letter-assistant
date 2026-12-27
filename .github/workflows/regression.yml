@@ -128,6 +128,7 @@ jobs:
           node tests/font-permissions.cjs
           node tests/short-completion.cjs
           node --test --test-reporter=tap tests/mac-comp-09.cjs tests/mac-comp-09b.cjs tests/mac-comp-06b-ime.cjs tests/inline-right-overlap.cjs tests/inline-reviewed-continuation.cjs tests/mac-perf/form-fields.cjs tests/mac-perf/form-semantic.cjs tests/mac-context-objects.cjs tests/native-suggestion-options.cjs tests/domain-phrase-rank.cjs tests/native-choices-review.cjs tests/native-line-end.cjs tests/domain-work-phrases.cjs tests/mac-perf/workspace-template-ime.cjs tests/mac-perf/workspace-template-routing.cjs tests/mac-context-completion.cjs tests/mac-context-privacy.cjs tests/mac-perf/workspace-completion-handoff.cjs tests/engineering-context.cjs tests/inline-title-context.cjs
+          node --test --test-reporter=tap tests/completion-policy-restricted.cjs tests/mac-context-recall.cjs tests/mac-office-intent.cjs tests/mac-title-continuation.cjs tests/mac-title-priority.cjs tests/mac-perf/semantic-routing.cjs
           node tests/mac-office-actions-format.cjs
           node tests/mac-completion-experience.cjs
           node tests/mac-comp-g08-audit.cjs --verify > "$RUNNER_TEMP/completion-transitions.json"

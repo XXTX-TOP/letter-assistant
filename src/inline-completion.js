@@ -4,17 +4,14 @@
 ;(()=>{
  if(globalThis.letterCompletion)return;
  const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
- let provider=null,nativeAdapter=null,nativeHandler=null,nativeReady=false,cancelNative=null;
+ let provider=null,nativeAdapter=null,nativeReady=false,cancelNative=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
   provider=Object.freeze({enabled:p.enabled,suggest:p.suggest});
-  // Only semantic-completion.js installs its frozen adapter before registering
-  // the local bridge. A pre-existing portable provider never gets form text.
-  const adapter=globalThis.letterSemanticCompletion,handler=globalThis.webkit?.messageHandlers?.letterSemantic;
-  if(adapter&&Object.isFrozen(adapter)&&Object.isFrozen(p)&&typeof adapter.providerContext==='function'&&
-     typeof handler?.postMessage==='function'){
-   nativeAdapter=adapter;nativeHandler=handler;
-  }
+  // A portable provider may own the web slot. Only the actual local
+  // provider can handle native fields; its grant belongs to the adapter.
+  const adapter=globalThis.letterSemanticCompletion;
+  if(adapter&&Object.isFrozen(adapter)&&Object.isFrozen(p)&&adapter.ownsProvider?.(p)===true)nativeAdapter=adapter;
   return true;
  }
  // Reading the active draft is confined to this callback, after the input
@@ -36,7 +33,34 @@
  }
  function nativeContinuation(field,pos,room){
   if(!globalThis.letterFormFields?.owns?.(field))return null;
-  return continuation(field,pos,room);
+  const result=continuation(field,pos,room);
+  if(!result)return result;
+  const title=['subject','docTitle'].includes(field.id);
+  const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
+  if(!title){
+   // A one-character slot must not trump a recognised longer noun.
+   // Keep richer contextual actions when the user has started a request.
+   if(!result.fromSlot||prefix.length>120)return result;
+   const noun=nativeOptions(field,prefix,room);
+   if(noun?.suffix?.length===1&&noun.suffix!==result.suffix)return noun;
+   return result;
+  }
+  const known=nativeOptions(field,field.value,room);
+  if(!known){
+   const kind=projectUI.active?projectUI.kind:'工作联系函';
+   const prior=resolveCandidate(['会议记录','会议纪要'].includes(kind)?'纪要':kind,prefix);
+   // A factual assertion vetoed for a title must not be reintroduced
+   // by truncating a catalogue completion at the first character.
+   return prior?.suffix&&!neutralEnding('',prior.suffix)?null:result;
+  }
+  // Don't split a recognised compound at its last character. An unfinished
+  // 给排 needs 水, not a fresh interpretation of 排 as 排查. Preserve the
+  // existing unselected ambiguity picker and shared prefixes as well.
+  if(known.alternatives||!known.suffix)return known;
+  const typed=field.value,tail=result.suffix;
+  if(typed.endsWith('的')||/(?:会议纪|会议记|工作总)$/u.test(typed))return result;
+  if(known.suffix===tail)return result;
+  return known;
  }
  const attached=new Map();
  let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
@@ -311,11 +335,25 @@
    if(token!==generation||!nativeReady||cancelNative||!isBody(field)||!hasKind(kind)||kind==='纪要')return null;
    const value=field.value;
    if(pos<4||pos>value.length||pos<value.length&&value[pos]!=='\n')return null;
-   const tail=value.slice(Math.max(0,pos-121),pos),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+   const tail=value.slice(Math.max(0,pos-121),pos),line=tail.slice(tail.lastIndexOf('\n')+1);
+   // Never send a sliced word or widen the 120-unit native input limit.
+   // If a long paragraph ends in a full sentence, its final punctuation
+   // belongs to that sentence, not to the previous one.
+   let prefix=line;
+   const boundary=line.slice(0,-1).search(/[。！？；][^。！？；]*$/u);
+   const long=line.length>120;
+   if(long&&boundary<0)return null;
+   if(boundary>=0){
+    const sentence=line.slice(boundary+1);
+    // For an opening paragraph, give a still-open follow-up clause the same
+    // contextual route as a newline. Do not displace an earlier paragraph.
+    if(long||(pos===line.length&&sentence.trim().length>=4&&/[，：、][^。！？；，：、]+$/u.test(sentence)&&
+       line.slice(0,boundary+1).split(/[。！？；]/u).length<=4))prefix=sentence;
+   }
    if(prefix.trim().length<4||prefix.length>120)return null;
    let abort=null,offered=false;
    const valid=()=>cancelNative===cancel&&token===generation&&nativeReady&&
-    nativeAdapter===globalThis.letterSemanticCompletion&&nativeHandler===globalThis.webkit?.messageHandlers?.letterSemantic&&
+    nativeAdapter===globalThis.letterSemanticCompletion&&
     globalThis.letterFormFields?.owns?.(field)&&
     !composing.has(field)&&activeKind(field)===kind&&field.value===value&&
     field.selectionStart===pos&&field.selectionEnd===pos&&live()&&provider.enabled();
@@ -328,17 +366,20 @@
     try{
      if(!valid())return;
      // A deterministic result that did not fit is not a model invitation.
-     if(continuation(field,pos,room)||resolveCandidate(kind,prefix))return;
-     // Additional protected labels in completion-policy.js not yet covered
-     // by the older adapter. Never strip them and retry with the bare tail.
+     const local=()=>continuation(field,pos,room)||resolveCandidate(kind,prefix)||
+      (!long&&prefix!==line&&resolveCandidate(kind,line));
+     if(local())return;
+     // Keep the original full window for the privacy gate. Do not use a
+     // sentence boundary to drop a negative instruction or a closed issue.
      const left=value.slice(Math.max(0,pos-240),pos);
-     if(/[\u200b-\u200f\u2060]/u.test(left)||
-        /人名|单位代码|社会信用代码|证件|单元号|字号|编号|签字|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u.test(left.replace(/\s+/gu,'')))return;
+     if(/[\u200b-\u200f\u2060\ufeff]/u.test(left))return;
+     if(prefix!==line&&/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|未安排|未要求|未计划|未发现|未见|未检出|无异常|无故障|无隐患|已(?:经)?(?:完成|销项|闭环|办结|解决|修复|恢复正常)/u.test(left.replace(/\s+/gu,'')))return;
      const context=semanticContext(kind,prefix,value,pos);
      if(!context||!valid())return;
+     if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;
      abort=new AbortController();
      const suffix=await provider.suggest(context,abort.signal);
-     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room)return;
+     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room||local())return;
      offered=true;deliver(suffix);
     }catch{}finally{if(!offered)cancel()}
    },SEMANTIC_IDLE_MS-DETERMINISTIC_IDLE_MS);

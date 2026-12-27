@@ -6,6 +6,8 @@ from general_lexicon_catalog import compile_general_catalog
 from original_completion_catalog import compile_original
 
 MAC_WORDS = '/* MAC_OFFICE_WORDS_V1 */ null'
+MAC_MODULES = '/* MAC_CONTEXT_MODULES */'
+MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js')
 
 
 def mac_words(root):
@@ -53,4 +55,11 @@ def embed_completion(source,root):
 def embed_mac_words(source, root):
     if source.count(MAC_WORDS) != 1:
         raise ValueError('Expected one Mac office word block')
+    if source.count(MAC_MODULES) != 1:
+        raise ValueError('Expected one Mac continuation module block')
+    parts = [(root / 'src' / name).read_text(encoding='utf8') for name in MAC_CONTEXT_SOURCES]
+    for part in parts:
+        if not part.strip() or '</script' in part.lower() or MAC_MODULES in part or MAC_WORDS in part:
+            raise ValueError('Invalid Mac continuation module')
+    source = source.replace(MAC_MODULES, '\n'.join(parts))
     return source.replace(MAC_WORDS, json.dumps(mac_words(root), ensure_ascii=False, separators=(',', ':')))

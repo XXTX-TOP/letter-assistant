@@ -151,6 +151,7 @@ const letterContextCompletion=(()=>{
  ];
  // A single lookup per possible tail length keeps latency independent
  // of the total number of collocations and of the length of the draft.
+ /* MAC_CONTEXT_MODULES */
  const office=/* MAC_OFFICE_WORDS_V1 */ null;
  let lexicon;
  function vocabulary(){
@@ -415,6 +416,7 @@ const letterContextCompletion=(()=>{
   }
   if(!items.length){
    const slot=slotChoices(clause,previous,heading,room);
+   if(!title&&slot)return {...slot,fromSlot:true};
    if(!ending||!slot)return slot;
    return ranked([...(slot.alternatives||[slot.suffix]),slot.suffix+'的'+ending],room);
   }
@@ -735,9 +737,22 @@ const letterContextCompletion=(()=>{
   const previous=compact(value).slice(0,clause? -clause.length:undefined).split(/[。！？；]/u).slice(-4)
     .filter(t=>!safety.test(t)&&!deny.test(t)&&!finished.test(t)).join('。');
   const hint=compact(heading.slice(0,180));
-  const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint,kind,title,room);
+  const safeHeading=safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint;
+  const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
   if(title){
-   if(!allowed.test(line))return null;
+   if(!allowed.test(line)||letterTitleContinuation.finished(line))return null;
+   // “关于 … 的通知” and a standalone “… 调整通知” have different
+   // connectors. A loose 通 in the first frame can be part of a noun.
+   if(notice.test(kind)&&/^关于.*[^的]通$/u.test(line))return null;
+   const forms=letterTitleContinuation.suggest({left:value,kind,room});
+   if(forms.length){
+    const lexical=words();
+    // Finish an unfinished word before offering a whole title ending.
+    const options=lexical?.alternatives??(lexical?[lexical.suffix]:[]);
+    if(!/(?:的|通|请|台|总|报|公)$/u.test(line)&&options.length&&
+       forms[0].startsWith('的'))return ranked([...options,...forms],room);
+    return ranked([...forms,...options],room);
+   }
    if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words();
    if(notice.test(kind))return ranked(['通知'],room);
    if(kind.endsWith('函'))return ranked(['函','工作联系函'],room);
@@ -746,6 +761,25 @@ const letterContextCompletion=(()=>{
    return null;
   }
   if(clause&&!allowed.test(clause))return null;
+  // A new word can refer back to a term even if only the first Han is
+  // committed. Stop at a private, closed, or negated statement.
+  if(clause&&(previous||hint)){
+   const safe=[];
+   for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[。；！？]/u).reverse()){
+    if(!part)continue;
+    if(safety.test(part)||deny.test(part)||finished.test(part)||stop.test(part))break;
+    safe.unshift(part);
+    if(safe.length===2)break;
+   }
+   const priorTerm=letterContextTerms.suggest({clause,history:safe.join('。'),
+     heading:safeHeading,room});
+   if(priorTerm.length)return ranked(priorTerm,room);
+  }
+  // A service can be the subject of a bill, a budget or an agenda item.
+  // The current action and object take precedence over the service name.
+  const officeTask=letterOfficeIntent.suggest({left:value,kind,
+    heading:safeHeading,room});
+  if(officeTask?.owned)return ranked(officeTask.options,room);
   const immediate=convention(kind,sentence);
   // Keep a short phrase open for further typing. Offer a full stop only
   // for a complete clause, never as a second way to choose the same item.
