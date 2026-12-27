@@ -76,3 +76,45 @@ async function thumbnail(fail){
 thumbnail(false).then(()=>thumbnail(true)).then(()=>console.log('PASS thumbnail lifecycle success and failure'))
  .catch(e=>{console.error(e);process.exitCode=1});
 require('./notice-reflow.cjs');
+
+const fallback=vm.runInNewContext(fs.readFileSync(require.resolve('../../src/layout.js'),'utf8')+'\nnorthLayout',
+ {Intl:{},module:{},require:()=>northLayout.rules},{timeout:500});
+// Make the page boundary fall inside each of these user-perceived glyphs.
+for(const cluster of ['e\u0301','1️⃣','👩🏽‍💻','🇨🇳','葛\u{e0100}']){
+ const mixed='甲'.repeat(99)+cluster+'乙'.repeat(25);
+ assert.equal(fallback.cursor(mixed).at(100),99+cluster.length);
+ for(const kind of ['notice','letter'])assert.equal(preview(kind,mixed).breaks[1],99);
+}
+const painted='<span class="textMark" style="color:#FF0000;">标记</span>';
+assert.equal(northLayout.metricKey(painted),northLayout.metricKey(painted.replace('FF0000','112233')));
+assert.notEqual(northLayout.metricKey(painted),northLayout.metricKey(painted.replace('color:', 'font-weight:700;color:')));
+assert.equal(northLayout.metricKey('color:#FF0000;'), 'color:#FF0000;');
+console.log('PASS combining, keycap, ZWJ, flag, variation sequence and generated color keys');
+
+// A cursor is only a performance hint. Validate against an independent
+// linear scan, including stale cursors, deleted lines and UTF-16 offsets.
+{
+ const resume=vm.runInNewContext(extract(source,'function resumePoint(','// The cursor offset')+'\nresumePoint');
+ const line='段落𠮷 e\u0301\t相同\n',raw=line.repeat(130);
+ const points=[32,64,96,128,129].map(index=>({index,offset:line.length*index}));
+ const plan={points,source:raw};
+ assert.equal(resume({source:raw,points:[]},raw),undefined);
+ for(const current of [raw,'',raw.slice(0,-11),' '+raw,raw.slice(3),raw+'\n加行',
+  ...points.flatMap(p=>[-1,0,1].map(d=>raw.slice(0,p.offset+d)+'插'+raw.slice(p.offset+d+1)))])
+  for(const length of [0,32,33,128,129,Infinity]){
+   const expected=points.filter(p=>p.index<length&&current.startsWith(raw.slice(0,p.offset))).at(-1);
+   for(const caret of [0,1,320,raw.length,raw.length+1,null,NaN,undefined])
+    assert.equal(resume(plan,current,length,caret),expected);
+  }
+ const at=points[2].offset+1,edited=raw.slice(0,at)+'新'+raw.slice(at+1);
+ let checked=0;
+ const probe={length:edited.length,startsWith(part,start){checked+=part.length;return edited.startsWith(part,start)}};
+ assert.equal(resume(plan,probe,Infinity,at+1),points[2]);
+ assert.equal(checked,points[3].offset);
+ checked=0;
+ const first='改'+raw.slice(1);
+ const early={length:first.length,startsWith(part,start){checked+=part.length;return first.startsWith(part,start)}};
+ assert.equal(resume(plan,early,Infinity,1),undefined);
+ assert.equal(checked,points[0].offset);
+ console.log('PASS verified checkpoints, stale selection and bounded prefix scan');
+}

@@ -409,11 +409,24 @@ let metricContext;
 function syncMetrics(){
  const faces=document.fonts,ratio=globalThis.devicePixelRatio||1;
  const print=document.body.classList.contains('pdfCapture');
- if(!metricContext||faces?.status==='loading'||metricContext.faces!==faces||
+ // A replaced face can have the same family, set size and ready promise.
+ let swapped=false;
+ if(faces?.forEach&&metricContext?.members){
+  let i=0;
+  const members=metricContext.members;
+  faces.forEach(face=>{
+   if(members[i]!==face||members[i+1]!==face.status)swapped=true;
+   i+=2;
+  });
+  if(i!==members.length)swapped=true;
+ }
+ if(swapped||!metricContext||faces?.status==='loading'||metricContext.faces!==faces||
     metricContext.ready!==faces?.ready||metricContext.status!==faces?.status||
     metricContext.count!==faces?.size||metricContext.ratio!==ratio||metricContext.print!==print){
   resetMetrics();
-  metricContext={faces,ready:faces?.ready,status:faces?.status,count:faces?.size,ratio,print};
+  const members=[];
+  faces?.forEach?.(face=>members.push(face,face.status));
+  metricContext={faces,members,ready:faces?.ready,status:faces?.status,count:faces?.size,ratio,print};
  }
 }
 // Measure independent single-root paragraphs in bounded groups. Reading the
@@ -438,7 +451,7 @@ function measureParagraphs(measure,known,collect){
  finish();
 }
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
-const noticeFrames=new WeakMap();
+const projectFrames=new WeakMap();
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
 // the whole page (including its original wrapper and footer) before writing
@@ -541,11 +554,11 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   const changedHeader=noticeHeaders.get(frame)!==stationery;
-  // Only immutable notice pages have stable identity. The stationery
+  // Only immutable project pages have stable identity. The stationery
   // includes the page dimensions, and the footer includes page numbering.
-  if(stationery){
-   const cached=noticeFrames.get(frame);
-   if(!changedHeader&&cached?.parts===parts&&cached.footer===footer)continue;
+  if(m.project&&!changedHeader){
+   const cached=projectFrames.get(frame);
+   if(cached?.parts===parts&&cached.start===(stationery||start)&&cached.footer===footer)continue;
   }
   const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   if(i>=until&&!changedHeader){
@@ -572,29 +585,56 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    }
    frameMarkup.set(frame,markup);
   }
-  if(stationery)noticeFrames.set(frame,{parts,footer});
-  else if(changedHeader)noticeFrames.delete(frame);
+  if(m.project)projectFrames.set(frame,{parts,start:stationery||start,footer});
+  else projectFrames.delete(frame);
  }
  if(added)root.appendChild(added);
 }
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
-function resumePoint(plan,source,length=Infinity){
- let lo=0,hi=plan.points.length;
- // Most edits append to the end. Match the last saved prefix only once.
- const last=plan.points[hi-1];
- if(last&&last.index<length&&source.startsWith(plan.source.slice(0,last.offset)))return last;
- while(lo<hi){
-  const mid=(lo+hi)>>1,p=plan.points[mid];
-  if(p.index<length&&source.startsWith(plan.source.slice(0,p.offset)))lo=mid+1;
-  else hi=mid;
+function resumePoint(plan,source,length=Infinity,caret=source.length){
+ const points=plan.points,old=plan.source;
+ let lo=0,hi=points.length,verified=0;
+ if(!hi)return;
+ // A caret can be stale after a paste, restore or scripted replacement.
+ // It only chooses the first probe. Prove both sides against the raw source.
+ let near=hi;
+ if(points[hi-1].offset>caret||points[hi-1].index>=length){
+  let low=0;
+  while(low<near){
+   const mid=(low+near)>>1,p=points[mid];
+   if(p.offset<=caret&&p.index<length)low=mid+1;
+   else near=mid;
+  }
  }
- return plan.points[lo-1];
+ if(near){
+  const p=points[near-1];
+  if(source.startsWith(old.slice(0,p.offset))){
+   if(near===hi||points[near].index>=length)return p;
+   const end=points[near].offset;
+   if(!source.startsWith(old.slice(p.offset,end),p.offset))return p;
+   lo=near+1;verified=end;
+  }else hi=near-1;
+ }else{
+  // An early edit is common when revising a heading. Only compare the
+  // first checkpoint before considering any part of a long document.
+  const first=points[0];
+  if(first.index>=length||!source.startsWith(old.slice(0,first.offset)))return;
+  lo=1;verified=first.offset;
+ }
+ // Never rescan the prefix already proved by a successful probe.
+ while(lo<hi){
+  const mid=(lo+hi)>>1,p=points[mid];
+  if(p.index<length&&source.startsWith(old.slice(verified,p.offset),verified)){
+   lo=mid+1;verified=p.offset;
+  }else hi=mid;
+ }
+ return points[lo-1];
 }
 // The cursor offset is not part of a paragraph's geometry. Keep only small
 // corrections outside the initial table, refreshing their order on every hit.
 function letterHeight(measure,known,prior,s,primed){
- const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
+ const paragraph=s.startsWith('<div data-offset='),key=northLayout.metricKey(paragraph?s.slice(s.indexOf('class=')):s);
  let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
  // A batch measured on this render is a miss on its first use. Count a
  // genuine second use of the same geometry as a hit, like single reads.
@@ -731,7 +771,7 @@ function render(target,m){
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
- const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
+ const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source,Infinity,$('body').selectionEnd):null;
  const plainKey=plainLetterKey(draft);
  const unchangedBlocks=target==='body'&&plainKey&&bodyPlan?.plainKey===plainKey&&sameBlockLayout(bodyPlan.blockLayout);
  if(unchangedBlocks){
@@ -820,7 +860,7 @@ function render(target,m){
    if(isH||(whole&&h+reserve<=room&&h<=74)){next(reserve&&!isH?'SIGN':'PAGE',h,reserve);put(chunk,h);return}
    if(!positions)split();
    const remaining=positions.count-index;
-   if(room-used<70){next('PAGE',h,reserve);continue}
+   if(used&&room-used<70){next('PAGE',h,reserve);continue}
    const max=Math.min(remaining,1200);
    const probe=northLayout.prefixProbe(prefix,size);
    probe.seed(max,chunk,h);
@@ -829,10 +869,12 @@ function render(target,m){
    a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(northLayout.rules.letter.body.line),
     (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0);
    if(!a&&used){next('SPLIT',h,reserve);continue}
-   if(!a){put(chunk,h);return}
+   // A single oversize glyph must not discard the rest of a chunked draft.
+   if(!a)a=1;
    const chosen=probe.at(a);put(chosen.html,chosen.height);
    const length=positions.at(index+a)-positions.at(index);
-   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
+   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;
+   if(index<positions.count)next('SPLIT',h,reserve);
   }
  }
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
