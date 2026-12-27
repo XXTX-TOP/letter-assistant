@@ -91,6 +91,10 @@ class MacPolicy(unittest.TestCase):
                         continue
                     if 'runner=letter-mac-arm64-isolated' in job:
                         continue  # plan runs on Linux and emits only a fixed label
+                    if file.name == 'mac-performance-pair.yml' and '    steps: &pair_steps' in job:
+                        # Dedicated per-run labels must never share the generic guest queue.
+                        self.check_performance_pair(source, job)
+                        continue
                     before, steps = job.split('    steps:\n', 1)
                     if 'fromJSON(needs.route.outputs.runner)' not in before:
                         self.assertIn('["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]', before)
@@ -102,6 +106,34 @@ class MacPolicy(unittest.TestCase):
                     self.assertIn('VirtualMac*', first)
                     self.assertIn('LETTER_MAC_ISOLATED=1', first)
                     self.assertNotIn('uses:', first)
+
+    def check_performance_pair(self, source, job):
+        parts = dict(re.findall(r'(?ms)^  (unit|vm02|vm01|verify):\n(.*?)(?=^  [a-zA-Z0-9_-]+:|\Z)', source))
+        self.assertEqual(set(parts), {'unit', 'vm01', 'vm02', 'verify'})
+        for term in ("github.repository_id == '1494600358'", "github.actor_id == '69441812'",
+                     "github.event.pull_request.head.repo.id == 1494600358", "github.workflow_sha == github.sha",
+                     "github.event.pull_request.user.id == 69441812", "github.run_attempt == 1"):
+            self.assertIn(term, parts['unit'].split('    steps:')[0])
+        self.assertNotIn('pull_request_target', source)
+        self.assertIn('    needs: unit', parts['vm02'])
+        self.assertIn('    needs: [unit, vm02]', parts['vm01'])
+        self.assertIn('    steps: *pair_steps', parts['vm01'])
+        for name, route in [('vm01', 'letter-mac-arm64-reviewed-pr, "letter-pr-run-@-vm01"'),
+                            ('vm02', 'letter-reviewed-perf-vm02, "letter-perf-run-@-vm02"')]:
+            before = parts[name].split('    steps:')[0]
+            self.assertIn("needs.unit.result == 'success'", before)
+            self.assertIn("github.run_attempt == 1", before)
+            self.assertEqual(re.findall(r'(?m)^    runs-on: (.+)$', before),
+                             ['[' + route.replace('@', '$'+'{{ github.run_id }}') + ']'])
+        first = job.split('    steps: &pair_steps\n', 1)[1].split('\n      - ', 1)[0]
+        for term in ('self-hosted:macOS:ARM64','VirtualMac*','LETTER_MAC_ISOLATED=1',
+                     'vm02:letter-mac-arm64-isolated-perf-2','vm01:letter-mac-arm64-isolated-pr-1'):
+            self.assertIn(term, first)
+        self.assertNotIn('uses:', first)
+
+    def test_dual_vm_routes_are_separate(self):
+        source = (WORKFLOWS / 'mac-performance-pair.yml').read_text()
+        self.check_performance_pair(source, source)
 
     def test_dependency_cache_runner_not_delegated(self):
         file = WORKFLOWS / 'dependency-cache-platform.yml'

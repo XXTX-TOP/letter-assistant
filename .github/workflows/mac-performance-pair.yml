@@ -60,6 +60,7 @@ jobs:
           esac
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           test "$(uname -m)" = arm64
+          echo LETTER_MAC_ISOLATED=1 >> "$GITHUB_ENV"
           test ! -e "$RUNNER_TEMP/pair-$GITHUB_JOB"
           test ! -L "$RUNNER_TEMP/pair-$GITHUB_JOB"
       - &console
