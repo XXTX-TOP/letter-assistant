@@ -40,8 +40,9 @@
   if(!title){
    // A one-character slot must not trump a recognised longer noun.
    // Keep richer contextual actions when the user has started a request.
-   if(!result.fromSlot||prefix.length>120)return result;
+   if(!(result.fromSlot||result.rootTie)||prefix.length>120)return result;
    const noun=nativeOptions(field,prefix,room);
+   if(result.rootTie)return noun?.alternatives?noun:result;
    if(noun?.suffix?.length===1&&noun.suffix!==result.suffix)return noun;
    return result;
   }
@@ -267,8 +268,10 @@
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
-  if(writing){show(s,writing.suffix,'context',writing.alternatives);return}
-  const decision=resolveCandidate(s.kind,s.prefix);
+  const decision=(!writing||writing.rootTie||writing.fromSlot)?resolveCandidate(s.kind,s.prefix):null;
+  const preferShort=writing?.fromSlot&&decision?.suffix?.length===1&&decision.suffix!==writing.suffix;
+  const preferChoices=writing?.rootTie&&['choices','shared'].includes(decision?.type);
+  if(writing&&!preferShort&&!preferChoices){show(s,writing.suffix,'context',writing.alternatives);return}
   // Same-line completions are local short words only. An existing
   // continuation is never removed or replaced to accept a candidate.
   if(s.middle){
@@ -373,7 +376,6 @@
      // sentence boundary to drop a negative instruction or a closed issue.
      const left=value.slice(Math.max(0,pos-240),pos);
      if(/[\u200b-\u200f\u2060\ufeff]/u.test(left))return;
-     if(prefix!==line&&/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|未安排|未要求|未计划|未发现|未见|未检出|无异常|无故障|无隐患|已(?:经)?(?:完成|销项|闭环|办结|解决|修复|恢复正常)/u.test(left.replace(/\s+/gu,'')))return;
      const context=semanticContext(kind,prefix,value,pos);
      if(!context||!valid())return;
      if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;

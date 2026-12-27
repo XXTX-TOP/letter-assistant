@@ -311,6 +311,9 @@ const letterContextCompletion=(()=>{
  }
 
  const grammaticalTails=[
+  // A compound following an inspection verb outranks a distant one-Han
+  // slot (现场 … 排查), even for locations outside the title catalogue.
+  [/(?:检查|核查|排查|复查|巡查|核对|检修|维修|改造|设计|安装|检测|疏通|维护)给排$/u,'水'],
   [/(?:形成|制定|研究|明确|提出|提供|完善|补充|说明|编制|编写|具体|反馈|施工|维修|改善|处理|处置|优化|整改|改造|实施|调整|活动|申报)方$/u,'案'],
   [/(?:依次|分别|整理|相关|证明|会议|合同|竣工|报验|档案|技术|机房|施工|申报|移交|书面|原始|项目|完整|申请|影像)资$/u,'料'],
   [/(?:服务|办理|开放|出入|作业|通行|施工|运行|检修|停用|调整|预约|维修|具体|供水|安排|进场|清运)时$/u,'间 段'],
@@ -432,10 +435,14 @@ const letterContextCompletion=(()=>{
   }
   if(ending&&!/的$/u.test(best.term))options.push(best.suffix+'的'+ending);
   for(const i of items)options.push(i.suffix);
-  return ranked(options,room);
+  const result=ranked(options,room);
+  // Equal scores at a complete noun are not evidence of a preferred tail.
+  if(!title&&result&&clause.endsWith(best.root)&&items[1]?.score===best.score)
+   return {...result,rootTie:true};
+  return result;
  }
- const safety=/姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|负责人姓名|业主姓名|住户姓名|申报人|登记人|受理人|申请人|签名|签署人|收件地址|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
- const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
+ const safety=/开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|负责人姓名|业主姓名|住户姓名|申报人|登记人|受理人|申请人|签名|签署人|收件地址|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|审批结果|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
+ const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
  const finished=/(?:已经|已|均已)(?:闭环|整改完成|修复|排除|解除|修好|恢复供水|恢复供电|恢复使用|办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
  const compact=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
  const allowed=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
@@ -737,20 +744,39 @@ const letterContextCompletion=(()=>{
   const previous=compact(value).slice(0,clause? -clause.length:undefined).split(/[。！？；]/u).slice(-4)
     .filter(t=>!safety.test(t)&&!deny.test(t)&&!finished.test(t)).join('。');
   const hint=compact(heading.slice(0,180));
-  const safeHeading=safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint;
+  // An explicit stop in the nearest statement invalidates *all*
+  // inherited hints. A fresh, concrete object can still start a new topic.
+  const lastStatement=compact(value.replace(/[\r\n]+/gu,'。')).slice(0,clause? -clause.length:undefined)
+    .split(/[。；！？]/u).filter(Boolean).at(-1)||'';
+  const blocked=deny.test(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
+  const safeHeading=blocked||safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint;
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
   if(title){
    if(!allowed.test(line)||letterTitleContinuation.finished(line))return null;
    // “关于 … 的通知” and a standalone “… 调整通知” have different
    // connectors. A loose 通 in the first frame can be part of a noun.
-   if(notice.test(kind)&&/^关于.*[^的]通$/u.test(line))return null;
    const forms=letterTitleContinuation.suggest({left:value,kind,room});
+   if(notice.test(kind)&&/^关于.*[^的]通$/u.test(line)){
+    // Explicit events allow the shorter title without 的. Do not guess
+    // between 通道 and 通知 for a bare technical noun.
+    if(/^(?:通知|对外通知|会议通知|通告)$/u.test(kind)&&
+       /(?:调整|变更|改期|延期|开放|停用|启用|停水|停电|放假|活动|会议|演练|培训|报名|征集|搬迁|检修)通$/u.test(line))
+     return ranked(forms,room);
+    return null;
+   }
+   // An unfinished object should win over a generic document ending.
+   const slots=letterTitleSlots.suggest({left:value,kind,room,heading:safeHeading});
+   if(slots.length){
+    const lexical=words();
+    if(lexical?.suffix?.length===1&&!forms.includes(lexical.suffix))return lexical;
+    return ranked(slots,room);
+   }
    if(forms.length){
     const lexical=words();
     // Finish an unfinished word before offering a whole title ending.
     const options=lexical?.alternatives??(lexical?[lexical.suffix]:[]);
     if(!/(?:的|通|请|台|总|报|公)$/u.test(line)&&options.length&&
-       forms[0].startsWith('的'))return ranked([...options,...forms],room);
+       forms[0].startsWith('的'))return options[0].length===1?lexical:ranked([...options,...forms],room);
     return ranked([...forms,...options],room);
    }
    if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words();
@@ -763,7 +789,7 @@ const letterContextCompletion=(()=>{
   if(clause&&!allowed.test(clause))return null;
   // A new word can refer back to a term even if only the first Han is
   // committed. Stop at a private, closed, or negated statement.
-  if(clause&&(previous||hint)){
+  if(clause&&!blocked&&(previous||safeHeading)){
    const safe=[];
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[。；！？]/u).reverse()){
     if(!part)continue;
@@ -785,11 +811,11 @@ const letterContextCompletion=(()=>{
   // for a complete clause, never as a second way to choose the same item.
   const present=choices=>ranked(choices.map(x=>clause.length>=4&&!lead.test(clause)&&x.length<=8?
     x.replace(/。$/u,''):x),room);
-  const match=choose(value,heading.slice(0,180));
-  const connected=match===false?[]:relatedActions(value,clause,hint);
+  const match=choose(value,safeHeading);
+  const connected=match===false?[]:relatedActions(value,clause,safeHeading);
   const explicit=verbObjects(clause,connected,room);
   if(explicit)return explicit;
-  const followThrough=situation(value,hint,kind,clause,match);
+  const followThrough=situation(value,safeHeading,kind,clause,match);
   if(followThrough.length)return ranked(followThrough,room);
   if(!clause&&/(?:观察|发现|看到|显示|反馈如下|主要包括|结果为|核实为)[，：]$/u.test(line))return null;
   if(match&&notice.test(kind)&&/^(?:还|敬|烦)?请/u.test(clause)){
