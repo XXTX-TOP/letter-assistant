@@ -60,11 +60,60 @@ const northLayout=(()=>{
   return {count:index.length-1,at:i=>index[i]};
  }
  function identity(i){return i}
+ // One probe per page fragment. Reuse both formatted markup and measured
+ // height during the fit, widow and punctuation passes. Never share across
+ // offsets, font changes, pages, documents or preview/print switches.
+ function prefixProbe(format,measure){
+  const seen=new Map();
+  function at(n){
+   let row=seen.get(n);
+   if(!row){
+    const html=format(n);
+    row={html,height:measure(html)};
+    seen.set(n,row);
+   }
+   return row;
+  }
+  function fit(max,room){
+   let lo=0,hi=max;
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(at(mid).height<=room)lo=mid;else hi=mid-1;
+   }
+   return lo;
+  }
+  return {at,fit,seed:(n,html,height)=>seen.set(n,{html,height})};
+ }
+ // Cut only at scalar boundaries. Heights are CSS pixels, offsets UTF-16.
+ // Measure the continuation without the first-line indent or end spacing.
+ // Bound the extra work for very long paragraphs. A long suffix is left
+ // intact rather than building the rest of the document on every page.
+ function pageCut(text,pos,index,n,probe,line,tailHeight,withSignature=false,fullHeight=0){
+  const remaining=pos.count-index;
+  if(!n||!(line>0))return n;
+  const shorter=limit=>probe.fit(limit,probe.at(limit).height-line/2);
+  if(n===remaining&&withSignature){
+   const cut=shorter(n);
+   if(cut)n=cut;
+  }
+  // A known whole box with several lines left needs no suffix read.
+  if(n<remaining&&remaining-n<=256&&fullHeight-probe.at(n).height<2.5*line){
+   const start=pos.at(index+n);
+   if(tailHeight(start,start-pos.at(index))<=line+0.5){
+    const cut=shorter(n);
+    // Prefer a single continuation line to leaving only one line here.
+    if(cut&&probe.at(cut).height>=line*1.5)n=cut;
+   }
+  }
+  while(n>1&&n<remaining&&(/[，。！？、）】；：”’》」』]/.test(text[pos.at(index+n)])||
+    /[（【“‘《「『]/.test(text[pos.at(index+n-1)])))n--;
+  return n;
+ }
  // Count Unicode characters without allocating an array for every glyph.
  // The editor measures ranges in UTF-16, but displays one unit per scalar.
  function characters(s){
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
  }
- return Object.freeze({units,profiles,apply,page,title,positions,cursor,characters,rules});
+ return Object.freeze({units,profiles,apply,page,title,positions,cursor,prefixProbe,pageCut,characters,rules});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

@@ -125,11 +125,13 @@ const projectPreview=(()=>{
  }
  function render(m,target){
   personalFonts.apply(m);
+  syncMetrics();
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
   const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
-  const pp=[[]],nextHeights=new Map(),issues=[];
+  let pp=[[]];
+  const nextHeights=new Map(),issues=[];
   let used=0;
   const geometryKey=s=>s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
   function size(s,key=geometryKey(s)){
@@ -163,17 +165,16 @@ const projectPreview=(()=>{
     if(used&&room-used<line*2)next();
     const max=Math.min(count-index,2000);
     const at=n=>paragraph(b,b.text.slice(positions.at(index),positions.at(index+n)),offset,index!==0,index+n===count);
-    if(index+max===count&&size(at(max))<=room-used){put(at(max));return}
-    let lo=0,hi=max;
-    while(lo<hi){
-     const n=Math.ceil((lo+hi)/2);
-     if(size(at(n))<=room-used)lo=n;else hi=n-1;
-    }
+    const probe=northLayout.prefixProbe(at,size);
+    const emit=n=>{const row=probe.at(n);put(row.html,row.height)};
+    if(index+max===count&&probe.at(max).height<=room-used){emit(max);return}
+    let lo=probe.fit(max,room-used);
     if(!lo&&used){next();continue}
-    if(!lo){put(at(max));return}
-    if(count-index-lo<15&&lo>40)lo-=Math.min(28,Math.floor(lo/2));
-    while(lo>1&&(/[，。！？、）”》；：]/.test(b.text[positions.at(index+lo)])||/[（“《]/.test(b.text[positions.at(index+lo-1)])))lo--;
-    const s=at(lo);put(s);offset+=positions.at(index+lo)-positions.at(index);index+=lo;next();
+    if(!lo){emit(max);return}
+    lo=northLayout.pageCut(b.text,positions,index,lo,probe,line,
+     (at,shift)=>size(paragraph(b,b.text.slice(at),offset+shift,true,false)),false,
+     index+max===count?probe.at(max).height-(b.after||0)*px:0);
+    emit(lo);offset+=positions.at(index+lo)-positions.at(index);index+=lo;next();
    }
   }
   const paragraphs=[];
@@ -190,7 +191,10 @@ const projectPreview=(()=>{
      // Only primitive inputs. Rich runs, lists and font-dependent tracking
      // always use the formatter. Never cache the whole draft or a logo URL.
      const save=notice&&!b.reportSpacing&&Object.values(b).every(v=>typeof v!=='object');
-     row={html,key:geometryKey(html),snapshot:save?{...b}:null};
+     // Ignore only the generated outer ink color. Inner runs and all
+     // font, size, tracking and spacing attributes remain in the key.
+     const key=geometryKey(html).replace(/^(<div class="docP[^>]*?;line-height:[\d.]+pt;color:)#[\da-fA-F]{6};/,'$1;');
+     row={html,key,snapshot:save?{...b}:null};
     }
     paragraphs[i]=row;
     if(add)add(row.key,row.html);
@@ -199,7 +203,31 @@ const projectPreview=(()=>{
    else collect(null);
   }
   const measured=(b,i)=>paragraphs[i]?size(paragraphs[i].html,paragraphs[i].key):size(single(b));
-  m.items.forEach((b,i)=>{
+  // A notice made of unbroken paragraphs has exactly one slot per row.
+  // Reuse placement only when every measured height and keep rule matches.
+  // Do not keep earlier drafts, or mutate an old page before validation.
+  const policy=b=>b.line+'|'+((b.pageBefore?1:0)|(b.keep?2:0)|(b.together?4:0)|(b.flow?8:0));
+  let rules=notice&&m.items.length?m.items.map(policy):null;
+  function reusePages(){
+   if(!rules||!prior?.rules||prior.room!==room||rules.length!==prior.rules.length)return false;
+   const pages=prior.pages.slice();
+   let i=0;
+   for(let page=0;page<pages.length;page++){
+    const old=prior.pages[page];
+    for(let slot=0;slot<old.length;slot++,i++){
+     const row=paragraphs[i],before=prior.paragraphs[i];
+     if(!row||!before||rules[i]!==prior.rules[i]||
+        size(row.html,row.key)!==heights.get(before.key))return false;
+     if(row.html!==old[slot]){
+      if(pages[page]===old)pages[page]=old.slice();
+      pages[page][slot]=row.html;
+     }
+    }
+   }
+   if(i!==rules.length)return false;
+   pp=pages;return true;
+  }
+  if(!reusePages())m.items.forEach((b,i)=>{
    if(b.pageBefore)next();
    if(b.type==='grid'){grid(b);return}
    const html=paragraphs[i]?.html??single(b),h=size(html,paragraphs[i]?.key);
@@ -211,13 +239,13 @@ const projectPreview=(()=>{
      after.type==='p'&&!after.together?Math.min(measured(after,j),after.line*px*2):measured(after,j);
    }
    if(used&&h+reserve<=room&&used+h+reserve>room&&(!b.flow||b.keep||b.together||h<=b.line*px*2.25))next();
-   if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room)split(b);
+   if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room){rules=null;split(b)}
    else put(html,h);
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
   measure.replaceChildren();heights=nextHeights;
   updateSheets(pp,m,px,0,prior?.pages);
-  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
+  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp,room,rules:issues.length?null:rules});
   zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
   return issues;
  }

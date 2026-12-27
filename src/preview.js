@@ -307,13 +307,17 @@ async function makeThumbnail(job){
    const ratio=1152/Math.max(w,h);
    const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
    const image=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'});
+   let canvas;
    try{
-    if(!liveThumbnail(job))return;
-    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-    canvas.getContext('2d').drawImage(image,0,0,width,height);
+    try{
+     if(!liveThumbnail(job))return;
+     canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+     canvas.getContext('2d').drawImage(image,0,0,width,height);
+    }finally{image.close()}
+    // The canvas owns its pixels now. Release the decoder before encoding.
     blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
-    canvas.width=canvas.height=1;backend='bitmap';
-   }finally{image.close()}
+    backend='bitmap';
+   }finally{if(canvas)canvas.width=canvas.height=1}
   }
   const entry=photoSources.get(url);
   if(!blob?.size||!entry?.refs||!liveThumbnail(job)||entry.small)return;
@@ -399,6 +403,19 @@ function previewBlock(b,geo,marks){
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
 function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+// A font can load between two keystrokes, before loadingdone is delivered.
+// Discard the old height map AND pagination checkpoints before either fast path.
+let metricContext;
+function syncMetrics(){
+ const faces=document.fonts,ratio=globalThis.devicePixelRatio||1;
+ const print=document.body.classList.contains('pdfCapture');
+ if(!metricContext||faces?.status==='loading'||metricContext.faces!==faces||
+    metricContext.ready!==faces?.ready||metricContext.status!==faces?.status||
+    metricContext.count!==faces?.size||metricContext.ratio!==ratio||metricContext.print!==print){
+  resetMetrics();
+  metricContext={faces,ready:faces?.ready,status:faces?.status,count:faces?.size,ratio,print};
+ }
+}
 // Measure independent single-root paragraphs in bounded groups. Reading the
 // first box flushes the group's layout. No height is estimated, and headings,
 // tables, pictures and page breaks are still placed by the ordinary paginator.
@@ -421,6 +438,7 @@ function measureParagraphs(measure,known,collect){
  finish();
 }
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
+const noticeFrames=new WeakMap();
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
 // the whole page (including its original wrapper and footer) before writing
@@ -520,10 +538,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   }
   const parts=pp[i];
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
-  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   const changedHeader=noticeHeaders.get(frame)!==stationery;
+  // Only immutable notice pages have stable identity. The stationery
+  // includes the page dimensions, and the footer includes page numbering.
+  if(stationery){
+   const cached=noticeFrames.get(frame);
+   if(!changedHeader&&cached?.parts===parts&&cached.footer===footer)continue;
+  }
+  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   if(i>=until&&!changedHeader){
    const nodes=frameCursors.get(frame);
    if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
@@ -548,6 +572,8 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    }
    frameMarkup.set(frame,markup);
   }
+  if(stationery)noticeFrames.set(frame,{parts,footer});
+  else if(changedHeader)noticeFrames.delete(frame);
  }
  if(added)root.appendChild(added);
 }
@@ -701,6 +727,7 @@ function editPlainLine(plan,point,source){
 }
 function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
+ syncMetrics();
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
@@ -794,18 +821,17 @@ function render(target,m){
    if(!positions)split();
    const remaining=positions.count-index;
    if(room-used<70){next('PAGE',h,reserve);continue}
-   let a=0,b=Math.min(remaining,1200);
-   while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}a=Math.max(0,a-32)}
-   if(a>0&&a<remaining){
-    let lo=0,hi=a,h0=size(prefix(a));
-    while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
-    if(remaining-a<19&&lo>1)a=lo-1;
-    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
-   }
+   const max=Math.min(remaining,1200);
+   const probe=northLayout.prefixProbe(prefix,size);
+   probe.seed(max,chunk,h);
+   let a=probe.fit(max,room-used);
+   if(a===remaining&&reserve&&h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}
+   a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(northLayout.rules.letter.body.line),
+    (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0);
    if(!a&&used){next('SPLIT',h,reserve);continue}
    if(!a){put(chunk,h);return}
-   put(prefix(a));const length=positions.at(index+a)-positions.at(index);
+   const chosen=probe.at(a);put(chosen.html,chosen.height);
+   const length=positions.at(index+a)-positions.at(index);
    if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
   }
  }
