@@ -231,15 +231,33 @@ const letterCompletionPolicy=(()=>{
   }
   return null;
  }
+ // Accept only known engineering scope before a new inspection clause.
+ // In particular, unknown names and result labels must not enter this path.
+ const inspectionScope=/电梯|设备|底坑|井道|积水|集水井|排水|渗漏|堵漏|消防|联动|试验|调试|维保|保养|维修|检修|工程|施工|整改|移交|计划|方案|清单|进度|汇报|资料|记录/gu;
  function resolveInline(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120||privateField(line))return null;
-  // A negative instruction may itself be a reviewed warning. Require a
-  // match covering the entire input, never an unrelated word at its tail.
+  // Both reviewed phrase indexes can contain warnings. Require a whole
+  // prefix and the same unique winner as the shared dictionary resolver.
   if(restrictedLine(line)){
+   if(line.length<4)return null;
    const warning=index().findMatch(kind,line);
-   if(line.length<4||warning?.matchedLength!==line.length)return null;
-   const exact=resolve(kind,line);
-   return exact?.source==='dictionary'&&exact.suffix===warning.suffix?exact:null;
+   const original=letterOriginalOfficeCompletion.matchPhrase(kind,line);
+   const expected=warning?.matchedLength===line.length?warning.suffix:
+    original?.matchedLength===line.length&&original.decision.type==='unique'?original.decision.suffix:null;
+   if(expected){
+    const exact=resolve(kind,line);
+    return exact?.source==='dictionary'&&exact.suffix===expected?exact:null;
+   }
+   // A deferred or excluded topic can precede a separate, affirmative
+   // inspection. Keep the whole line for privacy and negative-cue ranking.
+   // Only a reviewed double anchor may finish; never a sentence or single Han.
+   const check=line.match(/^(?:本次|目前|尚|暂)?(?:不涉及|未安排|暂缓|未计划|不再实施)([\u3400-\u9fff]{2,32})[，；。](?:核查|检查|复查|排查|核实)(?:电梯|消防|排水|渗漏|工程|整改)$/u);
+   if(!check||check[1].replace(inspectionScope,''))return null;
+   const words=letterProfessionalWordCandidates.find(kind,line);
+   if(!words.length)return null;
+   const neutral=index().findShort(kind,line)||words[0];
+   const result=resolve(kind,line);
+   return result?.suffix===neutral&&(result.source==='dictionary'||result.source==='word')?result:null;
   }
   // A bare instruction to inspect the site doesn't identify a task. Preserve
   // existing topic ranking when the author has actually supplied context.
