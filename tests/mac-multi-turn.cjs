@@ -96,3 +96,26 @@ test('fire-water equipment needs an actual leak clue and retrieval stops only at
  first('请及时调取消防水泵运行记录。\n请核对','消防水泵运行记录');
  first('档案里有消防水泵运行记录表。\n请调取消防水泵运行记录','表');
 });
+
+test('construction recipients do not create a service ticket across word boundaries',()=>{
+ first('外墙渗水，请施工单位尽快','排查渗漏原因。');
+ first('地下室外墙有渗水痕迹，请施工单位尽快排','查渗漏原因。');
+ first('电梯运行异响，请施工单位尽快','安排电梯维保人员到场检查。');
+ first('收到维修工单，请贵单位','核实业主反映的问题。');
+});
+
+test('open verb tails rely on the nearest safe clause and keep specific menus intact',()=>{
+ const rain='屋面防水层起鼓，顶楼住户反映雨后漏水。请贵司尽快查';
+ assert.ok(first(rain,'明渗漏原因').includes('找漏水点'));
+ first(rain,'明',{room:1});
+ first('本季度预算执行进度偏慢。请各部门认真分','析预算执行偏差');
+ first('项目会议材料已汇总，请办公室及时印','发会议材料');
+ first('请维保单位按期保养电梯。请各位业主乘梯时注','意');
+ first('请维保单位按期保养电梯。请各位业主乘梯时注意','安全');
+ assert.ok(first('请相关单位做好现场','管理').includes('安全防护'));
+ assert.deepEqual(first('请做好施工现场',''),['协调','围护']);
+ for(const text of ['屋面漏水。会议改期。请贵司尽快查','屋面漏水。另请办公室尽快查'])
+  assert.ok(!query(text).options.some(x=>/漏|渗/u.test(x)));
+ for(const text of ['请勿尽快查','请勿认真分','请不要尽快查'])
+  assert.deepEqual(query(text).options,[]);
+});

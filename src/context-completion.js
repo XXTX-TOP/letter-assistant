@@ -56,7 +56,7 @@ const letterContextCompletion=(()=>{
    '完善现场安全防护措施','核查施工现场管理情况','明确施工计划及安全措施','请避开施工区域，注意通行安全。'],
   [/降雨|暴雨|汛期|防汛|台风|强风|降雪|冰冻|大风|恶劣天气/,
    '开展重点部位巡查','排查应急物资及设施情况','明确应急值守和处置安排','请关注天气变化，注意出行安全。'],
-  [/投诉|业主反映|住户反映|客户反映|居民反映|业主反馈|居民诉求|工单|回访/,
+  [/投诉|业主反映|住户反映|客户反映|居民反映|业主反馈|居民诉求|工单(?!位)|回访/,
    '核实业主反映的问题','安排人员现场了解情况','反馈处理进展及回访安排','如有疑问，请及时与我们联系。'],
   [/会议|参会|议题|例会|会商|协调会|研讨|座谈|讨论|议程/,
    '确认参会人员','提前准备会议材料','反馈参会人员名单','请提前做好参会准备，按时参加会议。'],
@@ -311,6 +311,16 @@ const letterContextCompletion=(()=>{
   return ranked(fits.filter(x=>x.n===fits[0].n).map(x=>x.suffix),room);
  }
 
+ // Offer a short verb or object only after the specific contextual and
+ // lexical choices have been exhausted. Do not displace an existing menu.
+ const openTails=[
+  [/(?:尽快|及时|立即|协助|进一步)查$/u,'明 找 看 验 收',/渗水|渗漏|漏水/u,'明渗漏原因 找漏水点'],
+  [/(?:认真|深入|仔细|全面)分$/u,'析 类',/预算执行/u,'析预算执行偏差 析原因'],
+  [/(?:办公室|秘书处|综合部)(?:及时|尽快|统一|负责|集中)?印$/u,'发 制 刷',/会议材料/u,'发会议材料 制会议材料'],
+  [/(?:乘梯|乘坐电梯)(?:时|期间|过程中)注$/u,'意'],
+  [/(?:乘梯|乘坐电梯)(?:时|期间|过程中)注意$/u,'安全'],
+  [/做好(?:施工|作业)?现场$/u,'管理 安全防护 清理 秩序维护'],
+ ];
  const grammaticalTails=[
   // A compound following an inspection verb outranks a distant one-Han
   // slot (现场 … 排查), even for locations outside the title catalogue.
@@ -1021,7 +1031,18 @@ const letterContextCompletion=(()=>{
    const another=clause===sentence?[]:convention(kind,clause);
    if(another.length)return present(another);
    const next=match||connected.length?predict(true):[];
-   return next.length?extend(next):words();
+   if(next.length)return extend(next);
+   const known=words();
+   if(known||blocked||truncated)return known;
+   // Expand only from the immediately preceding clause. Keep the short
+   // endings available, including when a longer choice would not fit.
+   for(const [pattern,short,cue,long] of openTails){
+    if(!pattern.test(clause))continue;
+    const specific=cue?.test(recent.at(-1)||'')&&!notice.test(kind)&&
+     !/(?:业主|住户|居民|另请|另外|转而|另行)/u.test(clause);
+    return ranked((specific?long+' '+short:short).split(' '),room);
+   }
+   return null;
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
