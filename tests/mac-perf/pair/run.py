@@ -89,7 +89,7 @@ def plan(role, smoke):
 def safe_failure(error):
     # Never forward exception text from the OS, a document, or a JS exception.
     reason = str(error)
-    if re.fullmatch(r"PreviewProbe (?:exit -?[0-9]{1,3}|timeout|report missing|did not complete|incomplete resource counters|launch, sampling or output error)", reason):
+    if re.fullmatch(r"PreviewProbe (?:check [0-9]{1,2} (?:setup|1p|10p|50p|100p)|exit -?[0-9]{1,3}|timeout|report missing|did not complete|incomplete resource counters|launch, sampling or output error)", reason):
         return reason
     return type(error).__name__
 

@@ -72,12 +72,17 @@ jobs:
         run: |
           /usr/bin/swift - <<'SWIFT'
           import Cocoa
-          guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
-                session[kCGSessionOnConsoleKey as String] as? Bool == true,
-                session[kCGSessionLoginDoneKey as String] as? Bool == true,
-                (session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid(),
-                session["CGSSessionScreenIsLocked"] as? Bool != true,
-                CGDisplayIsAsleep(CGMainDisplayID()) == 0 else { exit(1) }
+          func require(_ ok: Bool, _ message: String) {
+              if !ok { print("Console unavailable", message); exit(1) }
+          }
+          guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+              print("Console unavailable in runner session"); exit(1)
+          }
+          require(session[kCGSessionOnConsoleKey as String] as? Bool == true, "not foreground")
+          require(session[kCGSessionLoginDoneKey as String] as? Bool == true, "login pending")
+          require((session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid(), "other user")
+          require(session["CGSSessionScreenIsLocked"] as? Bool != true, "locked")
+          require(CGDisplayIsAsleep(CGMainDisplayID()) == 0 && CGDisplayIsActive(CGMainDisplayID()) != 0, "display inactive")
           SWIFT
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -99,7 +104,7 @@ jobs:
           set -euo pipefail
           umask 077
           bash tests/mac-ci-runtime.sh
-          python3 -IB tests/mac-perf/pair/run.py --base "$GITHUB_WORKSPACE/base" \
+          /usr/bin/caffeinate -di python3 -IB tests/mac-perf/pair/run.py --base "$GITHUB_WORKSPACE/base" \
             --role "$GITHUB_JOB" --out "$RUNNER_TEMP/pair-$GITHUB_JOB"
       - name: Preserve sanitized measurements, including regressions
         if: "!cancelled() && (steps.measure.outcome == 'success' || steps.measure.outcome == 'failure')"

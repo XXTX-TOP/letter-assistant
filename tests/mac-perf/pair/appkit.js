@@ -3,6 +3,7 @@
 // the first rAF callback after the matching DOM mutation, not a display scan.
 const driver=window.webkit?.messageHandlers?.fixtureInput;
 let stage='setup';
+try {
 function check(ok,reason){if(!ok)throw Error(stage+' '+reason)}
 check(hosted&&driver,'missing isolated AppKit responder');
 const {pages:targets,samples,warmup,burst}=pairConfig;
@@ -203,3 +204,15 @@ for(const pages of targets){
  }
 }
 return JSON.stringify(report);
+
+} catch (error) {
+ // Map only the built-in checks to numbers. Never forward arbitrary JS errors.
+ const checks=['missing isolated AppKit responder','invalid pair configuration',
+  'fixture too long','cannot reach exact page count','initial layout','missing anchor',
+  'focus or draft changed','input or caret drift','marked text leaked or session missing',
+  'missing trusted input','missing preview','confirmation preceded dispatch','composition lifecycle',
+  'burst event count','page or row drift','composition order','autosave timeout','draft readback',
+  'preview text or offset drift','full layout mismatch','physical page count changed'];
+ const id=checks.findIndex(key=>error?.message===stage+' '+key)+1;
+ return JSON.stringify({failure:true,checkId:id,stage:stage.split(' ')[0]});
+}

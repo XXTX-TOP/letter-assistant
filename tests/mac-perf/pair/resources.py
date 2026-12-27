@@ -81,6 +81,10 @@ def _metrics(path, wall, sampler):
     if path.is_symlink() or not path.is_file():
         raise RuntimeError("PreviewProbe report missing")
     report = json.loads(path.read_text(encoding="utf-8"))
+    if isinstance(report, dict) and report.get("failure") is True:
+        code, stage = report.get("checkId"), report.get("stage")
+        if type(code) is int and 0 <= code <= 21 and stage in ("setup", "1p", "10p", "50p", "100p"):
+            raise RuntimeError(f"PreviewProbe check {code} {stage}")
     if (not isinstance(report, dict) or report.get("hosted") is not True
             or report.get("runnerEnvironment") != "self-hosted"
             or report.get("failure") or report.get("passed", True) is not True):
