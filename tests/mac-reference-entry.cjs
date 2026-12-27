@@ -166,3 +166,14 @@ test('a completed request does not repeat its verb via a word fallback',()=>{
  assert.equal(e.change(h+'请更新承接查验问题清')?.suffix,'单');
  noHint(e.change(h+'请更新承接查验问题清单'));
 });
+test('a single 先 or 再 belongs to the retrieval, not to a cancellation',()=>{
+ const h='档案中有消防水泵运行记录。\n';
+ for(const lead of ['请先','请再']){
+  const e=editor(h),stem=h+lead+'调取';
+  assert.equal(e.change(stem)?.suffix,'消防水泵运行记录');
+  assert.equal(e.change(stem+'消')?.suffix,'防水泵运行记录');
+  assert.equal(e.change(stem+'消防水泵')?.suffix,'运行记录');
+  noHint(e.change(stem+'消防水泵运行记录'));
+  for(const stop of ['取消','协调取消','不要调取消防'])noHint(editor(h).change(h+lead+stop));
+ }
+});

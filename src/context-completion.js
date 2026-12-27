@@ -468,7 +468,7 @@ const letterContextCompletion=(()=>{
  // Only disambiguate the retrieval verb at an action boundary. In
  // particular, 协调取消 and 空调取消 must still revoke a previous task.
  function actionsForGuard(text){
-  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|配合|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
+  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|配合|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|先|再|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
  }
  const denied=text=>deny.test(actionsForGuard(text));
  const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
