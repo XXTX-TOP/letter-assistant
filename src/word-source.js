@@ -219,7 +219,6 @@ const wordSource=(()=>{
    /(?:服务中心|项目部|管理处|办公室)\s*$/m.test(p.text())||p.text().split('\n').filter(s=>s.trim()).length>=4&&signDate.test(p.text().trim().split('\n').pop()));
   if(request)model.requestHead=requestHead(model.pkg);
   const dailyTable=tables.length===1&&dailyReport.isTitle(title)&&dailyReport.isWorkGrid(table);
-  model.dispatchCopy=!recognized&&!meeting&&!tables.length&&dispatchCopy(model,body);
   // Only read bookmarks in plain, editable notices. Existing safeguards for
   // protected content, complex parts, multiple sections and tables still apply.
   let numbered='';
@@ -238,7 +237,7 @@ const wordSource=(()=>{
     numbered=/关于(?:联合)?印发《.+》的通知$/.test(heading)?rule.kind:'通知';
    }
   }
-  const publicKind=model.dispatchCopy?dispatchNotice.kind:numbered||!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
+  const publicKind=numbered||!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
    (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;
@@ -298,6 +297,11 @@ const wordSource=(()=>{
   Object.assign(model,{tables,body,header,meta,label,salute,repeated,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
   model.purpose=identify(model);
+  // A letter may quote a complete numbered notice. Classify the outer
+  // document first so the quotation cannot also enable notice conversion.
+  model.dispatchCopy=model.purpose!=='工作联系函'&&!model.contractType&&!model.sheetKind&&
+   !meeting&&!tables.length&&model.dispatchMarker!=='LA_noticeNumber'&&dispatchCopy(model,body);
+  if(model.dispatchCopy)model.purpose=model.publicKind=dispatchNotice.kind;
  }
  async function open(file,options){
   return describe(await wordArchive.open(file,options),file);
