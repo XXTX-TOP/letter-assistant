@@ -153,13 +153,13 @@ with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True
     builder.build("arm64", target, Path(tmp))
     direct = run.call_args.args[0]
     check_sources("direct", direct)
-    assert direct[direct.index("-target")+1] == "arm64-apple-macos11.0"
+    assert direct[direct.index("-target")+1] == "arm64-apple-macos26.0"
     assert direct.count("-lsqlite3") == 1, direct
     os.environ["LETTER_SWIFT_OBJECT_CACHE"] = tmp
     with patch.object(builder, "valid", return_value=True):
         builder.build("arm64", target, Path(tmp))
     cached = run.call_args.args[0]
-    assert cached[cached.index("-target")+1] == "arm64-apple-macos11.0"
+    assert cached[cached.index("-target")+1] == "arm64-apple-macos26.0"
     assert cached.count("-lsqlite3") == 1, cached
     assert Counter(Path(arg).name for arg in cached if arg.endswith(".o")) == Counter(builder.object_names())
     _, _, compile_flags, _, _ = builder.compiler_inputs("arm64")

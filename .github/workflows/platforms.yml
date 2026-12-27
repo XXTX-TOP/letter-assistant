@@ -20,6 +20,9 @@ on:
       - 'tests/windows*'
       - 'tests/hosted-only.cjs'
       - 'tests/UpdateTest.swift'
+      - 'tests/mac-update-transition.py'
+      - 'packaging/legacy-updates-1.6.18.json'
+      - 'packaging/mac-installer.py'
       - '.github/workflows/platforms.yml'
       - '.github/actions/shared-editor/**'
       - 'tests/shared_editor.py'
@@ -148,9 +151,16 @@ jobs:
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh arm64
           else
-            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p '*-macOS-arm64-Setup.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
-            (cd dist && grep -F -- '-macOS-arm64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
-            (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
+            [[ "$TAG" =~ ^v[0-9]+[.][0-9]+[.][0-9]+$ ]]
+            package="LetterAssistant-${TAG#v}-macOS-arm64-Setup.pkg"
+            gh release download "$TAG" -p "$package" -p 'LetterAssistant-Updates.json' -p 'LetterAssistant-Mac26-Updates.json' -p 'SHA256SUMS.txt' -D dist
+            cmp packaging/legacy-updates-1.6.18.json dist/LetterAssistant-Updates.json
+            (cd dist
+             for item in "$package" LetterAssistant-Updates.json LetterAssistant-Mac26-Updates.json; do
+               expected=$(awk -v file="$item" '$2 == file {print $1}' SHA256SUMS.txt)
+               [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+               printf '%s  %s\n' "$expected" "$item" | shasum -a 256 -c -
+             done)
             python3 build.py --macos
           fi
       - uses: ./.github/actions/npm-test-cache
@@ -159,12 +169,18 @@ jobs:
           set -euo pipefail
           app=/Applications/工作联系函助手.app
           test ! -e "$app"
-          python3 packaging/mac-installer.py dist/*-macOS-arm64.pkg --verify
+          if [[ -f dist/LetterAssistant-Mac26-Updates.json ]]; then
+            python3 packaging/mac-installer.py dist/*-macOS-arm64-Setup.pkg --verify-setup
+          else
+            python3 packaging/mac-installer.py dist/*-macOS-arm64.pkg --verify
+          fi
           sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
           metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
           grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
+          grep -Eq 'minos[[:space:]]+26[.]0([.]0)?[[:space:]]*$' <<< "$metadata"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -195,11 +211,13 @@ jobs:
           bash tests/desktop.sh
           bash tests/native.sh
           bash tests/layout/proof.sh
-          swiftc -parse-as-library -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
-          if [[ -f dist/LetterAssistant-Updates.json ]]; then
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg --release
+          swiftc -parse-as-library -target arm64-apple-macos26.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
+          if [[ -f dist/LetterAssistant-Mac26-Updates.json ]]; then
+            python3 -IB tests/mac-update-transition.py --staged dist
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64-Setup.pkg --release
           else
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg
+            python3 -IB tests/mac-update-transition.py
+            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64-Setup.pkg
           fi
       - uses: actions/upload-artifact@v4
         if: always()
@@ -212,9 +230,7 @@ jobs:
         if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: apple-installer
-          path: |
-            dist/*-macOS-arm64.pkg
-            dist/*-macOS-arm64-Setup.pkg
+          path: dist/*-macOS-arm64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
   build-arm:

@@ -4,7 +4,7 @@ source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
   echo 'Native inspector needs macOS 26 or newer'
-  exit 0
+  exit 2
 fi
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-desktop.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
@@ -13,7 +13,7 @@ swiftc -parse-as-library -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}"
 "$base/PaletteQA"
 python3 build.py --macos
 python3 tests/native.py "$base" desktop
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeSpotlight.swift \
   packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \

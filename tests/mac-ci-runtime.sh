@@ -2,6 +2,7 @@
 # Guard against an accidental local launch. The workflow verifies trust before checkout.
 set -euo pipefail
 [[ "${GITHUB_ACTIONS:-}" == true && "$(uname -s)" == Darwin ]]
+[[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -ge 26 ]]
 case "${RUNNER_ENVIRONMENT:-}:${RUNNER_ARCH:-}:$(uname -m)" in
   self-hosted:ARM64:arm64)
     [[ "${GITHUB_REPOSITORY_ID:-}:${LETTER_MAC_ISOLATED:-}" == 1494600358:1 ]]

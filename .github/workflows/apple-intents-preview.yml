@@ -42,7 +42,7 @@ jobs:
           node tests/app-intents-bridge.cjs
       - name: Verify typed handoff without invoking system Shortcuts
         run: |
-          swiftc -parse-as-library -target "$(uname -m)-apple-macos13.0" -D LETTER_APP_INTENTS_PREVIEW \
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_APP_INTENTS_PREVIEW \
             packaging/NativeIntents.swift tests/AppIntentsPreviewTest.swift -o "$RUNNER_TEMP/intent-fixture"
           "$RUNNER_TEMP/intent-fixture"
       - name: Build isolated Xcode preview and require real App Intents metadata

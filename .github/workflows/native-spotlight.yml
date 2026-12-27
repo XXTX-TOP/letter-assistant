@@ -63,7 +63,7 @@ jobs:
           <key>CFBundlePackageType</key><string>APPL</string>
           </dict></plist>
           PLIST
-          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+          swiftc -parse-as-library -target "$ARCH-apple-macos26.0" -D LETTER_TEST_FIXTURES \
             packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$app/Contents/MacOS/SpotlightChecks"
           codesign --force --sign - "$app"
           codesign --verify --strict "$app"

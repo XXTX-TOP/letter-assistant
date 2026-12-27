@@ -11,6 +11,8 @@ ROOT = Path(__file__).resolve().parents[1]
 KEY = Path.home() / ".config/letter-assistant/update-ed25519.key"
 PUB = ROOT / "packaging/update-ed25519.pub"
 MANIFEST = "LetterAssistant-Updates.json"
+MAC26_MANIFEST = "LetterAssistant-Mac26-Updates.json"
+LEGACY_SHA = "8eee77ba3808c6a4eb8f2f49ba9c26a52be153e5b9b4d75d924744171e247a21"
 FIRST_ARM_ONLY_MAC = (1, 6, 19)
 APP = "com.xxtx.letter-assistant"
 
@@ -49,13 +51,33 @@ def mac_arches(version):
 
 def payload(version, dist):
     files = {}
-    for arch in mac_arches(version):
-        path = dist / f"LetterAssistant-{version}-macOS-{arch}.pkg"
+    arches = mac_arches(version)
+    modern = arches == ("arm64",)
+    suffix = "-Setup.pkg" if modern else ".pkg"
+    for arch in arches:
+        path = dist / f"LetterAssistant-{version}-macOS-{arch}{suffix}"
         if path.is_symlink() or not path.is_file() or not 1_000_000 <= path.stat().st_size <= 100_000_000:
             raise ValueError("安装包不存在或长度异常")
         files[arch] = {"bytes": path.stat().st_size, "sha256": sha256(path.read_bytes()).hexdigest()}
-    return json.dumps({"app": APP, "schema": 1, "version": version, "files": files},
-                      separators=(",", ":"), sort_keys=True).encode("ascii")
+    info = {"app": APP, "schema": 1, "version": version, "files": files}
+    if modern:
+        info.update(schema=2, minimumSystemVersion="26.0")
+    return json.dumps(info, separators=(",", ":"), sort_keys=True).encode("ascii")
+
+
+def pinned_legacy(path, public):
+    if path.is_symlink() or not path.is_file() or path.stat().st_size != 494:
+        raise ValueError("缺少历史更新原件")
+    raw = path.read_bytes()
+    if sha256(raw).hexdigest() != LEGACY_SHA:
+        raise ValueError("旧版更新清单已改变")
+    envelope = json.loads(raw)
+    contents = b64decode(envelope["payload"], validate=True)
+    public.verify(b64decode(envelope["signature"], validate=True), contents)
+    index = json.loads(contents)
+    if (index["app"], index["schema"], index["version"], set(index["files"])) != (APP, 1, "1.6.18", {"arm64", "x86_64"}):
+        raise ValueError("历史更新清单身份错误")
+    return raw
 
 
 def main():
@@ -79,7 +101,17 @@ def main():
     if args.version is not None:
         version = args.version
     data = payload(version, args.dist)
-    file = args.dist / MANIFEST
+    modern = mac_arches(version) == ("arm64",)
+    file = args.dist / (MAC26_MANIFEST if modern else MANIFEST)
+    if modern:
+        legacy = args.dist / MANIFEST
+        if not args.verify and not legacy.exists():
+            raw = pinned_legacy(ROOT / "packaging/legacy-updates-1.6.18.json", public)
+            with legacy.open("xb") as output:
+                output.write(raw)
+        pinned_legacy(legacy, public)
+        if file.is_symlink():
+            raise ValueError("新版更新清单不能是链接")
     if not args.verify:
         if KEY.resolve() != KEY or KEY.stat().st_uid != os.getuid() or KEY.stat().st_mode & 0o077:
             raise SystemExit("请核对本机签名密钥的所有者和访问权限。")

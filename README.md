@@ -65,7 +65,7 @@
 
 ## 安装
 
-**Mac 平台支持范围**　1.6.18 是最后一个提供 Intel 安装包的版本。后续 Mac 版本只面向 Apple 芯片。Intel 用户请保留 1.6.18，勿安装 arm64 包。新版发布后，旧 Intel 客户端手动检查更新时可能提示签名、版号或文件校验不符。请继续使用下方的 Intel 历史版，切勿绕过校验。已发布的历史文件保持原样。Windows、Linux 和信创的处理器支持范围不变。
+**Mac 平台支持范围**　1.6.18 是最后一个支持 Intel 或 macOS 26 以下系统的版本。后续 Mac 版需要 Apple 芯片和 macOS 26 或更高版本。旧版更新检查仍指向 1.6.18。符合条件的用户首次升级时，请从正式发布页下载对应版本的 arm64-Setup.pkg。升级后可继续在应用内检查更新。旧版安装包和原签名保持不变。Windows、Linux 和信创的处理器支持范围不变。
 
 **初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.18 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
@@ -81,7 +81,7 @@
 
 安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
-首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
+首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。1.6.18 及以前的应用内更新使用同架构的基础包。自 1.6.19 起，应用内更新和手动安装均使用同一份 Setup 包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
 本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
