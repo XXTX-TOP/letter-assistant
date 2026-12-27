@@ -7,7 +7,36 @@ from original_completion_catalog import compile_original
 
 MAC_WORDS = '/* MAC_OFFICE_WORDS_V1 */ null'
 MAC_MODULES = '/* MAC_CONTEXT_MODULES */'
-MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js')
+MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js', 'mac-word-prediction.js')
+
+
+def writing_slots(root):
+    """Bound the size and alphabet of the local word prediction tables."""
+    rows = []
+    seen = set()
+    path = root / 'data' / 'mac-writing-slots.v1.tsv'
+    for number, line in enumerate(path.read_text(encoding='utf8').splitlines(), 1):
+        if not line or line.startswith('#'):
+            continue
+        columns = [c.split(' ') for c in line.split('\t')]
+        if len(columns) != 3 or line in seen:
+            raise ValueError(f'Invalid writing slot at {number}')
+        for index, words in enumerate(columns):
+            if index == 0 and words in (['*'], ['^'], ['+']):
+                continue
+            if (not 1 <= len(words) <= 24 or len(set(words)) != len(words)
+                    or any(not re.fullmatch(r'[一-鿿]{2,14}', word) for word in words)):
+                raise ValueError(f'Invalid writing slot column {index + 1} at {number}')
+        if any(len(action) > 8 for action in columns[1]) or len(columns[2]) > 12:
+            raise ValueError(f'Oversized writing slot at {number}')
+        if any(re.search(r'密码|口令|身份证|银行卡|手机号|验证码|密钥|已经|验收通过|签字同意', word)
+               for word in columns[2]):
+            raise ValueError(f'Invalid writing slot output at {number}')
+        seen.add(line)
+        rows.append(columns)
+    if not 1 <= len(rows) <= 512:
+        raise ValueError('Invalid writing slot count')
+    return rows
 
 
 def mac_words(root):
@@ -32,6 +61,7 @@ def mac_words(root):
                 raise ValueError(f'Invalid {name} term')
             seen.update(key.split('|'))
         result[name] = rows
+    result['writingSlots'] = writing_slots(root)
     return result
 
 

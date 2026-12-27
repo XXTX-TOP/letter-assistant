@@ -77,6 +77,74 @@ const letterTitleSlots=(()=>{
   ['配送 代办 上门 寄存 借阅','服务'],['办公 协同 管理','平台 系统'],['在线','服务 预约 渠道']
  ]);
 
+ // Noun-first titles: finish one word at a time. Match the adjacent
+ // subject, never a loose noun several words earlier. Each edge has
+ // two characters so only three cursor positions need to be tested.
+ const chains=new Map();
+ function link(heads,action,nouns){
+  const row={action,choices:nouns.split(' ')};
+  for(const head of heads.split(' ')){
+   if(!chains.has(head))chains.set(head,[]);
+   chains.get(head).push(row);
+  }
+ }
+ link('照明 灯具 路灯 座椅 长椅 门窗 护栏 围墙 屋面 屋顶 地面 路面 台阶 坡道 地砖 管道 管网 水泵 阀门 空调 桌椅 设施 设备 机房 场馆 会议室','维修','方案 计划 安排');
+ link('道路 路面 护栏 管道 管网 线路 电缆 供电 供水','抢修','安排 方案');
+ link('照明 管网 线路 设备 机组 电梯 水泵 空调','检修','计划 安排 方案');
+ link('系统 网络 平台 网站 设施 路灯 照明','维护','计划 安排 方案');
+ link('绿化 树木 草坪 道路 桥梁','养护','计划 方案 标准');
+ link('设备 车辆 电梯 空调 机组','保养','计划 记录 安排');
+ link('道路 广场 街区 场馆 楼宇 校园 环境','改造','方案 计划');
+ link('线路 路线 班次 时段 岗位 排班 分工 布局 安排','调整','方案 说明');
+ link('流程 布局 设计 服务 体验 结构 配置','优化','方案 建议');
+ link('活动 展览 展会 演出 赛事 专题 节目','策划','方案 思路');
+ link('会议 活动 论坛 展会 比赛 赛事 庆典','筹备','工作 方案 进度');
+ link('讲座 活动 课程 比赛 赛事 培训','报名','方式 流程 须知');
+ link('场地 场馆 会议室 教室 参观 入馆 借阅','预约','流程 方式 须知');
+ link('课程 教学 展台 标识 包装 海报','设计','方案 要求');
+ link('文件 资料 材料 合同 票据 凭证 照片 图纸 文档','归档','要求 流程 范围');
+ link('课程资源 素材 文献 资料 档案 数据','整理','要求 方法 规范');
+ link('计划 预算 报表 清单 手册 标准 规划','编制','说明 要求 工作');
+ link('经费 资金 补贴 补助 场地','申请','材料 流程 指南');
+ link('数据 需求 成本 预算 质量 趋势 风险','分析','报告 方法');
+ link('意见 建议 需求 问题 数据','汇总','情况 报告');
+ link('物资 用品 耗材 设备 配件 家具','采购','计划 清单 需求');
+ link('合同 协议 租约','续签','申请 事宜');
+ link('书籍 图书 物资 产品 样品','配送','安排 计划 范围');
+ link('行程 路线 发展','规划','方案 建议');
+ link('展品 作品 文稿 材料','征集','要求 范围 方式');
+ link('报告 稿件 方案 预算','审核','流程 要求');
+ link('文件 图书 档案','借阅','流程 规定');
+ link('物资 用品 耗材 设备','领用','登记 流程 规定');
+ function chainEnds(text,end,action,object){
+  for(let width=Math.min(4,end);width>=2;width--){
+   const rows=chains.get(text.slice(end-width,end));
+   if(rows?.some(row=>row.action===action&&row.choices.includes(object)))return true;
+  }
+  return false;
+ }
+ function nextWord(text,room){
+  for(let n=3;n>0;n--){
+   const end=text.length-n,typed=text.slice(end);
+   for(let width=Math.min(4,end);width>=2;width--){
+    const rows=chains.get(text.slice(end-width,end));
+    if(!rows)continue;
+    const options=new Set();
+    for(const {action,choices} of rows){
+     if(n===1&&action.startsWith(typed))options.add(action.slice(1));
+     if(n>1&&typed.startsWith(action)){
+      const fragment=typed.slice(action.length);
+      for(const word of choices){
+       if(word.startsWith(fragment)&&word.length-fragment.length<=room)options.add(word.slice(fragment.length));
+      }
+     }
+    }
+    if(options.size)return [...options].slice(0,5);
+   }
+  }
+  return [];
+ }
+
  // Only use the active title. A supplied heading may be from an earlier draft.
  // Try a complete cue before a partially typed head noun. All insertions
  // are slices of reviewed constants; no source text can become a suggestion.
@@ -85,7 +153,7 @@ const letterTitleSlots=(()=>{
   if(typeof kind!=='string'||!kinds.test(kind)||typeof left!=='string'||left.length>180||
      !Number.isSafeInteger(room)||room<1||!/^[\u3400-\u9fff、 ]+$/u.test(left))return [];
   const text=left.replace(/ /gu,'');
-  if(blocked.test(text)||complete.test(text))return [];
+  if(blocked.test(text)||complete.test(text)||/不(?:安排|开展|进行|需要|同意|办理)|不要|并非|无须/u.test(text))return [];
   const start=text.startsWith('关于')?2:0;
   // Use the nearest action. An action at the end can be the object of
   // an earlier verb (调整…采购流程), but do not cross an unfinished chain.
@@ -95,11 +163,17 @@ const letterTitleSlots=(()=>{
    if(text[i-1]==='不')return [];
    const object=text.slice(i+2);
    if(!object&&i>=start+2)continue;
-   if(object.length<2||object.includes('的'))return [];
+   if(object.length<2)break;
+   if(object.includes('的'))return [];
+   // A finished noun such as 申请材料 must not reopen 申请 + 材料领用.
+   if(object.length===2&&chainEnds(text,i,action,object))return [];
    if(group===verbs.get('申请')&&/^(?:使用|借用|领用|调拨|验收|租用|租借|报销)/u.test(object))return [];
-   return expand(group,object,room,action==='征求'||action==='征询');
+   const feedback=action==='征求'||action==='征询';
+   const result=expand(group,object,room,feedback);
+   if(result.length||feedback)return result;
+   break;
   }
-  return [];
+  return nextWord(text,room);
  }
  function expand(group,object,room,feedbackOnly){
   for(let typed=0;typed<=3&&typed<=object.length-2;typed++){

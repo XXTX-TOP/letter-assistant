@@ -67,7 +67,7 @@ const letterContextCompletion=(()=>{
   [/故障|运行异常|设备异常|损坏|失效|检修|调试|系统异常|无法使用|不能正常/,
    '排查故障原因','安排技术人员现场检修','反馈处理进度和复测结果','请按照现场指引使用相关设施。']
  ];
- const headings=/^(?:工作联系函|函|协调函|整改函|催办函|回复函|请示|项目请示|报告|工作报告|专题报告|通知|对外通知|公告|通告|会议通知|温馨提示|整改通知书|纪要|会议纪要|会议记录)$/u;
+ const headings=/^(?:工作联系函|函|协调函|整改函|催办函|回复函|请示|项目请示|报告|工作报告|专题报告|通知|对外通知|公告|通告|会议通知|温馨提示|整改通知书|纪要|会议纪要|会议记录|工作总结|工作计划|工作安排|工作日报|专题汇报|会议议程|情况说明|检查报告|台账)$/u;
  const notice=/^(?:通知|对外通知|公告|通告|会议通知|温馨提示)$/u;
  // Root and expansions are both selectable. A completion for "管道渗" can
  // stop at "漏", or finish a more specific noun if the sentence calls for it.
@@ -215,7 +215,8 @@ const letterContextCompletion=(()=>{
   [/召开|会议|参会|议程|发言|讨论|议题/u,'会议材料 会议议程 参会人员 意见 建议 工作安排']
  ];
  function slotChoices(clause,previous,hint,room){
-  if(clause.length<3)return null;
+  // A completed action is not a new word starting at its final character.
+  if(clause.length<3||/(?:维修|检修|抢修|保修|返修|装修|大修|翻修|修复|复修|改修)$/u.test(clause))return null;
   const base=clause.slice(0,-1),initial=clause.at(-1);
   const choices=[];
   for(const [cue,nouns] of slots){
@@ -388,6 +389,8 @@ const letterContextCompletion=(()=>{
    if(n===2&&!head&&!previous&&!heading&&found.length>1)continue;
    if(title&&(/(?:请|尊敬|感谢|如有|本次|建议|相关单位)/u.test(tail)))continue;
    for(const {term,root,phrase,group} of found){
+    // 申请材料、申报材料 describe papers, not construction samples.
+    if(tail==='材料'&&/(?:申报|申请|汇报|证明|备案|报审|支撑|佐证|书面|送审|上报|总结|会议|交流|发言|评审|报销|档案)$/u.test(head)&&term.startsWith('材料样'))continue;
     if(tail==='固定'&&head&&!/(?:盘点|核对|登记|清查|清理|管理|转让|新增|采购|处置|账面|入账|核算|购置|折旧|资产)$/u.test(head))continue;
     if(phrase&&(title||head&&!/(?:建议|同时|因此|还|敬|烦|并|并且|特此|拟|还望|务必|首先|期间|负责|配合)$/u.test(head)))continue;
     const object=group==='action'||group==='object'?term.slice(root.length):term;
@@ -726,7 +729,8 @@ const letterContextCompletion=(()=>{
  const risk=/(?:安全隐患|风险隐患|安全风险|事故隐患|较大风险|安全问题)$/u;
  const problem=/(?:漏水|渗水|渗漏|漏雨|脱落|松动|滴水|积水|堵塞|破损|损坏|开裂|异响|故障|运行异常|无法使用|不畅|情况属实|异常情况|问题|现象|未修复|尚未处理|尚未整改|迟迟未回复)$/u;
  function suggest({left,heading='',kind,title=false,room=64,truncated=false}){
-  if(!headings.test(kind)||typeof left!=='string'||!left||typeof heading!=='string'||
+  const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
+  if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
   let value=left.slice(-640);
   if(truncated||left.length>640){
@@ -750,7 +754,27 @@ const letterContextCompletion=(()=>{
     .split(/[。；！？]/u).filter(Boolean).at(-1)||'';
   const blocked=deny.test(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
   const safeHeading=blocked||safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint;
+  const recent=[];
+  if(!title&&clause&&!blocked){
+   for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[，。；！？：]/u).reverse()){
+    if(!part)continue;
+    if(safety.test(part)||deny.test(part)||finished.test(part)||stop.test(part))break;
+    recent.unshift(part);
+    if(recent.length===2)break;
+   }
+  }
+  const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
+   letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
+  // Prefer longer recognised compounds when a new, shorter choice agrees
+  // with their first word. Keep alternative readings available in the menu.
+  function extend(options,endings=[]){
+   const lexical=words();
+   if(lexical?.suffix&&options.some(x=>x.startsWith(lexical.suffix)||lexical.suffix.startsWith(x))){
+    return {...lexical,...ranked([...(lexical.alternatives||[lexical.suffix]),...options,...endings],room)};
+   }
+   return ranked([...options,...endings],room);
+  }
   if(title){
    if(!allowed.test(line)||letterTitleContinuation.finished(line))return null;
    // “关于 … 的通知” and a standalone “… 调整通知” have different
@@ -766,11 +790,9 @@ const letterContextCompletion=(()=>{
    }
    // An unfinished object should win over a generic document ending.
    const slots=letterTitleSlots.suggest({left:value,kind,room,heading:safeHeading});
-   if(slots.length){
-    const lexical=words();
-    if(lexical?.suffix?.length===1&&!forms.includes(lexical.suffix))return lexical;
-    return ranked(slots,room);
-   }
+   if(slots.length)return extend(slots);
+   const predicted=predict();
+   if(predicted.length)return extend(predicted,forms);
    if(forms.length){
     const lexical=words();
     // Finish an unfinished word before offering a whole title ending.
@@ -815,6 +837,8 @@ const letterContextCompletion=(()=>{
   const connected=match===false?[]:relatedActions(value,clause,safeHeading);
   const explicit=verbObjects(clause,connected,room);
   if(explicit)return explicit;
+  const predicted=predict(!match&&!connected.length);
+  if(predicted.length)return extend(predicted);
   const followThrough=situation(value,safeHeading,kind,clause,match);
   if(followThrough.length)return ranked(followThrough,room);
   if(!clause&&/(?:观察|发现|看到|显示|反馈如下|主要包括|结果为|核实为)[，：]$/u.test(line))return null;
@@ -852,7 +876,9 @@ const letterContextCompletion=(()=>{
   }
   if(!result.length){
    const another=clause===sentence?[]:convention(kind,clause);
-   return another.length?present(another):words();
+   if(another.length)return present(another);
+   const next=match||connected.length?predict(true):[];
+   return next.length?extend(next):words();
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
