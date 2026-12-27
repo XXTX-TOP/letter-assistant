@@ -63,7 +63,7 @@ async function setup(f,pages,position){
  input.focus({preventScroll:true});
  input.setSelectionRange(at,at);
  await tick();await tick();
- const ctx={initial,identity,pages,at,offset,index,expected:source,caret:at};
+ const ctx={initial,identity,pages,position,at,offset,index,expected:source,caret:at};
  verifyInput(ctx);
  return ctx;
 }
@@ -158,6 +158,8 @@ async function edit(ctx,mode,count=1){
   check(marked&&confirmed<=painted,'composition order');
   result.confirmToDOM=painted-confirmed;
   result.confirmToFrame=frame-confirmed;
+  // Existing page-relative stamps only. No new clock reads in the edit path.
+  if(ctx.pages===50&&ctx.position==='end')result.eventMs=[start,arrived,confirmed,painted,frame];
  }
  return result;
 }
@@ -203,6 +205,20 @@ for(const pages of targets){
   report.bursts.push({pages,count:burst,...timing,...await verify(ctx)});
  }
 }
+// Same page, same performance.now() as the events. Bound reads even if
+// the clock never advances. This runs after all edits and correctness checks.
+function probeClock(read){
+ const clockStepsMs=[];
+ let prev=read(),clockReads=0;
+ while(clockReads<131072&&clockStepsMs.length<8){
+  const stamp=read();
+  clockReads++;
+  if(stamp!==prev)clockStepsMs.push(stamp-prev);
+  prev=stamp;
+ }
+ return {clockReads,clockStepsMs};
+}
+Object.assign(report,probeClock(now));
 return JSON.stringify(report);
 
 } catch (error) {

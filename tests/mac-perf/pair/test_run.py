@@ -53,6 +53,13 @@ class RunTest(unittest.TestCase):
                 "hw.logicalcpu": "6", "hw.memsize": str(2**34), "-productVersion": "26.2",
                 "-buildVersion": "26B99"}[cmd[-1]]
 
+    def prepare_stub(self, root, base, work, meta):
+        (work / "probe").write_bytes(b"fixture")
+        (work / "appkit.js").write_bytes(b"script")
+        for side in ("base", "candidate"):
+            (work / side).mkdir()
+            (work / side / "LetterAssistant.html").write_text(side)
+
     def measure(self, cmd, resource):
         exe, html, js, raw = cmd
         self.assertEqual(js.name, "appkit.js")
@@ -71,7 +78,7 @@ class RunTest(unittest.TestCase):
         self.event.write_text(json.dumps(dict(number=12, repository=self.pr["base"]["repo"], pull_request=self.pr)))
         with patch.dict(os.environ, self.env, clear=True), patch("sys.platform", "darwin"), \
                 patch("platform.machine", return_value="arm64"), patch.object(Path, "cwd", return_value=HERE.parents[2]), \
-                patch.dict(mod, capture=self.capture, prepare=lambda *a: None, measure=self.measure,
+                patch.dict(mod, capture=self.capture, prepare=self.prepare_stub, measure=self.measure,
                            execute=self.execute), contextlib.redirect_stdout(io.StringIO()), \
                 contextlib.redirect_stderr(io.StringIO()):
             return cli(["--base", str(self.base), "--role", role, "--out", str(self.out)]
@@ -87,6 +94,12 @@ class RunTest(unittest.TestCase):
         fixture(self.source)
         self.assertEqual(self.invoke(), 0)
         self.assertEqual(self.order, ["base", "candidate", "candidate", "base", "base", "candidate"])
+        def identity(name):
+            return json.loads((self.out / (name + ".json")).read_text())["programSHA256"]
+        self.assertEqual(identity("base-2"), identity("base-3"))
+        self.assertNotEqual(identity("base-1"), identity("candidate-1"))
+        extras = dict(clockReads=8, clockStepsMs=[1]*8, eventMs=[1, 2, 2, 3, 4])
+        self.assertEqual(mod["sanitized"](dict(extras, programSHA256="untrusted", body="ignored")), extras)
         for path in self.out.iterdir():
             self.assertNotIn("private content", path.read_text())
             self.assertNotIn(self.uuid, path.read_text())

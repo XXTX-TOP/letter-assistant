@@ -23,3 +23,11 @@ assert(!rows(original,[[0,'甲家'],[3,'中段'],[3,'中段'],[6,'末段']]));
 assert(!rows(original,[[0,'甲家'],[3,'中jia段'],[6,'末段']]));
 assert(!rows(original,[[0,'甲家'],[3,'中段'],[6,'末段'],[8,'']]));
 console.log('Pair probe syntax and isolated text/offset checks passed (no UI)');
+
+// Use only an injected synthetic counter, never a real clock.
+const from=code.indexOf('function probeClock('),to=code.indexOf('Object.assign(report,probeClock');
+assert(from>=0&&to>from);
+const probe=new Function(code.slice(from,to)+'return probeClock')();
+let step=0;
+assert.deepEqual(probe(()=>Math.floor(step++/3)),{clockReads:24,clockStepsMs:Array(8).fill(1)});
+assert.deepEqual(probe(()=>0),{clockReads:131072,clockStepsMs:[]});

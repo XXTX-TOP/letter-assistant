@@ -97,7 +97,63 @@ def matches(case, name):
         require(case.get(key) is True, f"{name} {key} 不一致")
 
 
-def measurements(path, m):
+def event_detail(raw, rows):
+    """Supplementary only. No correction, rounding or replacement of a sample."""
+    program = raw.get("programSHA256")
+    reads, steps = raw.get("clockReads"), raw.get("clockStepsMs")
+    require(isinstance(program, str) and re.fullmatch("[0-9a-f]{64}", program), "program")
+    require(positive_int(reads) and reads <= 131072 and isinstance(steps, list)
+            and len(steps) <= min(8, reads) and (reads == 131072 or len(steps) == 8)
+            and all(number(x) and x > 0 for x in steps), "clock")
+    previous = 0
+    for sample in rows:
+        stamps = sample.get("eventMs")
+        require(isinstance(stamps, list) and len(stamps) == 5 and all(map(number, stamps)), "events")
+        start, arrived, confirmed, dom, frame = stamps
+        # WebKit may deliver the input on either side of compositionend.
+        require(previous <= start <= min(arrived, confirmed) <= max(arrived, confirmed) <= dom <= frame,
+                "sequence")
+        previous = frame
+        for key, elapsed in (("dispatchToInput", arrived-start), ("dispatchToFrame", frame-start),
+                             ("inputToDOM", dom-arrived), ("inputToFrame", frame-arrived),
+                             ("confirmToDOM", dom-confirmed), ("confirmToFrame", frame-confirmed)):
+            require(math.isclose(elapsed, sample[key], abs_tol=1e-6), "elapsed")
+    return dict(programSHA256=program, clockReads=reads, clockPositiveMs=steps,
+                clockZeroReads=reads-len(steps), minObservedMs=min(steps, default=None))
+
+
+def timing_detail(raw, rows):
+    # Old receipts already contain the original durations. Do not invent
+    # missing event timestamps or attest a program identity retrospectively.
+    values = [r["inputToDOM"] for r in rows]
+    rank = (len(values)*95 - 1)//100 + 1
+    p95 = sorted(values)[rank-1]
+    result = dict(inputToDOMMs=values, rank=rank, p95=p95, below=sum(v < p95 for v in values),
+                  tied=values.count(p95), above=sum(v > p95 for v in values), zeros=values.count(0))
+    try:
+        result.update(event_detail(raw, rows))
+    except (ValueError, OverflowError):
+        result["programSHA256"] = None
+    return result
+
+
+def adjacent_repeats(order, traces):
+    # Compare consecutive launches only, never a split of one sample set.
+    pairs = []
+    for i in range(1, len(order)):
+        if order[i-1] != order[i]:
+            continue
+        side = order[i]
+        first, second = (f"{side}-{j//2+1}" for j in (i-1, i))
+        a, b = traces.get(first), traces.get(second)
+        if not a or not b or not a["programSHA256"] or a["programSHA256"] != b["programSHA256"]:
+            continue
+        pairs.append(dict(first=first, second=second, firstP95=a["p95"], secondP95=b["p95"],
+                          deltaMs=b["p95"]-a["p95"]))
+    return pairs
+
+
+def measurements(path, m, traces=None):
     data = read(path)
     require(positive_int(data.get("schema")) and data["schema"] == 1, f"{path.name} schema")
     clock = data.get("clockMinMs")
@@ -137,6 +193,8 @@ def measurements(path, m):
                                      row["inputToFrame"] - row["inputToDOM"], abs_tol=1e-6),
                         f"{name} 样本 {i} 组词帧时序")
             require(all(row.get(k, True) is True for k in MATCHES), f"{name} 样本 {i} 内容不符")
+        if traces is not None and (page, mode, pos) == (50, "composition", "end"):
+            traces[path.stem] = timing_detail(data, rows)
         for key in metrics:
             values = sorted(row[key] for row in rows)
             result[page, mode, pos, key] = {
@@ -176,12 +234,12 @@ def change(base, candidate):
 def analyze(root, smoke):
     m = metadata(root, smoke)
     series, usage, bursts, failures = {}, [], [], []
-    shapes, clocks = None, []
+    shapes, clocks, traces = None, [], {}
     for n in range(1, m["rounds"] + 1):
         pair, costs, continuous = {}, {}, {}
         for side in SIDES:
             prefix = f"{side}-{n}"
-            pair[side], layout, continuous[side], clock = measurements(root / (prefix + ".json"), m)
+            pair[side], layout, continuous[side], clock = measurements(root / (prefix + ".json"), m, traces)
             clocks.append(clock)
             if shapes is None:
                 shapes = layout
@@ -218,6 +276,9 @@ def analyze(root, smoke):
                             baseP95Median=old, candidateP95Median=new, gated=gated,
                             p95Change=change(old, new), overLimit=over))
     return dict(metadata=m, clockMinMs=clocks, matches={k: True for k in MATCHES}, metrics=results,
+                timing50={f"{s}-{i//2+1}": traces.get(f"{s}-{i//2+1}")
+                          for i, s in enumerate(m["order"])} if traces else {},
+                adjacentAA=adjacent_repeats(m["order"], traces),
                 bursts=bursts, resources=usage, failures=failures)
 
 
@@ -304,6 +365,24 @@ def markdown(summary):
                     x = pair[side]
                     lines.append(row(pair["round"], pair["pages"], side, ms(x["dispatchToFrame"]),
                                      ms(x["inputToFrame"]), x["pagesAfter"]))
+        if vm["timing50"]:
+            lines += table(role + " 50 页文末组词 inputToDOM 诊断",
+                           ["运行", "末测最小正步长", "同值次数/相邻读数", "P95 秩", "P95",
+                            "低于/等于/高于", "零值", "原始耗时（采样顺序）"])
+            for name, t in vm["timing50"].items():
+                counts = (f"{t['clockZeroReads']}/{t['clockReads']}" if t["programSHA256"]
+                          else "附加诊断缺失或无效")
+                lines.append(row(name, t.get("minObservedMs"), counts,
+                                 t["rank"], t["p95"], f"{t['below']}/{t['tied']}/{t['above']}",
+                                 t["zeros"], ", ".join(map(str, t["inputToDOMMs"]))))
+            lines += ["", "原始 JSON 的 eventMs 依次为调度、输入、组词确认、DOM、下一帧的页面相对时间。"
+                      "末测使用同页时钟，未见正步长时精度未知。A/A 仅比较同一机内相邻两次启动、"
+                      "同侧且探针、页面和脚本摘要一致的运行。差值含启动和调度波动，不扣除、不替代原判定。"]
+            if not vm["adjacentAA"]:
+                lines.append("没有可核对的相邻同程序记录。")
+            for aa in vm["adjacentAA"]:
+                lines.append(f"- A/A {aa['first']} → {aa['second']}，P95 {aa['firstP95']} → "
+                             f"{aa['secondP95']} ms，差值 {aa['deltaMs']:+g} ms。")
         lines += details
     return "\n".join(lines) + "\n"
 

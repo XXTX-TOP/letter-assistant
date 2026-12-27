@@ -125,7 +125,7 @@ def prepare(root, base, work, meta):
 
 def sanitized(raw):
     # Only timing, shape and proof fields may leave the disposable directory.
-    allowed = set("schema clockMinMs cases bursts pages mode position paragraphs samples "
+    allowed = set("schema clockMinMs clockReads clockStepsMs eventMs cases bursts pages mode position paragraphs samples "
                   "fullMatch previewMatch draftMatch caretMatch pagesAfter editPage count "
                   "dispatchToInput dispatchToFrame inputToDOM inputToFrame confirmToDOM confirmToFrame".split())
 
@@ -139,6 +139,15 @@ def sanitized(raw):
         return x
 
     return clean(raw)
+
+
+def program_id(command):
+    # Hash the built probe, HTML and measurement script, never the output.
+    # The same two fixture fonts are staged for both sides in prepare().
+    digest = hashlib.sha256()
+    for path in command[:3]:
+        digest.update(hashlib.sha256(path.read_bytes()).digest())
+    return digest.hexdigest()
 
 
 def save(path, data):
@@ -161,9 +170,11 @@ def run(args):
             name = f"{side}-{i // 2 + 1}"
             print("Measuring", name, flush=True)
             raw = work / (name + ".json")
-            measure([work / "probe", work / side / "LetterAssistant.html", work / "appkit.js", raw],
-                    out / (name + ".resources.json"))
-            save(out / raw.name, sanitized(json.loads(raw.read_text(encoding="utf-8"))))
+            command = [work / "probe", work / side / "LetterAssistant.html", work / "appkit.js", raw]
+            measure(command, out / (name + ".resources.json"))
+            clean = sanitized(json.loads(raw.read_text(encoding="utf-8")))
+            clean["programSHA256"] = program_id(command)
+            save(out / raw.name, clean)
     execute([sys.executable, "-IB", HERE / "report.py", out] + (["--smoke"] if args.smoke else []),
             root, 60)
 

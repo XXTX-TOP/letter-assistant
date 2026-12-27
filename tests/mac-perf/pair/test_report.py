@@ -73,6 +73,53 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(first["rounds"][0]["candidate"], {"p50": 1, "p95": 1.9, "p99": 2})
         self.assertIsNone(result["resources"][0]["base"]["readBytes"])
 
+    def test_clock_and_adjacent_aa_do_not_waive_failure(self):
+        meta = fixture(self.root, "vm02")
+        meta["order"] = ["candidate", "base", "base", "candidate", "candidate", "base"]
+        write(self.root / "metadata.json", meta)
+        for i, side in enumerate(meta["order"]):
+            path = self.root / f"{side}-{i//2+1}.json"
+            data = json.loads(path.read_text())
+            data.update(clockMinMs=1, clockStepsMs=[1]*8, clockReads=250,
+                        programSHA256=meta[side][:1]*64)
+            case = next(c for c in data["cases"] if
+                        (c["pages"], c["mode"], c["position"]) == (50, "composition", "end"))
+            # One more slow sample moves nearest rank 19 from 1 to 2.
+            frame = 16 if side == "base" else 15
+            for j, r in enumerate(case["samples"]):
+                start = j*25
+                dom = 1 if j < (19 if side == "base" else 18) else 2
+                r.update(inputToDOM=dom, confirmToDOM=dom, inputToFrame=frame, confirmToFrame=frame,
+                         dispatchToFrame=frame+1, eventMs=[start, start+1, start+1, start+1+dom, start+1+frame])
+            write(path, data)
+        result = self.check("fail")
+        failure = ["vm02 50 页 composition end inputToDOM P95 增幅超过 15%"]
+        self.assertEqual(result["failures"], failure)
+        vm = result["machines"][0]
+        a, b = (vm["timing50"][k] for k in ("base-1", "candidate-1"))
+        self.assertEqual((a["p95"], b["p95"], b["rank"], b["below"], b["tied"]), (1, 2, 19, 18, 2))
+        self.assertEqual((a["minObservedMs"], a["clockZeroReads"]), (1, 242))
+        self.assertEqual([(x["first"], x["second"], x["deltaMs"]) for x in vm["adjacentAA"]],
+                         [("base-1", "base-2", 0), ("candidate-2", "candidate-3", 0)])
+        for stem, fields in (("base-2", dict(programSHA256="c"*64)),
+                             ("candidate-2", dict(clockStepsMs=[-1]*8)),
+                             ("candidate-1", dict(clockStepsMs=[], clockReads=131072))):
+            path = self.root / (stem + ".json")
+            data = json.loads(path.read_text())
+            write(path, dict(data, **fields))
+        vm = self.check("fail")["machines"][0]
+        self.assertEqual(vm["failures"], failure)
+        self.assertEqual(vm["adjacentAA"], [])
+        self.assertIsNone(vm["timing50"]["candidate-2"]["programSHA256"])
+        self.assertEqual(vm["timing50"]["candidate-2"]["p95"], 2)
+        self.assertIsNone(vm["timing50"]["candidate-1"]["minObservedMs"])
+
+        trace = main.__globals__["timing_detail"]
+        sample = dict(inputToDOM=1, inputToFrame=4, dispatchToInput=1, dispatchToFrame=5,
+                      confirmToDOM=1, confirmToFrame=4, eventMs=[1, 2, 2, 4, 6])
+        self.assertIsNone(trace(data, [sample])["programSHA256"])
+        self.assertIsNone(trace({}, [sample])["programSHA256"])
+
     def test_smoke_never_accepts(self):
         fixture(self.root, times=(10,), smoke=True)
         self.check("smoke", "--smoke")
