@@ -89,8 +89,26 @@ async function testDispatch(){
  if(JSON.stringify(rendered())!==JSON.stringify(expected))throw Error('dispatch public order '+JSON.stringify(rendered()));
  const word=await docx(m,'fallback');
  const pkg=await wordArchive.open(new File([word],'通知.docx',{type:word.type}));
- const ps=[...pkg.doc.getElementsByTagNameNS('*','p')].map(p=>p.textContent);
+ // The title and signature each occupy one Word paragraph with an
+ // explicit line break. DOM textContent alone drops both breaks.
+ const source=wordSource.describe(pkg),paragraphs=source.body.map(p=>p.text());
+ const layout=[expected.slice(0,2).join('\n'),code,'各站：','请认真执行。',signed+'\n2026年2月6日','（此件公开发布）'];
+ if(source.paras.length!==layout.length||JSON.stringify(paragraphs)!==JSON.stringify(layout))
+  throw Error('dispatch DOCX paragraphs '+JSON.stringify(paragraphs));
+ for(const i of [0,4]){
+  const breaks=wordStyle.all(source.body[i].node,'br');
+  if(breaks.length!==1||!['','textWrapping'].includes(wordStyle.attr(breaks[0],'type')))
+   throw Error('dispatch DOCX line break '+i);
+ }
+ const raw=[...pkg.doc.getElementsByTagNameNS('*','p')].map(p=>p.textContent);
+ if(raw[0]!==expected[0]+expected[1])throw Error('dispatch DOCX title');
+ const ps=[...paragraphs[0].split('\n'),...raw.slice(1)];
  if(JSON.stringify(ps)!==JSON.stringify(expected))throw Error('dispatch DOCX order '+JSON.stringify(ps));
+ const copy=await wordLetter.convert(source);
+ if(!source.dispatchCopy||source.dispatchMarker!=='LA_dispatchGeneratedFixedYear'||
+    !['kind','title','issuer','dept','date','to','body'].every(key=>copy[key]===d[key])||
+    copy.dispatch.prefix!==d.dispatch.prefix||copy.dispatch.year!=='2025'||copy.dispatch.serial!=='41'||!copy.dispatch.note)
+  throw Error('dispatch DOCX form round trip');
  const {file,count}=await fixedLayout.exportFile(m,{proof:true});
  if(file.type!=='application/ofd'||count!==1||!file.size)throw Error('dispatch proof OFD');
  $('dispatchLayout').value='red';

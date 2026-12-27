@@ -186,7 +186,7 @@ const wordSource=(()=>{
   if(typeof dispatchNotice==='undefined'||m.box.sections>1||!body.length)return false;
   const head=body.slice(0,12).map(p=>p.text().trim()).filter(Boolean);
   if(!head.some(dispatchNotice.parseNumber)||!head.join('').includes('印发'))return false;
-  let readonly=0;
+  let readonly=0,marker='';
   for(const p of body){
    if(p.pictures().length)return false;
    if(p.editable)continue;
@@ -196,12 +196,24 @@ const wordSource=(()=>{
    if(!/^LA\.gov\.(?:title|number|issuer)$/.test(tag)||
       !Array.from(props.children).every(n=>isWord(n)&&['alias','tag','id'].includes(n.localName))||
       !child(control,'sdtContent'))return false;
+   // A generated grid notice wraps the issue control in a bookmark.
+   // Recover its title/year mode only for a new copy, never for editing
+   // the original protected control.
+   if(tag==='LA.gov.number'&&dispatchNotice.parseNumber(p.text().trim())){
+    const start=kids(p.node,'bookmarkStart'),end=kids(p.node,'bookmarkEnd');
+    if(start.length===1&&end.length===1&&control.previousElementSibling===start[0]&&control.nextElementSibling===end[0]&&
+       attr(start[0],'id')&&attr(start[0],'id')===attr(end[0],'id')&&
+       /^LA_dispatch(?:Generated|Manual)(?:Auto|Fixed)Year$/.test(attr(start[0],'name')))
+     marker=attr(start[0],'name');
+   }
    readonly++;
   }
   if(readonly!==m.unsupported)return false;
   try{
    const parsed=dispatchNotice.parse(body.map(p=>p.text()).join('\n'),{});
-   return parsed.title.includes('印发')&&!!parsed.to&&!!parsed.issuer&&!!parsed.body;
+   if(!parsed.title.includes('印发')||!parsed.to||!parsed.issuer||!parsed.body)return false;
+   if(marker)m.dispatchMarker=marker;
+   return true;
   }catch(_){return false}
  }
  function labelDocument(model){
