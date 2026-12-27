@@ -179,8 +179,9 @@ function headingFor(s){
  if(!cleanTitle(el,s)||s.other&&el.dataset.doc!=='title')return '';
  const raw=visible(el)?el.value:s.other?topicTitle(s,el)??'':'';
  if(!/^[\u3400-\u9fff、（）《》 ]{1,180}$/u.test(raw))return '';
- if(/撤回|作废|废止|撤销|中止|终止|失效/u.test(raw.replace(/ /gu,'')))return '';
  const text=raw.replace(/ /gu,'');
+ const inactive=typeof letterContextCompletion!=='undefined'&&letterContextCompletion.withdrawnHeading;
+ if(inactive?inactive(text):/撤回|作废|废止|撤销|中止|终止|失效/u.test(text))return '';
  if(/姓名|人名|某|先生|女士|联系[人方]|联络人|报修[人者]|报事人|投诉人|反馈人|填报人|申报人|登记人|受理人|申请人|经办人|签收人|签发人|收件人|签署人|签[字名]|电话|手机|身份|证件|地址|房号|住址|门牌|户号|邮编|邮箱/u.test(text))return '';
  if(/开户|账户|账号|帐号|密码|[密秘]钥|验证码|金额|单价|收款人|付款人|银行|卡号|税号|代码|编号|文号|保密|机密|秘密|[零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬]+(?:[年月日时分元圆角栋幢号层室]|单元)/u.test(text))return '';
  return raw;

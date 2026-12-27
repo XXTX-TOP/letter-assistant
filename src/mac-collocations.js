@@ -2,7 +2,7 @@
 // shared; the previous clauses, scores and active choice are never stored.
 const letterCollocations=(()=>{
  'use strict';
- const pivot=/(?:另有一事|另请|另行|另就|除此以外|至于|转为|改为|换成|另外|转入|与此无关|其他事项|下一项|下一议题|另一件事|另一个议题)/u;
+ const pivot=/(?:另有一事|另请|另行|另就|除此以外|至于|转为|改为|换成|另外|转入|与此无关|其他事项|下一项|下一议题|另一件事|(?:换个|换一个|新的?|下一[个项]|另一个)(?:话题|议题|主题))/u;
  const skip=/[\dA-Za-z@#：:￥]|(?:签[批字名]|密码|账号|住址|电子邮箱|证件|身份证|手机|电话|联系人|姓名|收件人|验证码|银行|金额|密钥|口令|合同编号|卡号|楼栋号|审批通过|无须|不予|不要|暂不|未获|未经|不得|切勿|停止|未确认|作废|撤回)/u;
  const weak=/^(?:相关|有关|工作|情况|信息|单位|时间|通知|安排|进行|做好|问题|部门|目前|需要|请各|事宜|内容|人员|对方|项目|公司|建议|计划|现场|完成|提供|及时|请您|申请|处理|办理|了解|落实|检查|要求|组织|提醒|责任|具体|协助|提前|确认|填写|说明|事由|记录|资料|状态|准备|结果|意见)$/u;
  let index;
@@ -90,6 +90,7 @@ const letterCollocations=(()=>{
    if(dict.complete.has(text.slice(-n))){depth=n;break}
   }
   const canUsePrior=!pivot.test(clause);
+  let pendingWord;
   for(let n=limit;n>=0;n--){
    if(n&&n<depth)continue;
    const pos=text.length-n,prefix=text.slice(pos),lead=text.slice(0,pos);
@@ -128,10 +129,16 @@ const letterCollocations=(()=>{
      consider(term,60+(topic?36:0)+(related.get(term)||0));
     }
    }
-   if(n>depth&&(!exactVerb||!best.size))for(const [term,weight] of related){
+   // A complete word can be the start of a longer compound in the active
+   // topic. Only extend from that topic, never by splitting the last Han.
+   const compound=!title&&n===depth&&n>=2&&!weak.test(prefix);
+   if((n>depth||compound)&&(!exactVerb||!best.size))for(const [term,weight] of related){
     if(n===1&&weight<18&&!context.some(s=>s.includes(term)))continue;
     consider(term,weight+(exactVerb?0:12));
    }
+   // A longer word from the shared noun list is only a fallback.
+   // An exact verb split with a current topic (申请 + 换…) wins.
+   const grounded=best.size>0;
    if(n>1&&stems){
     for(const term of stems){
      // A verb alone is a poor reason to choose between unrelated objects.
@@ -144,9 +151,11 @@ const letterCollocations=(()=>{
    if(!best.size)continue;
    const results=[...best].sort((a,b)=>b[1]-a[1]);
    const top=results[0][1];
-   return results.filter(([,score])=>score>=top-24).slice(0,5).map(([tail])=>tail);
+   const list=results.filter(([,score])=>score>=top-24).slice(0,5).map(([tail])=>tail);
+   if(grounded)return list;
+   pendingWord??=list;
   }
-  return [];
+  return pendingWord||[];
  }
  return Object.freeze({suggest});
 })();

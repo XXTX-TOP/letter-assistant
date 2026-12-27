@@ -355,15 +355,20 @@ const letterContextCompletion=(()=>{
  const standalone=/^(?:开会|施工|移交|消防|设备|维修|整改|安全|建议|反馈|管理|核对|处理|会议|工程|物业|排查|电梯|计划|落实|工作|现场|相关|组织|进行|检查|提前|安排|项目|请您|使用|供水|请将|请予|供电|停电|保洁|出入|请各|通知|关于|同意|其他|提供|注意|时间|问题|情况|保护|暂停|保持|造成|人员|单位|正常|恢复|请提|本次|后续|台账|客户|提交|明确|道路|资料|请贵单位)$/u;
  // Reward overlap with the current subject, not the mere presence of
  // a common verb. Only public fragments can be returned by this path.
+ function inTopic(text,gram){
+  // 施工单位 and 用工单位 contain the two characters of 工单 on
+  // opposite sides of a word break. They are not service tickets.
+  return gram==='工单'?/工单(?!位)/u.test(text):text.includes(gram);
+ }
  function relevant(term,heading,previous,head){
   let best=0;
   for(let n=Math.min(4,term.length);n>=2;n--){
    for(let i=0;i<=term.length-n;i++){
     const gram=term.slice(i,i+n);
     if(standalone.test(gram))continue;
-    if(head.includes(gram)||previous.slice(-128).includes(gram))return 3*n;
-    if(heading.includes(gram))best=Math.max(best,3*n-1);
-    if(previous.includes(gram))best=Math.max(best,2*n);
+    if(inTopic(head,gram)||inTopic(previous.slice(-128),gram))return 3*n;
+    if(inTopic(heading,gram))best=Math.max(best,3*n-1);
+    if(inTopic(previous,gram))best=Math.max(best,2*n);
    }
    if(best>=3*(n-1))break;
   }
@@ -444,12 +449,26 @@ const letterContextCompletion=(()=>{
    return {...result,rootTie:true};
   return result;
  }
- const privateLine=s=>typeof letterCompletionPolicy!=='undefined'&&letterCompletionPolicy.privateField?.(s)===true;
+ // Only the on-device phrase lookup may treat 台 as an equipment counter.
+ // The original text, digits and all other guards stay intact for the provider.
+ function privateLine(s){
+  if(typeof letterCompletionPolicy==='undefined'||!letterCompletionPolicy.privateField?.(s))return false;
+  const local=s.replace(/([一二两三四五六七八九十百千])台(?=电梯|扶梯|客梯|货梯|水泵|排污泵|风机|空调|发电机|变压器|设备|机组)/gu,'$1部');
+  return local===s||letterCompletionPolicy.privateField(local);
+ }
+ // An equipment failure can be the subject of a live document. Remove
+ // only that sense when checking status, preserving every other marker.
+ function documentStatusText(text){
+  return text.includes('失效')?text.replace(/(?:防水层|密封层|保温层|设备|部件|装置|系统|开关|传感器|控制器|读卡器|闭门器|阀门|门锁|门禁)(?:已(?:经)?|局部|部分|完全)?失效/gu,'故障'):text;
+ }
+ function withdrawnHeading(text){
+  return /撤回|作废|废止|撤销|中止|终止|失效/u.test(documentStatusText(text));
+ }
  const safety=/开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|负责人姓名|业主姓名|住户姓名|申报人|登记人|受理人|申请人|签名|签署人|收件地址|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|审批结果|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
  // Only disambiguate the retrieval verb at an action boundary. In
  // particular, 协调取消 and 空调取消 must still revoke a previous task.
  function actionsForGuard(text){
-  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|核对后|随后|重新)调取(?=消(?:防|火栓|毒|杀|$))/gu,'$1查阅'):text;
+  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
  }
  const denied=text=>deny.test(actionsForGuard(text));
  const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
@@ -742,7 +761,7 @@ const letterContextCompletion=(()=>{
   if(/撤回|撤销|作废|废止|取消|中止|终止|失效/u.test(value)){
    const units=value.split(/([，。；！？\n]+)/u);
    for(let i=units.length-1;i>=0;i-=2){
-    if(!revoked.test(actionsForGuard(compact(units[i])).replace(/[）)】》」”]+$/u,'')))continue;
+    if(!revoked.test(documentStatusText(actionsForGuard(compact(units[i]))).replace(/[）)】》」”]+$/u,'')))continue;
     if(safety.test(compact(value.slice(value.lastIndexOf('\n')+1))))return '';
     const rest=units.slice(i+2).join(''),task=compact(rest);
     if(!task||lead.test(task)||/^(?:[请烦敬还并另]|请贵单位|贵司|及时|尽快|各部门|相关人员|予以){0,5}(?:查询|办理|跟进|确认|执行|审核|回复|核对|核实|检查|反馈|转发|报送|查收|组织|参会|查看|洽办|处理|收集)$/u.test(task))return '';
@@ -798,7 +817,7 @@ const letterContextCompletion=(()=>{
     .split(/[。；！？]/u).filter(Boolean).at(-1)||'';
   const blocked=privateLine(lastStatement)||denied(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
   const safeHeading=blocked||privateLine(hint)||safety.test(hint)||denied(hint)||finished.test(hint)||
-   /撤回|作废|废止|撤销|中止|终止|失效/u.test(hint)?'':hint;
+   withdrawnHeading(hint)?'':hint;
   const recent=[];
   if(!title&&clause&&!blocked){
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[，。；！？：]/u).reverse()){
@@ -815,11 +834,10 @@ const letterContextCompletion=(()=>{
    letterCollocations.suggest({clause,history:recent,heading:safeHeading,title,room}):[];
   // Prefer longer recognised compounds when a new, shorter choice agrees
   // with their first word. Keep alternative readings available in the menu.
-  function extend(options,endings=[]){
-   const lexical=words();
+  function extend(options,endings=[],lexical=words()){
    // A bare 电 may begin 电源 or 电梯. Do not skip over a deliberate
    // choice between different single characters to assert a whole phrase.
-   if(lexical?.suffix?.length>1&&!lexical.alternatives&&options.length>1&&options.every(x=>x.length===1)&&
+   if(lexical?.suffix?.length>1&&!lexical.alternatives&&options.filter(x=>x.length===1).length>1&&
       options.some(x=>lexical.suffix.startsWith(x)))return ranked([...options,lexical.suffix,...endings],room);
    if(lexical?.alternatives&&options.every(x=>lexical.alternatives.includes(x)))return lexical;
    if(lexical?.suffix&&options.some(x=>x.startsWith(lexical.suffix)||lexical.suffix.startsWith(x))){
@@ -905,7 +923,17 @@ const letterContextCompletion=(()=>{
   }
   if(immediate.length)return present(immediate);
   const related=associationsForWord();
-  if(related.length)return extend(related);
+  if(related.length){
+   const known=words();
+   // A person or office being addressed is not a fee or an invoice.
+   if(known?.alternatives&&/(?:联系|告知|通知|委托|致电|咨询|请|请向)(?:物业|客户|客服|综合|售后)服务$/u.test(clause)){
+    const recipients=known.alternatives.filter(x=>/^(?:中心|人员|单位|部门|企业|团队|窗口|机构|专员|公司)$/u.test(x));
+    if(recipients.length)return ranked(recipients,room);
+   }
+   if(known?.rootTie&&/(?:请|联系|告知|通知|委托|致电|咨询)[\u3400-\u9fff]{2,10}$/u.test(clause)&&
+      !/(?:缴纳|支付|结算|催缴|核对|开具|收取|结清|退还|调整|查收|确认|减免)/u.test(clause))return known;
+   return extend(related,[],known);
+  }
   // Let a problem description lead directly into the action clause.
   // A closing sentence or an exact action must not feed back into itself.
   if(match&&clause.length>=4&&(risk.test(clause)||problem.test(clause))&&
@@ -941,5 +969,5 @@ const letterContextCompletion=(()=>{
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
- return Object.freeze({suggest,afterWithdrawal,currentTopic});
+ return Object.freeze({suggest,afterWithdrawal,currentTopic,withdrawnHeading});
 })();

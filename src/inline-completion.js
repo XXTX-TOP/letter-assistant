@@ -66,6 +66,9 @@
   }
   const known=nativeOptions(field,field.value,room);
   if(!known){
+   // Do not recover a rejected title via a personal address followed by
+   // an action. Unfamiliar venues alone are not a reason to block typing.
+   if(titleRemainder(prefix)===null&&addressedAction.test(prefix.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'')))return null;
    const kind=projectUI.active?projectUI.kind:'工作联系函';
    const prior=resolveCandidate(['会议记录','会议纪要'].includes(kind)?'纪要':kind,prefix);
    // A factual assertion vetoed for a title must not be reintroduced
@@ -414,6 +417,8 @@
  // Titles allow only a whole engineering topic (not an arbitrary trailing
  // match after a name, organisation, address or code). All completions
  // still come from the same reviewed policy, never the semantic provider.
+ // Exclude ordinary compounds such as 施工、员工、复工 and 分工.
+ const addressedAction=/(?:经理|主任|师傅|老师|主管|工程师|[^施人完开复停返竣加手劳招用动分义民化文职工员临电木焊特技监代]工)(?:负责|组织|配合|协助|牵头|检查|核对|排查|复查|巡查|查验|检修|查看|检测|核查)/u;
  const titleTopic=/^(?:关于)?(?:检查|核查|排查|复查|现场|维修|更换)?(?:施工[单现人方]?|消防(?:系|设[施备]?|通|联动?)?|车道反|设备[故维检]|电梯(?:维保?|安|检)?|供水[管设]?|给排(?:水[管设]?)?|配电[箱柜室]?|排烟系?|排水管?|排污|照明灯|防水|渗漏|门禁|维保|维修|整改|工程)$/u;
  // Consume complete neutral work-title components from the left. Never
  // search for a safe-looking tail after an unknown person, entity or clause.

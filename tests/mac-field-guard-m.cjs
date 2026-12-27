@@ -237,3 +237,41 @@ test('native acknowledgement cannot attach an offer to a different active field'
  f.edit('设备故',3,true);f.env.document.activeElement=f.title;
  await f.advance(80);assert.equal(f.bridge.contextFor(f.body),null);assert.deepEqual(f.offers(),[]);
 });
+
+for(const [topic,text,match] of [
+ ['关于屋面防水层失效的函','建议',/渗漏|渗水|防水|闭水|淋水|漏水/],
+ ['','现场两台电梯出现异响，建议',/电梯|维保|异响|轿厢/]
+]){
+ test('local-only first choice stays relevant to '+(topic||text),async()=>{
+  const f=fixture();
+  if(topic){f.open(f.title);f.edit(topic,topic.length,true)}
+  f.open();f.emit('window:blur',f.env);f.edit(text,text.length,true);await f.advance(85);
+  const m=f.messages.findLast(m=>m.op==='suggest'&&m.suffix);
+  assert.ok(m);assert.match(m.suffix,match);assert.equal(m.ranked,true);
+  assert.equal(m.alternatives[0],m.suffix);assert.ok(new Set(m.alternatives).size>=2);
+  assert.equal(f.body.value,text);assert.equal(f.title.value,topic);assert.deepEqual(f.payloads(),[]);
+ });
+}
+
+test('a real document status still wins when its title also describes a failed component',async()=>{
+ const f=fixture(),title='关于门禁读卡器失效的函（已失效）';
+ f.open(f.title);f.edit(title,title.length,true);f.open();f.edit('建议',2,true);await f.advance(85);
+ assert.equal(f.bridge.contextFor(f.body).heading,'');
+ assert.doesNotMatch(f.offers().join(' '),/门禁|读卡|检修/);
+ assert.equal(f.body.value,'建议');
+});
+test('a void label cannot revive a real roof problem',async()=>{
+ const f=fixture(),title='关于防水层局部失效的函（已作废）';
+ f.open(f.title);f.edit(title,title.length,true);f.open();f.edit('建议',2,true);await f.advance(85);
+ assert.equal(f.bridge.contextFor(f.body).heading,'');
+ assert.doesNotMatch(f.offers().join(' '),/漏水|渗漏|防水|渗水/);
+ assert.equal(f.title.value,title);
+});
+test('an equipment count never masks adjacent protected content or grants model access',async()=>{
+ const f=fixture(),value='两台风机费用合计叁仟元，建议';
+ f.semantic.setReady(true);f.open();f.edit(value,value.length,true);await f.advance(605);
+ assert.deepEqual(f.offers(),[]);assert.deepEqual(f.payloads(),[]);
+ assert.equal(f.body.value,value);
+ const ordinary='现有两台风机需要重新核对';
+ assert.equal(f.semantic.providerContext('工作联系函',ordinary,ordinary),null);
+});

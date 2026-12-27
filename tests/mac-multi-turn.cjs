@@ -1,0 +1,77 @@
+'use strict';
+// Main entry, real embedded data, synthetic committed text. No model or GUI.
+const {test}=require('node:test');
+const assert=require('node:assert/strict');
+const query=require('./query-mac-continuation.cjs');
+
+function first(text,desired,settings){
+ const q=query(text,settings);
+ assert.equal(q.primary,desired,text+' '+JSON.stringify(q.options));
+ assert.ok(!desired||q.options.includes(desired));
+ return q.options;
+}
+test('the same verb can name classroom, team or service follow-up work',()=>{
+ first('办公室发来工作群消息，请查看置','顶消息');
+ first('员工参加完岗前培训。\n请提交学','习心得');
+ first('各班准备召开家长会。\n请各位家长填写参','会回执');
+ first('车辆在入口排队，请保持通','道畅通');
+ first('请核对电子发票的票据类','型');
+ first('表计倍率复','核');
+ first('请提交费用报','销');
+ first('请准备合同复','印件');
+ first('请查看航班起','飞时间');
+ assert.ok(!query('请查看航班发').options.includes('车时间'));
+ first('请给新生办理入','学手续');
+ first('请给新员工办理入','职手续');
+});
+test('follow the current subject and action without forcing a noun from the previous one',()=>{
+ for(const mark of ['。','。\n','，']){
+  const before='供水泵有异响'+mark;
+  assert.deepEqual(first(before+'请调取','运行记录'),['运行记录','巡检记录','维保记录']);
+  assert.deepEqual(first(before+'请记录','进水压力'),['进水压力','出水压力','运行参数']);
+  first(before+'请记录进水','压力');
+ }
+ first('现场发现外墙渗漏情况。请标注','渗漏部位');
+ first('供水泵异响。设备已停运，另就会议讨论。\n请记录','会议纪要');
+ assert.doesNotMatch(query('供水泵异响。另就食堂安排。\n请记录').options.join(' '),/泵|水压|运行参数/);
+ first('隐蔽工程验收记录尚缺。\n请补齐隐蔽工','程验收记录');
+ first('公共能耗分摊明细附后。\n请复核公共能','耗分摊明细');
+ first('现有生活水箱清洗消毒记录。\n请调取生活水','箱清洗消毒记录');
+});
+test('retain short and long choices for common stems and finish compounds before moving on',()=>{
+ const choices=first('关于施工','',{heading:'关于施工单位'});
+ assert.deepEqual(choices.slice(0,3),['单位','人员','现场']);
+ assert.deepEqual(first('请派员排查管道渗','漏原因').slice(0,2),['漏原因','漏']);
+ assert.ok(first('请安排维','修').includes('保'));
+ first('请安排电梯维','保');
+ first('开关跳闸，请检查电','源');
+ assert.match(query('客梯有异响，请检查电').primary,/^梯/u);
+ first('排班，请申请换','班');
+ first('售后，请申请换','货');
+ first('请物业服务','中心');
+ first('请缴纳物业服务','费');
+ const heading='关于施工单位';
+ const contact=first('请联系物业服务','中心',{heading});
+ assert.ok(!contact.includes('工单')&&!contact.includes('费'));
+ first('请缴纳物业服务','费',{heading});
+ first('档案中有消火栓测试记录。\n请及时调取消火','栓测试记录');
+});
+test('document retrieval is distinct from cancellation even across a modifier',()=>{
+ const context='档案中有消防水泵运行记录。\n';
+ for(const lead of ['请','请及时','请贵单位','请各部门']){
+  first(context+lead+'调取消','防水泵运行记录');
+  first(context+lead+'调取消防','水泵运行记录');
+ }
+ for(const veto of ['请取消','请取消消防','请勿调取消防','请协调取消','已协调取消。请调取','空调取消。请核对']){
+  assert.deepEqual(query(context+veto).options,[],veto);
+ }
+ for(const done of [context+'请调取消防水泵运行记录','请贵单位协助整理消防联动测试记录'])
+  assert.doesNotMatch(query(done).options.join(' '),/运行参数|供水压力|水位变化|设备状态/u);
+});
+
+test('keep the subject for an actual equipment failure but never a revoked document',()=>{
+ for(const join of ['。','，','。\n']){
+  assert.match(query('屋面防水层失效'+join+'建议').primary,/渗漏|渗水|防水/u);
+  assert.equal(query('屋面防水层失效的通知已失效'+join+'建议').options.length,0);
+ }
+});

@@ -79,6 +79,10 @@ const letterWordPrediction=(()=>{
     const action=clause.slice(end-width,end),rows=dict.actions.get(action);
     if(!rows)continue;
     const before=clause.slice(0,end-width);
+    // 记录 in 调取设备运行记录 is a document noun. It cannot start
+    // a fresh action whose object would be inserted after that noun.
+    if(action==='记录'&&/(?:调取|审阅|查阅|调阅|提供|整理|移交|提交|留存|复核|收集|保存|打印|补齐|比对|查找|补充|查询|核对)[\u3400-\u9fff]{2,24}$/u.test(before)&&
+       !/(?:并|再|后|并且|随后|同时|逐项|及时|如实|负责|继续|现场|需要|另请|以及)$/u.test(before))continue;
     let current;
     for(const {role,topics,words} of rows){
      if(role==='inside'&&!n||role==='subject'&&!title||role==='chain'&&title)continue;
