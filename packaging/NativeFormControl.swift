@@ -12,7 +12,7 @@ import AppKit
     private var clear: NSButton?
     private var levelPopup: NSPopUpButton?
     private let history = UndoManager()
-    private static let levels = ["普通", "紧急", "加急"]
+    private static let levels = ["加急", "紧急", "普通"]
     private var confirmed: String
     private var selection: NSRange
     var isComposing: Bool { editor?.composing == true }
@@ -27,10 +27,12 @@ import AppKit
           send: @escaping (String, String, NSRange) -> Void) {
         let cap = limit == 0 ? Int.max : limit
         let range = NSRange(location: start, length: length)
-        guard cap >= value.utf16.count else { return nil }
         confirmed = value
         selection = .init(location: 0, length: 0)
         super.init(frame: NSRect(x: 0, y: 0, width: 200, height: 32))
+        // NSView finalization expects the superclass focus state even for a
+        // rejected initial value. Never return nil before super.init(frame:).
+        guard cap >= value.utf16.count else { return nil }
         setAccessibilityLabel(label)
         switch kind {
         case "text", "multiline":

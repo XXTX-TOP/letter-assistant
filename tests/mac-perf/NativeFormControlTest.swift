@@ -31,6 +31,10 @@ import AppKit
         }
         let original = "甲𠮷旧稿乙"
         precondition(make("text", original, 5) == nil)
+        precondition(make("multiline", original, 5) == nil)
+        precondition(make("text", "", -1) == nil)
+        precondition(make("date", "2000-01-01", 9) == nil)
+        precondition(events.isEmpty)
         precondition(make("text", original, 6, 2) == nil)
         precondition(make("text", original, 6, 0, Int.max) == nil)
         precondition(make("text", "换\n行") == nil)
@@ -43,6 +47,7 @@ import AppKit
         precondition(make("level", "未知") == nil)
         let level = make("level", "普通")!
         let popup = level.subviews.first as! NSPopUpButton
+        precondition(popup.itemTitles == ["加急", "紧急", "普通"])
         popup.selectItem(withTitle: "加急")
         popup.sendAction(popup.action, to: popup.target)
         precondition(level.currentValue == "加急")
