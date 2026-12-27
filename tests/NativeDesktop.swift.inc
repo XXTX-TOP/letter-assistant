@@ -124,6 +124,9 @@
                 """#
                 window.setFrame(NSRect(origin:startRect.origin,size:NSSize(width:1160,height:870)),display:true)
                 nav.isCollapsed=false
+                let visible=window.occlusionState.contains(.visible)
+                let visibility=try await js("return document.visibilityState")
+                print("Menu state before theme change",visible,visibility)
                 let menu=(toolbar("appearance") as! NSMenuToolbarItem).menu
                 for key in ["dark","light","system"] {
                     let entry=menu.items.first{$0.identifier?.rawValue==key}!
@@ -186,6 +189,35 @@
                   $('body').focus();$('body').setSelectionRange(1,5);
                   $('body').dispatchEvent(new Event('select'));return 'filled'
                 """#)
+                let expectedActions:Set<String>=["pdf","ofd","quicklook","attachments","ai","language",
+                                                   "ocr","speech","kind","integrity","spotlight","models"]
+                require(Set(reviewCommands.keys)==expectedActions,"review command set")
+                guard let center=items.first(where:{$0.title=="打开文档审阅中心…"}) else {
+                    throw NSError(domain:"Missing review menu",code:1)
+                }
+                let readBody="return $('body').value"
+                let original=try await js(readBody)
+                require(original=="请复核现场并反馈。","populated review draft")
+                for useMenu in [true,false] {
+                    if useMenu {
+                        require(center.isEnabled && NSApp.sendAction(center.action!,to:center.target,from:center),"open review menu")
+                    } else {press("reviewCenter")}
+                    try await waitFor("review sheet"){self.reviewPanel != nil && self.window.attachedSheet === self.reviewPanel}
+                    guard let sheet=reviewPanel,let content=sheet.contentView else {exit(13)}
+                    let buttons=descendants(content).compactMap{$0 as? NSButton}
+                    let actions=buttons.compactMap{$0.identifier?.rawValue}.filter{expectedActions.contains($0)}
+                    require(actions.count==12 && Set(actions)==expectedActions,"review action buttons")
+                    for key in expectedActions {
+                        guard let item=reviewCommands[key],let target=item.target,let selector=item.action,
+                              target.responds(to:selector) else {throw NSError(domain:"Missing review target "+key,code:2)}
+                    }
+                    guard let close=buttons.first(where:{$0.title=="关闭"}) else {exit(14)}
+                    control(close)
+                    try await waitFor("review closed"){self.reviewPanel == nil && self.window.attachedSheet == nil}
+                    let after=try await js(readBody)
+                    require(original==after && self.saved.isEmpty,"review cancel must not change or save the draft")
+                }
+                print("Review center 12 actions, two entrances and cancel without editing passed")
                 let normal=web.frame.width
                 press("format")
                 try await waitFor("inspector"){!inspector.isCollapsed}
