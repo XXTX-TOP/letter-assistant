@@ -124,3 +124,134 @@ test('qualified expense nouns stay incremental and closed records stay quiet',()
  assert.equal(read('请核对费用科目。',letter,'审批未通过'),null);
  assert.equal(api.suggest({kind:letter,left:'请核对费用',title:true}),null);
 });
+
+// Check actual first and alternate offers after routing. Suppressing the old
+// intent alone must not count as a successful change of subject.
+const contextSuggest=(()=>{
+ const root=path.resolve(__dirname,'..');
+ const source=require('node:child_process').execFileSync('python3',['-B','-c',`
+from pathlib import Path
+from completion_catalog import embed_mac_words
+print(embed_mac_words(Path('src/context-completion.js').read_text(encoding='utf8'),Path('.')))
+`],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024});
+ return vm.runInNewContext(source+'\nletterContextCompletion.suggest');
+})();
+test('active site work takes over from accounts, minutes and generic request leads',()=>{
+ const failures=[];
+ for(const [left,expected,kind=letter] of [
+  ['费用凭证正在核对。费用核对后转到现场排查外墙裂缝，请',/破损|裂缝|外墙/u],
+  ['支出凭证正在整理。核对票据后检查雨水管，请核对',/排水|管线|管道/u],
+  ['物料预算正在复核。核对预算后再检查庭院灯，请核对',/灯位|灯具|照明/u],
+  ['车辆费用另行报销。核对发票后转至车库检查道闸，请检查',/闸杆|道闸/u],
+  ['请财务核对缴费明细。收费标准公示后转到现场核查积水问题，请安排',/积水|排水/u],
+  ['请财务核对维修费用。会议要求清理地下车库排水沟，请',/排水|疏通/u],
+  ['请财务部审核维修发票。按会议决议检查屋面防水，请核对',/节点|防水|屋面/u],
+  ['请核实保洁费用。根据会议纪要排查空调噪声，请',/噪声|噪音|空调/u],
+  ['请核对水电费。按会议决议排查楼道照明问题，请',/照明|灯具/u],
+  ['本期维修费用另行报送。报销材料整理后需检查水泵压力，请核对',/压力|测压/u],
+  ['材料费用另行核对。对讲设备无法使用，请贵单位',/设备|对讲|线路/u,'项目请示'],
+  ['财务部正在复核费用清单。地下车库排水沟积水，请',/排水|积水/u,'项目请示']
+ ]){
+  const d=contextSuggest({left,kind,room:64});
+  const choices=d?.alternatives??[d?.suffix];
+  if(!d?.suffix||!expected.test(d.suffix)||choices.some(s=>/票据|报销|费用科目|开票|预算科目|收费标准|议定|决议|会议记录|讨论|审批|审议|批示/u.test(s)))
+   failures.push([left,choices]);
+ }
+ assert.deepEqual(failures,[]);
+});
+test('preserve the current financial object, minutes, and explicit decision requests',()=>{
+ for(const [left,expected,kind=letter] of [
+  ['排查照明线路后复核维修费用，请核对',/费用科目/],
+  ['核对票据后检查雨水管维修费用，请核实',/费用科目/],
+  ['会议要求排查照明问题，请反馈',/决议|议定事项/],
+  ['会议要求清理排水沟，请整理',/决议|议定事项/],
+  ['核对预算后再检查庭院灯，请财务部核对',/预算科目/],
+  ['请核对费用科目。另请核对',/归属|依据|分摊/],
+  ['现场发现地下车库积水，现提请公司',/审议/,'项目请示'],
+  ['楼道照明损坏需申请维修资金，请',/审议/,'项目请示'],
+  ['关于道闸故障的维修预算，请',/审议/,'项目请示']
+ ])assert.match(choices(left,kind)[0],expected,left);
+});
+
+test('retain the latest action and distinguish a discussion from an inspection',()=>{
+ const errors=[];
+ // Read through the actual ranker so a fallback to billing or an empty
+ // candidate list also fails when a field continuation is warranted.
+ for(const [left,first,stale,kind=letter] of [
+  ['会议要求先检查空调噪声再检查庭院灯，请核对',/灯位|灯具|照明/u,/噪声|议定/u],
+  ['报销流程培训后先排查风机噪声再复测水泵压力，请核对',/压力读数/u,/噪声|报销/u],
+  ['请财务复核材料费。机房现场复测水泵压力，请',/压力|测压/u,/费用|停水|恢复供水|供水恢复/u],
+  ['会议要求查验排水沟，请',/排水|疏通/u,/决议|议定/u],
+  ['发票交接后检查屋面防水，请协助复核',/节点|屋面|防水/u,/开票|发票|票面/u],
+  ['会议要求排查空调噪声，请重点核实',/噪声/u,/议定|决议/u],
+  ['会议要求排查空调噪声，请贵单位',/噪声/u,/审议|批示|审核/u,'项目请示'],
+  ['会议议程拟讨论风机噪声，请核对',/议程|议题|发言/u,/噪声来源|噪声影响/u],
+  ['本次会议安排讨论排水沟积水，请核对',/议程|议题|发言/u,/疏通|清理范围/u]
+ ]){
+  const offer=contextSuggest({left,kind,room:64});
+  if(!offer?.suffix||!first.test(offer.suffix)||(offer.alternatives??[offer.suffix]).some(x=>stale.test(x)))
+   errors.push([left,offer]);
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('continue a chosen inspection object one committed character at a time',()=>{
+ const errors=[];
+ for(const [stem,word] of [
+  ['原始票据归档后复测给水管网压力，请','核对压力读数'],
+  ['复核预算后排查水泵压力，请核对','测压点位'],
+  ['核对报销材料后排查风机噪声，请核对','噪声来源']
+ ]){
+  for(let n=1;n<word.length;n++){
+   const left=stem+word.slice(0,n),suffix=word.slice(n);
+   const d=contextSuggest({left,kind:letter,room:64});
+   if(d?.suffix!==suffix)errors.push([left,d?.suffix,suffix]);
+  }
+  assert.equal(read(stem+word),null);
+ }
+ assert.deepEqual(errors,[]);
+});
+
+test('respect topic switches, repeated objects, limits and the original safety gates',()=>{
+ const pump='复核预算后排查水泵压力，';
+ const fan='会议要求排查风机噪声，';
+ const actual=left=>contextSuggest({left,kind:letter,room:64});
+ const all=left=>{
+  const d=actual(left);
+  assert.ok(d?.suffix,left);
+  return d.alternatives??[d.suffix];
+ };
+ // A second character disambiguates 测压 from 测算. Leave a valid
+ // instrument completion selectable without displacing a measurement.
+ assert.equal(actual(pump+'请核对测算').suffix,'依据');
+ assert.ok(all(pump+'请核对压力').includes('表'));
+ assert.match(actual(pump+'请财务部核对').suffix,/预算科目/u);
+ assert.equal(actual(fan+'请核实噪音影').suffix,'响范围');
+ assert.equal(actual(fan+'请核对发票抬').suffix,'头');
+ assert.match(actual('发票交接后检查后门庭院灯，请复核').suffix,/灯位|灯具/u);
+ assert.match(actual('会议安排中拟讨论风机噪声，请核对').suffix,/议程|议题/u);
+ assert.match(actual('票据寄回后发现附件破损，请核对').suffix,/票据|凭证/u);
+ assert.doesNotMatch(all('发票寄回后发现纸质联破损，请').join(''),/牢固性|防护措施|破损部位/u);
+ for(const end of ['','请安排','请尽快']){
+  const options=all(pump+end);
+  assert.match(options[0],/压力|测压/u);
+  assert.doesNotMatch(options.join(''),/停水|恢复|供水受影响/u);
+ }
+ for(const [left,expected,excluded] of [
+  [pump+'请核对压力读数，另请核对',/测压点位/u,/压力读数|能耗/u],
+  [pump+'请核对压力读数，另请',/测压点位/u,/压力读数|能耗/u],
+  [fan+'请核实噪音影响范围，另请核实',/噪声来源/u,/影响范围/u]
+ ]){
+  const options=all(left);
+  assert.match(options[0],expected,left);
+  assert.doesNotMatch(options.join(''),excluded,left);
+ }
+ assert.equal(read(pump+'请核对测压点',letter,'',1).options[0],'位');
+ assert.equal(read(pump+'请核对测压',letter,'',1),null);
+ for(const prefix of ['审批未通过。','请勿办理。','批复待定。','联系人甲。','预计恢复时间。','金额五百元。']){
+  assert.equal(read(prefix+pump+'请'),null);
+ }
+ for(const end of ['请业主核对','请张某检查','请核对金额','请勿检查','请核对审批结论']){
+  assert.equal(read(pump+end),null);
+ }
+});

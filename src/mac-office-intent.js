@@ -59,14 +59,50 @@ const letterOfficeIntent=(()=>{
  const action=new RegExp('('+[...verbs.keys(),'填写','填报','按','按照','办理','履行','拟定','征集','开具','重开'].sort((a,b)=>b.length-a.length).join('|')+')([\\u3400-\\u9fff]{0,10})$','u');
  const handoff=/^(?:另就|另有|转至|转为|接下来讨论|改为|改由|关于|至于|针对|此外|另外|下一项)/u;
  const other=/报修|异响|故障|维修现场|渗漏|漏水|施工|巡检|现场清扫|保洁作业|停水|停电|消防|电梯|门禁|排班|值班|绿化|养护|物流|招聘|考勤|采购计划|装修|清运|到场|签到|调试|物资入库/u;
- function focus(text){
+ // An agenda or an invoice can be background for the next physical task.
+ // Yield only for a site-facing continuation. A new financial object or an
+ // explicit request for minutes, progress or review keeps its usual rank.
+ const transition=/转[入至到向]|另行|后(?!勤|续|门|侧|院|台|方)/u;
+ const fieldLead=/^(?:另|并|还|烦|敬)?请?(?:贵单位|贵司|贵方|相关人员)?(?:协助|配合|及时|尽快|安排|组织|继续|逐项|现场|重点|再次|进一步|重新){0,3}(?:(?<verb>核对|核实|核查|核验|查验|检查|复查|复核|排查)(?<typed>[\u3400-\u9fff]{0,8})|(?<initial>核|复|检|排)|巡查|检修|处理)?$/u;
+ const diagnostics={
+  sound:{objects:['噪声来源','噪声影响范围','噪声控制措施'],actions:['现场排查噪声来源。','核实噪声影响范围。','提出降噪措施和处理计划。']},
+  pressure:{objects:['压力读数','测压点位','压力变化情况','压力表'],actions:['核对压力读数。','检查测压点位。']}
+ };
+ const fieldObject=/水管|管道|管网|水泵|水箱|水压|排水|地漏|防水|屋面|墙面|外墙|照明|灯具|路灯|庭院灯|道闸|对讲|监控|空调|风机|树枝|垃圾|杂物|消杀/u;
+ const symptom=/积水|堵塞|渗水|漏水|渗漏|裂缝|破损|损坏|异响|噪声|噪音|故障|无法使用|运行异常/u;
+ function siteWork(tail){
+  // A document *about* field work is still a document. Only qualifiers
+  // following the last transition apply to the new object.
+  const current=tail.split(transition).at(-1);
+  if(/申报|资金|经费|预算|申请|审批|报批|审议|批复|计划|方案|合同|报价|凭证|凭据|清单|资料|记录|报告|材料|台账|图纸|进度|明细|开支|单据|附件|纸质|原件|复印件|扫描件|支出|费(?:用)?$/u.test(current))return null;
+  // A discussion about a fault is not an instruction to inspect it.
+  if(/^(?:中|上)?(?:拟|将|主要)?(?:讨论|研究|涉及|包括|围绕|征集|为|是)/u.test(current))return null;
+  // A second check can build on a measurement without another facility noun.
+  const previous=fieldLead.exec(current)?.groups;
+  if(previous?.verb&&diagnostics.pressure.objects.includes(previous.typed))return 'pressure';
+  const parts=current.split(/现场发现|检查|核查|核验|查验|复核|排查|巡查|复查|复测|检修|清理|修剪|疏通|维修|开展|跟进/u);
+  const object=parts.at(-1);
+  if(!symptom.test(object)&&!(parts.length>1&&object.length<=16&&fieldObject.test(object)))return null;
+  if(/噪声|噪音|异响|声响/u.test(object))return 'sound';
+  if(/水压|(?:水泵|管道|管网)(?:的|出口|进口|出水|进水|供水|运行|实测|当前|回水)?压力/u.test(object))return 'pressure';
+  return 'site';
+ }
+ function focus(text,field=null){
   let best=null,end=-1,length=0;
   for(const [key,pattern] of signals)for(const m of text.matchAll(pattern)){
    const e=m.index+m[0].length;
    if(e>end||(e===end&&m[0].length>length)){best=key;end=e;length=m[0].length}
   }
   // The topic of the previous task must not displace an explicit new one.
-  if(other.test(text.slice(Math.max(0,end)))||(!best&&handoff.test(text)))return false;
+  const tail=text.slice(Math.max(0,end));
+  if(other.test(tail)||(!best&&handoff.test(text)))return false;
+  if(field&&(!best||/^(?:decision|minutes|agenda)$/u.test(best)||transition.test(tail)||tail.includes('现场'))){
+   const task=siteWork(tail);
+   // A partially typed object must fit the inspection. An explicit switch
+   // back to e.g. 测算依据 leaves the budget intent in charge.
+   if(task&&(!field.typed||diagnostics[task]?.objects.some(word=>word.startsWith(field.typed))))
+    return task==='site'?false:task;
+  }
   return best;
  }
  const lead=/^(?:另|并|还|同时|下一步|后续|随后|现|拟|建议|因此|为此|请|烦请|敬请|需|希望|计划|将|应|请予以|请各位|请相关|请各|我方|我部|我司|贵司|贵方|贵单位|相关单位|各位同事|各位代表|各部门负责人|项目部|公司|财务部|财务|财务人员|各部门|相关部门|各单位|各位|业主|住户|参会人员|供应商|协助|配合|及时|提前|安排|尽快|进一步|分别|逐项|继续|一并|重点|重新|再次|同步|先|就此){1,8}$/u;
@@ -83,7 +119,7 @@ const letterOfficeIntent=(()=>{
      /[^\u3400-\u9fff，。；：！？、（）《》“”‘’…—]/u.test(s)))return null;
   const parts=value.split(/[。！？；，：]+/u),clause=parts.pop(),recent=parts.slice(-4).reverse();
   const previous=recent.join('。');
-  const normalize=s=>s.replace(/发票信息/gu,'开票信息').replace(/核查|核实|复核/gu,'核对');
+  const normalize=s=>s.replace(/发票信息/gu,'开票信息').replace(/噪音/gu,'噪声').replace(/核查|核实|复核/gu,'核对');
   const used=normalize(previous);
   if(closed.test(clause||recent[0]||'')||/^(?:请|提请|报请|请予以)审批$/u.test(clause))return null;
   // Slice only fixed public strings. Never pass an input capture through.
@@ -107,7 +143,15 @@ const letterOfficeIntent=(()=>{
   }
   if(request&&/^(?:以上|上述)请示$/u.test(clause))return offer(['，妥否，请批示。','，请予审议。']);
   const ask=request&&clause.match(/^(?:现|拟|特|为此)?(?:提请|报请|恳请|请)(?:公司|领导|上级|贵单位)?(?:予以)?(审|批)?$/u);
-  if(ask)return offer(['审议','批示','审核相关材料'],ask[1]);
+  const field=fieldLead.exec(clause)?.groups;
+  // Both spellings have the same width. Never rewrite the committed prefix.
+  if(field?.typed)field.typed=field.typed.replace(/^噪音/u,'噪声');
+  // A bare 请 after a site problem does not itself request approval.
+  if(ask){
+   const last=recent[0]||'';
+   if(!/^(?:请|请贵单位)$/u.test(clause)||!siteWork(last)||frames[focus(last,field)])
+    return offer(['审议','批示','审核相关材料'],ask[1]);
+  }
   // Resolve the most recently typed verb, not an earlier instruction
   // such as 提交报销单 in 提交报销单时请附.
   let match=action.exec(clause);
@@ -124,16 +168,38 @@ const letterOfficeIntent=(()=>{
    if(stem&&!lead.test(stem)&&!/^(?:根据上述要求|按要求|就此|对此|针对上述事项)(?:请)?$/u.test(stem))return null;
    for(const segment of recent){
     if(!segment)continue;
-    key=focus(segment);
+    key=focus(segment,field);
     if(key!==null)break;
     if(!lead.test(segment)&&!/^(?:就此|对此|针对上述事项|关于上述事项|按要求|有关情况如下)$/u.test(segment))return null;
    }
    if(key===null)key=focus(title);
   }
   if(!key)return null;
-  const recipient=clause||recent[0]||'';
+  // A salutation and its instruction can be in adjacent clauses. Associate
+  // only explicit addressees, never the incidental subject of an older task.
+  const addressed=/^(?:尊敬的|请|敬请|烦请)?(?:全体|各位|广大|各|相关)?(?:业主朋友|业主|住户|居民|客户|缴费人|供应商|供货商|开票方|服务商|参会人员|与会人员|代表)(?:们|您好|大家好)?$/u;
+  const named=/财务|项目部|采购部|各部门|同事|公司|与会人员|参会人员|代表/u;
+  const recipient=publicReader.test(clause)||vendor.test(clause)||named.test(clause)?clause:
+   (addressed.test(recent[0]||'')?recent[0]:clause);
   if(publicReader.test(recipient)&&key!=='charge')return null;
   if(vendor.test(recipient)&&!['bill','proof','cost'].includes(key))return null;
+  const diagnostic=diagnostics[key];
+  if(diagnostic){
+   if(!kind.endsWith('函')&&!request)return null;
+   const {verb,typed,initial}=field;
+   if(verb||initial){
+    // Keep the matching action visible as it becomes a verb, then an object.
+    const start=verb||{核:'核对',复:'复核',检:'检查',排:'排查'}[initial];
+    const matching=diagnostic.actions.map(t=>t.replace(/^现场/u,'').slice(0,-1));
+    return offer([...matching,...diagnostic.objects.map(word=>start+word)],verb?verb+typed:initial);
+   }
+   const remaining=diagnostic.actions.filter(t=>!used.includes(normalize(t.slice(0,-1))));
+   if(!clause&&kind.endsWith('函')&&recent[0]&&!/请|建议|结果为|核实为/u.test(recent[0]))
+    return offer(remaining.map(t=>'请'+t));
+   if(clause.includes('请')&&!/(?:巡查|检修|处理)$/u.test(clause))
+    return offer(clause.endsWith('现场')?remaining.map(t=>t.replace(/^现场/u,'')):remaining);
+   return null;
+  }
   const row=frames[key];
   const actions=key==='agenda'&&/参会人员|与会人员|各位代表/u.test(recipient)?
    ['准备发言提纲','查阅会议议程','整理议题材料']:row[4];
