@@ -43,7 +43,13 @@ const macWorkspace=(()=>{
  for(const id of ['state','wordLabel','quickTypes','peerButton'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
  watcher.observe(document.body,{attributes:true,attributeFilter:['class']});
  for(const id of controls)watcher.observe($(id),{attributes:true,attributeFilter:['disabled']});
- watcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});
+ // WebKit may suspend frame callbacks while covered. A theme change must
+ // acknowledge the native menu immediately, including any pending state.
+ const themeWatcher=new MutationObserver(()=>{
+  if(frame)cancelAnimationFrame(frame);
+  publish();
+ });
+ themeWatcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});
  document.addEventListener('keydown',e=>{
   if(!e.isComposing&&(e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'){
    e.preventDefault();e.stopImmediatePropagation();host.postMessage({search:true});

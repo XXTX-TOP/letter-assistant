@@ -151,6 +151,35 @@
                         try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"sidebar-dark.png"))
                     }
                 }
+                // A covered WebKit view may withhold its next frame. Keep
+                // AppKit active and drive the same real menu actions without
+                // delivering new animation callbacks until both checks pass.
+                _=try await js("""
+                  const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame;
+                  const pending=new Map();
+                  let id=-1;
+                  window.requestAnimationFrame=fn=>{pending.set(id,fn);return id--};
+                  window.cancelAnimationFrame=key=>{if(!pending.delete(key))cancel.call(window,key)};
+                  window.restoreMenuFrames=()=>{
+                    window.requestAnimationFrame=request;window.cancelAnimationFrame=cancel;
+                    delete window.restoreMenuFrames;
+                    for(const fn of pending.values())request.call(window,fn);
+                    return id < -1 ? 'held' : 'none';
+                  };
+                  return 'ready';
+                """)
+                for key in ["dark","system"] {
+                    let current=(toolbar("appearance") as! NSMenuToolbarItem).menu
+                    let entry=current.items.first{$0.identifier?.rawValue==key}!
+                    require(NSApp.sendAction(entry.action!,to:entry.target,from:entry),"held frame theme action")
+                    try await check("$('themeMenu').querySelector('[aria-checked=true]').dataset.theme==='\(key)'")
+                    try await waitFor("theme without animation frame "+key){entry.state == .on}
+                    let live=(toolbar("appearance") as! NSMenuToolbarItem).menu
+                    require(live.items.filter{$0.state == .on}.map{$0.identifier?.rawValue ?? ""} == [key],"live theme mismatch")
+                }
+                let frames=try await js("return window.restoreMenuFrames()")
+                require(frames=="held","theme check must exercise frame suppression")
+                print("AppKit theme synchronized while animation callbacks were held")
                 // Exercise both sides of the shared 810 px height breakpoint.
                 _=try await js("projectUI.choose('工程维改工作报告');return 'selected'")
                 for height in [720,960] {
