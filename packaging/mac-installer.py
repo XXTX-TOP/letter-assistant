@@ -67,8 +67,8 @@ def verify_app(payload, version):
     # reports arm64 for object files and follows symbolic links.
     for name in ("LetterAssistant", "LetterPeer"):
         path = binaries / name
-        require(not path.is_symlink() and path.is_file() and path.stat().st_mode & 0o111,
-                f"{name} 必须是普通可执行文件")
+        require(not path.is_symlink() and path.is_file() and (path.stat().st_mode & 0o7777) == 0o755,
+                f"{name} 必须是权限为 0755 的普通可执行文件")
         with path.open("rb") as stream:
             header = stream.read(32)
         require(len(header) == 32, f"{name} 文件头不完整")
@@ -87,10 +87,18 @@ def verify_app(payload, version):
             and info.get("CFBundleExecutable") == "LetterAssistant"
             and "LSMinimumSystemVersionByArchitecture" not in info,
             "应用最低系统或标识不符")
-    metadata = run("/usr/bin/xcrun", "vtool", "-show-build", contents/"MacOS/LetterAssistant")
-    require(re.findall(rb"(?m)^\s*minos\s+(\S+)", metadata) in ([b"26.0"], [b"26.0.0"]) and
-            re.findall(rb"(?m)^\s*platform\s+(\S+)", metadata) == [b"MACOS"],
-            "程序编译平台或最低版本不符")
+    for name in ("LetterAssistant", "LetterPeer"):
+        metadata = run("/usr/bin/xcrun", "vtool", "-show-build", binaries / name)
+        minima = re.findall(rb"(?m)^\s*minos\s+(\S+)", metadata)
+        require(re.findall(rb"(?m)^\s*platform\s+(\S+)", metadata) == [b"MACOS"]
+                and len(minima) == 1 and re.fullmatch(rb"[1-9]\d?\.\d{1,2}(?:\.\d{1,2})?", minima[0]),
+                f"{name} 缺少唯一的 macOS 编译平台和最低系统版本")
+        parts = tuple(map(int, minima[0].split(b".")))
+        minimum = parts + (0,) * (3 - len(parts))
+        # The Go helper may support older systems. It must still run on
+        # the main app's advertised minimum, including its first release.
+        require(minimum == (26, 0, 0) if name == "LetterAssistant" else minimum <= (26, 0, 0),
+                f"{name} 与 macOS 26.0 最低系统要求不符")
 
 
 def check_new_component(component, work):

@@ -59,6 +59,8 @@ class InstallerBoundary(unittest.TestCase):
                 elif defect == "directory-link":
                     binaries.rename(contents / "Elsewhere")
                     binaries.symlink_to("Elsewhere", target_is_directory=True)
+                elif defect == "peer-owner-only":
+                    peer.chmod(0o700)
                 elif defect == "mode":
                     main.chmod(0o644)
                 elif defect == "plist-link":
@@ -99,6 +101,17 @@ class InstallerBoundary(unittest.TestCase):
                         return b"x86_64"
                     return b"arm64"
                 if tool == "/usr/bin/xcrun":
+                    if args[-1].name == "LetterPeer":
+                        samples = {
+                            "peer-too-new": b"platform MACOS\nminos 27.0\n",
+                            "peer-minor": b"platform MACOS\nminos 26.0.1\n",
+                            "peer-older": b"platform MACOS\nminos 12.0\n",
+                            "peer-platform": b"platform IOS\nminos 18.0\n",
+                            "peer-empty": b"platform MACOS\n",
+                            "peer-duplicate": b"platform MACOS\nminos 26.0\nminos 27.0\n",
+                        }
+                        if defect in samples:
+                            return samples[defect]
                     return b"platform MACOS\nminos 26.0\n"
                 if tool == "/usr/sbin/installer" and args == ("-pkg", setup, "-pkginfo", "-plist"):
                     return plistlib.dumps([{"Package": title}])
@@ -121,6 +134,12 @@ class InstallerBoundary(unittest.TestCase):
                            "plist-link", "intel"):
                 with self.subTest(setup_only=setup_only, defect=defect), self.assertRaises(ValueError):
                     self.verify_pair("1.6.19", "arm64", setup_only=setup_only, defect=defect)
+
+    def test_peer_usable_on_minimum_system(self):
+        self.verify_pair("1.6.19", "arm64", setup_only=True, defect="peer-older")
+        for defect in ("peer-owner-only", "peer-too-new", "peer-minor", "peer-platform", "peer-empty", "peer-duplicate"):
+            with self.subTest(defect=defect), self.assertRaises(ValueError):
+                self.verify_pair("1.6.19", "arm64", setup_only=True, defect=defect)
 
     def test_metadata_boundary(self):
         for cpu in ("x86_64", "arm64"):
