@@ -35,7 +35,11 @@ codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 cp packaging/DocKindModel.json "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
 python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
-xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$app/Contents/Resources"
+# Keep the private build root and its umask. Stage only model bytes before signing.
+mkdir "$tmpdir/compiled"
+xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$tmpdir/compiled"
+python3 -IBS packaging/mac_bundle_assets.py stage-model \
+  "$tmpdir/compiled/DocKindModel.mlmodelc" "$app/Contents/Resources/DocKindModel.mlmodelc"
 test -d "$app/Contents/Resources/DocKindModel.mlmodelc"
 python3 -B packaging/swift_build.py "$arch" --module-cache "$tmpdir/cache" --output "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -79,6 +83,7 @@ test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.pli
 executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
 xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
+python3 -IBS packaging/mac_bundle_assets.py finish-signature "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
 # Keep the signed-update component flat for clients that read Payload directly.
