@@ -116,10 +116,33 @@ import MachO
         defer {try? fs.removeItem(at:root)}
         try fs.createDirectory(at:app,withIntermediateDirectories:true)
         try fs.createDirectory(at:expanded.appendingPathComponent("Resources"),withIntermediateDirectories:false)
-        for url in [expanded.appendingPathComponent("Distribution"), core.appendingPathComponent("Bom"),
-                    core.appendingPathComponent("PackageInfo")] { try Data([1]).write(to:url) }
+        try Data([1]).write(to:core.appendingPathComponent("Bom"))
+        let dist = expanded.appendingPathComponent("Distribution")
+        let info = core.appendingPathComponent("PackageInfo")
+        let component = #"<pkg-info identifier="com.xxtx.letter-assistant" version="1.6.19" install-location="/Applications"/>"#
+        let wrapper = """
+        <installer-gui-script>
+          <pkg-ref id="com.xxtx.letter-assistant"><bundle-version/></pkg-ref>
+          <options hostArchitectures="arm64"/>
+          <pkg-ref id="com.xxtx.letter-assistant" version="1.6.19">#LetterAssistant-1.6.19-macOS-arm64.pkg</pkg-ref>
+          <volume-check><allowed-os-versions><os-version min="26.0"/></allowed-os-versions></volume-check>
+        </installer-gui-script>
+        """
+        try Data(wrapper.utf8).write(to:dist)
+        try Data(component.utf8).write(to:info)
         func locate() throws -> URL { try MacRelease.setupApp(expanded,version:"1.6.19") }
         try require(try locate().path == app.path,"strict Setup path")
+        for (file,xml,from,to) in [
+            (info,component,"com.xxtx.letter-assistant","other"), (info,component,"1.6.19","1.6.18"),
+            (info,component,"/Applications","/tmp"), (dist,wrapper,"#LetterAssistant","#Other"),
+            (dist,wrapper,"com.xxtx.letter-assistant","other"), (dist,wrapper,"version=\"1.6.19\"","version=\"1.6.18\""),
+            (dist,wrapper,"hostArchitectures=\"arm64\"","hostArchitectures=\"x86_64\""),
+            (dist,wrapper,"26.0","11.0"), (dist,wrapper,"min=","max=\"27.0\" min=")
+        ] {
+            try Data(xml.replacingOccurrences(of:from,with:to).utf8).write(to:file)
+            try reject("inconsistent " + from) { _ = try locate() }
+            try Data(xml.utf8).write(to:file)
+        }
         try reject("flat package") { _ = try MacRelease.setupApp(core,version:"1.6.19") }
         try reject("wrong inner name") { _ = try MacRelease.setupApp(expanded,version:"1.6.20") }
         for extra in [expanded.appendingPathComponent("other.pkg"), core.appendingPathComponent("Scripts"),
@@ -311,9 +334,11 @@ import MachO
     // Until the version bump, exercise the real exchange using a disposable copy
     // of the PR build. Never relabel an old package or relax the production gate.
     // This path is forbidden for --release / --online and writes under root only.
-    static func transitionFixture(_ expanded: URL, _ app: URL, _ root: URL) throws -> URL {
+    static func transitionFixture(_ expanded: URL, _ originalApp: URL, _ root: URL) throws -> URL {
         let scratch = root.appendingPathComponent("pr-fixture")
         try FileManager.default.createDirectory(at:scratch,withIntermediateDirectories:false)
+        let app = scratch.appendingPathComponent(MacRelease.name)
+        try FileManager.default.copyItem(at:originalApp,to:app)
         let component = scratch.appendingPathComponent("LetterAssistant-1.6.19-macOS-arm64.pkg")
         let setup = scratch.appendingPathComponent("LetterAssistant-1.6.19-macOS-arm64-Setup.pkg")
         let spec = scratch.appendingPathComponent("Distribution")
@@ -322,6 +347,7 @@ import MachO
         try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string","1.6.19",
                                             app.appendingPathComponent("Contents/Info.plist").path])
         try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
+        try MacRelease.inspect(app,version:"1.6.19")
         try MacRelease.run("/usr/bin/pkgbuild",["--component",app.path,"--install-location","/Applications",
                                                "--identifier",MacRelease.bundleID,"--version","1.6.19",component.path])
         try MacRelease.run("/usr/bin/productbuild",["--distribution",spec.path,"--resources",
@@ -354,10 +380,13 @@ import MachO
         }
         let target = try setupVersion(file.lastPathComponent,published:true)
         try fs.moveItem(at:inputApp,to:app)
-        try MacRelease.inspect(app,version:target)
-        let initial = "1.6.1"
-        try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string",initial,app.appendingPathComponent("Contents/Info.plist").path])
-        try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
+        let initial = "1.6.18"
+        if inputVersion != initial {
+            // Only a newer input needs a synthetic predecessor.
+            try MacRelease.run("/usr/bin/plutil",["-replace","CFBundleShortVersionString","-string",initial,app.appendingPathComponent("Contents/Info.plist").path])
+            try MacRelease.run("/usr/bin/codesign",["--force","--sign","-",app.path])
+        }
+        try MacRelease.inspect(app,version:initial)
         let package = root.appendingPathComponent(file.lastPathComponent)
         let manifest = root.appendingPathComponent(MacRelease.manifest)
         let data = try Data(contentsOf:file)

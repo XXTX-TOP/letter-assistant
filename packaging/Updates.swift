@@ -237,6 +237,42 @@ struct MacRelease {
         keep = true
         return (folder,index.version)
     }
+    // pkgutil expands the wrapper without applying Installer's Distribution rules.
+    // Bind the one selected payload to the same identity and volume policy as Setup.
+    private static func checkSetupMetadata(_ expanded: URL, _ component: String, _ version: String) throws {
+        func root(_ path: String, _ name: String) throws -> XMLElement {
+            let bytes = try data(expanded.appendingPathComponent(path), maximum: 65536)
+            guard let xml = String(data: bytes, encoding: .utf8), !xml.contains("<!DOCTYPE"),
+                  let node = try XMLDocument(xmlString: xml, options: .nodeLoadExternalEntitiesNever).rootElement(),
+                  node.name == name else { throw Problem.package }
+            return node
+        }
+        func one(_ parent: XMLElement, _ name: String) throws -> XMLElement {
+            let nodes = parent.elements(forName: name)
+            guard nodes.count == 1 else { throw Problem.package }
+            return nodes[0]
+        }
+        let info = try root(component + "/PackageInfo", "pkg-info")
+        let dist = try root("Distribution", "installer-gui-script")
+        let options = try one(dist, "options")
+        let check = try one(dist, "volume-check")
+        let allowed = try one(check, "allowed-os-versions")
+        let os = try one(allowed, "os-version")
+        let refs = dist.elements(forName: "pkg-ref").filter {
+            !($0.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard info.attribute(forName: "identifier")?.stringValue == bundleID,
+              info.attribute(forName: "version")?.stringValue == version,
+              info.attribute(forName: "install-location")?.stringValue == "/Applications",
+              refs.count == 1, refs[0].attribute(forName: "id")?.stringValue == bundleID,
+              refs[0].attribute(forName: "version")?.stringValue == version,
+              refs[0].stringValue == "#" + component,
+              options.attribute(forName: "hostArchitectures")?.stringValue == cpu,
+              (check.attributes ?? []).isEmpty, check.childCount == 1,
+              (allowed.attributes ?? []).isEmpty, allowed.childCount == 1,
+              os.childCount == 0, os.attributes?.count == 1,
+              os.attribute(forName: "min")?.stringValue == minimumSystemVersion else { throw Problem.package }
+    }
     // Resolve exactly the contracted Setup layout. Never scan for a plausible
     // .app or accept a flat package, a second component, scripts or a linked path.
     static func setupApp(_ expanded: URL, version: String) throws -> URL {
@@ -257,6 +293,7 @@ struct MacRelease {
         let core = expanded.appendingPathComponent(component)
         try directory(core, containing: ["PackageInfo", "Bom", "Payload"])
         for part in ["PackageInfo", "Bom"] { try check(core.appendingPathComponent(part), S_IFREG) }
+        try checkSetupMetadata(expanded, component, version)
         let payload = core.appendingPathComponent("Payload")
         try directory(payload, containing: [name])
         let app = payload.appendingPathComponent(name)

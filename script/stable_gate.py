@@ -275,7 +275,7 @@ def portable_release(plan, destination):
 def origin_bundles(version):
     # Legacy downloads are read only. No job is dispatched for either artifact.
     if "x86_64" in ASSETS["mac_arches"](version):
-        return {**ORIGINS, "platforms": {
+        return {**ORIGINS, "platforms": {**ORIGINS["platforms"],
                 "apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
                 "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"]}}
     return ORIGINS
@@ -441,6 +441,12 @@ def verify_files(plan, r, live, extra):
             require(len(data) == a["size"] and "sha256:" + fingerprint(data) == a["digest"],
                     f"download mismatch for {name}")
             (folder / name).write_bytes(data)
+        # Legacy and current clients ask GitHub for Latest by URL. A valid
+        # versioned asset alone does not prove both names route to those bytes.
+        if live:
+            for feed in dict.fromkeys((UPDATE, update_name(version))):
+                data = public(f"https://github.com/{REPO}/releases/latest/download/{quote(feed)}")
+                require(data == (folder / feed).read_bytes(), f"stale Latest download for {feed}")
         table = (folder / SUMS).read_bytes()
         if live:
             require(table == ASSETS["checksums"](folder, version), "checksum contents or ordering")
