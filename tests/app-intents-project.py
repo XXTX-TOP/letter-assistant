@@ -14,10 +14,10 @@ with tempfile.TemporaryDirectory() as tmp:
     build.generate_project(folder, root=root)
     source = (folder / "project.pbxproj").read_text()
     assert "PBXNativeTarget" in source and "com.apple.product-type.application" in source
-    assert "LETTER_APP_INTENTS_PREVIEW" in source
+    assert 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LETTER_APP_INTENTS_PREVIEW";' in source
     assert "com.xxtx.letter-assistant.intents-preview" in source
     assert 'MACOSX_DEPLOYMENT_TARGET = "13.0"' in source
-    assert "ENABLE_APP_INTENTS_METADATA_EXTRACTION" in source
+    assert 'ENABLE_APP_INTENTS_METADATA_EXTRACTION = "YES";' in source
     assert "-parse-as-library" in source
     expected = tuple(runpy.run_path(str(root / 'packaging/swift_build.py'))['SOURCES']) + ('packaging/NativeIntents.swift',)
     assert build.SOURCES == expected and len(set(expected)) == len(expected)
@@ -59,6 +59,29 @@ with tempfile.TemporaryDirectory() as tmp:
     rejected()
     (packed / "OFDReader.html").unlink()
     rejected()
+    # Proof must belong to this target and bundle. Synthetic bytes only.
+    log = f"ExtractAppIntentsMetadata (in target '{build.TARGET}' from project 'Preview')"
+    def reject_metadata(text=log):
+        try:
+            build.verify_metadata(app, text)
+        except SystemExit:
+            return
+        raise AssertionError("invalid metadata proof accepted")
+    nested = packed / "Helper.app/Contents/Resources/Metadata.appintents"
+    nested.mkdir(parents=True)
+    (nested / "fixture").write_bytes(b"helper")
+    reject_metadata()
+    metadata = packed / "Metadata.appintents"
+    metadata.mkdir()
+    (metadata / ".DS_Store").write_bytes(b"hidden")
+    (metadata / "empty").touch()
+    reject_metadata()
+    (metadata / "linked").symlink_to(info)
+    reject_metadata()
+    (metadata / "fixture").write_bytes(b"synthetic")
+    reject_metadata("note: ExtractAppIntentsMetadata skipped")
+    reject_metadata(log.replace(build.TARGET, "Helper"))
+    assert build.verify_metadata(app, log) == 1
     # The proof does not replace shipping compiler input or update identity.
     shipping = (root / "packaging/swift_build.py").read_text()
     packaging = (root / "packaging/macos.sh").read_text()

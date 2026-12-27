@@ -54,6 +54,25 @@ def verify_preview(app, root=ROOT):
             raise SystemExit(f"Missing or altered preview resource: {name}")
 
 
+def verify_metadata(app, log):
+    # A diagnostic mentioning a skipped step, a helper bundle or a link to
+    # unrelated files is not evidence for this preview application.
+    if not any(line.strip().split(maxsplit=1)[:1] == ["ExtractAppIntentsMetadata"]
+               and f"(in target '{TARGET}'" in line for line in log.splitlines()):
+        raise SystemExit("Xcode did not prove metadata extraction for the preview target.")
+    contents = app / "Contents"
+    for parent in (contents / "Resources", contents):
+        folder = parent / "Metadata.appintents"
+        if contents.is_symlink() or parent.is_symlink() or folder.is_symlink() or not folder.is_dir():
+            continue
+        count = sum(1 for path in folder.rglob("*")
+                    if not any(part.startswith(".") for part in path.relative_to(folder).parts)
+                    and not path.is_symlink() and path.is_file() and path.stat().st_size > 0)
+        if count:
+            return count
+    raise SystemExit("Preview metadata files missing or empty. No production package is created.")
+
+
 def generate_project(folder, root=ROOT, sources=SOURCES):
     objects = {}
 
@@ -144,13 +163,7 @@ def main():
         raise SystemExit(result.returncode)
     app = output / "Build" / (TARGET + ".app")
     verify_preview(app)
-    metadata = [p for p in app.rglob("*") if p.is_dir() and p.name.lower() == "metadata.appintents"]
-    extracted = (output / "build.log").read_text()
-    if "ExtractAppIntentsMetadata" not in extracted or not metadata:
-        raise SystemExit("Xcode did not prove App Intents metadata extraction. No production package is created.")
-    count = sum(1 for folder in metadata for p in folder.rglob("*") if p.is_file() and p.stat().st_size > 0)
-    if not count:
-        raise SystemExit("Xcode metadata files missing or empty. No production package is created.")
+    count = verify_metadata(app, (output / "build.log").read_text())
     if args.metadata_only:
         print(f"Xcode App Intents metadata extraction: {count} nonempty files; metadata-only proof, no signing or launch.")
         return

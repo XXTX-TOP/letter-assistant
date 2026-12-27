@@ -1,28 +1,28 @@
-"""Hosted preview-only detection. A missing App Shortcut is NOT a pass."""
+"""Run only the preview fixture, on a clean, reviewed PR guest."""
 import argparse
+import os
+from pathlib import Path
+import plistlib
 import subprocess
-import time
+import tempfile
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--app", required=True)
+parser.add_argument("--app", type=Path, required=True)
 args = parser.parse_args()
-subprocess.run(["open", "-n", args.app], check=True, timeout=15)
-time.sleep(5)
-activation = subprocess.run(["pgrep", "-x", "LetterIntentsPreview"], capture_output=True)
-if activation.returncode == 0:
-    print("Preview app process active after system open.")
-else:
-    print("Preview app activation was not observed.")
-try:
-    listing = subprocess.run(["shortcuts", "list"], capture_output=True, text=True, timeout=20)
-except subprocess.TimeoutExpired:
-    print("System Shortcuts listing timed out; actual discovery unverified.")
-    raise SystemExit(0)
-# The CLI may list user workflows but not app actions. A hosted runner might
-# also lack the logged-in user/session needed for discovery.
-if listing.returncode != 0 or "工作联系函模板" not in listing.stdout.splitlines():
-    print("App shortcut not observed in hosted Shortcuts CLI. Metadata was built; system discovery/activation remains unverified.")
-    raise SystemExit(0)
-# A title-only result could be an unrelated user's shortcut. Do not
-# invoke it by name without a trustworthy app-action identity.
-print("Matching title observed, but App Intent identity is not established by the CLI. Actual shortcut invocation remains unverified.")
+app = args.app.resolve(strict=True)
+if not (os.environ.get("LETTER_MAC_ISOLATED") == "1"
+        and os.environ.get("GITHUB_ACTIONS") == "true"
+        and os.environ.get("RUNNER_ENVIRONMENT") == "self-hosted"):
+    raise SystemExit("An isolated Actions guest is required.")
+base = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+if app != base / "letter-intents-proof/Build/LetterIntentsPreview.app":
+    raise SystemExit("Unexpected preview location.")
+info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+if info.get("CFBundleIdentifier") != "com.xxtx.letter-assistant.intents-preview":
+    raise SystemExit("Unexpected application identity.")
+subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", str(app)], check=True)
+with tempfile.TemporaryDirectory(dir=base) as temp:
+    driver = Path(temp) / "preview-launch"
+    subprocess.run(["xcrun", "swiftc", "-parse-as-library", str(Path(__file__).with_name("LaunchPreview.swift")),
+                    "-o", str(driver)], check=True)
+    subprocess.run([str(driver), str(app)], check=True, timeout=65)
