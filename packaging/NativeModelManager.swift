@@ -99,7 +99,9 @@ final class NativeModelManager:NSObject {
         try Task.checkCancellation()
         if let current {return current}
         guard allowRuntimeDownload else{return nil}
-        return try await prepare()
+        let prepared=try await prepare()
+        try Task.checkCancellation()
+        return prepared
     }
 
     private weak var owner:NSWindow?
