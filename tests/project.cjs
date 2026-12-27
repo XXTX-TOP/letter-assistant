@@ -391,6 +391,7 @@ for(const data of [{day:'1a'},{total:-1},{closed:'1%'},{plan:'3.1'},{firms:null}
    if(standard==='official'){assert.equal(s.geo.width,Math.round(156*1440/25.4));assert.equal(s.size,16)}
    await generate(d);
   }
+  await generate({...sample('通知'),title:'关于巡查的通知',number:'国办发（２０２５）第００４１号'});
   const dispatch=sample('印发通知');
   dispatch.dispatch.note=true;
   await generate({...dispatch,layout:'red',dept:''});

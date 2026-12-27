@@ -5,7 +5,7 @@ const fontAvailability=(()=>{
   const family=letterSfnt.canonical(name);
   const group=officeFaces.list.find(r=>r.cn===name||r.en===name||r.cn===family);
   if(!group)return [name];
-  return [...new Set([name,group.cn,group.en,...(group.id==='fang'?['FangSong_GB2312','仿宋_GB2312']:[])])];
+  return [...new Set([name,group.cn,group.en,...(group.id==='fang'?['FangSong-GB2312']:[])])];
  }
  async function local(name){
   if(!/^[^"\\\u0000-\u001f\u007f]{1,128}$/.test(name))return false;
@@ -51,10 +51,12 @@ const fontAvailability=(()=>{
   }
   return result;
  }
- function reminder(){
-  const pending=[];
-  if(!fontSources.current?.known)pending.push('宋体');
-  if(!personalFonts.hasOriginalFang())pending.push('仿宋_GB2312');
+ function reminder(pending){
+  if(!pending){
+   pending=[];
+   if(!fontSources.current?.known)pending.push('宋体');
+   if(!personalFonts.hasOriginalFang())pending.push('仿宋_GB2312');
+  }
   if(!pending.length)return {mark:'',text:''};
   const failed=pending.filter(personalFonts.cacheRejected);
   const names=pending.join('、');

@@ -2,40 +2,7 @@
 // existing textarea editor. No input-method replacement, model, network,
 // clipboard, history or document mutation until an explicit acceptance.
 ;(()=>{
- const groups=Object.freeze({
-  letter:Object.freeze([
-   '烦请贵中心协助核实相关情况。','烦请贵单位协助核实相关情况。',
-   '建议贵单位结合实际情况统筹安排。','请协助核实相关情况，并反馈处理意见。',
-   '现就有关事项函告如下：','以上事项，烦请协助核实并反馈。',
-   '敬请核实有关情况。','特此函达。','感谢贵单位的支持与配合。'
-  ]),
-  request:Object.freeze([
-   '现将有关事项请示如下：','妥否，请批示。','是否可行，请予批示。',
-   '拟请予以审议。','有关事项请予审核。'
-  ]),
-  report:Object.freeze([
-   '现将有关情况报告如下：','下一步，拟结合实际情况持续推进。',
-   '具体情况以实际核实结果为准。','以上情况，特此报告。'
-  ]),
-  notice:Object.freeze([
-   '现将有关事项通知如下：','请相关人员提前做好相关准备。',
-   '请结合实际合理安排。','感谢您的理解与配合。','具体安排以实际通知为准。'
-  ])
- });
- const types=Object.freeze({'工作联系函':'letter','函':'letter','协调函':'letter','整改函':'letter','催办函':'letter','回复函':'letter',
-  '请示':'request','项目请示':'request','报告':'report','工作报告':'report','专题报告':'report','通知':'notice','对外通知':'notice',
-  '公告':'notice','通告':'notice','会议通知':'notice','温馨提示':'notice','整改通知书':'notice','纪要':'minutes'});
- const owns=(obj,key)=>Object.prototype.hasOwnProperty.call(obj,key);
- // No inferred facts, amounts, codes, URLs, identifiers or line breaks in
- // any candidate; semantic providers pass the identical output gate.
- function validSuffix(s){return typeof s==='string'&&s.length>0&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u.test(s)}
- // Build-generated data is schema-checked and includes only dictionary fields.
- // Parse the fixed catalogue as before, but do not allocate its prefix
- // search structures for an idle editor that has never requested a candidate.
- const catalogue=()=>(/* PROFESSIONAL_PHRASES_V1 */ null);
- let indexed=null;
- const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue()));
- const phrases=(kind,line)=>index().find(kind,line);
+ const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
  let provider=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
@@ -105,8 +72,8 @@
   if(!p||!s.suffix)return;
   hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip';
   const field=s.field;
-  // current() already admits only end of the active logical line, including
-  // a caret before a newline. Never position over existing same-line text.
+  // Inside a line use only the strip, never cover text to the right.
+  if(s.middle)return;
   if(!same(s)||s.pos>54000||!/[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]$/u.test(s.prefix))return;
   const cs=getComputedStyle(field),rect=field.getBoundingClientRect();
   if(cs.direction!=='ltr'||cs.writingMode!=='horizontal-tb'||
@@ -178,14 +145,18 @@
      !field.isConnected||field.closest('[hidden],[inert]')||!field.getClientRects().length||
      document.body.classList.contains('reading')||typeof projectUI==='undefined')return null;
   const kind=activeKind(field);
-  if(!owns(types,kind))return null;
+  if(!hasKind(kind))return null;
   const pos=field.selectionStart,value=field.value;
-  if(pos!==field.selectionEnd||pos<1||(pos!==value.length&&value[pos]!=='\n'))return null;
+  if(pos!==field.selectionEnd||pos<1)return null;
+  const middle=pos<value.length&&value[pos]!=='\n';
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
   if(prefix.charCodeAt(0)>=0xdc00&&prefix.charCodeAt(0)<=0xdfff)prefix=prefix.slice(1);
-  if(prefix.trim().length<3&&!index().findShort(kind,prefix)&&!letterProfessionalWordCandidates.find(kind,prefix).length&&!letterOriginalOfficeCompletion.short(kind,prefix))return null;
-  return {field,kind,pos,value,stamp,prefix};
+  if(middle){
+   const head=shortWord(kind,prefix)?.head;
+   if(!head||value.startsWith(head,pos))return null;
+  }else if(!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
+  return {field,kind,pos,value,stamp,prefix,middle};
  }
  function same(s){
   const now=current(s.field);
@@ -244,55 +215,74 @@
   p.el.hidden=false;
   if(shared){paintGhost(s)}else{hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip'}
  }
- function schedule(field){
+ function schedule(field,localOnly){
   const s=current(field);
   if(!s)return;
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
-  const suggestion=phrases(s.kind,s.prefix);
-  const words=letterProfessionalWordCandidates.find(s.kind,s.prefix);
-  // A much longer explicit original phrase prefix is stronger evidence than
-  // a trailing short dictionary hit; equal-length reviewed hits retain
-  // their original priority. No model or unbounded fuzzy match.
-  const originalPhrase=letterOriginalOfficeCompletion.matchPhrase(s.kind,s.prefix);
-  if(originalPhrase&&originalPhrase.matchedLength>=8&&(!suggestion||(index().findMatch(s.kind,s.prefix)?.matchedLength??0)<originalPhrase.matchedLength)){
-   if(originalPhrase.decision.type==='unique'){show(s,originalPhrase.decision.suffix,'dictionary');return;}showGeneral(s,originalPhrase.decision);return;
+  const decision=resolveCandidate(s.kind,s.prefix);
+  // Same-line completions are local short words only. An existing
+  // continuation is never removed or replaced to accept a candidate.
+  if(s.middle){
+   const next=s.value[s.pos];
+   // Also abstain on partial overlap (施工|单 or 消防|统). Do not
+   // silently promote another alternative to the Tab default.
+   if(!decision||decision.alternatives.some(x=>x.length>4||x.startsWith(next)||x.endsWith(next)))return clear();
   }
-  if(suggestion){
-   const ranked=words.length&&index().findShort(s.kind,s.prefix)===suggestion?letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,suggestion,words):null;
-   if(ranked){show(s,ranked[0],'word',ranked);return;}
-   show(s,suggestion,'dictionary',words);return;
+  if(decision){
+   if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
+   else showGeneral(s,decision);
+   return;
   }
-  if(words.length){const ranked=letterProfessionalWordCandidates.rankDouble(s.kind,s.prefix,words[0],words)||words;show(s,ranked[0],'word',ranked);return;}
-  const general=letterGeneralOfficeLexicon.resolve(s.prefix);
-  if(general){showGeneral(s,general);return;}
-  const original=letterOriginalOfficeCompletion.resolve(s.kind,s.prefix,letterGeneralOfficeLexicon.allowsExtension(s.prefix));
-  if(original){if(original.source==='phrase'&&original.decision.type==='unique'){show(s,original.decision.suffix,'dictionary');return;}showGeneral(s,original.decision);return;}
-  // Never load a model for each key. The optional provider is separately
-  // registered and only considered after a committed-text idle interval.
-  // No semantic catalog activation for the newly admitted minutes kind.
-  if(!provider||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
-  try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
-  timer=setTimeout(async()=>{
-   timer=null;
-   if(token!==generation||!same(s))return clear();
-   const c=new AbortController();controller=c;
-   try{
-    if(!provider.enabled())return clear();
-    const context=Object.freeze({kind:s.kind,prefix:s.prefix});
-    const suffix=await provider.suggest(context,c.signal);
-    if(token!==generation||c.signal.aborted||state!==s)return;
-    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
-    show(s,suffix,'semantic');
-   }catch(_){if(token===generation)clear()}
-   finally{if(controller===c)controller=null;}
-  },480);
+  // Never load a model for each key.
+  // Deterministic suggestions may appear after 75ms, but keep the existing
+  // semantic eligibility at 120ms and provider invocation at >=600ms idle.
+  // A committed burst that pauses only between 75 and 120ms never calls
+  // provider.enabled() or suggest(). Keep one cancellable timer and token.
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
+  const arm=setTimeout(()=>{
+   if(timer!==arm||token!==generation||state!==s)return;
+   timer=null;if(!same(s))return clear();
+   if(!provider){clear();return}
+   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
+   const semantic=setTimeout(async()=>{
+    if(timer!==semantic||token!==generation||state!==s)return;
+    timer=null;if(!same(s))return clear();
+    const c=new AbortController();controller=c;
+    try{
+     if(!provider.enabled())return clear();
+     const start=Math.max(0,s.pos-240);
+     const context=globalThis.letterSemanticCompletion?.providerContext?.(s.kind,s.prefix,s.value.slice(start,s.pos),s.value[start-1]);
+     if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
+     const suffix=await provider.suggest(context,c.signal);
+     if(token!==generation||c.signal.aborted||state!==s)return;
+     if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+     show(s,suffix,'semantic');
+    }catch(_){if(token===generation)clear()}
+    finally{if(controller===c)controller=null;}
+   },SEMANTIC_IDLE_MS-SEMANTIC_ARM_MS);
+   timer=semantic;
+  },SEMANTIC_ARM_MS-DETERMINISTIC_IDLE_MS);
+  timer=arm;
  }
- // Wait briefly after committed input rather than resolving WebKit's caret on
- // every key. A semantic provider waits another 480ms (600ms total idle).
- function queue(field){
+ // Resolve deterministic dictionaries only on committed text after a brief
+ // pause. Semantic model eligibility/invocation retain their old totals.
+ const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
+ function queue(field,localOnly=false){
   const token=generation;
-  timer=setTimeout(()=>{timer=null;if(token===generation)schedule(field)},120);
+  // Bind the debounce to this edit, without loading a dictionary in input.
+  // A programmatic restore or selection change need not fire another input.
+  const pos=field.selectionStart,value=field.value,kind=activeKind(field);
+  const stamp=field.id==='body'?revision:projectUI.stamp;
+  if(pos!==field.selectionEnd)return;
+  const queued=setTimeout(()=>{
+   if(timer!==queued||token!==generation)return;
+   timer=null;
+   if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
+      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
+   schedule(field,localOnly);
+  },DETERMINISTIC_IDLE_MS);
+  timer=queued;
  }
  function accept(field,selected=null){
   const s=state;
@@ -310,6 +300,10 @@
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
    if(!ok||field.value!==expected)return false;
+   // The native insertText input was deliberately ignored above. Continue
+   // only after verified single-character acceptance, never call the model
+   // on this path or automatically commit the next suggestion.
+   if(!s.middle&&s.source==='word'&&suffix.length===1&&field.selectionStart===s.pos+1)queue(field,true);
    const proofKind=s.kind,proofStamp=field.id==='body'?revision:projectUI.stamp;
    try{letterAdaptiveCompletion.accepted({field,kind:proofKind,prefix:s.prefix,source:s.source,options:s.options,selected:suffix,
      pos:s.pos,oldLength:s.value.length,sameContext:()=>activeKind(field)===proofKind&&
@@ -350,7 +344,7 @@
  });
  document.addEventListener('keydown',e=>{
   if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;
-  if(e.key==='Tab'&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
+  if(e.key==='Tab'&&!e.repeat&&!e.defaultPrevented&&!e.shiftKey&&!e.ctrlKey&&!e.altKey&&!e.metaKey&&state?.suffix&&same(state)){
    if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
   }
   if(e.key==='Escape'&&(state?.suffix||state?.options?.length)&&same(state)){

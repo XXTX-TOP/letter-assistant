@@ -1,0 +1,20 @@
+name: Professional phrase catalog
+on:
+  pull_request:
+    paths:
+      - 'data/professional-phrases.v1.json'
+      - 'docs/professional-phrases-v1.md'
+      - 'tests/professional-phrases.cjs'
+      - '.github/workflows/professional-phrases.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  catalog:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node tests/professional-phrases.cjs

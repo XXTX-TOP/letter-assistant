@@ -159,7 +159,7 @@ projectUI=(()=>{
  }
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
-  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
+  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:previewSync.read(el);
   if(d.standard==='government'){
    d.gov={classification:$('govClass').value,urgency:$('govUrgency').value,
     signer:$('govSigner').value,reserve:$('govSeal').checked};
@@ -239,17 +239,41 @@ projectUI=(()=>{
   if(ready(true))notify('最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
   return false;
  }
- function choose(name,supplied=null,discard=false,variant=''){
-  return switchDocument(name,{supplied,discard,variant});
+ let opening=0;
+ function choose(name,supplied=null,discard=false,variant='',verified=null){
+  return switchDocument(name,{supplied,discard,variant,verified});
  }
  function openLetter(d,confirmed=false){
   if(!canReplace(d,confirmed)||!switchDocument(original,{replacingLetter:true}))return false;
   photoDrafts.willReplace(original);restore(d);revision++;remember();return true;
  }
- function switchDocument(name,{supplied,discard,variant,replacingLetter}){
+ function switchDocument(name,{supplied,discard,variant,replacingLetter,verified}){
+  const ticket=++opening;
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
+  // Small auto-saves can live in text storage. Decode before touching the
+  // current editor. Superseded restoration must not switch or save a draft.
+  if(!supplied&&name===api.dispatch.kind&&!photoDrafts.active(name)){
+   const raw=read(draftKey(name,''));
+   if(verified&&verified.raw!==raw)return false;
+   if(raw&&!verified){
+    try{
+     const d=api.normalize(JSON.parse(raw));
+     if(d.kind!==name)throw Error('草稿文种不符。');
+     if(d.blocks?.length){
+      const at=stamp,rev=revision;
+      const valid=()=>ticket===opening&&stamp===at&&revision===rev&&!photoDrafts.active(name);
+      api.dispatch.verifyImages(d,undefined,valid).then(()=>{
+       if(valid())
+        choose(name,null,discard,variant,{raw,d});
+      }).catch(e=>{if(ticket===opening)say(e)});
+      return false;
+     }
+     verified={raw,d};
+    }catch(e){say(e);return false}
+   }
+  }
   if(!discard&&!canSwitch())return false;
   let d=supplied,recovered=false,baseline;
   if(name!==original&&!d){
@@ -257,8 +281,9 @@ projectUI=(()=>{
    if(type&&!projectContract.variants.includes(type))return false;
    baseline=read(draftKey(name,type));
    const s=photoDrafts.active(name)?null:baseline;
+   if(verified&&verified.raw!==s)return false;
    if(s){
-    try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
+    try{d=verified?verified.d:api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
    }else{
     d=api.blank(name);
@@ -428,6 +453,7 @@ projectUI=(()=>{
  ].join(','));
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
+  if(previewSync.held(e))return;
   const el=e.target,name=el.dataset.doc;
   if(['govAdjust','govLines','govColumns'].includes(el.id)){sync();changedDoc('gov');return}
   if(['govSigner','govClass','govUrgency','govSeal','govReason'].includes(el.id)){changedDoc('gov');return}
@@ -576,8 +602,8 @@ projectUI=(()=>{
   if(rows.length>=200)return notify('明细表最多 200 行。');
   rows.push(['','','']);redrawRows();changedDoc('rows');$('gridRows').lastElementChild.querySelector('input').focus();
  };
- function parseExternal(raw,d){
-  if(d.kind===api.dispatch.kind)return api.normalize(api.dispatch.parse(raw,api.blank(d.kind)));
+ function parseExternal(raw,d,marker){
+  if(d.kind===api.dispatch.kind)return api.normalize(api.dispatch.parse(raw,api.blank(d.kind),marker));
   if(d.sheet)throw Error('请使用专用表单或打开已保存的草稿。');
   if(d.contract)throw Error('请使用合同专用表单或打开合同草稿。');
   if(d.handover)return api.normalize({...api.blank(d.kind),handover:dailyReport.handover.parse(raw)});
@@ -588,6 +614,17 @@ projectUI=(()=>{
   const a=lines(raw);
   if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
   const out={...d,title:a.shift().replace(/^#\s+/,''),body:''};
+  if(d.kind==='通知'&&d.layout==='plain'){
+   // Earlier exports put the number before the title. Only consume a
+   // complete, unambiguous issue next to the title, never a body reference.
+   const before=api.dispatch.parseNumber(out.title),after=api.dispatch.parseNumber(a[0]);
+   if(before&&after)throw Error('发现多条发文字号，请先核对。');
+   if(before||after){
+    out.number=api.dispatch.number(before||after,'');
+    if(before)out.title=a.shift();else a.shift();
+    if(!a.length)throw Error('请补充正文。');
+   }
+  }
   if(api.team.is(d.kind)){
    const next=api.blank(d.kind);
    return api.normalize({...next,embed:d.embed,title:out.title,body:a.join('\n')});
@@ -713,6 +750,7 @@ projectUI=(()=>{
   return [date,serial,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
  }
  function readyLogos(){
+  if(active()&&kind===api.dispatch.kind&&!ready())return false;
   if(!active()||!brandEditor.busy)return true;
   notify('正在处理页眉图片，请稍后再试。');return false;
  }
@@ -756,7 +794,8 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
-  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos'];
+  dispatchEditor.captions(d);
+  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos','dispatch'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.
   const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;

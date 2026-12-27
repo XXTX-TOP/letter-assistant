@@ -22,6 +22,8 @@ const list=require('../src/faces.json');
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
   assert.equal(await p.locator('#fontCount').innerText(),'已核验 0 款');
+  assert.doesNotMatch(await p.textContent('#fontReminder'),/未检出|未安装/);
+  assert.doesNotMatch(await p.textContent('#songInfo'),/宋体缺失/);
   const upload=async(files,n)=>{
    const cho=p.waitForEvent('filechooser');await p.click('#fontPick');
    await (await cho).setFiles(files);

@@ -2,6 +2,7 @@
 require('./hosted-only.cjs');
 const assert=require('node:assert/strict'),{pathToFileURL}=require('node:url'),path=require('node:path');
 const peer=require('../src/peer-state.js'),project=require('../src/project.js');
+require('node:child_process').execFileSync(process.execPath,['--test',path.join(__dirname,'peer-recovery.cjs'),path.join(__dirname,'peer-media.cjs')],{stdio:'inherit'});
 const sample=project.blank('户内整改日报');
 Object.assign(sample.daily,{total:'12331',closed:'123',homes:'48',full:'9',urgentTotal:'100',urgentClosed:'50'});
 const base=peer.wire(sample);
@@ -10,6 +11,11 @@ const merged=peer.check({...base,daily:{...base.daily,total:'20000',closed:'5000
 assert.deepEqual([merged.daily.open,merged.daily.rate,merged.daily.partial,merged.daily.urgentOpen,merged.daily.sourceOpen],
  ['15000','25%','39','50','']);
 assert.deepEqual(peer.move('甲乙','新甲乙',1,2),[2,3]);
+assert.deepEqual(peer.move('甲乙','𠮷',1,1),[2,2]);
+assert.deepEqual(peer.move('甲乙','𠮷',0,1),[0,2]);
+assert.deepEqual(peer.move('甲乙','𠮷',1,2),[0,2]);
+assert.deepEqual(peer.move('甲乙丙丁','𠮷😀',1,3),[0,4]);
+assert.deepEqual(peer.move('𠮷','𠮷',1,1),[2,2]);
 assert.throws(()=>peer.wire({...sample,blocks:[{kind:'point'}]}));
 assert.throws(()=>peer.wire({sheet:{photos:[{}]}}));
 const actor={name:'示例甲',id:'a'.repeat(64),host:true},other={name:'<b>乙</b>',id:'b'.repeat(64),field:'正文'};
@@ -97,24 +103,62 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   });
   await p.waitForFunction(()=>out.some(o=>o.cmd==='edit'));
   const edit=(await call('edit'))[0];assert.equal(edit.seen,'');
-  await deliver({event:'draft',draft:{...edit.draft,to:'示例部门'},seen:'C',serial:1});await deliver({...st,serial:1,rev:2});
+  assert.equal(edit.draft.body,'处置');
+  assert.deepEqual(await call('seen'),[]);
+  const synced={...st,serial:1,rev:2};
+  await deliver({event:'draft',draft:{...edit.draft,to:'示例部门'},seen:'C',serial:1});await deliver(synced);
   await deliver({event:'draft',draft:{...host.draft,body:'过期'},seen:'old',serial:0});
   assert.deepEqual(await p.evaluate(()=>{
    const el=document.getElementById('body');return [el.value,el.selectionStart,document.activeElement===el,document.getElementById('to').value];
   }),['处置',1,true,'示例部门']);
   await pause(200);assert.equal((await call('edit')).length,1);
   assert.deepEqual(await call('seen'),[{cmd:'seen',seen:'C',serial:1}]);
+  // A delayed end from a cancelled composition must not release a later
+  // one. A transport change between end and repair must not strand IME.
+  await p.evaluate(()=>{
+   const field=$('body');
+   for(const type of ['compositionstart','compositionend','compositionstart'])
+    field.dispatchEvent(new CompositionEvent(type,{bubbles:true}));
+  });
+  await deliver({event:'draft',draft:{...edit.draft,to:'重新连接'},seen:'D',serial:1});
+  await pause(150);
+  assert.equal(await p.inputValue('#to'),'示例部门');
+  await p.evaluate(status=>{
+   $('body').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}));
+   letterPeers.receive(JSON.stringify({...status,phase:'offline'}));
+   letterPeers.receive(JSON.stringify(status));
+  },synced);
+  await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'&&e.seen==='D'));
+  assert.equal(await p.inputValue('#to'),'重新连接');
+  assert.equal((await call('edit')).length,1);
+  // Losing focus without compositionend cancels preedit and unblocks
+  // a queued remote draft. Blurring a different field is irrelevant.
+  await p.evaluate(()=>{
+   const el=$('body');el.focus();
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.value='chu';
+   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+   $('to').dispatchEvent(new FocusEvent('focusout',{bubbles:true}));
+  });
+  await deliver({event:'draft',draft:{...edit.draft,to:'失焦后同步'},seen:'E',serial:1});
+  await pause(150);
+  assert.equal(await p.inputValue('#to'),'重新连接');
+  await p.evaluate(()=>$('body').blur());
+  await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'&&e.seen==='E'));
+  assert.equal(await p.inputValue('#body'),'处置');
+  assert.equal(await p.inputValue('#to'),'失焦后同步');
+  await pause(150);assert.equal((await call('edit')).length,1);
   await p.evaluate(()=>projectUI.choose('对外通知'));
   assert.equal(await p.evaluate(()=>projectUI.kind),'工作联系函');
-  await deliver({...st,serial:1,conflicts:[{field:'数量',local:'12',remote:'21'}],choiceKey:'proof'});
+  await deliver({...synced,conflicts:[{field:'数量',local:'12',remote:'21'}],choiceKey:'proof'});
   assert.deepEqual(await permitted(...outputs),['save']);
   await p.getByRole('button',{name:'保留我的'}).click();
   assert.deepEqual((await call('resolve'))[0],{cmd:'resolve',key:'proof',choice:'local'});
-  await deliver({...st,serial:1,conflicts:[{field:'数量',local:'12',remote:'21'},{field:'日期',local:'9日',remote:'8日'}],choiceKey:'mixed'});
+  await deliver({...synced,conflicts:[{field:'数量',local:'12',remote:'21'},{field:'日期',local:'9日',remote:'8日'}],choiceKey:'mixed'});
   await p.getByRole('button',{name:'采用对方的'}).nth(1).click();
   assert.deepEqual((await call('resolve'))[1],{cmd:'resolve',key:'mixed',choice:'remote',index:1});
-  await deliver({...st,serial:1});await p.click('.peerHistory');
-  await deliver({event:'history',entries:[{actor:other,time:'08:01:02',own:false,count:1,token:'z',changes:[{name:'标题',before:'A',after:'<img src=x>'}]}]});
+  await deliver(synced);await p.click('.peerHistory');
+  await deliver({event:'history',key:(await call('history')).at(-1).key,rev:synced.rev,entries:[{actor:other,first:1,last:1,time:'08:01:02',own:false,count:1,token:'z',changes:[{name:'标题',before:'A',after:'<img src=x>'}]}]});
   assert.equal(await p.locator('#peerPanel article img').count(),0);
   assert.match(await p.locator('#peerPanel article').innerText(),/<img src=x>/);
   assert.equal(await p.locator('#peerPanel article button').count(),0);

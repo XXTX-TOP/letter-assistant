@@ -22,9 +22,8 @@ function createLivePreview(){
  }
  // Limit early updates to the two actual Mac body editors. Form tables,
  // headers and other structured fields keep their own commit semantics.
- function nativeBody(el){
-  return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
- }
+ const isBody=el=>el?.id==='body'||el?.id==='docBody';
+ const nativeBody=el=>isBody(el)&&!!window.webkit?.messageHandlers?.letterDesktop;
  function promptInput(e){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
@@ -70,37 +69,120 @@ function createLivePreview(){
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
- function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
+ // The native control owns the marked text. Keep a single committed string
+ // for queued paints, autosaves and other reads, including selection replacement.
+ // The editor's formatting listener runs above both forms. Share this
+ // session without cancelling the control's own input or undo events.
+ const guarded=el=>isBody(el)||el.id==='subject'||el.id==='docTitle';
+ let draftIME=null;
+ // A switch reuses the same textarea. Track the originating composition
+ // independently of focus, which can already belong to the next draft.
+ const sessions=new WeakMap();
+ function observed(el){
+  const value=el.value,session=sessions.get(el);
+  // Observe both restores (including a delayed draft) and ordinary edits.
+  // Keep the change-event repair baseline in seen independent of reads.
+  if(session&&session.start!==generation){
+   session.clean=value;session.owner=generation;
+  }
+  return value;
+ }
+ const read=el=>draftIME?.el===el?draftIME.value:observed(el);
+ document.addEventListener('compositionstart',({target:el})=>{
+  if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
+ });
+ function held(e){
+  const session=sessions.get(e.target);
+  if(session&&session.start!==generation&&(e.type==='compositionend'||e.isComposing||
+   ['insertFromComposition','insertCompositionText','deleteCompositionText','deleteByComposition'].includes(e.inputType))){
+   if(e.type!=='beforeinput'&&session.owner===generation&&e.target.value!==session.clean)e.target.value=session.clean;
+   return true;
+  }
+  if(e.type==='compositionend'||!draftIME||e.target!==draftIME.el)return false;
+  // Preserve the original selection for styled replacements.
+  if(e.type==='beforeinput'){
+   const first=draftIME.first;draftIME.first=false;
+   return !first;
+  }
+  // A committed history event can precede compositionend. Do not let
+  // blur roll it back. A cancelled beforeinput alone changes nothing.
+  const history=e.type==='input'&&!e.isComposing&&(e.inputType==='historyUndo'||e.inputType==='historyRedo');
+  if(!draftIME.ended&&!history)return true;
+  if(e.type==='input'){
+   // A cancellation can be followed by a redundant native input.
+   if(!history&&e.target.value===draftIME.value)return true;
+   draftIME=null;
+  }
+  return false;
+ }
+ function reset(){draftIME=null;generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
   // Some input methods commit the final characters on compositionend without
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
-  function remember({target:el,type}){
-   if(!accepts(el))return;
-   if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
-   seen.set(el,{value:el.value,generation});
+  // Keep the final edit tied to this field until its input arrives or the
+  // edit session ends. A new focus/composition must not replace its baseline.
+  const endings=new WeakMap();
+  function remember(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||type==='input'&&held(e))return;
+   if(type!=='input')endings.get(el)?.();
+   if(type==='compositionstart'){
+    endings.delete(el);
+    if(guarded(el))sessions.set(el,{start:generation});
+    if(nativeBody(el))markedBody.set(el,generation);
+   }
+   seen.set(el,{value:observed(el),generation});
   }
-  function finish({target:el,type}){
-   if(!accepts(el))return;
+  function finish(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||held(e))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
-   if(type==='compositionend')markedBody.delete(el);
+   if(type==='compositionend'){
+    markedBody.delete(el);
+    if(draftIME?.el===el)draftIME.ended=true;
+   }
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
    // when there is no missing input to dispatch. Never commit twice.
-   const final=type==='compositionend'&&nativeBody(el)?el.value:null;
-   function commit(){
+   const bodyEnd=type==='compositionend'&&guarded(el);
+   const final=bodyEnd&&nativeBody(el)?el.value:null;
+   function repair(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
+    if(draftIME?.el===el&&draftIME.ended)draftIME=null;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    return value;
+   }
+   function commit(){
+    if(bodyEnd){
+     if(endings.get(el)!==repair)return;
+     endings.delete(el);
+    }
+    const value=repair();
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
-   if(type==='compositionend')setTimeout(commit,0);
-   else commit();
+   if(type==='compositionend'){
+    if(bodyEnd)endings.set(el,repair);
+    setTimeout(commit,0);
+   }else repair();
   }
   for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
+  // Expose the revision to the save guard without laying out on blur.
+  // Keep the timer for hosts that update the value after compositionend.
+  root.addEventListener('focusout',({target:el})=>{
+   markedBody.delete(el);
+   if(draftIME?.el===el&&!draftIME.ended){
+    // Blur can abandon a marked replacement without compositionend.
+    const value=draftIME.value;
+    draftIME=null;
+    if(el.value!==value)el.value=value;
+   }
+   endings.get(el)?.();
+  },true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
  }
  // Structured fields own their normalization and compare against the model.
@@ -122,7 +204,7 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,promptInput,composing:active};
+ return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){
@@ -140,7 +222,7 @@ function getDraft(){
   checkedLevel=entry.querySelector('[name=level]:checked');
  }
  const d={version:1,embed:$('embed').checked,level:checkedLevel.value,sync:$('sync').checked,blocks};
- for(const k of ids)d[k]=$(k).value;
+ for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
 }
 const model=()=>letterModel(getDraft());
@@ -857,11 +939,13 @@ function countPages(){
  const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
-let viewFrame=0,resizePending=false;
+let viewFrame=0,resizePending=false,measuredDeskWidth=0;
 function schedulePreviewView(resize){
  resizePending=resizePending||resize;
  if(!viewFrame)viewFrame=requestAnimationFrame(()=>{
   viewFrame=0;
+  // A resize can already be queued when capture takes over the viewport.
+  if(document.body.classList.contains('pdfCapture')){resizePending=false;return}
   if(resizePending)zoom();else countPages();
  });
 }
@@ -913,14 +997,44 @@ function followInput(target,edited=null,knownCaret){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
+let previewGutter=null;
+function previewDeskWidth(desk){
+ const inner=desk.clientWidth;if(!inner)return 0;
+ const css=getComputedStyle(desk);
+ return inner-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+}
 function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
- resizePending=false;
- if(document.body.classList.contains('reading'))return wordView.zoom();
+ const scheduled=resizePending;resizePending=false;
+ const desk=$('desk'),previous=measuredDeskWidth,held=previewGutter;
+ if(held){
+  // A height-only drag inside the same threshold must not toggle the gutter.
+  if(scheduled&&!scale&&desk.clientHeight<held.fullHeight&&previewDeskWidth(desk)===previous)return countPages();
+  desk.style[held.prop]=held.prior;previewGutter=null;
+ }
+ measuredDeskWidth=previewDeskWidth(desk);
+ if(measuredDeskWidth<=0)return;
+ const fullHeight=!scale&&previous>measuredDeskWidth?desk.scrollHeight:0;
+ if(document.body.classList.contains('reading'))wordView.zoom(measuredDeskWidth);
+ else fitPaperFrames(measuredDeskWidth-2,recount);
+ if(scale||(!held&&!fullHeight))return;
+ // If fitting beside the scrollbar removes it and restores the previous
+ // width, hold that gutter until the wider paper fits or the layout changes.
+ const after=previewDeskWidth(desk);
+ if(fullHeight>desk.clientHeight&&after===previous){
+  const prop='scrollbarGutter' in desk.style?'scrollbarGutter':'overflowY';
+  previewGutter={fullHeight,prop,prior:desk.style[prop]};
+  desk.style[prop]=prop==='scrollbarGutter'?'stable':'scroll';
+ }else if(held&&after!==measuredDeskWidth){
+  // Releasing and regaining the same gutter in one frame is invisible to RO.
+  schedulePreviewView(true);
+ }
+}
+function fitPaperFrames(avail,recount){
  const page=document.querySelector('.paper');if(!page)return;
- const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
  const w=page.offsetWidth,h=page.offsetHeight;
+ if(avail<=0||!w||!h)return;
  const factor=scale||Math.min(1.14,avail/w);
  const root=$('sheets');
  root.style.setProperty('--paper-width',w*factor+'px');
@@ -934,6 +1048,16 @@ $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
 $('fit').onclick=()=>{scale=0;zoom()};
 window.addEventListener('resize',()=>schedulePreviewView(true));
+// Scrollbars and padding change the usable content box without resizing
+// the window or the outer pane. Never observe the scaled paper itself.
+if(typeof ResizeObserver!=='undefined'){
+ const desk=$('desk');
+ new ResizeObserver(()=>{
+  // Capture temporarily expands the whole page. finishPDF restores zoom itself.
+  if(document.body.classList.contains('pdfCapture'))return;
+  if(previewDeskWidth(desk)!==measuredDeskWidth||(previewGutter&&desk.clientHeight>=previewGutter.fullHeight))schedulePreviewView(true);
+ }).observe(desk);
+}
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
 

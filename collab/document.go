@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf16"
 	"unicode/utf8"
 )
 
@@ -33,8 +35,90 @@ type document struct {
 	attach manifest
 }
 
+// encoding/json replaces unpaired UTF-16 escapes with U+FFFD. Reject them
+// before decoding either a full view or an insertion in a text delta. A
+// doubled backslash represents literal text and must not start an escape.
+func validEscapes(raw []byte) bool {
+	for {
+		i := bytes.IndexByte(raw, '\\')
+		if i < 0 {
+			return true
+		}
+		raw = raw[i+1:]
+		if len(raw) == 0 {
+			return false
+		}
+		if raw[0] != 'u' {
+			raw = raw[1:]
+			continue
+		}
+		if len(raw) < 5 {
+			return false
+		}
+		n, e := strconv.ParseUint(string(raw[1:5]), 16, 16)
+		if e != nil {
+			return false
+		}
+		raw = raw[5:]
+		if n < 0xd800 || n > 0xdfff {
+			continue
+		}
+		if n >= 0xdc00 || len(raw) < 6 || raw[0] != '\\' || raw[1] != 'u' {
+			return false
+		}
+		lo, e := strconv.ParseUint(string(raw[2:6]), 16, 16)
+		if e != nil || lo < 0xdc00 || lo > 0xdfff {
+			return false
+		}
+		raw = raw[6:]
+	}
+}
+
+func xmlField(s string, limit int, single bool) bool {
+	for _, r := range s {
+		if r == 0xfffe || r == 0xffff || r < 32 && (single || r != '\t' && r != '\r' && r != '\n') {
+			return false
+		}
+		limit -= utf16.RuneLen(r)
+		if limit < 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// Mirror dispatch.issuePart. Empty components are valid during editing.
+func validIssue(k, s string, limit int) bool {
+	if !xmlField(s, limit, true) || strings.ContainsAny(s, "\u0085\u2028\u2029") {
+		return false
+	}
+	s = strings.Trim(s, " \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u202f\u205f\u3000\ufeff")
+	if s == "" {
+		return true
+	}
+	var count int
+	nonzero := false
+	for _, r := range s {
+		if k == "prefix" {
+			if !(r >= '\u3400' && r <= '\u9fff' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '·') {
+				return false
+			}
+			continue
+		}
+		if r >= '０' && r <= '９' {
+			r = r - '０' + '0'
+		}
+		if r < '0' || r > '9' || k == "year" && count == 0 && r == '0' {
+			return false
+		}
+		count++
+		nonzero = nonzero || r != '0'
+	}
+	return k == "prefix" || k == "year" && count == 4 || k == "serial" && nonzero
+}
+
 func parseJSON(b []byte) (any, error) {
-	if len(b) == 0 || len(b) > maxDocument || !utf8.Valid(b) {
+	if len(b) == 0 || len(b) > maxDocument || !utf8.Valid(b) || !validEscapes(b) {
 		return nil, errDraft
 	}
 	var v any
@@ -97,6 +181,80 @@ func checkTree(x any, depth int, n *int, parent string) error {
 	}
 	return nil
 }
+
+const dispatchKind = "印发通知"
+
+// A view must round-trip before the authority commits it or records an
+// inverse. Empty strings and false are edits, not missing fields.
+func checkDispatch(data map[string]any) error {
+	if _, ok := data["sheet"]; ok {
+		return errAttachment
+	}
+	if _, ok := data["contract"]; ok {
+		return errDraftProtocol
+	}
+	if data["standard"] != "official" || (data["layout"] != "plain" && data["layout"] != "red") || data["number"] != "" {
+		return errDraftProtocol
+	}
+	required := map[string]int{"issuer": 95, "dept": 80, "date": 10, "attachments": 3000, "title": 180, "body": 50000, "to": 150}
+	for key, limit := range required {
+		value, ok := data[key].(string)
+		multiline := key == "body" || key == "attachments"
+		if !ok || !xmlField(value, limit, false) || !multiline && strings.ContainsAny(value, "\r\n") {
+			return errDraftProtocol
+		}
+		if key == "date" && value != "" {
+			day, err := time.Parse("2006-01-02", value)
+			if err != nil || day.Year() < 1900 {
+				return errDraftProtocol
+			}
+		}
+	}
+	for k, value := range data {
+		if s, isText := value.(string); isText && required[k] == 0 && !xmlField(s, maxDocument, false) {
+			return errDraftProtocol
+		}
+	}
+	row := func(v any, limit int, header bool) bool {
+		parts, ok := v.([]any)
+		if !ok || len(parts) != 3 {
+			return false
+		}
+		for _, part := range parts {
+			s, ok := part.(string)
+			if !ok || !xmlField(s, limit, false) || strings.ContainsAny(s, "\r\n") || header && strings.TrimSpace(s) == "" {
+				return false
+			}
+		}
+		return true
+	}
+	rows, ok := data["rows"].([]any)
+	if !ok || len(rows) > 200 || !row(data["headers"], 28, true) {
+		return errDraftProtocol
+	}
+	for _, r := range rows {
+		if !row(r, 200, false) {
+			return errDraftProtocol
+		}
+	}
+	if _, ok := data["showDate"].(bool); !ok {
+		return errDraftProtocol
+	}
+	q, ok := data["dispatch"].(map[string]any)
+	if !ok || len(q) != 4 {
+		return errDraftProtocol
+	}
+	if _, ok := q["note"].(bool); !ok {
+		return errDraftProtocol
+	}
+	for key, limit := range map[string]int{"prefix": 36, "year": 4, "serial": 20} {
+		if value, ok := q[key].(string); !ok || !validIssue(key, value, limit) {
+			return errDraftProtocol
+		}
+	}
+	return nil
+}
+
 func sealDoc(data map[string]any) (*document, error) {
 	if len(data) == 0 || len(data) > 256 {
 		return nil, errDraft
@@ -120,6 +278,11 @@ func sealDoc(data map[string]any) (*document, error) {
 			return nil, errDraft
 		}
 		kind = k
+		if kind == dispatchKind {
+			if e := checkDispatch(data); e != nil {
+				return nil, e
+			}
+		}
 		if q, ok := data["contract"].(map[string]any); ok {
 			variant, _ := q["type"].(string)
 			if variant != "sump" && variant != "pump" && variant != "service" {
@@ -398,7 +561,7 @@ func applyPatch(base *document, raw json.RawMessage) (*document, error) {
 }
 func applyChanges(base *document, raw json.RawMessage, editor bool) (*document, error) {
 	var changes []change
-	if base == nil || len(raw) > maxDocument+256*1024 || json.Unmarshal(raw, &changes) != nil || len(changes) == 0 || len(changes) > maxChanges {
+	if base == nil || len(raw) > maxDocument+256*1024 || !utf8.Valid(raw) || !validEscapes(raw) || json.Unmarshal(raw, &changes) != nil || len(changes) == 0 || len(changes) > maxChanges {
 		return nil, errProtocol
 	}
 	tree := editTree(base)

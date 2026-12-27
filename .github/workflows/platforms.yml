@@ -285,14 +285,16 @@ jobs:
   apple-silicon:
     needs: common
     # Signed Apple packages are checked on the designated Apple silicon Mac.
-    # Dispatch manually with a tag for an additional hosted verification.
+    # Additional tag checks also require the isolated local Apple Silicon VM.
     if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally
     runs-on: >-
       ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated-release"]' ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 18
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -304,6 +306,12 @@ jobs:
           case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/codex/ship-* ]]; then
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_NAME" == letter-mac-arm64-isolated-release-* ]]
+            [[ "$GITHUB_REF" =~ ^refs/heads/codex/ship-[0-9]+[.][0-9]+[.][0-9]+-${GITHUB_SHA}$ ]]
+          else
+            [[ "$RUNNER_NAME" != letter-mac-arm64-isolated-release-* ]]
+          fi
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
@@ -349,7 +357,8 @@ jobs:
           sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
+          metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
+          grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -472,7 +481,8 @@ jobs:
           sudo installer -pkg dist/*-macOS-x86_64-Setup.pkg -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
+          metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
+          grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"

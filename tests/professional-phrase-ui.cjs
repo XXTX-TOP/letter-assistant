@@ -92,6 +92,7 @@ const {execFileSync}=require('node:child_process');
   await hint.waitFor({state:'visible'});assert.equal(await body.inputValue(),'渗漏');assert.equal(await overlay.textContent(),'水');
   await page.keyboard.press('Tab');assert.equal(await body.inputValue(),'渗漏水');
   console.log('PASS actual two-Han engineering anchor, one-character ghost, Word before/after, IME and abstention');
+
   // Real multiline ghost coordinates: same short anchor in first and fourth
   // logical lines, including a blank line, must differ by actual line height.
   await page.evaluate(()=>{const e=$('body');e.style.height='250px';e.style.width='100%';});

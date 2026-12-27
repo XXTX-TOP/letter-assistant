@@ -50,6 +50,15 @@ const textMarks=(()=>{
   }
   if(Object.keys(out).length)d.marks=out;else delete d.marks;
  }
+ // Both desktop forms store formatting by row index. Move it atomically
+ // with the row, including captions whose text happens to be identical.
+ function rowPath(path,prefix,at,removed=1,added=0,swap=false){
+  if(!path.startsWith(prefix))return path;
+  const key=path.slice(prefix.length).split('.')[0],n=Number(key);
+  if(!swap&&n>=at&&n<at+removed)return null;
+  const next=swap?(n===at?n-1:n===at-1?n+1:n):n>=at?n+added-removed:n;
+  return prefix+next+path.slice(prefix.length+key.length);
+ }
  function compact(list){
   const out=[];
   for(const [a,b,f,c,id] of list){
@@ -317,7 +326,7 @@ const textMarks=(()=>{
      if(refs)refs.push([source,0,b.text.length,b.offset]);
      b.marks=clip(doc.marks[source],b.offset,b.offset+b.text.length);
     }
-    else if(doc.handover&&b.paths)b.marks=link(b.paths,cursor,b.fieldStart||0);
+    else if((doc.handover||doc.dispatch)&&b.paths)b.marks=link(b.paths,cursor,b.fieldStart||0);
     else if(b.paths)b.marks=link(b.paths,{},b.text.indexOf('：')<0||b.field==='wfarea'?0:b.text.indexOf('：')+1);
     else if(doc.contract){
      const k=key.slice(2),party=/^([ab])(name|code|address|rep|phone|contact|bank|account)$/.exec(k);
@@ -382,6 +391,6 @@ const textMarks=(()=>{
   }
   return m;
  }
- return {faces,validate,normalize,lookup,clip,edit,set,on,overlay,format,html,styledFont,subject,bind,join,letter,project,css};
+ return {faces,validate,normalize,lookup,rowPath,clip,edit,set,on,overlay,format,html,styledFont,subject,bind,join,letter,project,css};
 })();
 if(typeof module!=='undefined')module.exports=textMarks;

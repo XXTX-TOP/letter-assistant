@@ -6,7 +6,7 @@ const photoDrafts=(()=>{
  const name='bfwy.photo-drafts.1',prefix=name+'.active.';
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
- const tasks=new Map(),seen=new Map(),replacing=new Map();
+ const tasks=new Map(),seen=new Map(),replacing=new Map(),epochs=new Map();
  // An IndexedDB commit and its startup pointer are separate writes. Only
  // this window knows the exact head it committed but could not publish.
  // Never treat that hash as an acknowledgement or a newer public baseline.
@@ -101,13 +101,14 @@ const photoDrafts=(()=>{
   checkWriter(kind);
   const id=working(kind);
   tasks.delete(id);
+  epochs.set(id,{});
   if(active(kind))localStorage.removeItem(prefix+kind);
   seen.set(id,'');unpublished.delete(id);replacing.delete(id);
  }
  // Snapshot captures strings synchronously. The image bytes are immutable,
  // so editing controls again cannot change an enqueued draft.
  const checksum=(raw,photos)=>A.digest(new Blob([raw,'\0',photos.join(',')]));
- async function store(snapshot,label,kind,pinned,id,token){
+ async function store(snapshot,label,kind,pinned,id,token,epoch){
   const {raw,pictures}=snapshot,blobs=new Map(),known=new Map(),photos=[];
   const current=()=>pinned||tasks.get(id)===token;
   for(const url of pictures){
@@ -157,19 +158,18 @@ const photoDrafts=(()=>{
   },'readwrite');
   if(!committed)return false;
   if(!pinned){
-   // A newer queued edit must compare against this commit even if the
-   // superseded job no longer owns the pointer. A text save cancels both.
-   if(!tasks.has(id))return false;
+   // Publish the committed base even while another local save is queued.
+   // That edit may fail. A text save or a displaced writer cancels publication.
+   if(epochs.get(id)!==epoch||!tasks.has(id))return false;
    const retry=unpublished.has(id);
    unpublished.set(id,revision);replacing.delete(id);
-   if(!current())return false;
    checkWriter(kind);
    try{localStorage.setItem(prefix+kind,revision)}
    catch{throw Error(markerWarning)}
    seen.set(id,revision);unpublished.delete(id);
    if(retry&&$('flash').textContent===markerWarning&&!$('flash').hidden)$('flash').hidden=true;
   }
-  return true;
+  return current();
  }
  function collect(s,headers,old,keep=[]){
   const used=new Set(keep);
@@ -183,8 +183,9 @@ const photoDrafts=(()=>{
    observe(kind);
    tasks.set(id,token);
   }
+  const epoch=epochs.get(id);
   waiting++;
-  const run=chain.then(()=>store(snap,label,kind,pinned,id,token));
+  const run=chain.then(()=>store(snap,label,kind,pinned,id,token,epoch));
   chain=run.then(()=>{},()=>{}).finally(()=>{
    if(tasks.get(id)===token)tasks.delete(id);
    waiting--;
@@ -214,6 +215,7 @@ const photoDrafts=(()=>{
   }
   const draft=A.unpack(raw,h.photos.map(key=>urls.get(key)));
   ensure((draft.kind||'工作联系函')===h.kind,'文种与保存记录不符。');
+  if(draft.kind==='印发通知'&&draft.blocks?.length)await projectDocs.dispatch.verifyImages(draft);
   return draft;
  }
  async function remove(h){

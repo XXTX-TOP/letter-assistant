@@ -21,7 +21,7 @@ const markup=s=>open+s+'</div>';
 const frameMarkup=new Map([[frame,markup('核对。')]]),frameCursors=new Map([[frame,[node]]]);
 Object.assign(fields,{body:{value:source,selectionEnd:source.length},embed:{checked:true},
  sync:{checked:true},sheets:{children:[frame]},measure:{getBoundingClientRect:()=>({height:35})}});
-const ctx={defaults,esc,isHeading,textMarks,frameMarkup,frameCursors,
+const ctx={previewSync:{read:field=>field.value},defaults,esc,isHeading,textMarks,frameMarkup,frameCursors,
  document:{getElementById:id=>fields[id],fonts:{status:'loaded'}},formatUI:{collect:d=>d},
  needsCaretFollow:()=>false,countPages:()=>{},usingOriginals:false};
 function section(a,b){

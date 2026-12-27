@@ -58,6 +58,7 @@ const draftShelf=(()=>{
   try{
    if(!ready(true))return;
    const d=r.raw?JSON.parse(r.raw):await photoDrafts.read(r.id,r.revision);
+   if(r.raw&&d.kind==='印发通知'&&d.blocks?.length)await projectDocs.dispatch.verifyImages(d);
    if(!current())return;
    const letter=d.format===projectDocs.format?null:validDraft(d);
    await withSavedDraft(current,()=>{

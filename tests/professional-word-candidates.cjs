@@ -113,3 +113,23 @@ assert.equal(rankDouble(kind,'漏点定位及维修处理均需明确，核查�
 assert.equal(rankDouble(kind,'具体漏点，处理渗漏','水',pools['渗漏'][1])?.[0],'点');
 assert.equal(rankDouble(kind,'井道底部积水，核查电梯','井道',elevator)?.[0],'底坑');
 console.log(JSON.stringify({unknownParallel,consistentSameTopicParallel:consistentParallel,revealedThirdBlindRegression:1,neutralInvocationAndCompoundPreserved:true}));
+
+// Native preference admission uses the same fixed public IDs as #67. No
+// historical/private input creates identifiers; source policy must separately
+// be 'word' and original options must be the whole admitted candidate family.
+{
+ const {find,learningRows,learningIds}=require('../src/professional-word-candidates.js');
+ assert(learningIds.length>30&&learningIds.length<=1024&&new Set(learningIds).size===learningIds.length);
+ assert(learningIds.every(id=>/^w[0-9a-f]{8}$/.test(id)));
+ const baseline=find(kind,'水'),rows=learningRows(kind,'水',baseline);
+ assert(rows&&rows.length===5&&Object.isFrozen(rows)&&rows.every(Object.isFrozen));
+ assert.deepEqual(rows.map(r=>r.suffix),baseline);
+ assert.deepEqual(learningRows(kind,'现场检查水',find(kind,'现场检查水')).map(r=>r.id),rows.map(r=>r.id));
+ for(const line of ['姓名需水','账号需水','具体底坑积水，需水','现场消防','验收','检查门']){
+   assert.equal(learningRows(kind,line,find(kind,line)),null,line+' must not learn');
+ }
+ assert.equal(learningRows(kind,'水',baseline.slice(0,3)),null);
+ assert.equal(learningRows(kind,'水',[baseline[1],...baseline.filter(x=>x!==baseline[1])]),null);
+ assert.equal(learningRows(kind,'水',[...baseline.slice(0,4),'虚构']),null);
+ console.log('Reviewed public preference ID admission: bounded, immutable, no protected or contextual learning.');
+}

@@ -29,11 +29,11 @@ def source(name, text):
     if name == 'editor.js':
         # Keep the shared web download for standalone HTML. A packaged editor
         # with a missing preload must fail closed instead of taking that path.
-        original = "  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));"
+        original = "  download(blob,name,'',filing.prepare(draft,m,name,'Word'));"
         if result.count(original) != 1:
             raise ValueError('Check Linux Word export binding')
         result = result.replace(original, "  if(location.protocol==='letterapp:'){remember();"
-                                "return await saveLetterWordFile(blob,name,m,snapshot)}\n" + original)
+                                "return await saveLetterWordFile(blob,name,m,snapshot,draft,current)}\n" + original)
         result += '\n' + Path(__file__).with_name('word-renderer.js').read_text(encoding='utf-8')
     if name == 'project-editor.js':
         result = neutral_assets.section(result, '  const bridge=window.webkit?.messageHandlers?.printDoc;',

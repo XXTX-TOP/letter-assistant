@@ -234,6 +234,55 @@ class PaperLayout {
         int start=x+(align==1?(room-span)/2:align==2?room-span:0);
         current().push_back({Content::TextLine,start,baseline,span,size,text,1,bold});
     }
+    int storeFigure(int index,const Text& url){
+        if(index<0||index>=notice::figureCount)throw std::runtime_error("附图数量超出限制。");
+        const int id=notice::firstFigure+index;
+        auto bytes=notice::figureBytes(utf8(url));
+        notice::inspect(bytes,true);
+        if(!book.noticeImages.emplace(id,std::move(bytes)).second)
+            throw std::runtime_error("附图位置重复，请核对原稿。");
+        return id;
+    }
+    void dispatchPhoto(const Command& a){
+        const int width=number(a.at(2)),height=number(a.at(3)),line=number(a.at(4));
+        if(width<1||width>w||height<1||line<height||line>bottom-y)
+            throw std::runtime_error("附图尺寸或位置超出页面，请核对原稿。");
+        const int id=storeFigure(number(a.at(1)),a.at(5));
+        current().push_back({Content::Photo,l+(w-width)/2,y,width,height,{},id});
+        y+=line;
+    }
+    // Match the Word writer's inline group. Measure the caption with the
+    // same line breaker first, so it cannot be orphaned on the next page.
+    void letterPhotos(const Commands& parts,size_t& i){
+        const auto& a=parts.at(i);
+        if(a.size()!=6&&a.size()!=9)throw std::runtime_error("联系函附图不完整。");
+        int index=number(a[1]),span=0,height=0;
+        constexpr int gap=120; // picDimensions reserves 6 pt between two pictures.
+        Page row,caption;
+        for(size_t j=3;j<a.size();j+=3){
+            const int pw=number(a[j]),ph=number(a[j+1]);
+            if(j>3)span+=gap;
+            if(pw<1||pw>w-span||ph<1||ph>bottom-t)throw std::runtime_error("联系函附图尺寸异常。");
+            row.push_back({Content::Photo,span,0,pw,ph,{},storeFigure(index++,a[j+2])});
+            span+=pw;height=std::max(height,ph);
+        }
+        int textHeight=0;
+        if(a[2]==L"1"){
+            const auto& next=parts.at(++i);
+            if(next.at(0)!=L"p")throw std::runtime_error("联系函图注位置异常。");
+            paragraph(Paragraph(next),l,w,&caption,&textHeight);
+        }
+        const int line=50+height+height/10+40;
+        if(line+textHeight>bottom-t)throw std::runtime_error("附图与图注超过一页，请缩短图注。");
+        reserve(line+textHeight);
+        for(auto& shape:row){
+            shape.x+=l+(w-span)/2;shape.y=y+50+height-shape.h;
+            current().push_back(std::move(shape));
+        }
+        y+=line;
+        for(auto& shape:caption){shape.y+=y;current().push_back(std::move(shape));}
+        y+=textHeight;
+    }
     void noticeLogo(const Command& a){
         const bool right=a.at(1)==L"right";
         const int width=number(a.at(3)),height=number(a.at(4)),top=number(a.at(5));
@@ -376,6 +425,8 @@ public:
                 if(w<1000||bottom-t<1000||book.height>30000)throw std::runtime_error("页面尺寸无效。");
                 newPage();
             }else if(op==L"noticeLogo")noticeLogo(a);
+            else if(op==L"dispatchPhoto")dispatchPhoto(a);
+            else if(op==L"letterPhotos")letterPhotos(parts,i);
             else if(op==L"head")header(a);
             else if(op==L"columns")columns(a);
             else if(op==L"logo"){
@@ -424,7 +475,7 @@ struct Illustration {
     }
     explicit Illustration(int resource,const std::map<int,Bytes>& images={}){
         const uint8_t* data=nullptr;DWORD size=0;
-        if(resource==notice::leftImage||resource==notice::rightImage){
+        if(resource==notice::leftImage||resource==notice::rightImage||notice::figure(resource)){
             const auto& bytes=images.at(resource);
             data=bytes.data();size=DWORD(bytes.size());
         }else{
@@ -437,7 +488,7 @@ struct Illustration {
             stream->Release();throw std::runtime_error("Image read error");
         }
         image.reset(Gdiplus::Bitmap::FromStream(stream));
-        if(!image||image->GetLastStatus()!=Gdiplus::Ok){
+        if(!image||image->GetLastStatus()!=Gdiplus::Ok||(notice::figure(resource)&&!notice::orient(*image))){
             image.reset();stream->Release();throw std::runtime_error("Image decode error");
         }
         if(resource==110){
@@ -479,7 +530,13 @@ struct PaperPainter {
                 if(std::max(y,y+h)+extra<clip.top||std::min(y,y+h)-extra>clip.bottom)continue;
             }
             if(s.type==Content::Photo){
-                if(!art.count(s.font))art[s.font]=std::make_unique<Illustration>(s.font,images);
+                if(!art.count(s.font)){
+                    // Keep at most the currently visible full-resolution figure decoded.
+                    if(notice::figure(s.font))for(auto it=art.begin();it!=art.end();){
+                        if(notice::figure(it->first))it=art.erase(it);else ++it;
+                    }
+                    art[s.font]=std::make_unique<Illustration>(s.font,images);
+                }
                 Gdiplus::Graphics g(dc);
                 if(region!=ERROR)g.SetClip(Gdiplus::Rect(clip.left,clip.top,clip.right-clip.left,clip.bottom-clip.top));
                 art[s.font]->paint(g,x,y,w,h);

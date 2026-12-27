@@ -1,0 +1,67 @@
+name: macOS PDFKit read-only review
+on:
+  pull_request:
+    paths:
+      - 'packaging/main.swift'
+      - 'packaging/NativePDFReview.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/NativePDFReviewTest.swift'
+      - '.github/workflows/mac-pdf-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: mac-pdf-review-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native-pdf-review:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: letter-mac-arm64-isolated
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x86_64
+    runs-on: >-
+      ${{ fromJSON(!(matrix.runner == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.runner) ||
+      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+    timeout-minutes: 20
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        if: matrix.runner == 'letter-mac-arm64-isolated'
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check native PDF menu, page and text operations
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "$ARCH"
+          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -framework Cocoa -framework PDFKit packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$RUNNER_TEMP/pdf-review"
+          "$RUNNER_TEMP/pdf-review"
+      - uses: ./.github/actions/swift-build-cache
+        with:
+          arch: ${{ matrix.arch }}
+      - name: Compile and link the complete application for macOS 11+
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/swift-modules" --output "$RUNNER_TEMP/LetterAssistant"
+          test "$(lipo -archs "$RUNNER_TEMP/LetterAssistant")" = "$ARCH"
+          xcrun vtool -show-build "$RUNNER_TEMP/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'

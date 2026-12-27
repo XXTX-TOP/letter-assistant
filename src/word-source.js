@@ -150,6 +150,7 @@ const wordSource=(()=>{
  function identify(m){
   if(m.dispatchCopy)return m.publicKind;
   if(m.recognized)return '工作联系函';
+  if(m.dispatchMarker)return m.publicKind;
   if(m.contractType)return projectContract.kind;
   if(m.sheetKind)return m.sheetKind;
   if(m.meeting)return '会议纪要';
@@ -219,7 +220,25 @@ const wordSource=(()=>{
   if(request)model.requestHead=requestHead(model.pkg);
   const dailyTable=tables.length===1&&dailyReport.isTitle(title)&&dailyReport.isWorkGrid(table);
   model.dispatchCopy=!recognized&&!meeting&&!tables.length&&dispatchCopy(model,body);
-  const publicKind=model.dispatchCopy?dispatchNotice.kind:!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
+  // Only read bookmarks in plain, editable notices. Existing safeguards for
+  // protected content, complex parts, multiple sections and tables still apply.
+  let numbered='';
+  if(!recognized&&!meeting&&!tables.length&&!model.unsupported&&model.box.sections<=1&&
+     typeof projectDocs!=='undefined'&&projectDocs.dispatch){
+   const second=body.find(p=>p!==first&&p.text().trim()),rule=projectDocs.dispatch;
+   const line=second?.text().trim();
+   const marker=all(second?.node,'bookmarkStart').map(n=>attr(n,'name'))
+    .find(name=>/^LA_dispatch(?:Generated|Manual)(?:Auto|Fixed)Year$/.test(name)||name==='LA_noticeNumber');
+   if(marker&&rule.parseNumber(line)){
+    model.dispatchMarker=marker;
+    numbered=marker==='LA_noticeNumber'?'通知':rule.kind;
+   }else if(rule.parseNumber(title)&&line?.endsWith('通知')||
+     title.endsWith('通知')&&rule.parseNumber(line)){
+    const heading=rule.parseNumber(title)?line:title;
+    numbered=/关于(?:联合)?印发《.+》的通知$/.test(heading)?rule.kind:'通知';
+   }
+  }
+  const publicKind=model.dispatchCopy?dispatchNotice.kind:numbered||!recognized&&!meeting&&(!tables.length||dailyTable)&&!model.unsupported&&title.length<96&&
    (dailyReport.handover.isTitle(title)?dailyReport.handover.kind:dailyReport.isTitle(title)?dailyReport.kind:request?projectRequest.kind:rectification.isTitle(title)?rectification.kind:maintenance.isTitle(title)?maintenance.kind:
      ['温馨提示','公告','通告','公示','通知'].find(k=>title.endsWith(k))||'');
   const header=recognized?table:null;

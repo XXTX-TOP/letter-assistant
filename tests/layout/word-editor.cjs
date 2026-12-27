@@ -238,10 +238,18 @@ async function run(){
      const result=await letterWordTemplates.prepare(item.name);
      if(!result.canInsert||!result.file.size||result.font)throw Error('invalid template size or font');
      if(!result.count)withoutControls.push(item.name);
+     if(item.name==='通知'&&!['机关代字','年份','发文序号'].every(key=>result.names.includes(key)))throw Error('notice issue controls');
      if(item.name==='印发通知'){
       mock.dispatch=result.names;
       const required=['完整标题','主送机关','机关代字','年份','发文序号','正文','发文机关','成文日期'];
       if(result.count!==8||result.names.length!==8||required.some(key=>!result.names.includes(key)))throw Error('dispatch controls '+result.names.join(','));
+     }
+     if(item.name==='印发通知（联合发文）'){
+      const required=['发文机关','联合发文机关','印发文件名','主送机关','机关代字','年份','发文序号','正文','成文日期'];
+      if(result.count!==11||result.names.length!==9||required.some(key=>!result.names.includes(key)))throw Error('joint dispatch controls');
+      mock.jointDoc=result.file;
+      if(!letterWordTemplates.bodyLayout(item.name,'请执行。'))throw Error('missing joint dispatch body layout');
+      mock.jointNames=result.names;
      }
      if(item.name==='户内整改日报')mock.daily=result.names;
      if(item.name==='承接查验及整改进度汇报'){
@@ -289,6 +297,31 @@ async function run(){
   await assertReport({'年份':'2026','发文序号':'12'});
   await set({'年份':'2027','发文序号':''});
   await assertReport({'年份':'2027','发文序号':'〔发文序号〕'});
+  // Read the actual bindings with an independent ZIP reader, outside
+  // the packaged engine, and exercise those tags against the Word fixture.
+  const data=await page.evaluate(async()=>Array.from(new Uint8Array(await mock.jointDoc.arrayBuffer())));
+  const xml=require('node:child_process').execFileSync(process.platform==='win32'?'python':'python3',
+   ['-I','-S','-c','import io,sys,zipfile;sys.stdout.buffer.write(zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())).read("word/document.xml"))'],
+   {input:Buffer.from(data),encoding:'utf8'});
+  await page.evaluate(xml=>{
+   const raw=new DOMParser().parseFromString(xml,'application/xml');
+   const tags=[...raw.getElementsByTagNameNS(mock.ns,'tag')].map(t=>t.getAttributeNS(mock.ns,'val'));
+   if(tags.length!==11||tags[0]!==tags[8]||tags[1]!==tags[9]||tags[0]===tags[1])throw Error('joint issuer bindings');
+   const issue=raw.getElementsByTagNameNS(mock.ns,'p')[1];
+   const aliases=[...issue.getElementsByTagNameNS(mock.ns,'alias')].map(a=>a.getAttributeNS(mock.ns,'val'));
+   if(aliases.join('|')!=='机关代字|年份|发文序号'||issue.getElementsByTagNameNS(mock.ns,'jc')[0]?.getAttributeNS(mock.ns,'val')!=='center')
+    throw Error('joint dispatch number must have three editable fields directly under the title');
+   mock.controls=tags.map((tag,i)=>{
+    const title=mock.jointNames[Number(tag.split('~')[0].split('-').at(-1))];
+    return {id:i,tag,title,text:'〔'+title+'〕',cannotEdit:false,insertText(s){mock.writes++;this.text=s}};
+   });
+   letterWordPane.open('edit');
+  },xml);
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='印发通知（联合发文）'&&
+   document.querySelectorAll('#fields textarea').length===9);
+  await set({'发文机关':'示例一处','联合发文机关':'示例二处','发文序号':'００３１'});
+  await assertReport({'发文机关':'示例一处','联合发文机关':'示例二处','发文序号':'31'});
+  assert.deepEqual(await page.evaluate(()=>[0,1,8,9].map(i=>mock.controls[i].text)),['示例一处','示例二处','示例一处','示例二处']);
   const review=page.locator('#fields .dailyReview');
   const loadReport=async mode=>{
    await page.evaluate(mode=>{
@@ -459,6 +492,63 @@ async function run(){
   });
   await last.fill('错误覆盖');await page.waitForSelector('#fields .conflict');
   assert.equal(await page.evaluate(()=>mock.targets[3].text),'正常修改。');
+  // One synthetic legacy notice, without a template or content controls.
+  // Use the packaged reader for both the original and each altered copy.
+  const notice=['甲局、乙局关于印发','《巡查办法》的通知','国办发〔2025〕41号','各站：','请执行。','甲局','乙局','2025年2月6日'];
+  const proof=await page.evaluate(lines=>{
+   const read=(rows,change=x=>x,host=rows)=>letterWordTemplates.originalFields(
+    change(mock.doc(rows.map(v=>mock.para(v).replace(/\n/g,'</w:t><w:br/><w:t>')).join(''))),host);
+   const joint=read(lines);
+   const labelled=read([...lines.slice(0,2),'文号：'+lines[2],'主送机关：各站：',...lines.slice(4)]);
+   const split=read(['甲局、乙局关于印发《巡','查办法》的通知',...lines.slice(2)]);
+   const soft=read([lines.slice(0,2).join('\n'),...lines.slice(2,5),lines.slice(5).join('\n')]);
+   const picture=read(lines,xml=>xml.replace('请执行。</w:t>','请执行。</w:t><w:drawing/>'));
+   const marker=read(lines,xml=>xml
+    .replace(mock.para(lines[2]),mock.para(lines[2]).replace('<w:p>','<w:p><w:bookmarkStart w:id="3" w:name="LA_dispatchGeneratedFixedYear"/>')
+     .replace('</w:p>','<w:bookmarkEnd w:id="3"/></w:p>')));
+   const bad=read([...lines.slice(0,6),'丙局',lines[7]]);
+   return {
+    kind:joint.kind,links:joint.fields.filter(f=>f.field==='agency').map(f=>f.targets.map(t=>t.index)),
+    number:joint.fields.find(f=>f.field==='issue')?.value,
+    labelled:labelled.fields.filter(f=>['issue','recipient'].includes(f.field)).map(f=>[f.value,f.targets[0].full]),
+    title:split.fields.filter(f=>f.field==='file').map(f=>f.value),soft:soft.kind,
+    blocked:[bad,picture,read([...lines,lines[2]]),read(lines,x=>x,lines.slice(1))].map(r=>r.fields.length),
+    protected:marker.fields.some(f=>f.readOnly&&f.value===lines[2]),
+    ordinary:read(['工作联系函','主题：现场核对','致：各站',...lines]).kind,
+    letter:read([lines[0],'《巡查办法》的函',...lines.slice(2)]).kind
+   };
+  },notice);
+  assert.equal(proof.kind,'印发通知（联合发文）');assert.equal(proof.soft,proof.kind);
+  assert.deepEqual(proof.links,[[0,5],[0,6]]);assert.equal(proof.number,notice[2]);
+  assert.deepEqual(proof.labelled,[[notice[2],false],['各站',false]]);
+  assert.deepEqual(proof.title,['巡','查办法']);assert.deepEqual(proof.blocked,[0,0,0,0]);
+  assert(proof.protected);assert.equal(proof.ordinary,'工作联系函');assert(!proof.letter.includes('印发通知'));
+  await page.evaluate(lines=>mock.set(lines),notice);
+  await reload(()=>{});
+  await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='印发通知（联合发文）');
+  const author=page.getByLabel(/^发文机关/),partner=page.getByLabel(/^联合发文机关/);
+  const issueNumber=page.getByLabel('发文字号',{exact:true});
+  const noticeWrites=()=>page.evaluate(()=>mock.writes),beforeWrites=await noticeWrites();
+  const settled=()=>page.waitForFunction(()=>!letterWordPane.syncState().pending);
+  await author.fill('丁局');await settled();
+  assert.equal(await noticeWrites(),beforeWrites+2);
+  await author.evaluate(el=>el.dispatchEvent(new Event('input',{bubbles:true})));await settled();
+  assert.equal(await noticeWrites(),beforeWrites+2);
+  await issueNumber.fill('');await settled();assert.equal(await noticeWrites(),beforeWrites+2);
+  await issueNumber.fill('国办发〔2025〕第0041号');await settled();assert.equal(await noticeWrites(),beforeWrites+2);
+  await issueNumber.fill('国办发〔2025〕42号');await settled();
+  await partner.fill('戊局');await settled();
+  await page.getByLabel('印发文件名',{exact:true}).fill('巡查规定');await settled();
+  assert.equal(await noticeWrites(),beforeWrites+6);
+  // A picture added in Word after recognition must block BOTH related writes.
+  await page.evaluate(()=>{
+   const sign=mock.targets[6];
+   sign.getOoxml=()=>({value:mock.doc(mock.para(sign.text).replace('</w:r>','<w:drawing/></w:r>'))});
+  });
+  await partner.fill('己局');await page.waitForSelector('#fields .conflict');
+  assert.equal(await noticeWrites(),beforeWrites+6);
+  assert.deepEqual(await page.evaluate(()=>mock.targets.map(p=>p.text)),
+   ['丁局、戊局关于印发','《巡查规定》的通知','国办发〔2025〕42号','各站：','请执行。','丁局','戊局','2025年2月6日']);
   assert.deepEqual(errors,[]);
   console.log('Word daily form: balances, ratios, urgent, sales, trades, zero, missing values and concurrent changes passed');
  }finally{await browser.close()}

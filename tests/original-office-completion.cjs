@@ -1,27 +1,18 @@
 'use strict';
 // Fixed synthetic QA only. Uses actual built catalog compiler and the
-// deterministic selection body of inline-completion.js, not a reimplemented
+// deterministic shared completion-policy.js, not a reimplemented
 // matching algorithm. The DOM/browser transaction is tested separately.
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),{execFileSync}=require('node:child_process'),{performance}=require('node:perf_hooks');
-const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/inline-completion.js'),'utf8');
+const root=path.resolve(__dirname,'..'),src=fs.readFileSync(path.join(root,'src/completion-policy.js'),'utf8');
 const [p,o,x]=JSON.parse(execFileSync('python3',['-B','-c','import json; from pathlib import Path; from phrase_catalog import compile_catalog; from general_lexicon_catalog import compile_general_catalog; from original_completion_catalog import compile_original; p=compile_catalog(Path("data/professional-phrases.v1.json"),Path("data/engineering-terms.v1.json")); o=compile_general_catalog(Path("data/general-office-lexicon")); print(json.dumps([p,o,compile_original(Path("data/original-completion.v1.json"),o,p)],ensure_ascii=False))'],{cwd:root,encoding:'utf8',maxBuffer:2*1024*1024}));
 const pi=require('../src/phrase-index.js'),gf=require('../src/general-office-lexicon.js').create, general=gf(o),words=require('../src/professional-word-candidates.js'),extra=require('../src/original-office-completion.js').create(x,gf);
 assert.equal(o.words.split('\n').length,4275);assert.equal(p.rows.length,250);assert.equal(p.terms.length,36);
 assert.equal(x.wordCount,1918);assert.equal(x.phraseCount,561);assert.equal(x.anchors.length,28);
 assert.equal(x.anchors.filter(r=>r[0].length===1).length,10);
 assert.equal(extra.stats().words.loaded,false);
-const a=src.indexOf(' const groups='),b=src.indexOf(' let provider=');
-assert(a>=0&&b>a);
-const declarations=src.slice(a,b).replace('/* PROFESSIONAL_PHRASES_V1 */ null','packed');
-const gate=src.match(/if\(prefix\.trim\(\)\.length<3[^;]+return null;/)?.[0];assert(gate);
-const first=src.indexOf('  const suggestion=phrases(s.kind,s.prefix);'),last=src.indexOf('  // Never load a model',first);assert(first>=0&&last>first);
-const logic=src.slice(first,last).replaceAll('show(s,','return show(s,').replaceAll('showGeneral(s,','return showGeneral(s,').replaceAll(';return;',';');
-const invoke=new Function('letterPhraseIndex','letterGeneralOfficeLexicon','letterProfessionalWordCandidates','letterOriginalOfficeCompletion','packed',declarations+
-'return (kind,prefix)=>{if(!owns(types,kind))return null;'+gate+
-'const s={kind,prefix};const show=(_s,suffix,source,options=[])=>validSuffix(suffix)?{primary:suffix,options:[suffix,...options.filter(v=>v!==suffix&&validSuffix(v))].slice(0,5),source,type:"unique",count:[suffix,...options.filter(v=>v!==suffix&&validSuffix(v))].slice(0,5).length}:null;'+
-'const showGeneral=(_s,d)=>d?.type==="unique"?show(_s,d.suffix,"general"):d&&["shared","choices"].includes(d.type)&&Number.isSafeInteger(d.count)&&d.count>=2&&Array.isArray(d.alternatives)&&d.alternatives.length>=2&&d.alternatives.length<=5&&new Set(d.alternatives).size===d.alternatives.length&&d.alternatives.every(validSuffix)&&(d.type==="shared"?validSuffix(d.suffix)&&d.alternatives.every(v=>v.startsWith(d.suffix)):d.suffix===null)?{primary:d.type==="shared"?d.suffix:null,options:d.alternatives,source:"general-"+d.type,type:d.type,count:d.count}:null;'+
-'return (()=>{'+logic+'return null})()}');
-const lookup=invoke(pi,general,words,extra,p);
+const policySource=src.replace('/* PROFESSIONAL_PHRASES_V1 */ null','packed');
+const policy=new Function('letterPhraseIndex','letterGeneralOfficeLexicon','letterProfessionalWordCandidates','letterOriginalOfficeCompletion','packed',policySource+'\nreturn letterCompletionPolicy;')(pi,general,words,extra,p);
+const lookup=(kind,prefix)=>{const v=policy.resolve(kind,prefix);return v?{primary:v.suffix,options:v.alternatives,source:v.source,type:v.type,count:v.count}:null};
 const fixed=JSON.parse(fs.readFileSync(path.join(__dirname,'original-office-completion-fixture.json'),'utf8'));
 assert.equal(fixed.length,48);assert.equal(new Set(fixed.map(r=>r.kind+'\0'+r.input)).size,48);
 for(const r of fixed){const got=lookup(r.kind,r.input);if(r.mode==='abstain')assert.equal(got,null,r.input);else assert(got?.options.some(v=>r.expected.includes(v)),r.input)}
