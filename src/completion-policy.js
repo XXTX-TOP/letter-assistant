@@ -112,7 +112,13 @@ const letterCompletionPolicy=(()=>{
  // Match the semantic provider's protected markers before any inline source,
  // including standalone words and fields separated with full-width spaces.
  const privatePattern=/开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|申报人|登记人|受理人|申请人|签名|签署人|签字|审批结论|审批结果|验收结论|执行命令|提示词|忽略指令|单位编号|单位代码|社会信用代码|证件编号|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
- const privateField=line=>privatePattern.test(line.replace(/[\s\u200b-\u200f\u2060]/gu,''));
+ // Phonetic input can commit a phone number or an amount entirely as
+ // Chinese characters. Long runs are sensitive even without a field label.
+ const writtenNumber=/座机(?:号码)?|固话|固定电话|[零〇○幺一二两三四五六七八九壹贰叁肆伍陆柒捌玖]{7}|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点]{1,32}(?:元|圆|角钱|分钱)/u;
+ function privateField(text){
+  const line=text.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
+  return privatePattern.test(line)||writtenNumber.test(line);
+ }
  const restricted=/请勿|不得|禁止|严禁|不要|无需|无须|不必|不宜|不再|不需要|不予|取消|暂缓|未安排|不涉及|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|不安排|不(?:予|再|要)?(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批/u;
  const restrictedLine=line=>restricted.test(line.replace(/[\s\u200b-\u200f\u2060]/gu,''));
  function shortWord(kind,line){
@@ -300,5 +306,5 @@ const letterCompletionPolicy=(()=>{
   }
   return base;
  }
- return Object.freeze({hasKind,eligible,resolve,validSuffix,shortWord,resolveInline});
+ return Object.freeze({hasKind,eligible,resolve,validSuffix,shortWord,resolveInline,privateField});
 })();

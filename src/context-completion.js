@@ -261,7 +261,7 @@ const letterContextCompletion=(()=>{
   const parts=[focus,...lines.slice(-3).reverse(),heading];
   for(const part of parts){
    if(!part)continue;
-   if(safety.test(part)||deny.test(part)||finished.test(part)||stop.test(part))break;
+   if(privateLine(part)||safety.test(part)||denied(part)||finished.test(part)||stop.test(part))break;
    let best=0,selected=null;
    for(const entry of associations){
     const at=part.lastIndexOf(entry.key);
@@ -444,13 +444,20 @@ const letterContextCompletion=(()=>{
    return {...result,rootTie:true};
   return result;
  }
+ const privateLine=s=>typeof letterCompletionPolicy!=='undefined'&&letterCompletionPolicy.privateField?.(s)===true;
  const safety=/开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|负责人姓名|业主姓名|住户姓名|申报人|登记人|受理人|申请人|签名|签署人|收件地址|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|审批结果|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
+ // Only disambiguate the retrieval verb at an action boundary. In
+ // particular, 协调取消 and 空调取消 must still revoke a previous task.
+ function actionsForGuard(text){
+  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|核对后|随后|重新)调取(?=消(?:防|火栓|毒|杀|$))/gu,'$1查阅'):text;
+ }
+ const denied=text=>deny.test(actionsForGuard(text));
  const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
  const finished=/(?:已经|已|均已)(?:闭环|整改完成|修复|排除|解除|修好|恢复供水|恢复供电|恢复使用|办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
  const compact=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
  const allowed=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  function topic(line){
-  if(!line||deny.test(line)||finished.test(line)||safety.test(line))return null;
+  if(!line||denied(line)||finished.test(line)||safety.test(line))return null;
   for(const row of topics)if(row[0].test(line))return row;
   return null;
  }
@@ -460,7 +467,7 @@ const letterContextCompletion=(()=>{
   let location=null;
   for(const sentence of before.split(/[。！？；\n]+/u).slice(-5).reverse()){
    const line=compact(sentence);
-   if(deny.test(line)||finished.test(line)||stop.test(line))return false;
+   if(denied(line)||finished.test(line)||stop.test(line))return false;
    if(!line)continue;
    if(safety.test(line))return false;
    for(const clause of line.split(/[，：]/u).reverse()){
@@ -661,12 +668,12 @@ const letterContextCompletion=(()=>{
   const context=[];
   for(const part of prior.reverse()){
    if(!part)continue;
-   if(safety.test(part)||deny.test(part)||stop.test(part))break;
+   if(privateLine(part)||safety.test(part)||denied(part)||stop.test(part))break;
    context.push(part);
    if(finished.test(part))break;
   }
   if(!context.length&&last)return [];
-  if(heading&&!safety.test(heading)&&!deny.test(heading)&&!finished.test(heading))context.push(heading);
+  if(heading&&!safety.test(heading)&&!denied(heading)&&!finished.test(heading))context.push(heading);
   function select(){
    // Newest applicable state wins. Do not carry a superseded request forward.
    for(const part of context){
@@ -677,7 +684,7 @@ const letterContextCompletion=(()=>{
    return null;
   }
   if(!clause){
-   if(!/，$/u.test(value)||!last||deny.test(last)||finished.test(last))return [];
+   if(!/，$/u.test(value)||!last||denied(last)||finished.test(last))return [];
    const end=last.split('，').at(-1);
    if(/(?:检修|维修|维保|保养|施工|作业|清洗|改造|维护|养护|停用)期间$/u.test(end)&&
       (notice.test(kind)||context.some(t=>/停用|停运|暂停|乘客|出行|保养|检修/u.test(t)))){
@@ -735,13 +742,21 @@ const letterContextCompletion=(()=>{
   if(/撤回|撤销|作废|废止|取消|中止|终止|失效/u.test(value)){
    const units=value.split(/([，。；！？\n]+)/u);
    for(let i=units.length-1;i>=0;i-=2){
-    if(!revoked.test(compact(units[i])))continue;
+    if(!revoked.test(actionsForGuard(compact(units[i])).replace(/[）)】》」”]+$/u,'')))continue;
     if(safety.test(compact(value.slice(value.lastIndexOf('\n')+1))))return '';
     const rest=units.slice(i+2).join(''),task=compact(rest);
     if(!task||lead.test(task)||/^(?:[请烦敬还并另]|请贵单位|贵司|及时|尽快|各部门|相关人员|予以){0,5}(?:查询|办理|跟进|确认|执行|审核|回复|核对|核实|检查|反馈|转发|报送|查收|组织|参会|查看|洽办|处理|收集)$/u.test(task))return '';
     return rest;
    }
   }
+ }
+ // Keep the new subject (including the switch phrase) but never let
+ // components which rescan the document reintroduce an earlier one.
+ function currentTopic(value){
+  let start=0;
+  for(const match of value.matchAll(/[，。；！？\r\n][ \t　]*(?=(?:现|接下来|随后|下面|然后)?(?:另就|另有一事|另谈|另外一件事|下一议题|下一项议题|换个话题|转入讨论|转而讨论|改为讨论|改为查验|其他事项|与此无关))/gu))
+   start=match.index+match[0].length;
+  return start?value.slice(start):value;
  }
  function suggest({left,heading='',kind,title=false,room=64,truncated=false}){
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
@@ -759,27 +774,36 @@ const letterContextCompletion=(()=>{
    value=fresh;
    heading='';
   }
+  if(!title){
+   const subject=currentTopic(value);
+   if(subject!==value){
+    const originalLine=compact(value.slice(value.lastIndexOf('\n')+1));
+    if(privateLine(originalLine)||safety.test(originalLine)||denied(originalLine.split(/[。！？；]/u).at(-1)))return null;
+    value=subject;heading='';
+   }
+  }
   const rowStart=value.lastIndexOf('\n')+1;
   const line=compact(value.slice(rowStart)),terminal=/[。！？；]$/u.test(line);
   const sentence=line.split(/[。！？；]/u).at(-1);
   const bits=sentence.split(/[，：]/u),clause=bits.at(-1);
   if(/(?:尚待|有待|仍待|正在|等待|待|未获|尚未)(?:上级|部门|领导|正式)?(?:审批|审核|决定|批准|确认|签批|批复|表决|签发)$/u.test(sentence)||
-     safety.test(line)||deny.test(sentence)||finished.test(sentence)||stop.test(sentence)||
-     (terminal&&(deny.test(line)||finished.test(line)))||/[：:]$/u.test(line))return null;
+     privateLine(line)||safety.test(line)||denied(sentence)||finished.test(sentence)||stop.test(sentence)||
+     (terminal&&(denied(line)||finished.test(line)))||/[：:]$/u.test(line))return null;
   const previous=compact(value).slice(0,clause? -clause.length:undefined).split(/[。！？；]/u).slice(-4)
-    .filter(t=>!safety.test(t)&&!deny.test(t)&&!finished.test(t)).join('。');
+    .filter(t=>!privateLine(t)&&!safety.test(t)&&!denied(t)&&!finished.test(t)).join('。');
   const hint=compact(heading.slice(0,180));
   // An explicit stop in the nearest statement invalidates *all*
   // inherited hints. A fresh, concrete object can still start a new topic.
   const lastStatement=compact(value.replace(/[\r\n]+/gu,'。')).slice(0,clause? -clause.length:undefined)
     .split(/[。；！？]/u).filter(Boolean).at(-1)||'';
-  const blocked=deny.test(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
-  const safeHeading=blocked||safety.test(hint)||deny.test(hint)||finished.test(hint)?'':hint;
+  const blocked=privateLine(lastStatement)||denied(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
+  const safeHeading=blocked||privateLine(hint)||safety.test(hint)||denied(hint)||finished.test(hint)||
+   /撤回|作废|废止|撤销|中止|终止|失效/u.test(hint)?'':hint;
   const recent=[];
   if(!title&&clause&&!blocked){
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[，。；！？：]/u).reverse()){
     if(!part)continue;
-    if(safety.test(part)||deny.test(part)||finished.test(part)||stop.test(part))break;
+    if(privateLine(part)||safety.test(part)||denied(part)||finished.test(part)||stop.test(part))break;
     recent.unshift(part);
     if(recent.length===2)break;
    }
@@ -787,10 +811,17 @@ const letterContextCompletion=(()=>{
   const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
    letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
+  const associationsForWord=()=>clause&&!blocked&&value.endsWith(clause)&&!clause.endsWith('施工')?
+   letterCollocations.suggest({clause,history:recent,heading:safeHeading,title,room}):[];
   // Prefer longer recognised compounds when a new, shorter choice agrees
   // with their first word. Keep alternative readings available in the menu.
   function extend(options,endings=[]){
    const lexical=words();
+   // A bare 电 may begin 电源 or 电梯. Do not skip over a deliberate
+   // choice between different single characters to assert a whole phrase.
+   if(lexical?.suffix?.length>1&&!lexical.alternatives&&options.length>1&&options.every(x=>x.length===1)&&
+      options.some(x=>lexical.suffix.startsWith(x)))return ranked([...options,lexical.suffix,...endings],room);
+   if(lexical?.alternatives&&options.every(x=>lexical.alternatives.includes(x)))return lexical;
    if(lexical?.suffix&&options.some(x=>x.startsWith(lexical.suffix)||lexical.suffix.startsWith(x))){
     return {...lexical,...ranked([...(lexical.alternatives||[lexical.suffix]),...options,...endings],room)};
    }
@@ -814,6 +845,8 @@ const letterContextCompletion=(()=>{
    if(slots.length)return extend(slots);
    const predicted=predict();
    if(predicted.length)return extend(predicted,forms);
+   const related=associationsForWord();
+   if(related.length&&!forms.length)return extend(related);
    if(forms.length){
     const lexical=words();
     // Finish an unfinished word before offering a whole title ending.
@@ -832,23 +865,26 @@ const letterContextCompletion=(()=>{
   if(clause&&!allowed.test(clause))return null;
   // A new word can refer back to a term even if only the first Han is
   // committed. Stop at a private, closed, or negated statement.
+  let relatedTerm;
   if(clause&&!blocked&&(previous||safeHeading)){
    const safe=[];
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[。；！？]/u).reverse()){
     if(!part)continue;
-    if(safety.test(part)||deny.test(part)||finished.test(part)||stop.test(part))break;
+    if(privateLine(part)||safety.test(part)||denied(part)||finished.test(part)||stop.test(part))break;
     safe.unshift(part);
     if(safe.length===2)break;
    }
-   const priorTerm=letterContextTerms.suggest({clause,history:safe.join('。'),
-     heading:safeHeading,room});
-   if(priorTerm.length)return ranked(priorTerm,room);
+   const query={clause,history:safe.join('。'),heading:safeHeading,room};
+   relatedTerm=macReferenceContinuation.suggest(query);
+   const priorTerm=letterContextTerms.suggest(query);
+   if(priorTerm.length)return ranked([...priorTerm,...relatedTerm],room);
   }
   // A service can be the subject of a bill, a budget or an agenda item.
   // The current action and object take precedence over the service name.
   const officeTask=letterOfficeIntent.suggest({left:value,kind,
     heading:safeHeading,room});
   if(officeTask?.owned)return ranked(officeTask.options,room);
+  if(relatedTerm?.length)return ranked(relatedTerm,room);
   const immediate=convention(kind,sentence);
   // Keep a short phrase open for further typing. Offer a full stop only
   // for a complete clause, never as a second way to choose the same item.
@@ -868,6 +904,8 @@ const letterContextCompletion=(()=>{
    if(contextual.length)return present(contextual);
   }
   if(immediate.length)return present(immediate);
+  const related=associationsForWord();
+  if(related.length)return extend(related);
   // Let a problem description lead directly into the action clause.
   // A closing sentence or an exact action must not feed back into itself.
   if(match&&clause.length>=4&&(risk.test(clause)||problem.test(clause))&&
@@ -881,7 +919,7 @@ const letterContextCompletion=(()=>{
   if(!clause){
    if(!match||!value.trim()||!/[，。；\n]$/u.test(value))return null;
    const last=compact(value.replace(/[，。；\n]+$/gu,'')).split(/[。！？；]/u).at(-1);
-   if(!last||stop.test(last)||deny.test(last)||finished.test(last)||response.test(last.split('，').at(-1))||
+   if(!last||stop.test(last)||denied(last)||finished.test(last)||response.test(last.split('，').at(-1))||
       (!working.test(last)&&!topic(last)))return null;
    if(risk.test(last)&&!notice.test(kind)){
     return ranked(['建议尽快'+match[1]+'。','请贵单位'+match[2]+'。','请及时'+match[3]+'。'],room);
@@ -903,5 +941,5 @@ const letterContextCompletion=(()=>{
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
- return Object.freeze({suggest,afterWithdrawal});
+ return Object.freeze({suggest,afterWithdrawal,currentTopic});
 })();

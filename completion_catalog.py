@@ -7,7 +7,7 @@ from original_completion_catalog import compile_original
 
 MAC_WORDS = '/* MAC_OFFICE_WORDS_V1 */ null'
 MAC_MODULES = '/* MAC_CONTEXT_MODULES */'
-MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js', 'mac-word-prediction.js')
+MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js', 'mac-word-prediction.js', 'mac-collocations.js', 'mac-reference-continuation.js')
 
 
 def writing_slots(root):
@@ -39,6 +39,41 @@ def writing_slots(root):
     return rows
 
 
+
+def collocations(root, name):
+    """Validate the two Mac-only vocabulary sources before embedding."""
+    if name not in ('activity-words', 'verb-objects'):
+        raise ValueError('Unknown collocation table')
+    activities = name == 'activity-words'
+    limits = ((1, 8), (24, 10), (14, 10)) if activities else ((24, 5), (14, 10), (24, 10))
+    path = root / 'data' / f'mac-{name}.v1.tsv'
+    if path.stat().st_size > 120_000:
+        raise ValueError(f'Oversized {name} table')
+    rows, seen = [], set()
+    for number, line in enumerate(path.read_text(encoding='utf8').splitlines(), 1):
+        if not line or line.startswith('#'):
+            continue
+        columns = [column.split(' ') for column in line.split('\t')]
+        key = columns[0][0] if activities else line
+        if len(columns) != 3 or key in seen:
+            raise ValueError(f'Invalid or duplicate {name} row at {number}')
+        for i, (column, (count, size)) in enumerate(zip(columns, limits)):
+            if not activities and i == 2 and column == ['*']:
+                continue
+            if (not 1 <= len(column) <= count or len(set(column)) != len(column)
+                    or any(not 2 <= len(w) <= size or not re.fullmatch('[一-鿿]+', w) for w in column)):
+                raise ValueError(f'Invalid {name} column {i + 1} at {number}')
+        outputs = columns[2 if activities else 1]
+        if any(re.search(r'密码|口令|身份证|银行卡|手机号|验证码|密钥|账号|姓名|已经|验收通过|签字同意', w)
+               for w in outputs):
+            raise ValueError(f'Invalid {name} output at {number}')
+        rows.append(columns)
+        seen.add(key)
+    if not 1 <= len(rows) <= 400:
+        raise ValueError(f'Invalid {name} count')
+    return rows
+
+
 def mac_words(root):
     """Only reviewed, static fragments enter the per-document ranking code."""
     result = {}
@@ -62,6 +97,8 @@ def mac_words(root):
             seen.update(key.split('|'))
         result[name] = rows
     result['writingSlots'] = writing_slots(root)
+    result['activityWords'] = collocations(root, 'activity-words')
+    result['verbObjects'] = collocations(root, 'verb-objects')
     return result
 
 

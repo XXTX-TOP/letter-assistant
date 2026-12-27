@@ -30,7 +30,17 @@ const letterWordPrediction=(()=>{
   for(let end=text.length;end>floor+1;end--){
    for(let n=Math.min(end-floor,dict.maxCue);n>=2;n--){
     const cue=text.slice(end-n,end);
-    if(dict.cues.has(cue))return cue;
+    if(!dict.cues.has(cue))continue;
+    // A symptom can be the last cue in the clause, without displacing
+    // the machine it describes. Only a directly attached noun is eligible.
+    if(/^(?:异响|噪音|噪声|振动|故障|异常)$/u.test(cue)){
+     const subject=text.slice(0,end-n).replace(/(?:运行时|运行中|发生|发出|存在|出现|有|伴有|产生|持续|明显|较大){1,3}$/u,'');
+     for(let width=Math.min(subject.length,dict.maxCue);width>=2;width--){
+      const noun=subject.slice(-width);
+      if(dict.cues.has(noun))return noun;
+     }
+    }
+    return cue;
    }
   }
   return '';

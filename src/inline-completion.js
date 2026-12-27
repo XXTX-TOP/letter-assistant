@@ -348,12 +348,16 @@
  // Capture opt-in at the committed edit, not when a later timer wakes up.
  // The form owns the session and the local result. This controller alone
  // owns the registered provider, its privacy gate and cancellation.
+ function ownsCurrentField(field){
+  const form=globalThis.letterFormFields;
+  return !!form?.owns?.(field)&&(typeof form.contextFor!=='function'||!!form.contextFor(field));
+ }
  function nativeFallback(){
   if(!nativeReady)return null;
   const token=generation;
   return (field,pos,room,live,deliver)=>{
    const kind=activeKind(field);
-   if(token!==generation||!nativeReady||cancelNative||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
+   if(token!==generation||!nativeReady||cancelNative||!ownsCurrentField(field)||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
    const value=field.value;
    if(pos<4||pos>value.length||pos<value.length&&value[pos]!=='\n')return null;
    const tail=value.slice(Math.max(0,pos-121),pos),line=tail.slice(tail.lastIndexOf('\n')+1);
@@ -375,7 +379,7 @@
    let abort=null,offered=false;
    const valid=()=>cancelNative===cancel&&token===generation&&nativeReady&&
     nativeAdapter===globalThis.letterSemanticCompletion&&
-    globalThis.letterFormFields?.owns?.(field)&&
+    ownsCurrentField(field)&&
     !composing.has(field)&&activeKind(field)===kind&&field.value===value&&
     field.selectionStart===pos&&field.selectionEnd===pos&&live()&&provider.enabled();
    function cancel(retract=false){
@@ -437,7 +441,7 @@
   return titleScope.test(partial+suffix)||titleAction.test(partial+suffix);
  }
  function nativeOptions(field,prefix,room=64){
-  if(!field||typeof projectUI==='undefined'||!globalThis.letterFormFields?.owns?.(field)||composing.has(field)||
+  if(!field||typeof projectUI==='undefined'||!ownsCurrentField(field)||composing.has(field)||
      typeof prefix!=='string'||!prefix||prefix.length>120||withdrawn(field,field.selectionStart))return null;
   const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
   if(title?field.value!==prefix:!isBody(field))return null;

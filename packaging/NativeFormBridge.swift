@@ -208,11 +208,12 @@ import WebKit
         let seq = edit.next
         edit.outstanding += 1
         edit.latest = value
-        let args: [String:Any] = ["session":edit.id, "seq":edit.next, "action":action, "value":value,
+        var args: [String:Any] = ["session":edit.id, "seq":edit.next, "action":action, "value":value,
                                   "start":range.location, "length":range.length]
         if action != "change" { dismiss() }
         else if #available(macOS 14, *) {
             let field = overlay as? NativeFormControl
+            args["nativeFocused"] = field?.ownsInputFocus == true
             if changed { field?.trackSuggestion(session: edit.id, seq: edit.next) }
             else { field?.clearSuggestion() }
         }

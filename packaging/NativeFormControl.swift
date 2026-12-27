@@ -179,6 +179,15 @@ import CoreText
         return super.performKeyEquivalent(with: event)
     }
 
+    // Activating the overlay blurs WKWebView even while our text view
+    // remains the key window's first responder. Sample every edit separately.
+    var ownsInputFocus: Bool {
+        guard let editor, let window, !ending, send != nil else { return false }
+        return window.isKeyWindow && window.isVisible && window.attachedSheet == nil &&
+            window.firstResponder === editor && !editor.composing && editor.isEditable &&
+            !editor.isHiddenOrHasHiddenAncestor
+    }
+
     func clearSuggestion() { editor?.discardSuggestion() }
 
     func setHintCancellation(_ cancel: @escaping (String, Int) -> Void) {
@@ -490,6 +499,19 @@ struct FormOffer: Equatable {
         let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
         let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，点击标志或按 Option 加下方向键展开。"
         return hint + more + "按 Esc 收起。"
+    }
+}
+
+// A single physical Tab that accepted text must not turn into navigation
+// between hints. Keep only the disposition of the last press, never its text.
+struct FormTabSequence {
+    private var accepted = false
+
+    mutating func ignores(_ event: NSEvent, offer: FormOffer?) -> Bool {
+        guard event.type == .keyDown, event.keyCode == 48 else { return false }
+        if event.isARepeat { return accepted || offer?.ignoresTabRepeat(event) == true }
+        accepted = offer?.insertion != nil
+        return false
     }
 }
 
@@ -895,6 +917,7 @@ struct FormTailLayout {
     private var tail: FormTail?
     private var replaying = false
     private var choices = FormChoiceHistory()
+    private var tabSequence = FormTabSequence()
 
     func track(session: String, seq: Int, value: String, selection: NSRange) {
         choices.track(session)
@@ -1228,10 +1251,8 @@ struct FormTailLayout {
     override func insertTab(_ sender: Any?) {
         guard !composing else { return }
         let offer = visibleOffer()
-        // A new completion can arrive while the original Tab is still held.
-        // Keep it visible until the user explicitly accepts it.
-        if let offer, let event = NSApp.currentEvent, offer.ignoresTabRepeat(event),
-           event.window === window { return }
+        if let event = NSApp.currentEvent, event.window === window,
+           tabSequence.ignores(event, offer: offer) { return }
         guard let offer, let suffix = offer.insertion else {
             discardSuggestion()
             report?("next")

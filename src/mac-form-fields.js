@@ -179,13 +179,14 @@ function headingFor(s){
  if(!cleanTitle(el,s)||s.other&&el.dataset.doc!=='title')return '';
  const raw=visible(el)?el.value:s.other?topicTitle(s,el)??'':'';
  if(!/^[\u3400-\u9fff、（）《》 ]{1,180}$/u.test(raw))return '';
+ if(/撤回|作废|废止|撤销|中止|终止|失效/u.test(raw.replace(/ /gu,'')))return '';
  const text=raw.replace(/ /gu,'');
  if(/姓名|人名|某|先生|女士|联系[人方]|联络人|报修[人者]|报事人|投诉人|反馈人|填报人|申报人|登记人|受理人|申请人|经办人|签收人|签发人|收件人|签署人|签[字名]|电话|手机|身份|证件|地址|房号|住址|门牌|户号|邮编|邮箱/u.test(text))return '';
  if(/开户|账户|账号|帐号|密码|[密秘]钥|验证码|金额|单价|收款人|付款人|银行|卡号|税号|代码|编号|文号|保密|机密|秘密|[零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬]+(?:[年月日时分元圆角栋幢号层室]|单元)/u.test(text))return '';
  return raw;
 }
 function focused(s){
- return !s.unfocused&&document.activeElement===s.el&&s.el.selectionStart===s.start&&s.el.selectionEnd===s.start;
+ return (!s.unfocused||s.nativeSeq===s.seq)&&document.activeElement===s.el&&s.el.selectionStart===s.start&&s.el.selectionEnd===s.start;
 }
 function contextFor(field){
  const s=active;
@@ -251,7 +252,7 @@ function queueHint(s,changed,length,atExistingBreak){
  withdraw(s,false);
  const fallback=body&&source.nativeFallback?.();
  const request=s.request={};
- const live=()=>s.request===request&&s.seq===seq&&s.start===start&&focused(s)&&current(s)&&
+ const live=()=>s.request===request&&s.seq===seq&&s.start===start&&role(s)===purpose&&focused(s)&&current(s)&&
   !activeSaves&&!photoDrafts.busy&&writer(s.documentKind)&&!!geometry(s.anchor);
  request.timer=setTimeout(()=>{
   if(active!==s||s.request!==request||seq!==s.seq)return;
@@ -266,7 +267,10 @@ function queueHint(s,changed,length,atExistingBreak){
     if(purpose==='topic')hint=topicHint(s,hint);
     if(!hint&&fallback&&live()){
      request.cancel=fallback(s.el,start,room,live,suffix=>{
-      if(active===s&&live())suggest(s,suffix);
+      // Retiring an existing hint is safe during a save. Only the exact
+      // session and request may do so, never a reply from the prior draft.
+      if(active!==s||s.request!==request||s.seq!==seq||s.start!==start)return;
+      if(suffix===''||live())suggest(s,suffix);
      });
      // AppKit has already retired the previous seq. An empty offer here
      // would discard the new seq before its asynchronous reply arrives.
@@ -300,6 +304,7 @@ function release(session){
 // AppKit does not mirror as an input. Never end the edit or touch its text.
 function cancelHint(session,seq){
  if(!active||active.session!==session||active.seq!==seq)return false;
+ if(active.nativeSeq===seq)active.nativeSeq=null;
  withdraw(active);return true;
 }
 function setEnabled(value){
@@ -400,6 +405,10 @@ function apply(message){
    if(!current(s)){invalidate();return false}
   }
   s.seq=message.seq;s.start=start;
+  // Moving into NSTextView blurs WebKit. Only the host's acknowledgement
+  // for this edit can bridge that blur. Later cancellation revokes it.
+  if(typeof message.nativeFocused==='boolean')s.unfocused=true;
+  s.nativeSeq=changed&&text&&action==='change'&&message.nativeFocused===true?s.seq:null;
   if(action==='change'){
    schedule();
    try{queueHint(s,changed,length,atExistingBreak)}catch{}
@@ -416,7 +425,7 @@ function apply(message){
 document.addEventListener('compositionstart',e=>{marked=e.target;invalidate()},true);
 document.addEventListener('compositionend',()=>{marked=null},true);
 function loseFocus(){
- if(active){active.unfocused=true;withdraw(active)}
+ if(active){active.unfocused=true;active.nativeSeq=null;withdraw(active)}
 }
 document.addEventListener('focusout',e=>{
  if(marked===e.target)marked=null;

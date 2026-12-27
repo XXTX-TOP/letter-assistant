@@ -11,7 +11,8 @@
  const protectedLabels=/开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|申报人|登记人|受理人|申请人|签名|签署人|单位代码|社会信用代码|证件|单元号|字号|编号|签字|审批结论|审批结果|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
  function protectedText(text){
   const compact=text.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
-  return privatePattern.test(compact)||protectedLabels.test(compact);
+  return privatePattern.test(compact)||protectedLabels.test(compact)||
+   (typeof letterCompletionPolicy!=='undefined'&&letterCompletionPolicy.privateField?.(compact)===true);
  }
  const suffixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  let grant=null,registered=false;
@@ -71,6 +72,23 @@
    left=left.slice(end+1);
   }
   if(!left.endsWith(prefix))return null;
+  // Apply the original whole-window privacy check above before trimming
+  // any withdrawn task. No withdrawn text can enter the native request.
+  if(/撤回|作废|废止|撤销|中止|终止|失效/u.test(left)){
+   const fresh=typeof letterContextCompletion!=='undefined'&&letterContextCompletion.afterWithdrawal?.(left);
+   if(!fresh||!left.endsWith(fresh)||/撤回|作废|废止|撤销|中止|终止|失效/u.test(fresh))return null;
+   if(prefix.length>fresh.length)prefix=fresh;
+   if(!fresh.endsWith(prefix)||prefix.trim().length<4)return null;
+   left=fresh;
+  }
+  if(typeof letterContextCompletion!=='undefined'&&letterContextCompletion.currentTopic){
+   const current=letterContextCompletion.currentTopic(left);
+   if(current!==left){
+    if(prefix.length>current.length)prefix=current;
+    if(!current.endsWith(prefix))return null;
+    left=current;
+   }
+  }
   const context=contextFor(kind,prefix,left);
   // Re-entering on another line cannot revive an instruction revoked
   // by the preceding paragraph. A later explicit topic can start afresh.
