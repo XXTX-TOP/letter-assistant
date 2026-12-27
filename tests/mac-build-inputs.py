@@ -4,6 +4,7 @@ import importlib.util
 import os
 from pathlib import Path
 import shlex
+import stat
 import sys
 import tempfile
 import unittest
@@ -20,6 +21,7 @@ def load(name, path):
 
 
 builder = load("swift_build", "packaging/swift_build.py")
+assets = load("mac_bundle_assets", "packaging/mac_bundle_assets.py")
 installer = load("mac_installer", "packaging/mac-installer.py")
 peer = load("build_peer", "packaging/build_peer.py")
 probe = load("mac_probe", "tests/layout/mac-probe.py")
@@ -34,9 +36,70 @@ def check_sources(label, args):
     assert files == sources, (label, "missing", sources-files, "extra", files-sources)
 
 
+# The PR agent uses a private umask. Neither it nor a normal build should
+# leak that choice into installed resources, touch outside files or sign sidecars.
+def check_assets(root):
+    source = root / "model"
+    metadata = source / "metadata.json"
+    nested = source / "layers" / "coremldata.bin"
+    nested.parent.mkdir(parents=True)
+    metadata.write_bytes(b"{}")
+    nested.write_bytes(bytes(range(256)))
+    before = metadata.stat().st_mode
+    attr = "user.lettermodel.fixture"
+    if hasattr(os, "setxattr"):
+        os.setxattr(metadata, attr, b"synthetic")
+
+    app = root / "Mock.app"
+    seal = app / "Contents" / "_CodeSignature" / "CodeResources"
+    seal.parent.mkdir(parents=True)
+    seal.write_bytes(b"synthetic seal")
+    output = app / "Contents" / "DocKindModel.mlmodelc"
+    assets.stage_model(source, output)
+    assets.finish_signature(app)
+    if hasattr(os, "setxattr"):
+        assert os.getxattr(metadata, attr) == b"synthetic"
+        assert attr not in os.listxattr(output / metadata.name)
+    for item in (output, output / "layers", seal.parent):
+        assert stat.S_IMODE(item.stat().st_mode) == 0o755
+    for item in (metadata, nested):
+        dest = output / item.relative_to(source)
+        assert stat.S_IMODE(dest.stat().st_mode) == 0o644
+        assert item.read_bytes() == dest.read_bytes()
+    assert seal.read_bytes() == b"synthetic seal" and stat.S_IMODE(seal.stat().st_mode) == 0o644
+    raises(FileExistsError, assets.stage_model, source, output)
+    for name, create in [
+        ("._metadata.json", lambda p: p.touch()),
+        ("link", lambda p: p.symlink_to(metadata)),
+        ("hard", lambda p: os.link(metadata, p)),
+        ("pipe", os.mkfifo),
+    ]:
+        extra = source / name
+        create(extra)
+        raises(ValueError, assets.stage_model, source, root / name)
+        extra.unlink()
+    seal.unlink()
+    for create in (lambda: seal.symlink_to(metadata), lambda: os.link(metadata, seal)):
+        create()
+        raises(ValueError, assets.finish_signature, app)
+        seal.unlink()
+    assert metadata.stat().st_mode == before
+
+
+raises = unittest.TestCase().assertRaises
+for mask in (0o022, 0o077):
+    previous = os.umask(mask)
+    try:
+        with tempfile.TemporaryDirectory() as tmp:
+            check_assets(Path(tmp))
+    finally:
+        current = os.umask(previous)
+        assert current == mask
+print("PASS model and code seal staging, restricted umask, no overwrites, hidden/linked/special inputs rejected")
+
+
 # Every build path must stop before calling tools or touching caches. Rosetta
 # reports x86_64 to the running process even on Apple Silicon hardware.
-raises = unittest.TestCase().assertRaises
 with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True), \
         patch.object(builder.subprocess, "run") as command:
     root = Path(tmp)
