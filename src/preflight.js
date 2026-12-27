@@ -177,3 +177,45 @@ const documentCheck=(()=>{
  }
  return {inspect,review,record};
 })();
+
+// Native local command routing. Nothing provided by the model becomes code,
+// a selector, a query string, or an arbitrary argument to an editor function.
+// These are actual existing operations; model results never receive their data.
+const localFunctionDispatch=(()=>{
+ const reject=()=>({message:'未执行：不支持该功能或参数。'});
+ const kinds=new Set(['请示','报告','通知','函']);
+ const metrics={waiting:'待跟进',past:'逾期',sent:'有效发出'};
+ function exact(route,keys){
+  return route&&typeof route==='object'&&!Array.isArray(route)&&
+   Object.keys(route).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(route,k)&&typeof route[k]==='string');
+ }
+ async function execute(route){
+  if(!route||typeof route.action!=='string'||document.body.classList.contains('pdfCapture'))return reject();
+  if(route.action==='check_current'&&exact(route,['action'])){
+   if(dispatchHub.active||filing.printing)return {message:'请先关闭台账或结束当前导出，再检查公文。'};
+   const check=$('review');
+   if(!check||check.disabled||typeof check.onclick!=='function')return reject();
+   // The same existing layout/content check as the user's button. Its
+   // report and locators remain in the editor; do not rewrite or export.
+   await check.onclick();
+   return {message:'已调用现有排版与内容检查。关闭此窗口后查看编辑器的检查结果；不等同于审批或签发。'};
+  }
+  if(route.action==='recommend_template'&&exact(route,['action','kind'])&&kinds.has(route.kind)){
+   const entry=documentCatalog.items.get(route.kind);
+   if(!entry)return reject();
+   return {message:'建议文种：'+entry.name+'。现有模板结构：'+entry.guide+'。请在模板中心人工确认选择；当前文稿未改变。'};
+  }
+  if(route.action==='archive_stat'&&exact(route,['action','metric'])&&Object.prototype.hasOwnProperty.call(metrics,route.metric)){
+   // Never flush the pending write queue or invoke the archive UI (which
+   // waits for pending writes). Use the existing readonly summary and stats.
+   if(filing.pending||filing.printing)return {message:'台账存在尚未完成的本机操作，请稍后再查询。'};
+   const rows=await filing.summary();
+   if(!Array.isArray(rows)||rows.length>10000)return {message:'台账记录过多或不可用，请打开台账进行筛选。'};
+   const result=dispatchRules.stats(rows,dispatchRules.local().slice(0,10))[route.metric];
+   if(!Number.isSafeInteger(result)||result<0)return reject();
+   return {message:'本机台账 · '+metrics[route.metric]+'：'+result+' 份（按台账现有登记口径）。未读取文件正文、未登记或发送。'};
+  }
+  return reject();
+ }
+ return {execute};
+})();

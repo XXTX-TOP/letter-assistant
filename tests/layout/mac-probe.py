@@ -27,7 +27,7 @@ def require(condition, message):
 
 def production_sources():
     files = ["main", "MacWorkspace", "MacInspector", "Updates", "NativeMedia", "NativeFiles",
-             "NativePeer", "VaultStore", "NativeVault"]
+             "NativePeer", "VaultStore", "NativeVault", "NativeFilingSQLite"]
     if (ROOT / "packaging/LayoutProof.swift").is_file():
         files.append("LayoutProof")
     if (ROOT / "packaging/NativeHelp.swift").is_file():
@@ -38,7 +38,7 @@ def production_sources():
         files.append("NativeAI")
     if (ROOT / "packaging/NativeModelManager.swift").is_file():
         files.append("NativeModelManager")
-    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeDocKind", "OFDReader", "NativePDFReview", "NativeOfficeLinks"):
+    for name in ("NativeQuickLook", "NativeThumbnails", "NativeFileIntegrity", "NativeLanguage", "NativeSpeech", "NativeDocKind", "NativeSemanticCompletion", "OFDReader", "NativePDFReview", "NativeOfficeLinks"):
         if (ROOT / "packaging" / (name + ".swift")).is_file():
             files.append(name)
     return [ROOT / "packaging" / (name + ".swift") for name in files]
@@ -145,7 +145,7 @@ def isolated_app(app, temp, arch, env):
     sources = production_sources()
     command(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos11.0",
              "-D", "LETTER_TEST_FIXTURES", "-module-cache-path", temp / "swift-cache",
-             "-framework", "Cocoa", "-framework", "WebKit", "-framework", "CoreText", "-framework", "PDFKit",
+             "-framework", "Cocoa", "-framework", "WebKit", "-framework", "CoreText", "-framework", "PDFKit", "-lsqlite3",
              main, *sources[1:], "-o", binary], env, temp, 240)
     command(["/usr/bin/codesign", "--force", "--sign", "-", "--options", "runtime", "--timestamp=none", stage], env, temp)
     command(["/usr/bin/codesign", "--verify", "--strict", "--deep", stage], env, temp)
