@@ -34,7 +34,7 @@ parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.j
 parts += ('semantic-completion.js',)
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
-    parts += ('mac-native-body.js',)
+    parts += ('mac-native-body.js','mac-form-fields.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
 from completion_catalog import embed_completion
 html=embed_completion(html,root)

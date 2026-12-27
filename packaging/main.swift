@@ -146,7 +146,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
-            nativeBody?.pageLost()
+            nativeBody?.pageLost(); nativeForm?.pageLost()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -231,6 +231,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     private var nativeBody: NativeBodyBridge?
+    private var nativeForm: NativeFormBridge?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
@@ -282,6 +283,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 14.0, *) {
             let nativeBody = NativeBodyBridge(page: page)
             self.nativeBody = nativeBody
+            let fields = NativeFormBridge(page:page)
+            self.nativeForm = fields
+            config.userContentController.add(fields, name:"letterFormFields")
             config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
         }
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
@@ -306,6 +310,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
         web=WKWebView(frame:.zero,configuration:config)
         nativeBody?.bind(to:web,editMenu:edit)
+        nativeForm?.bind(to:web,editMenu:edit)
         semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -510,7 +515,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
         if sender === window { reviewCenter.invalidate() }
-        if nativeBody?.presented == true { return false }
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
@@ -518,7 +523,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         reviewCenter.invalidate()
-        if nativeBody?.presented == true { return .terminateCancel }
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
@@ -581,7 +586,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
-        nativeBody?.pageLost()
+        nativeBody?.pageLost(); nativeForm?.pageLost()
         localAIInterlock.close()
         officeLinks.stop()
         docKind.stop()
@@ -595,7 +600,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost() }
+        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost(); nativeForm?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
