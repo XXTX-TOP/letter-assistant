@@ -58,6 +58,8 @@ import WebKit
         try probe.startProbe()
         #if LETTER_BODY_PROFILE
         let timeout = 300
+        #elseif LETTER_PAIR_PROOF
+        let timeout = 285
         #else
         let timeout = probe.hosted ? 90 : 16
         #endif
