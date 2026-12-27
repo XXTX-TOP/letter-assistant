@@ -83,6 +83,11 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$base/FunctionDispatchChecks"
 "$base/FunctionDispatchChecks"
+# Registry and sheet checks use synthetic entries, without touching the live index.
+swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreSpotlight \
+  packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$base/SpotlightRegistryChecks"
+"$base/SpotlightRegistryChecks"
 swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift -o "$base/SemanticCompletionChecks"

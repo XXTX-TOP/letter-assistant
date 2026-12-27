@@ -323,7 +323,21 @@ struct NativeSpotlightTest {
         try registry.save([record,duplicate])
         let sheet=SpotlightSheet(registry:registry,index:index)
         precondition(sheet.fixtureCount==2)
+        precondition(!sheet.focus(record.id) && !sheet.fixtureCanReveal && sheet.fixtureCanRemove)
+        var accepted=duplicate
+        accepted.submitted=true
+        try registry.save([record,accepted])
+        let live=SpotlightSheet(registry:registry,index:index)
+        precondition(live.focus(accepted.id) && live.fixtureCanReveal)
+        precondition(!live.focus(UUID()) && live.fixtureSelectedID==accepted.id)
+        precondition(!live.focus(record.id) && live.fixtureSelectedID==accepted.id)
+        accepted.removalPending=true
+        try registry.save([record,accepted])
+        precondition(!live.focus(accepted.id))
+        let revoked=SpotlightSheet(registry:registry,index:index)
+        precondition(!revoked.focus(accepted.id))
         try registry.clear()
+        precondition(!live.focus(duplicate.id))
         let remaining=try registry.load();precondition(remaining.isEmpty && FileManager.default.fileExists(atPath:file.path))
         mark("Registry, explicit title privacy, UUID bookmark and UI list PASS")
         guard CommandLine.arguments.contains("--real") else {return}
