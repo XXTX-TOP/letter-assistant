@@ -101,6 +101,16 @@ class MacPolicy(unittest.TestCase):
                     self.assertIn('LETTER_MAC_ISOLATED=1', first)
                     self.assertNotIn('uses:', first)
 
+    def test_pr_scoped_labels_for_app_intents_cache_and_model(self):
+        for name, suffixes in (("apple-intents-preview", [""]), ("qwen-real-smoke", [""]),
+                               ("dependency-cache-platform", ["-prime", "-restore"])):
+            source = (WORKFLOWS / (name + ".yml")).read_text()
+            labels = re.findall(r"""format\('\["letter-mac-arm64-reviewed-pr","letter-pr-run-\{0\}([-a-z]*)"\]', github.run_id\)""", source)
+            self.assertEqual(labels, suffixes, name)
+            self.assertEqual(source.count("(github.event_name == 'pull_request' &&"), len(labels))
+            self.assertEqual(source.count("github.event.pull_request.head.repo.id == 1494600358"), len(labels))
+            self.assertEqual(source.count("github.event.pull_request.user.id == 69441812"), len(labels))
+
     def test_dependency_cache_runner_not_delegated(self):
         file = WORKFLOWS / 'dependency-cache-platform.yml'
         source = file.read_text()
