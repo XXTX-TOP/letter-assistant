@@ -1,0 +1,45 @@
+name: Pinyin and committed text samples
+on:
+  pull_request:
+    paths:
+      - 'tests/mac-perf/pinyin-reference/**'
+      - '.github/workflows/pinyin-reference.yml'
+permissions:
+  contents: read
+jobs:
+  sample:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - name: Install Ubuntu packages on the disposable runner
+        run: |
+          sudo apt-get -o Acquire::Retries=3 update
+          sudo apt-get -o Acquire::Retries=3 install --no-install-recommends -y \
+            build-essential librime-dev librime-bin rime-data-luna-pinyin \
+            rime-data-stroke rime-prelude rime-essay libopencc-data
+      - name: Measure six synthetic inputs with separate clean dictionaries
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          d=tests/mac-perf/pinyin-reference
+          python3 -B "$d/check_results.py"
+          node "$d/editor.cjs" > "$RUNNER_TEMP/assistant.json"
+          python3 -IB "$d/linux.py" > "$RUNNER_TEMP/rime.json"
+          python3 -IB "$d/report.py"
+          git rev-parse HEAD > "$RUNNER_TEMP/revision.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: six-pinyin-samples-${{ github.run_id }}
+          if-no-files-found: error
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/assistant.json
+            ${{ runner.temp }}/rime.json
+            ${{ runner.temp }}/revision.txt
