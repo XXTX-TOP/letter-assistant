@@ -350,14 +350,19 @@ struct FormSuggestion {
     // Coordinates in a flipped TextKit view. If the next glyph would be
     // covered, offer the complete phrase in a small strip beside the line.
     static func placement(caret: NSRect, size: NSSize, inline: Bool, viewport: NSRect,
-                          host: NSRect) -> (box: NSRect, strip: Bool)? {
+                          host: NSRect, preferAbove: Bool = false) -> (box: NSRect, strip: Bool)? {
         guard caret.height > 0, viewport.contains(NSPoint(x: caret.minX, y: caret.midY)) else { return nil }
         let box = NSRect(x: ceil(caret.maxX) + 1, y: round(caret.midY - size.height / 2),
                          width: size.width, height: size.height)
         if inline && viewport.contains(box) && host.contains(box) { return (box, false) }
         let width = size.width + 12, height = size.height + 6
-        let x = max(host.minX, min(box.minX, host.maxX - width))
-        for y in [ceil(caret.maxY) + 2, floor(caret.minY) - height - 2] {
+        // Keep the menu in the edit column even when the window also hosts
+        // a preview. A very narrow field can still use the wider host.
+        let column = viewport.intersection(host)
+        let span = column.width >= width ? column : host
+        let x = max(span.minX, min(box.minX, span.maxX - width))
+        let above = floor(caret.minY) - height - 2, below = ceil(caret.maxY) + 2
+        for y in (preferAbove ? [above, below] : [below, above]) {
             let strip = NSRect(x: x, y: y, width: width, height: height)
             if host.contains(strip) { return (strip, true) }
         }
@@ -454,7 +459,10 @@ struct FormOffer: Equatable {
 
     var help: String {
         if expanded {
-            let current = index.map { "第\($0 + 1)项，\(alternatives[$0])。" } ?? "尚未选择。"
+            guard let index else {
+                return "共\(alternatives.count)项。尚未选择。请先用上下键选择再按 Tab 采纳，或直接点击候选。直接按 Tab 前往下一栏，Esc 收起。"
+            }
+            let current = "第\(index + 1)项，\(alternatives[index])。"
             return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，或直接点击候选，Esc 收起。"
         }
         let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
@@ -609,11 +617,11 @@ struct FormTailLayout {
                 header.append(NSAttributedString(string: counter, attributes: [
                     .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
                     .foregroundColor: NSColor.secondaryLabelColor]))
-                let hint = label("    ↑↓ 选择    Tab 采纳", .secondaryLabelColor, small: true)
+                let hint = label("    ↑↓ 选后按 Tab", .secondaryLabelColor, small: true)
                 if ceil(header.size().width + hint.size().width) <= maxWidth { header.append(hint) }
                 lines = [(header, nil)]
             } else {
-                let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
+                let instruction = label("↑↓ 选后按 Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
                 lines = wrap(instruction).map { ($0, nil) }
             }
             for (i, value) in offer.alternatives.enumerated() {
@@ -845,10 +853,12 @@ struct FormTailLayout {
         guard actual.location == caret.location else { return nil }
         let rect = convert(window.convertFromScreen(screen), from: nil)
         let text = request.value as NSString
-        let end = caret.location == text.length || text.character(at: caret.location) == 10
+        let atBreak = caret.location < text.length && text.character(at: caret.location) == 10
+        let end = caret.location == text.length || atBreak
         let size = candidate.measured
         guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end && candidate.canDrawInline,
-            viewport: visibleRect, host: convert(host.visibleRect, from: host)) else { return nil }
+            viewport: visibleRect, host: convert(host.visibleRect, from: host),
+            preferAbove: atBreak && caret.location + 1 < text.length) else { return nil }
         candidate.strip = result.strip
         return convert(result.box, to: host)
     }
@@ -869,10 +879,19 @@ struct FormTailLayout {
 
     private func present(_ offer: FormOffer) -> Bool {
         guard let host, let font else { return false }
-        let width = floor(convert(host.visibleRect, from: host).width) - 12
+        let area = convert(host.visibleRect, from: host)
+        let width = floor(area.width) - 12
+        let column = floor(visibleRect.intersection(area).width) - 12
         guard width > 0 else { return false }
-        guard let (candidate, box) = FormTail.fitted(offer, font: font, maxWidth: width,
-            keepPage: tail?.paged == true, placement: placement) else { return false }
+        func fit(_ limit: CGFloat) -> (FormTail, NSRect)? {
+            FormTail.fitted(offer, font: font, maxWidth: limit,
+                            keepPage: tail?.paged == true, placement: placement)
+        }
+        var fitted = column > 0 ? fit(column) : nil
+        if column < width && (fitted == nil || fitted?.0.offer.alternatives.count != offer.alternatives.count) {
+            fitted = fit(width) ?? fitted
+        }
+        guard let (candidate, box) = fitted else { return false }
         hideTail()
         candidate.editor = self
         candidate.frame = box

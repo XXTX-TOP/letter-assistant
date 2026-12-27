@@ -16,6 +16,7 @@ import AppKit
         guard #available(macOS 14.0, *) else { exit(64) }
         NSApplication.shared.setActivationPolicy(.prohibited)
         checkSuggestionRules()
+        checkMenuPlacement()
         checkMultipleOffers()
         checkRankedOffers()
         checkHintCancellation()
@@ -65,6 +66,30 @@ import AppKit
         print("PASS UTF16 suggestion identity, rejection, focus, IME, caret and geometry")
     }
 
+    static func checkMenuPlacement() {
+        // A scrolled editor, with a separate preview to its right.
+        let host = NSRect(x: -40, y: -200, width: 960, height: 800)
+        let field = NSRect(x: 130, y: 50, width: 380, height: 150)
+        let caret = NSRect(x: 490, y: 55, width: 0, height: 18)
+        let menu = NSSize(width: 174, height: 130)
+        func placed(_ beforeBreak: Bool, in area: NSRect, size: NSSize) -> NSRect {
+            FormSuggestion.placement(caret: caret, size: size, inline: false,
+                viewport: field, host: area, preferAbove: beforeBreak)!.box
+        }
+        let before = placed(true, in: host, size: menu)
+        precondition(before.maxY < caret.minY && before.maxX == field.maxX && host.contains(before))
+        let last = placed(false, in: host, size: menu)
+        precondition(last.minY > caret.maxY && last.maxX == field.maxX)
+        let top = NSRect(x: 0, y: 45, width: 900, height: 410)
+        precondition(placed(true, in: top, size: menu) == last)
+        let wide = placed(true, in: host, size: NSSize(width: field.width + 1, height: 50))
+        precondition(host.contains(wide) && wide.maxY < caret.minY)
+        let inline = FormSuggestion.placement(caret: caret, size: NSSize(width: 16, height: 15),
+                                             inline: true, viewport: field, host: host, preferAbove: true)!
+        precondition(!inline.strip && field.contains(inline.box))
+        print("PASS menu before existing text, scrolled column edges, top fallback and inline priority")
+    }
+
     static func checkMultipleOffers() {
         let edit = FormSuggestion(session: "A", seq: 7, value: "𠮷请", start: 3)
         func parse(_ suffix: String, _ alternatives: Any? = nil, limit: Int = 80, seq: Int = 7) -> FormOffer? {
@@ -89,7 +114,9 @@ import AppKit
         precondition(shared.moving(down: true, option: false) == nil)
         let open = shared.moving(down: true, option: true)!
         precondition(open.expanded && open.insertion == nil)
+        precondition(open.help.contains("尚未选择") && open.help.contains("下一栏"))
         let first = open.moving(down: true, option: false)!
+        precondition(first.help.contains("Tab 采纳") && !first.help.contains("下一栏"))
         let last = first.moving(down: false, option: false)!
         precondition(first.insertion == "核对。" && last.insertion == "核实。")
         precondition(last.moving(down: true, option: false) == first)
