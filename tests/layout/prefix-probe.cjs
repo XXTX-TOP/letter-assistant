@@ -118,3 +118,30 @@ console.log('PASS combining, keycap, ZWJ, flag, variation sequence and generated
  assert.equal(checked,points[0].offset);
  console.log('PASS verified checkpoints, stale selection and bounded prefix scan');
 }
+
+// Rebuild checkpoints after each edit, as happens when switching between
+// two different histories. Verify raw suffix reconstruction, not just indices.
+{
+ const resume=vm.runInNewContext(extract(source,'function resumePoint(','// The cursor offset')+'\nresumePoint');
+ const lines=s=>s.split('\n').map(v=>v.trim()).filter(Boolean);
+ const initial='首段𠮷\n\n'+('  重复行 \n').repeat(66)+'末段';
+ const cut=initial.indexOf('重复行')+31*'  重复行 \n'.length;
+ const changed=initial.slice(0,cut)+'改动\n插入一段'+initial.slice(cut+3);
+ let previous=initial;
+ for(const next of [initial.slice(5),initial,changed,initial,changed,'',initial,'首段',initial]){
+  const saved=lines(previous),points=[];
+  let searchAt=0;
+  saved.forEach((s,index)=>{
+   const offset=previous.indexOf(s,searchAt);
+   if(index&&(index%32===0||index===saved.length-1))points.push({index,offset,searchAt});
+   searchAt=offset+s.length;
+  });
+  for(const caret of [0,cut,previous.length+50]){
+   const p=resume({points,source:previous},next,Infinity,caret);
+   const restored=p?saved.slice(0,p.index).concat(lines(next.slice(p.searchAt))):lines(next);
+   assert.deepEqual(restored,lines(next));
+  }
+  previous=next;
+ }
+ console.log('PASS first paragraph removal, stale caret, undo/redo and raw suffix reconstruction');
+}

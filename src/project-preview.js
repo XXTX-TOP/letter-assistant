@@ -196,6 +196,12 @@ const projectPreview=(()=>{
      return value;
     });
     if(count>1&&probe.at(count).height>free)count=probe.fit(count-1,free);
+    else if(count){
+     // A sum can also overestimate collapsed rows. Admit the next row
+     // only when the complete table fits, with no rounding tolerance.
+     while(start+count<table.rows.length&&probe.at(count).height<free&&
+           probe.at(count+1).height<=free)count++;
+    }
     if(!count&&used){next();continue}
     count=Math.max(count,1);
     const html=table.head+table.rows.slice(start,start+count).join('')+'</table>';

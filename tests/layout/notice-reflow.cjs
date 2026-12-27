@@ -5,14 +5,14 @@ const layout=require('../../src/layout.js');
 const source=fs.readFileSync(require.resolve('../../src/preview.js'),'utf8');
 const project=fs.readFileSync(require.resolve('../../src/project-preview.js'),'utf8');
 const metrics=source.slice(source.indexOf('let heights=new Map()'),source.indexOf('const frameMarkup='));
-function engine(brand=true){
+function engine(brand=true,gridHeight){
  let pages,reads=0,print=false;
  const desk={scrollLeft:0,scrollTop:0};
  const measure={style:{},children:[],replaceChildren(){},getBoundingClientRect(){
   reads++;
   if(this.innerHTML.includes('docGrid grid')){
    const n=this.innerHTML.match(/<tr /g).length;
-   return {height:35*n+(n>=3?0.25:0)};
+   return {height:gridHeight?gridHeight(n):35*n+(n>=3?0.25:0)};
   }
   if(this.innerHTML.includes('<img'))return {height:35};
   const text=this.innerHTML.replace(/<[^>]+>/g,'');
@@ -149,4 +149,30 @@ console.log('PASS notice vs cold, same-height edit 1/9 measured, two pages reuse
  instance.items.splice(1,0,para('新增'));check();
  instance.items.splice(1,1);check();
  console.log('PASS mixed blocks, split replay, exact table fit, changed rows, photo swap and signature vs cold');
+}
+
+// Reverse rounding case: header 35, header+row 70.125. A pair of
+// data rows estimates 105.25 yet the actual three-row table fits exactly.
+{
+ const table={type:'grid',field:'rows',indices:[0,1],widths:[500,900],
+  rows:[['序','内容'],['1','甲'],['2','乙']],heights:[500,500,500]};
+ const sample={kind:'grid-fit',geo:{...doc.geo,h:1605},items:[table]};
+ const dimensions=n=>n===2?70.125:35*n;
+ const session=engine(false,dimensions);
+ const sameAsCold=(expected,headers=expected)=>{
+  const hot=session.draw(sample,'rows');
+  assert.equal(hot.pages.length,expected);
+  assert.equal(JSON.stringify(hot.pages),JSON.stringify(engine(false,dimensions).draw(sample).pages));
+  const text=hot.pages.flat().join('');
+  for(const word of ['甲','乙'])assert.equal(text.split(word).length,2);
+  assert.equal(text.split('内容').length-1,headers);
+ };
+ sameAsCold(1);
+ assert.equal(session.draw(sample).reads,0);
+ sample.geo.h--;sameAsCold(2);
+ sample.geo.h++;sameAsCold(1);
+ sample.items.unshift({...doc.items[0],text:'引言'});sample.geo.h+=525;
+ sameAsCold(1);
+ sample.items.push({...doc.items[1],text:'落款'});sameAsCold(2,1);
+ console.log('PASS exact combined grid fit, one twip short, undo and surrounding paragraphs');
 }
