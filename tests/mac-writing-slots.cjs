@@ -57,3 +57,11 @@ test('No overflow, arbitrary data, or self-repeating suggestion',()=>{
   assert.deepEqual(query(text).options,[],text);
  }
 });
+test('A withdrawn action cannot fall through to an obsolete completion',()=>{
+ for(const prefix of ['会议纪要已撤回，请','会议纪要已撤回。\n请','原申请已作废，请']){
+  assert.deepEqual(query(prefix).options,[],prefix);
+  assert.equal(query(prefix).primary,'');
+ }
+ assert.equal(query('会议纪要已发出，请').primary,'收集修改意见。');
+ assert.equal(query('会议纪要已撤回，另请核对发票抬').primary,'头');
+});

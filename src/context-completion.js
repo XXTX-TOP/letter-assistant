@@ -728,6 +728,21 @@ const letterContextCompletion=(()=>{
 
  const risk=/(?:安全隐患|风险隐患|安全风险|事故隐患|较大风险|安全问题)$/u;
  const problem=/(?:漏水|渗水|渗漏|漏雨|脱落|松动|滴水|积水|堵塞|破损|损坏|开裂|异响|故障|运行异常|无法使用|不畅|情况属实|异常情况|问题|现象|未修复|尚未处理|尚未整改|迟迟未回复)$/u;
+ function afterWithdrawal(value){
+  // A withdrawn document cannot supply a subject through a different
+  // completion source. Keep a later explicit task, including on the same line.
+  const revoked=/(?:已(?:经)?|予以|现已|正式|被)?(?:撤回|撤销|作废|废止|取消|中止|终止|失效)(?:(?:了|处理|办理|执行|发布|实施|印发|生效|传阅|发放|公示|审批|该项|本次|原定|原|该|本|此|会议|纪要|申请|文件|计划|通知|活动)){0,4}$/u;
+  if(/撤回|撤销|作废|废止|取消|中止|终止|失效/u.test(value)){
+   const units=value.split(/([，。；！？\n]+)/u);
+   for(let i=units.length-1;i>=0;i-=2){
+    if(!revoked.test(compact(units[i])))continue;
+    if(safety.test(compact(value.slice(value.lastIndexOf('\n')+1))))return '';
+    const rest=units.slice(i+2).join(''),task=compact(rest);
+    if(!task||lead.test(task)||/^(?:[请烦敬还并另]|请贵单位|贵司|及时|尽快|各部门|相关人员|予以){0,5}(?:查询|办理|跟进|确认|执行|审核|回复|核对|核实|检查|反馈|转发|报送|查收|组织|参会|查看|洽办|处理|收集)$/u.test(task))return '';
+    return rest;
+   }
+  }
+ }
  function suggest({left,heading='',kind,title=false,room=64,truncated=false}){
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
@@ -737,6 +752,12 @@ const letterContextCompletion=(()=>{
    const boundary=value.search(/[，。！？；\n]/u);
    if(boundary<0)return null;
    value=value.slice(boundary+1);
+  }
+  const fresh=afterWithdrawal(value);
+  if(fresh!==undefined){
+   if(title||!fresh)return null;
+   value=fresh;
+   heading='';
   }
   const rowStart=value.lastIndexOf('\n')+1;
   const line=compact(value.slice(rowStart)),terminal=/[。！？；]$/u.test(line);
@@ -882,5 +903,5 @@ const letterContextCompletion=(()=>{
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
- return Object.freeze({suggest});
+ return Object.freeze({suggest,afterWithdrawal});
 })();

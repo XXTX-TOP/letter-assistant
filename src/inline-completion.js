@@ -16,18 +16,35 @@
  }
  // Reading the active draft is confined to this callback, after the input
  // burst. Nothing is remembered, sent to a provider or copied from the right.
+ // A word or model fallback must not revive an action withdrawn above
+ // the current line. Read the same committed left window as continuation.
+ function withdrawn(field,pos){
+  return typeof letterContextCompletion!=='undefined'&&typeof field?.value==='string'&&
+   Number.isInteger(pos)&&pos>0&&letterContextCompletion.afterWithdrawal?.(field.value.slice(Math.max(0,pos-640),pos))==='';
+ }
  function continuation(field,pos,room){
   if(typeof letterContextCompletion==='undefined'||typeof projectUI==='undefined'||
      !field||field.selectionStart!==pos||field.selectionEnd!==pos||pos<1||composing.has(field))return null;
   const other=projectUI.active;
-  const title=other?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
-  if(!title&&field.id!==(other?'docBody':'body'))return null;
+  const kind=other?projectUI.kind:'工作联系函';
+  const bridge=globalThis.letterFormFields;
+  let title,heading;
+  if(bridge?.owns?.(field)&&typeof bridge.contextFor==='function'){
+   // Only the active AppKit field knows the purpose of a table cell or
+   // a short topic input. An ineligible or stale field has no fallback.
+   const info=bridge.contextFor(field);
+   if(!info||info.kind!==kind||typeof info.title!=='boolean'||typeof info.heading!=='string')return null;
+   title=info.title;
+   heading=info.heading.slice(0,180);
+  }else{
+   title=other?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
+   if(!title&&field.id!==(other?'docBody':'body'))return null;
+   const header=!title&&typeof $==='function'?$(other?'docTitle':'subject'):null;
+   heading=header?.isConnected&&header.form===field.form&&!header.hidden&&!composing.has(header)
+    ?header.value.slice(0,180):'';
+  }
   const value=field.value;
   if(pos>value.length||(pos!==value.length&&(title||value[pos]!=='\n')))return null;
-  const kind=other?projectUI.kind:'工作联系函';
-  const header=!title&&typeof $==='function'?$(other?'docTitle':'subject'):null;
-  const heading=header?.isConnected&&header.form===field.form&&!header.hidden&&!composing.has(header)
-    ?header.value.slice(0,180):'';
   const left=value.slice(Math.max(0,pos-640),pos);
   return letterContextCompletion.suggest({left,heading,kind,title,room,truncated:pos>640});
  }
@@ -36,6 +53,7 @@
   const result=continuation(field,pos,room);
   if(!result)return result;
   const title=['subject','docTitle'].includes(field.id);
+  if(!title&&!['body','docBody'].includes(field.id))return result;
   const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
   if(!title){
    // A one-character slot must not trump a recognised longer noun.
@@ -193,7 +211,7 @@
   const kind=activeKind(field);
   if(!hasKind(kind))return null;
   const pos=field.selectionStart,value=field.value;
-  if(pos!==field.selectionEnd||pos<1)return null;
+  if(pos!==field.selectionEnd||pos<1||withdrawn(field,pos))return null;
   const middle=pos<value.length&&value[pos]!=='\n';
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
@@ -335,7 +353,7 @@
   const token=generation;
   return (field,pos,room,live,deliver)=>{
    const kind=activeKind(field);
-   if(token!==generation||!nativeReady||cancelNative||!isBody(field)||!hasKind(kind)||kind==='纪要')return null;
+   if(token!==generation||!nativeReady||cancelNative||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
    const value=field.value;
    if(pos<4||pos>value.length||pos<value.length&&value[pos]!=='\n')return null;
    const tail=value.slice(Math.max(0,pos-121),pos),line=tail.slice(tail.lastIndexOf('\n')+1);
@@ -420,7 +438,7 @@
  }
  function nativeOptions(field,prefix,room=64){
   if(!field||typeof projectUI==='undefined'||!globalThis.letterFormFields?.owns?.(field)||composing.has(field)||
-     typeof prefix!=='string'||!prefix||prefix.length>120)return null;
+     typeof prefix!=='string'||!prefix||prefix.length>120||withdrawn(field,field.selectionStart))return null;
   const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
   if(title?field.value!==prefix:!isBody(field))return null;
   const extended=title&&!titleTopic.test(prefix);

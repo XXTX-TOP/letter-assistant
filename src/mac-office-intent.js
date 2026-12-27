@@ -109,6 +109,139 @@ const letterOfficeIntent=(()=>{
  const publicReader=/业主|住户|居民|客户|缴费人/u;
  const vendor=/供应商|供货商|开票方|服务商/u;
  const clean=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
+ const addressed=/^(?:尊敬的|请|敬请|烦请)?(?:全体|各位|广大|各|相关)?(?:业主朋友|业主|住户|居民|客户|缴费人|供应商|供货商|开票方|服务商|参会人员|与会人员|代表)(?:们|您好|大家好)?$/u;
+ // Keep a workflow local to the last instruction. A heading, a document noun
+ // or a planned result on its own is not evidence that a step took place.
+ const packet=/(?:申请|申请表|表单|材料|资料|文件|清单|报告|明细|凭证|票据|回执|方案|报表|附件|报销单|意见表|登记表|统计表)(?:原件|副本|电子版)?$/u;
+ const join=/^(.{0,60}?(?:后|异议|意见或建议|收悉)|(?:如|若)需.{0,10}?(?:请假|配合|协助|协调|协作|支持)|.{0,50}(?:报批|报审|申报|提交|报送|上报|递交).{0,12}前)((?:请|敬请|烦请|并请|建议|现|可).{0,18}|)$/u;
+ const nextLead=/^(?:并且|并|同时|还)?(?:请|敬请|烦请|建议|拟)?(?:贵单位|贵司|贵方|各部门|各专业|各位业主|各位住户|参会人员|与会人员|相关人员)?(?:及时|尽快|妥善|一并|协助|提前)?/u;
+ const reviewRequest=/(?:报请|提请|呈请)(?:公司|领导|上级|贵单位)?(?:予以)?(?:审议|审核|审批)$/u;
+ const feedback={核对:'核对结果',核实:'核实结果',核查:'核查结果',复核:'复核结果'};
+ function nextClause({kind,value,clause,recent,used,normalize,offer,room}){
+  const inline=join.exec(clause);
+  // Only a connective may bridge another clause, never a new task.
+  const index=inline?-1:/^(?:随后|接下来|在此基础上|为此)$/u.test(recent[0])?1:0;
+  const last=inline?inline[1]:recent[index],tail=inline?inline[2]:clause;
+  if(!last||last.length>80||tail.length>28||closed.test(last)||
+     /例如|举例|示例|如何|能否|是否|仅供|演示|取消|暂缓|失效|作废|撤回|无异议/u.test(last))return null;
+  const request=kind.endsWith('请示'),letter=kind.endsWith('函');
+  const narrative=/纪要|记录|报告/u.test(kind);
+  const adjacent=recent[index+1]||'';
+  const meeting=/会议|纪要/u.test(kind)||/会议|参会|与会|会务/u.test(last)||
+   /^(?:会后|散会后)$/u.test(last)&&/会议|与会|参会/u.test(adjacent);
+  const instruction=/(?:^|[^申报提呈])请(?!示|假)/u.test(last);
+  const audience=addressed.test(adjacent)?adjacent:'';
+  const external=publicReader.test(audience+tail+last)||vendor.test(audience+tail+last);
+  // Only the uncommitted part of a reviewed fragment may be returned.
+  // Prefixes are consumed, never interpolated from the draft.
+  const lead=nextLead.exec(tail)[0],typed=tail.slice(lead.length);
+  const append=(...actions)=>{
+   const intro=tail?'':/^(?:若|如|倘)/u.test(last)?'请':
+    narrative?'建议':!inline&&value.endsWith('，')&&instruction&&!/[前后]$/u.test(last)?'并':'请';
+   const pool=[];
+   for(const a of actions){
+    if(used.includes(normalize(a))||lead.endsWith('妥善')&&!/^(?:保留|留存)/u.test(a))continue;
+    const phrase=intro+(/提前$|及时$|尽快$/u.test(lead)?a.replace(/^提前/u,''):a);
+    pool.push(phrase.length-typed.length===room?phrase:phrase+'。');
+   }
+   return offer(pool,typed);
+  };
+  if(request){
+   if(!external&&reviewRequest.test(last))return offer(['妥否，请批示。'],tail);
+   if(last==='妥否'&&reviewRequest.test(adjacent))return offer(['请批示。'],tail);
+   return null;
+  }
+  if(/(?:如|若|倘)(?:您|各位业主)?(?:对.{1,22})?(?:有|存有|存在)(?:其他|不同)?(?:异议|意见或建议|意见|建议)$/u.test(last)){
+   // Use a channel only if the author has explicitly supplied it.
+   const channel=typed.match(/^向(?:物业|客户)服务中心/u);
+   if(channel)return offer(['反馈具体意见。','说明具体情况。'],typed.slice(channel[0].length));
+   if(typed.startsWith('将'))return append('将具体意见以书面形式反馈','将书面意见反馈给我们');
+   if(typed.startsWith('通'))return append('通过书面形式反馈具体意见');
+   if(typed.startsWith('可'))return append('可书面反馈具体意见','可说明有关情况');
+   if(/纪要|会议记录/u.test(last)||meeting&&/纪要/u.test(adjacent))
+    return append('书面反馈修改意见','指出需修改的内容','说明修改理由');
+   if(!last.endsWith('异议'))return append('以书面形式反馈','反馈具体建议');
+   if(typed.startsWith('书'))return append('书面反馈具体意见');
+   return append('以书面形式反馈','说明异议事项及理由','反馈具体意见');
+  }
+  if(external)return null;
+  if(letter&&/(?:来函|来文)(?:已|业已)?收悉$/u.test(last))
+   return offer(['现就有关事项回复如下：','现就来函所述事项答复如下：'],tail);
+  if(!letter&&kind!=='通知'&&!narrative&&kind!=='会议通知')return null;
+  if(meeting){
+   if(/(?:如|若)(?:因故)?需请假$/u.test(last))
+    return append('提前说明情况','按流程办理请假手续');
+   const circulated=/会议纪要(?:(?:发给|发送至|发送给|送交)(?:各部门|与会人员|参会人员|各参会部门)(?:后)?|已(?:经)?(?:发送|发出|下发))$/u.test(last);
+   if(/(?:查收|收到|收到并查阅)(?:本次)?会议纪要(?:后)?$/u.test(last)||
+      circulated&&/(?:参会|与会)人员/u.test(lead))
+    return append('核对纪要内容','反馈修改意见');
+   if(circulated)return append('收集修改意见','汇总反馈意见');
+   if(/(?:如|若)(?:需|要|有必要)(?:调整|变更|更换)(?:参会|与会)(?:人员|代表|名单)$/u.test(last))
+    return append('反馈调整后的参会名单','说明人员变更情况');
+   if(/会议(?:资料|材料)已(?:经)?(?:发送|发出|发放|下发)$|(?:查收|收到|接收)(?:本次)?会议(?:资料|材料)(?:后)?$/u.test(last))
+    return append('提前阅读会议材料','梳理需要讨论的问题');
+   if(/(?:阅读|查阅|熟悉|研读|审阅)(?:本次|相关)?会议(?:材料|资料|议程)$/u.test(last))
+    return append('围绕议题准备发言提纲','梳理需要讨论的问题');
+   if(/(?:征集|汇总)(?:本次|相关)?会议议题(?:后)?$/u.test(last))
+    return append('梳理讨论要点','核对议题清单');
+   if(/(?:提交|报送)(?:本次|相关|拟讨论的)?会议议题后$/u.test(last))
+    return append('核对拟讨论的事项','留存议题清单');
+   if(/(?:提交|报送)(?:本次|相关|拟讨论的)?会议议题$/u.test(last))
+    return append('附上议题说明','列明拟讨论的事项');
+   if(/(?:整理|拟写|起草|编写)(?:本次)?会议纪要(?:后)?$|会议纪要(?:整理|起草)(?:完毕|完成)?后$/u.test(last))
+    return append('核对会议记录','征求与会人员意见');
+   if(/^(?:会后|会议结束后|散会后)$/u.test(last))
+    return append('整理讨论要点','核对会议记录','汇总需跟进的事项');
+  }
+  if(/(?:报批|报审|申报|审批)(?:材料|资料|文件)(?:已(?:经)?)?(?:整理|备齐|汇总|准备)(?:(?:完毕|完成|齐全)后?|后)$|(?:报批|报审|申报)前$/u.test(last)||
+     /(?:整理|备齐|汇总|准备)(?:好|齐)?(?:报批|报审|申报|审批)(?:材料|资料|文件)后$/u.test(last))
+   return append('核对材料清单','检查附件是否齐全');
+  if(/(?:如|若)需(?:其他部门|相关部门|跨部门|各部门|我方|我司)?(?:配合|协调|协助|协作|支持)$/u.test(last))
+   return append('列明需配合的具体事项','说明具体需求','明确需协调的事项');
+
+  if(kind==='催办函'&&/(?:如|若)(?:在办理过程中)?(?:遇到|遇|有)(?:困难|问题)$/u.test(last))
+   return append('说明具体情况','列明需协调的事项');
+
+  // Select the last operation in a sequence, then resolve its object on
+  // either side of the verb (核对工程量后 / 工程量核对后).
+  let operation;
+  for(const match of last.matchAll(/收到|查收|接收|移交|提交|报送|上报|递交|转发|转达|传达|核对|核实|核查|复核|反馈|回复|说明/gu))operation=match;
+  if(!operation)return null;
+  const verb=operation[0],before=last.slice(0,operation.index),after=last.slice(operation.index+verb.length);
+  const phase=after.match(/(?:完毕|完成|之|以)?(前|后)$/u);
+  const object=phase?after.slice(0,phase.index):after;
+  const subject=before.replace(/(?:已(?:经)?|进行)$/u,'');
+  const target=object.replace(/(?:至|给|到)(?:办公室|相关部门|综合部|财务部|项目部)$/u,'')||subject;
+  if(!phase&&!instruction&&!/协助|配合|已(?:经)?$/u.test(before))return null;
+  if(/^(?:转发|转达|传达)$/u.test(verb)){
+   if(!/^(?:本|此|该)?通知/u.test(object)&&!subject.endsWith('通知'))return null;
+   return phase?.[1]==='前'?append('核对接收范围','检查通知内容'):append('核实接收情况','核对接收范围');
+  }
+  if(packet.test(target)){
+   // In 收到各部门提交的材料 the final verb modifies the packet.
+   if(/^(?:收到|查收|接收)$/u.test(verb)||/收到|查收|接收/u.test(before)&&object.startsWith('的'))
+    return append('核对材料清单','检查附件是否齐全');
+   if(verb==='移交')return phase?.[1]==='前'?append('核对移交清单','清点资料份数'):
+    append('留存移交记录','核对交接清单');
+  }
+  if(/^(?:提交|报送|上报|递交)$/u.test(verb)){
+   if(!packet.test(target)&&!(phase&&!object&&(!subject||nextLead.exec(subject)[0]===subject)))return null;
+   if(phase?.[1]==='前')return append('核对材料清单','检查附件是否齐全');
+   const record=verb==='报送'||verb==='上报'?'留存报送记录':'留存提交记录';
+   return packet.test(target)?append(record,'核实接收情况','保留材料副本'):append(record,'核实接收情况');
+  }
+  if(phase?.[1]==='前'||!letter&&kind!=='通知')return null;
+  if(/^(?:反馈|回复|说明)$/u.test(verb)&&(/^(?:办理|处理|整改|工作|落实|项目|维修)(?:进展|进度|情况)$/u.test(object)||
+     kind==='催办函'&&/^(?:进度|进展)$/u.test(object)))
+   return append('说明下一步安排','列明需协调的事项');
+  if(feedback[verb]&&/(?:工程量|数据|清单|资料|现场情况|具体情况|有关情况|相关情况|问题)$/u.test(target)){
+   const result=feedback[verb];
+   if(typed.startsWith('将'))return append('将'+result+'书面反馈');
+   const written=typed.startsWith('书')||!typed&&letter&&verb!=='核对';
+   return append((written?'书面':'')+'反馈'+result,'说明核查依据');
+  }
+  return null;
+ }
  function suggest(input){
   if(!input||typeof input!=='object')return null;
   const {left,heading='',kind,room=64}=input;
@@ -142,6 +275,9 @@ const letterOfficeIntent=(()=>{
    return offer(['，请批示。'],tail);
   }
   if(request&&/^(?:以上|上述)请示$/u.test(clause))return offer(['，妥否，请批示。','，请予审议。']);
+  if((!clause||lead.test(clause))&&/(?:已|已经)(?:撤回|作废|失效)$/u.test(recent[0]))return null;
+  const continuation=nextClause({kind,value,clause,recent,used,normalize,offer,room});
+  if(continuation)return continuation;
   const ask=request&&clause.match(/^(?:现|拟|特|为此)?(?:提请|报请|恳请|请)(?:公司|领导|上级|贵单位)?(?:予以)?(审|批)?$/u);
   const field=fieldLead.exec(clause)?.groups;
   // Both spellings have the same width. Never rewrite the committed prefix.
@@ -177,7 +313,6 @@ const letterOfficeIntent=(()=>{
   if(!key)return null;
   // A salutation and its instruction can be in adjacent clauses. Associate
   // only explicit addressees, never the incidental subject of an older task.
-  const addressed=/^(?:尊敬的|请|敬请|烦请)?(?:全体|各位|广大|各|相关)?(?:业主朋友|业主|住户|居民|客户|缴费人|供应商|供货商|开票方|服务商|参会人员|与会人员|代表)(?:们|您好|大家好)?$/u;
   const named=/财务|项目部|采购部|各部门|同事|公司|与会人员|参会人员|代表/u;
   const recipient=publicReader.test(clause)||vendor.test(clause)||named.test(clause)?clause:
    (addressed.test(recent[0]||'')?recent[0]:clause);
