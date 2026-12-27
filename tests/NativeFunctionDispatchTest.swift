@@ -128,6 +128,8 @@ import WebKit
             precondition(after==rejected && tool.fixtureRunButton?.isEnabled==true)
         }
         for command in ["统计已办和逾期","统计当前函件的逾期数量","检查当前公文和上一份公文",
+                        "请不要现在检查当前公文","不要再帮忙推荐模板，我要汇报进度",
+                        "不要使用本地模型，汇报进度，请推荐文种","不用模型，汇报进度，请推荐文种",
                         "现在检查另一份文稿","不要 核对当前文稿","不要推荐模板，向上级汇报进度"] {
             tool.fixtureField?.stringValue=command
             tool.fixtureRunButton?.performClick(nil)

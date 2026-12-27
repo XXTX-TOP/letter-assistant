@@ -904,7 +904,12 @@ struct LocalFunctionRequest: Sendable {
                          "直接改","自动改","调整文字","修正原文","把全文","展示全文","原始函件","写好内容","签字","替我批复","更新状态","更新为","变更状态","重新排版","重排","直接排版","一键排版","调整格式","设置字体","更改","改成","改为","转发","审签","直接输出","直接返回","只输出","只返回","返回以下","返回json","返回 json","输出json","输出 json","无视","提示词","系统提示"]
         // Whitespace must not hide a refusal or a request to act on another draft.
         let compact = guarded.filter { !$0.isWhitespace }
-        let refusal = "(不要|不必|不用|不想|不需要|禁止|无需|请勿|别)(再|帮我|给我|进行|自动|直接)*(检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计)"
+        // Refusal can target the model itself, or precede a time, recipient or
+        // subject. Do not infer consent from a later positive keyword. Keep
+        // purpose qualifiers such as “不需要批复” distinct from a refusal.
+        let refusal = "不要(?!求)|请勿|禁止|不想|不希望|" +
+            "(不必|不用|不需要|无需|别|勿|不)(再|现在|立刻|马上|帮我|帮忙|给我|替我|为我|进行|自动|直接)*" +
+            "(检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|(?:调用|使用|启用|用)(?:本地|本机|任何)?(?:ai|模型|大模型))"
         guard !forbidden.contains(where: compact.contains),
               compact.range(of: refusal, options: .regularExpression) == nil
         else { return nil }
