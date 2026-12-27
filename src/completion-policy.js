@@ -80,7 +80,7 @@ const letterCompletionPolicy=(()=>{
  // alternatives precede them and no ambiguous completion is auto-selected.
  const informal=['往后余生'];
  let stems;
- function shortStem(line){
+ function wordStems(){
   if(!stems){
    stems=new Map();
    const words=[
@@ -99,9 +99,13 @@ const letterCompletionPolicy=(()=>{
     if(!list.includes(tail)&&list.length<5)list.push(tail);
    }
   }
+  return stems;
+ }
+ function shortStem(line){
+  const table=wordStems();
   for(let n=Math.min(3,line.length);n>0;n--){
    const head=line.slice(-n);
-   if(stems.has(head))return head;
+   if(table.has(head))return head;
   }
   return null;
  }
@@ -177,13 +181,16 @@ const letterCompletionPolicy=(()=>{
    const compact=line.replace(/\s+/gu,'');
    if(restricted.test(compact)||/限期|承诺|责任|已确认|已完成|已通过|保证|付款|费用|时限/u.test(compact)||
       !letterGeneralOfficeLexicon.allowsExtension(line))return null;
-   const count=options.length;
-   let common=options[0];
-   while(common&&!options.every(x=>x.startsWith(common)))common=common.slice(0,-1);
-   const type=count===1?'unique':common?'shared':'choices';
-   return generalResult({type,suffix:common||null,alternatives:options.slice(),count},'word');
+   return wordOptions(options);
   }
   return null;
+ }
+ function wordOptions(options){
+  const count=options.length;
+  let common=options[0];
+  while(common&&!options.every(x=>x.startsWith(common)))common=common.slice(0,-1);
+  const type=count===1?'unique':common?'shared':'choices';
+  return generalResult({type,suffix:common||null,alternatives:options.slice(),count},'word');
  }
  // Sentence-level gaps in engineering letters and notices. Only finish the
  // typed noun. In particular, a sign does not imply that it is missing.
@@ -195,6 +202,35 @@ const letterCompletionPolicy=(()=>{
  // Consume the entire lead, including previous clauses. Unknown fragments
  // (e.g. a name, date, negation or amount) must not enable a trailing hit.
  const workLead=/施工单位|相关单位|移交单位|各单位|施工期间|园区|期间|项目|现场|配电房|电梯|工程|整改|施工|交付|验收|材料|设备|档案|公区|安全|风险|隐患|通行|作业|人员|各位业主|存在|较大|重大|一定|发现|进一步|及时|落实|完善|安排|组织|开展|排查|复查|检查|核实|核查|核对|跟进|督促|提供|补充|提交|移交|协助|配合|保障|注意|保持|留意|设置|做好|针对|关于|烦请|建议|经|请|为|各|的|[，。；：、]/gu;
+ // Match whole neutral leads, including earlier clauses. Longer department
+ // names must precede 工程, 项目 etc. Never strip an unknown prefix.
+ const teamLead=new RegExp('工程部|客服部|秩序部|环境部|项目部|物业服务中心|客户服务中心|维保单位|物业公司|建设单位|监理单位|维保人员|联系|协调|对接|联合|逐项|逐一|复核|核验|巡检|巡查|查看|复测|测试|进行|再次|涉及|及|与|'+workLead.source,'gu');
+ // Probe the existing compiled two-Han indexes, not the sentence catalog.
+ // Filter by the extra committed characters before choosing a continuation.
+ // Never index user text or change the order of an existing decision.
+ function engineeringWord(kind,line){
+  if(types[kind]!=='letter'&&types[kind]!=='notice')return null;
+  for(let n=Math.min(4,line.length);n>=2;n--){
+   const before=line.slice(0,-n),prefix=line.slice(-n);
+   if(n===2&&!/(?:复核|核验|巡检|巡查|查看|复测|测试|核对|检查|核查|核实|排查)$/u.test(before))continue;
+   if(!/^[\u3400-\u9fff]+$/u.test(prefix)||before.replace(teamLead,''))continue;
+   const key=prefix.slice(0,2),typed=prefix.slice(2);
+   // 需 is a boundary for a one-character anchor. Never treat that
+   // combination, or the informal 往后 family, as a technical word.
+   if(key[0]==='需'||key[0]==='往')continue;
+   const tail=index().findShort(kind,key);
+   const words=letterProfessionalWordCandidates.find(kind,key);
+   const original=letterOriginalOfficeCompletion.short(kind,key);
+   const pool=new Set([...(tail?[tail]:[]),...words,
+    ...(original?.type==='unique'?[original.suffix]:original?.alternatives||[]),
+    ...(wordStems().get(key)||[])]);
+   if(pool.has(typed))return null;
+   const options=[];
+   for(const suffix of pool)if(suffix.startsWith(typed)&&suffix.length<=3)options.push(suffix.slice(typed.length));
+   if(options.length&&letterGeneralOfficeLexicon.allowsExtension(line))return wordOptions(options.slice(0,5));
+  }
+  return null;
+ }
  function resolveInline(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120||privateField(line))return null;
   // A negative instruction may itself be a reviewed warning. Require a
@@ -209,7 +245,17 @@ const letterCompletionPolicy=(()=>{
   // existing topic ranking when the author has actually supplied context.
   if(types[kind]==='letter'&&/^(?:请|烦请)?(?:协助)?(?:核实|核查|核对|检查|复核)现场工程$/u.test(line))return null;
   const work=(types[kind]==='letter'||types[kind]==='notice')&&workEnds.get(line.slice(-3));
-  if(work&&line.slice(0,-3).replace(workLead,''))return null;
+  if(work&&line.slice(0,-3).replace(workLead,'')){
+   // Previously blocked department leads may finish the noun, but cannot
+   // expose a longer dictionary phrase (e.g. 成品保护拆除).
+   if(line.slice(0,-3).replace(teamLead,''))return null;
+   if(!letterGeneralOfficeLexicon.allowsExtension(line)){
+    const common=letterGeneralOfficeLexicon.resolve(line)?.suffix;
+    if(!common||!work.includes(common[0]))return null;
+   }
+   const tail=index().findShort(kind,line.slice(0,-1));
+   return wordOptions(tail?.length===2&&line.endsWith(tail[0])&&work.includes(tail[1])?[tail[1]]:[...work]);
+  }
   const base=resolve(kind,line);
   if(base&&base.source!=='general')return base;
   // Do not assume the user wants a review, summary or plan after
@@ -221,7 +267,7 @@ const letterCompletionPolicy=(()=>{
    const alternatives=[...work],count=alternatives.length;
    return generalResult({type:count===1?'unique':'choices',suffix:count===1?work:null,alternatives,count},'word');
   }
-  if(!base)return short||letterTail(kind,line);
+  if(!base)return short||letterTail(kind,line)||engineeringWord(kind,line);
   // Finish a known noun before suggesting a longer phrase containing it.
   if(short?.suffix&&base.suffix?.startsWith(short.suffix)&&base.suffix!==short.suffix){
    return {...short,alternatives:[short.suffix,base.suffix],count:2};

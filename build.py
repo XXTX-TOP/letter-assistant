@@ -30,6 +30,8 @@ parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js'
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
+if native:
+    parts += ('context-completion.js',)
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
 # Only a capable Mac host advertises the optional plain-text sheet.

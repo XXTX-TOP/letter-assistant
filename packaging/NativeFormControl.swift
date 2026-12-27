@@ -1,4 +1,5 @@
 import AppKit
+import CoreText
 
 // One editor per focus session. Field values and offsets are shared with the
 // DOM; document formatting, run attributes and attachments stay with the host.
@@ -382,16 +383,27 @@ struct FormSuggestion {
         guard let suffix = reply(message, limit: limit) else { return nil }
         // A rejected prefix must not be reinterpreted as an ambiguous offer.
         guard suffix == message["suffix"] as? String else { return .withdrawn }
-        guard let raw = message["alternatives"] else { return FormOffer(prefix: suffix) }
+        guard let raw = message["alternatives"] else {
+            return message["ranked"] == nil ? FormOffer(prefix: suffix) : .withdrawn
+        }
         guard let items = raw as? [Any], (2...5).contains(items.count),
               let options = items as? [String],
-              options.allSatisfy({ !$0.isEmpty && validSuffix($0, limit: limit) && $0.hasPrefix(suffix) }),
+              options.allSatisfy({ !$0.isEmpty && validSuffix($0, limit: limit) }),
               Set(options).count == options.count else { return .withdrawn }
+        if let flag = message["ranked"] {
+            // Only an explicit JSON true can designate a complete first choice.
+            // NSNumber(1) also casts to Bool in Swift, so check its CF type.
+            guard let number = flag as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID(),
+                  number.boolValue, !suffix.isEmpty, options.first == suffix else { return .withdrawn }
+        } else {
+            guard options.allSatisfy({ $0.hasPrefix(suffix) }) else { return .withdrawn }
+        }
         return FormOffer(prefix: suffix, alternatives: options)
     }
 }
 
 struct FormOffer: Equatable {
+    // The exact collapsed text, either a single suggestion, shared part or ranked first choice.
     let prefix: String
     let alternatives: [String]
     private(set) var expanded = false
@@ -461,55 +473,126 @@ struct FormTailPointer {
     }
 }
 
+struct FormTailLayout {
+    // Only the preview wraps. The editor always inserts the original suffix.
+    static func fragments(_ text: NSAttributedString, maxWidth: CGFloat,
+                          width: (NSAttributedString) -> CGFloat) -> [NSAttributedString] {
+        guard maxWidth > 0, width(text) > maxWidth else { return [text] }
+        let typesetter = CTTypesetterCreateWithAttributedString(text)
+        var start = 0, rows: [NSAttributedString] = []
+        while start < text.length {
+            var count = CTTypesetterSuggestLineBreak(typesetter, start, maxWidth)
+            if count == 0 { count = CTTypesetterSuggestClusterBreak(typesetter, start, maxWidth) }
+            guard count > 0 else { return [text] }
+            var run = text.attributedSubstring(from: NSRange(location: start, length: count))
+            // Punctuation can hang past a suggested break. Measure again
+            // with the same metrics used by draw before choosing the split.
+            while width(run) > maxWidth {
+                count = (run.string as NSString).rangeOfComposedCharacterSequence(at: count - 1).location
+                guard count > 0 else { return [text] }
+                run = text.attributedSubstring(from: NSRange(location: start, length: count))
+            }
+            rows.append(run)
+            start += count
+        }
+        return rows
+    }
+
+    // A layered view may receive several paints for its first frame.
+    // Subtract real coverage; a bounding union can hide unpainted gaps.
+    private var remaining: [NSRect]?
+    private(set) var painted = false
+    mutating func draw(_ dirty: NSRect, _ bounds: NSRect) {
+        guard !painted, !bounds.isEmpty, dirty.intersects(bounds) else { return }
+        if dirty.contains(bounds) {
+            painted = true
+            remaining = nil
+            return
+        }
+        var gaps: [NSRect] = []
+        for box in remaining ?? [bounds] {
+            let cut = box.intersection(dirty)
+            guard !cut.isEmpty else { gaps.append(box); continue }
+            func keep(_ x: CGFloat, _ y: CGFloat, _ right: CGFloat, _ bottom: CGFloat) {
+                if right > x && bottom > y {
+                    gaps.append(NSRect(x: x, y: y, width: right - x, height: bottom - y))
+                }
+            }
+            keep(box.minX, box.minY, box.maxX, cut.minY)
+            keep(box.minX, cut.maxY, box.maxX, box.maxY)
+            keep(box.minX, cut.minY, cut.minX, cut.maxY)
+            keep(cut.maxX, cut.minY, box.maxX, cut.maxY)
+        }
+        painted = gaps.isEmpty
+        remaining = gaps
+    }
+}
+
 @available(macOS 14.0, *)
 @MainActor final class FormTail: NSView {
     let offer: FormOffer
     let measured: NSSize
-    private let rows: [NSAttributedString]
+    private let rows: [(label: NSAttributedString, index: Int?)]
+    var canDrawInline: Bool { !offer.expanded && rows.count == 1 }
     private let rowHeight: CGFloat
     private let targets: [(FormTailPointer.Target, NSRect)]
     private var pointer = FormTailPointer()
     fileprivate weak var editor: FormTextView?
     var strip = false
-    private(set) var painted = false
+    private var coverage = FormTailLayout()
+    var painted: Bool { coverage.painted }
     override var isFlipped: Bool { true }
 
-    init(_ offer: FormOffer, font: NSFont) {
+    init(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat = .greatestFiniteMagnitude) {
         self.offer = offer
         func label(_ text: String, _ color: NSColor, small: Bool = false) -> NSAttributedString {
             NSAttributedString(string: text, attributes: [
                 .font: small ? NSFont.systemFont(ofSize: 12, weight: .medium) : font, .foregroundColor: color])
         }
-        let lines: [NSAttributedString]
+        func wrap(_ text: NSAttributedString) -> [NSAttributedString] {
+            FormTailLayout.fragments(text, maxWidth: maxWidth) { ceil($0.size().width) }
+        }
+        var lines: [(label: NSAttributedString, index: Int?)] = []
         var badgeWidth: CGFloat = 0
         if offer.expanded {
             let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
-            lines = [instruction] + offer.alternatives.enumerated().map { i, value in
-                label(value, i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
+            lines = wrap(instruction).map { ($0, nil) }
+            for (i, value) in offer.alternatives.enumerated() {
+                let text = label(value, i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
+                lines += wrap(text).map { ($0, i) }
             }
         } else {
-            let hint = NSMutableAttributedString(attributedString: label(offer.prefix, .secondaryLabelColor))
-            if !offer.alternatives.isEmpty {
-                let badge = label("⌥↓  \(offer.alternatives.count) 项", .controlAccentColor, small: true)
-                badgeWidth = badge.size().width
-                hint.append(label("  ", .controlAccentColor, small: true))
-                hint.append(badge)
+            if !offer.prefix.isEmpty {
+                lines = wrap(label(offer.prefix, .secondaryLabelColor)).map { ($0, nil) }
             }
-            lines = [hint]
+            if !offer.alternatives.isEmpty {
+                let badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
+                badgeWidth = badge.size().width
+                let last = NSMutableAttributedString(attributedString: lines.last?.label ?? NSAttributedString(string: ""))
+                last.append(label("  ", .controlAccentColor, small: true))
+                last.append(badge)
+                if !lines.isEmpty && ceil(last.size().width) <= maxWidth {
+                    lines[lines.count - 1] = (last, nil)
+                } else {
+                    lines.append((badge, nil))
+                }
+            }
         }
         rows = lines
-        let sizes = lines.map { $0.size() }
+        let sizes = lines.map { $0.label.size() }
         let height = ceil(sizes.map(\.height).max() ?? 0) + (offer.expanded ? 6 : 0)
         rowHeight = height
         // Use the same measurements as draw(_:). Exclude the common
         // prefix, header, row gaps and padding after shorter choices.
         if offer.expanded {
-            targets = sizes.enumerated().dropFirst().map { row, size in
+            targets = sizes.enumerated().compactMap { row, size in
+                guard let index = lines[row].index else { return nil }
                 let y = CGFloat(row) * height + floor((height - size.height) / 2)
-                return (.row(row - 1), NSRect(x: 0, y: y, width: size.width, height: size.height))
+                return (.row(index), NSRect(x: 0, y: y, width: size.width, height: size.height))
             }
         } else if badgeWidth > 0 {
-            targets = [(.expand, NSRect(x: sizes[0].width - badgeWidth, y: 0,
+            let last = sizes.count - 1
+            targets = [(.expand, NSRect(x: sizes[last].width - badgeWidth, y: CGFloat(last) * height,
                                         width: badgeWidth, height: height))]
         } else {
             targets = []
@@ -598,16 +681,25 @@ struct FormTailPointer {
             NSColor.separatorColor.setStroke()
             path.stroke()
         }
-        for (row, label) in rows.enumerated() {
+        for (row, (label, index)) in rows.enumerated() {
             let y = (strip ? 3 : 0) + CGFloat(row) * rowHeight
-            if offer.expanded && offer.index == row - 1 {
+            if let index, offer.index == index {
                 NSColor.selectedContentBackgroundColor.setFill()
                 NSBezierPath(roundedRect: NSRect(x: 2, y: y, width: bounds.width - 4, height: rowHeight),
                              xRadius: 4, yRadius: 4).fill()
             }
             label.draw(at: NSPoint(x: strip ? 6 : 0, y: y + floor((rowHeight - label.size().height) / 2)))
         }
-        if dirtyRect.contains(bounds) { painted = true }
+        if !painted {
+            var rects: UnsafePointer<NSRect>?
+            var count = 0
+            if window != nil { getRectsBeingDrawn(&rects, count: &count) }
+            if let rects, count > 0 {
+                for i in 0..<count { coverage.draw(rects[i].intersection(dirtyRect), bounds) }
+            } else {
+                coverage.draw(dirtyRect, bounds)
+            }
+        }
     }
 }
 
@@ -660,7 +752,7 @@ struct FormTailPointer {
         let text = request.value as NSString
         let end = caret.location == text.length || text.character(at: caret.location) == 10
         let size = candidate.measured
-        guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end && !candidate.offer.expanded,
+        guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end && candidate.canDrawInline,
             viewport: visibleRect, host: convert(host.visibleRect, from: host)) else { return nil }
         candidate.strip = result.strip
         return convert(result.box, to: host)
@@ -682,19 +774,22 @@ struct FormTailPointer {
 
     private func present(_ offer: FormOffer) -> Bool {
         guard let host, let font else { return false }
-        let candidate = FormTail(offer, font: font)
+        let width = floor(convert(host.visibleRect, from: host).width) - 12
+        guard width > 0 else { return false }
+        let candidate = FormTail(offer, font: font, maxWidth: width)
         guard let box = placement(candidate) else { return false }
         if !offer.expanded, let expanded = offer.moving(down: true, option: true),
-           placement(FormTail(expanded, font: font)) == nil {
-            // Never advertise a list that cannot fit. A shared prefix is
-            // still safe on its own, but a first alternative never is.
+           placement(FormTail(expanded, font: font, maxWidth: width)) == nil {
+            // Keep only the validated collapsed text. Never infer it from the list.
             return !offer.prefix.isEmpty && present(FormOffer(prefix: offer.prefix))
         }
+        let opening = offer.expanded && tail?.offer.expanded != true
         hideTail()
         candidate.editor = self
         candidate.frame = box
         tail = candidate
         host.addSubview(candidate, positioned: .above, relativeTo: nil)
+        if opening { candidate.displayIfNeeded() }
         setAccessibilityHelp(offer.help)
         if offer.expanded {
             NSAccessibility.post(element: self, notification: .announcementRequested,

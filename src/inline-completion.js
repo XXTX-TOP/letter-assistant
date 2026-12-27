@@ -10,6 +10,27 @@
   provider=Object.freeze({enabled:p.enabled,suggest:p.suggest});
   return true;
  }
+ // Reading the active draft is confined to this callback, after the input
+ // burst. Nothing is remembered, sent to a provider or copied from the right.
+ function continuation(field,pos,room){
+  if(typeof letterContextCompletion==='undefined'||typeof projectUI==='undefined'||
+     !field||field.selectionStart!==pos||field.selectionEnd!==pos||pos<1||composing.has(field))return null;
+  const other=projectUI.active;
+  const title=other?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
+  if(!title&&field.id!==(other?'docBody':'body'))return null;
+  const value=field.value;
+  if(pos>value.length||(pos!==value.length&&(title||value[pos]!=='\n')))return null;
+  const kind=other?projectUI.kind:'工作联系函';
+  const header=!title&&typeof $==='function'?$(other?'docTitle':'subject'):null;
+  const heading=header?.isConnected&&header.form===field.form&&!header.hidden&&!composing.has(header)
+    ?header.value.slice(0,180):'';
+  const left=value.slice(Math.max(0,pos-640),pos);
+  return letterContextCompletion.suggest({left,heading,kind,title,room,truncated:pos>640});
+ }
+ function nativeContinuation(field,pos,room){
+  if(!globalThis.letterFormFields?.owns?.(field))return null;
+  return continuation(field,pos,room);
+ }
  const attached=new Map();
  let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
@@ -148,7 +169,7 @@
   if(middle){
    const head=shortWord(kind,prefix)?.head;
    if(!head||value.startsWith(head,pos))return null;
-  }else if(!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
+  }else if(typeof letterContextCompletion==='undefined'&&!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix,middle};
  }
  function same(s){
@@ -170,7 +191,7 @@
   let ordered=admitted;
   try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
   s.options=Object.freeze(ordered);
-  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
+  const p=panel(s.field);p.text.textContent=(source==='context'?'接着写：':source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
   p.el.hidden=false;paintGhost(s);
@@ -213,6 +234,8 @@
   if(!s)return;
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
+  const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
+  if(writing){show(s,writing.suffix,'context',writing.alternatives);return}
   const decision=resolveCandidate(s.kind,s.prefix);
   // Same-line completions are local short words only. An existing
   // continuation is never removed or replaced to accept a candidate.
@@ -270,11 +293,39 @@
  // match after a name, organisation, address or code). All completions
  // still come from the same reviewed policy, never the semantic provider.
  const titleTopic=/^(?:关于)?(?:检查|核查|排查|复查|现场|维修|更换)?(?:施工[单现人方]?|消防(?:系|设[施备]?|通|联动?)?|车道反|设备[故维检]|电梯(?:维保?|安|检)?|供水[管设]?|给排(?:水[管设]?)?|配电[箱柜室]?|排烟系?|排水管?|排污|照明灯|防水|渗漏|门禁|维保|维修|整改|工程)$/u;
+ // Consume complete neutral work-title components from the left. Never
+ // search for a safe-looking tail after an unknown person, entity or clause.
+ // This only admits context: resolveCandidate still sees the *whole* title.
+ const titleScope=/施工单位|相关单位|移交单位|各单位|公共区域|公共设施|地下车库|配电房|集水井|园区|小区|公区|地库|车库|屋面|外墙|墙脚|管道|渗漏|项目|工程|现场|设备|设施|材料|档案|电梯|消防|供水|排水|给排水|通风|防雷|防火|防水|监控|门禁|系统|施工|作业|安全|风险|隐患|成品|维修|维保|整改|交付|查验|验收|移交|资料|出行|通行|计量|边界|表计|倍率|同口径|会议|调度|警示|专项|管理|工作|记录|措施|通知|保护|标志|标识|标牌|清单|清册|纪要|能耗|通道|方案/uy;
+ const titleAction=/组织|开展|加强|协调|协助|配合|会同|督促|安排|跟进|落实|解决|处理|完善|补充|提交|提供|整理|核实|核查|核对|检查|排查|复查|复核|更换|设置|做好|清场|离场|巡检|清理|清掏|及|与|和|并|对|的|、/uy;
+ function titleRemainder(line){
+  let i=/^(?:关于|针对|有关)?(?:请求|提请|请)?/u.exec(line)[0].length,scoped=false;
+  while(i<line.length){
+   const rest=line.slice(i);
+   if(!rest.startsWith('关于')&&titleTopic.test(rest))return '';
+   titleScope.lastIndex=titleAction.lastIndex=i;
+   if(titleScope.test(line)){i=titleScope.lastIndex;scoped=true}
+   else if(titleAction.test(line))i=titleAction.lastIndex;
+   else return scoped&&rest.length===1?rest:null;
+  }
+  return scoped?'':null;
+ }
+ function neutralEnding(partial,suffix){
+  if(!/^[\u3400-\u9fff]+$/u.test(suffix)||
+     /缺失|已完成|已通过|承诺|确保|保证|必须|付款|金额|费用|限期|时限|期限|时间|日期|时点|不得|禁止|无需|取消|暂缓|姓名|电话|地址|编号|公司|[零〇一二三四五六七八九十百千万亿两][年月日时分元]/u.test(partial+suffix))return false;
+  if(!partial)return true;
+  // Only a known compound may complete the last unfinished character.
+  titleScope.lastIndex=titleAction.lastIndex=0;
+  return titleScope.test(partial+suffix)||titleAction.test(partial+suffix);
+ }
  function nativeOptions(field,prefix,room=64){
   if(!field||typeof projectUI==='undefined'||!globalThis.letterFormFields?.owns?.(field)||composing.has(field)||
      typeof prefix!=='string'||!prefix||prefix.length>120)return null;
   const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
-  if(title?field.value!==prefix||!titleTopic.test(prefix):!isBody(field))return null;
+  if(title?field.value!==prefix:!isBody(field))return null;
+  const extended=title&&!titleTopic.test(prefix);
+  const partial=extended?titleRemainder(prefix):'';
+  if(partial===null)return null;
   // resolveInline rejects sensitive labels before it consults any dictionary.
   const documentKind=title?(projectUI.active?projectUI.kind:'工作联系函'):activeKind(field);
   // The two table-style meetings have separate catalogue entries. Share
@@ -282,7 +333,7 @@
   const kind=documentKind==='会议纪要'||documentKind==='会议记录'?'纪要':documentKind;
   if(!hasKind(kind))return null;
   const d=resolveCandidate(kind,prefix);
-  const fits=x=>validSuffix(x)&&x.length<=room;
+  const fits=x=>validSuffix(x)&&x.length<=room&&(!extended||neutralEnding(partial,x));
   // A reviewed primary is a single offer, even if a ranker also returned
   // lower-ranked options. Do not infer a primary from a list of choices.
   if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return {suffix:d.suffix};
@@ -399,5 +450,5 @@
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,nativeOptions,localDelay:DETERMINISTIC_IDLE_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,nativeOptions,nativeContinuation,localDelay:DETERMINISTIC_IDLE_MS});
 })();

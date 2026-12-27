@@ -65,18 +65,31 @@ const macWorkspace=(()=>{
   if(command==='pinned'||command==='template'){
    // Check in the same turn as the switch. WebKit's native first responder
    // alone cannot tell us about uncommitted DOM text or a pending final input.
-   if(reading||previewSync.imePending||previewSync.composing(document.activeElement)||filing.printing||
-      document.querySelector('dialog[open]')||
-      Array.from(document.querySelectorAll('[aria-modal=true]')).some(el=>el.getClientRects().length))return false;
+   const available=()=>!(document.body.classList.contains('reading')||dispatchHub.active||letterGuide.active||
+    previewSync.imePending||previewSync.composing(document.activeElement)||filing.printing||
+    document.querySelector('.tplBox[open]')||document.querySelector('dialog[open]')||
+    Array.from(document.querySelectorAll('[aria-modal=true]')).some(el=>el.getClientRects().length));
+   if(!available())return false;
+   const finish=accepted=>{
+    if(accepted!==true)return false;
+    viewOnly(false);previous='';update();
+    return true;
+   };
+   let name=key;
    if(command==='pinned'){
-    // Keep the existing group shortcuts, which can select a recent subtype.
     const button=[...rail.querySelectorAll('button')].find(n=>n.textContent===key);
     if(!button||button.disabled)return false;
-    button.click();
-    if(selected()!==key)return false;
-   }else if(!projectDocs.catalog.items.has(key)||projectUI.choose(key)!==true)return false;
-   viewOnly(false);previous='';update();
-   return true;
+    name=button.dataset?.templateKind;
+    if(!name){
+     // Group pins own their recent-subtype lookup and focus handling.
+     button.click();
+     return finish(selected()===key);
+    }
+   }
+   if(!projectDocs.catalog.items.has(name))return false;
+   // A selected pin can remain selected even when choose refuses the click.
+   const result=projectUI.choose(name,null,false,'',null,available);
+   return result?.then?result.then(finish):finish(result);
   }
   if(command==='file'&&!['save','export','saveWord','printPdf'].includes(key))viewOnly(false);
   if(command==='inspector'){

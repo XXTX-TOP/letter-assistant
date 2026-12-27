@@ -17,8 +17,10 @@ import AppKit
         NSApplication.shared.setActivationPolicy(.prohibited)
         checkSuggestionRules()
         checkMultipleOffers()
+        checkRankedOffers()
         checkFields()
         checkPointer()
+        checkPartialPaint()
         checkChoiceControls()
     }
 
@@ -97,6 +99,49 @@ import AppKit
         print("PASS legacy, shared, ambiguous, malformed, withdrawal, explicit choice and wrap")
     }
 
+    static func checkRankedOffers() {
+        let edit = FormSuggestion(session: "A", seq: 7, value: "𠮷请", start: 3)
+        let first = "核实。", other = "及时反馈结果。"
+        let packet: [String: Any] = ["session":"A", "seq":7, "start":3, "op":"suggest",
+                                     "ranked":true, "suffix":first, "alternatives":[first, other]]
+        func parse(_ changes: [String: Any] = [:], limit: Int = 80) -> FormOffer? {
+            edit.offer(packet.merging(changes) { _, new in new }, limit: limit)
+        }
+        let data = try! JSONSerialization.data(withJSONObject: packet)
+        let decoded = try! JSONSerialization.jsonObject(with: data) as! [String: Any]
+        let ranked = edit.offer(decoded, limit: 3 + other.utf16.count)!
+        precondition(ranked.insertion == first && ranked.help.contains(first))
+        let list = ranked.moving(down: true, option: true)!
+        precondition(list.insertion == nil && list.clickedSuffix(at: 1) == other)
+        precondition(list.moving(down: true, option: false)?.insertion == first)
+        precondition(list.moving(down: false, option: false)?.insertion == other)
+        precondition(parse(["session":"B"]) == nil && parse(["seq":6]) == nil && parse(["start":2]) == nil)
+        precondition(parse(limit: 3 + other.utf16.count - 1) == .withdrawn)
+        precondition(parse(["suffix":""]) == .withdrawn)
+        precondition(parse(["alternatives":[first + "谢谢。", first]]) == .withdrawn)
+        var missing = packet
+        missing.removeValue(forKey: "ranked")
+        precondition(edit.offer(missing, limit: 80) == .withdrawn)
+        missing = packet
+        missing.removeValue(forKey: "alternatives")
+        precondition(edit.offer(missing, limit: 80) == .withdrawn)
+        // A malformed flag must fail even when the list would pass legacy validation.
+        for bad: Any in [false, 1, 1.0, 0, "true", NSNull()] {
+            precondition(parse(["ranked":bad, "alternatives":[first, first + "谢谢。"]]) == .withdrawn)
+        }
+        let full = String(repeating: "甲", count: 64)
+        let five = [full, first, other, "复查", "安排。"]
+        precondition(parse(["suffix":full, "alternatives":five])?.insertion == full)
+        precondition(parse(["suffix":full, "alternatives":five + ["乙"]]) == .withdrawn)
+        precondition(parse(["suffix":full + "乙", "alternatives":[full + "乙", other]]) == .withdrawn)
+        precondition(parse(["suffix":"甲\n乙", "alternatives":["甲\n乙", other]]) == .withdrawn)
+        for bad: Any in [[], [first], [first, other, other], [first, ""], [first, 1],
+                         [first, full + "乙"], [first, "a"], [first, "甲\n乙"], [first, "甲\u{202e}"]] {
+            precondition(parse(["alternatives":bad]) == .withdrawn)
+        }
+        print("PASS ranked JSON, full first, navigation, identity, limits and legacy isolation")
+    }
+
     static func checkPointer() {
         var press = FormTailPointer()
         let box = NSRect(x: 100, y: 60, width: 170, height: 68)
@@ -130,12 +175,26 @@ import AppKit
         print("PASS pointer: expand, clicked row vs keyboard selection, single release, drag out/back, adjacent row, moved window")
     }
 
+    static func checkPartialPaint() {
+        var view = FormTailLayout()
+        let bounds = NSRect(x: 0, y: 0, width: 200, height: 90)
+        view.draw(NSRect(x: 0, y: 0, width: 200, height: 40), bounds)
+        view.draw(NSRect(x: 0, y: 50, width: 200, height: 40), bounds)
+        precondition(!view.painted)
+        view.draw(NSRect(x: 0, y: 39, width: 30, height: 13), bounds)
+        view.draw(NSRect(x: 31, y: 40, width: 169, height: 10), bounds)
+        precondition(!view.painted)
+        view.draw(NSRect(x: 30, y: 40, width: 1, height: 10), bounds)
+        precondition(view.painted)
+        print("PASS partial drawing requires complete coverage")
+    }
+
     // Approved guest only. Paint the real NSView offscreen and use the actual
     // text system and UndoManager, without activating a window or an IME.
     @available(macOS 14.0, *)
     static func checkChoiceControls() {
-        func paint(_ offer: FormOffer) -> FormTail {
-            let view = FormTail(offer, font: .systemFont(ofSize: 15))
+        func paint(_ offer: FormOffer, width: CGFloat = .greatestFiniteMagnitude) -> FormTail {
+            let view = FormTail(offer, font: .systemFont(ofSize: 15), maxWidth: width)
             view.strip = true
             view.setFrameSize(NSSize(width: view.measured.width + 12, height: view.measured.height + 6))
             precondition(!view.painted && view.optionForArrow(125, flags: .option) == nil)
@@ -149,6 +208,39 @@ import AppKit
             precondition(view.painted && view.hitTest(.zero) == nil)
             return view
         }
+        let long = "请于约定时间前完成现场复核，并将问题清单和后续处理安排一并反馈。"
+        let width: CGFloat = 236
+        let one = paint(FormOffer(prefix: long), width: width)
+        precondition(!one.canDrawInline && one.measured.width <= width && one.offer.insertion == long)
+        let prefix = paint(FormOffer(prefix: long, alternatives: [long + "甲", long + "乙"]), width: width)
+        precondition(!prefix.canDrawInline && prefix.measured.width <= width)
+        precondition(prefix.target(at: NSPoint(x: 9, y: 10)) == nil)
+        let prompt = paint(FormOffer(prefix: "", alternatives: [long, "另行处理。"]), width: width)
+        let wrapped = paint(prompt.optionForArrow(125, flags: .option)!, width: width)
+        precondition(wrapped.measured.width <= width && wrapped.offer.insertion == nil)
+        let frame = NSRect(x: 0, y: 0, width: width + 12, height: 440)
+        let caret = NSRect(x: 215, y: 66, width: 0, height: 20)
+        for tail in [one, prefix, wrapped] {
+            let placement = FormSuggestion.placement(caret: caret, size: tail.measured,
+                inline: tail.canDrawInline, viewport: frame, host: frame)
+            precondition(placement?.strip == true && frame.contains(placement!.box))
+        }
+        // A continuation line must point to its original option, with no
+        // artificial line break in the inserted suffix or selection help.
+        var parts: [FormTailPointer.Target] = []
+        var previous: FormTailPointer.Target?
+        for y in 0..<Int(wrapped.bounds.height) {
+            let hit = wrapped.target(at: NSPoint(x: 9, y: CGFloat(y)))
+            if let hit, hit != previous { parts.append(hit) }
+            previous = hit
+        }
+        precondition(parts.count >= 3 && parts.dropLast().allSatisfy { $0 == .row(0) } && parts.last == .row(1))
+        guard case .row(let secondLine) = parts[1] else { preconditionFailure("missing wrapped target") }
+        precondition(wrapped.offer.clickedSuffix(at: secondLine) == long)
+        let highlight = paint(wrapped.optionForArrow(125, flags: [])!, width: width)
+        precondition(highlight.offer.insertion == long && highlight.offer.help.contains(long))
+        precondition(highlight.measured == wrapped.measured)
+
         let suggestion = FormSuggestion(session: "A", seq: 1, value: "请", start: 1)
         let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,
                                     "suffix":"","alternatives":["核对。","核实。"]]
@@ -161,6 +253,11 @@ import AppKit
         precondition(list.optionForArrow(126, flags: .shift) == nil)
         let chosen = paint(list.optionForArrow(126, flags: [])!)
         precondition(chosen.offer.insertion == "核实。" && chosen.offer.help.contains("核实。"))
+        let ranked = paint(suggestion.offer(message.merging(["ranked":true, "suffix":"核实。",
+            "alternatives":["核实。","反馈"]]) { _, new in new }, limit: 4)!)
+        let menu = paint(ranked.optionForArrow(125, flags: .option)!)
+        precondition(ranked.offer.insertion == "核实。" && menu.offer.insertion == nil)
+        precondition(menu.optionForArrow(126, flags: [])?.insertion == "反馈")
         let single = paint(FormOffer(prefix: "核对。"))
         precondition(single.target(at: NSPoint(x: 9, y: single.bounds.midY)) == nil)
         let shared = paint(FormOffer(prefix: "核", alternatives: ["核对。","核实。"]))
@@ -170,6 +267,7 @@ import AppKit
         let height = chosen.measured.height / 3
         let first = NSPoint(x: 10, y: 3 + 1.5 * height)
         let second = NSPoint(x: 10, y: 3 + 2.5 * height)
+        precondition(menu.target(at: second) == .row(1) && menu.offer.clickedSuffix(at: 1) == "反馈")
         precondition(chosen.target(at: first) == .row(0) && chosen.target(at: second) == .row(1))
         precondition(chosen.target(at: NSPoint(x: 10, y: 3 + height / 2)) == nil)
         precondition(chosen.target(at: NSPoint(x: 10, y: 3 + 2 * height)) == nil)
@@ -205,6 +303,12 @@ import AppKit
             precondition(click.currentValue == "请核对。")
             target.undoManager!.undo()
             precondition(click.currentValue == "请" && !target.undoManager!.canUndo)
+            for text in [ranked.offer.insertion!, menu.offer.clickedSuffix(at: 1)!] {
+                FormSuggestion.insertAsOneEdit(text, into: target)
+                precondition(click.currentValue == "请" + text)
+                target.undoManager!.undo()
+                precondition(click.currentValue == "请" && !target.undoManager!.canUndo)
+            }
             click.retire()
         }
         print("PASS AppKit candidate drawing, keyboard boundaries, single and multiline one-step undo")

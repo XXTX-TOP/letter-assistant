@@ -20,7 +20,7 @@ const compiled=require('node:child_process').execFileSync('python3',['-B','-c',[
  'print(embed_completion(chr(10).join(Path("src",n+".js").read_text(encoding="utf8") for n in names),Path(".")))'
 ].join('\n')],{cwd:root,encoding:'utf8',maxBuffer:3*1024*1024});
 const policy=vm.runInNewContext(compiled+'\nletterCompletionPolicy');
-const host=new vm.Script([compiled,...['inline-completion','mac-form-fields'].map(name=>
+const host=new vm.Script([compiled,...['context-completion','inline-completion','mac-form-fields'].map(name=>
  fs.readFileSync(path.join(root,'src',name+'.js'),'utf8'))].join('\n'));
 
 // Minimal host model. One synthetic edit in a fresh session per case, using
@@ -83,8 +83,10 @@ function mount(id){
   assert(m.session===session&&m.seq===1&&m.start===left.length);
   assert.equal(typeof m.suffix,'string');
   const a=m.alternatives;
-  assert.deepEqual(Object.keys(m).sort(),[...(a?['alternatives']:[]),'op','seq','session','start','suffix']);
-  if(a)assert(Array.isArray(a)&&a.length>=2&&a.length<=5&&new Set(a).size===a.length&&a.every(x=>x.startsWith(m.suffix)));
+  assert.deepEqual(Object.keys(m).sort(),[...(a?['alternatives']:[]),'op',...(m.ranked?['ranked']:[]),'seq','session','start','suffix']);
+  if(a)assert(Array.isArray(a)&&a.length>=2&&a.length<=5&&new Set(a).size===a.length);
+  if(m.ranked)assert(m.ranked===true&&a&&m.suffix&&m.suffix===a[0]);
+  else if(a)assert(a.every(x=>x.startsWith(m.suffix)));
   for(const x of options(m))assert(policy.validSuffix(x)&&value.length+x.length<=field.maxLength);
   return m;
  };

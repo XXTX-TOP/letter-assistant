@@ -110,11 +110,12 @@ function current(s){
  return !!field&&!styled(field)&&field.key===s.key&&field.kind===s.kind&&field.limit===s.limit&&field.anchor===s.anchor&&
   field.form===s.form&&previewSync.read(s.el)===s.value;
 }
-function suggest(s,suffix,alternatives){
+function suggest(s,suffix,alternatives,ranked){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
   if(alternatives)message.alternatives=alternatives;
+  if(ranked===true)message.ranked=true;
   post(message);s.offered=!!(suffix||alternatives);
  }catch{}
 }
@@ -141,10 +142,11 @@ function queueHint(s,changed,length,atExistingBreak){
    if(current(s)&&s.el.selectionStart===start&&s.el.selectionEnd===start){
     // One extra unit distinguishes a 120-unit line from a truncated one.
     const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
-    if(prefix&&prefix.length<=120&&(body||prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
+    hint=source.nativeContinuation?.(s.el,start,room);
+    if(!hint&&prefix&&prefix.length<=120&&(body||prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
    }
   }catch{}
-  if(active===s&&seq===s.seq&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives);
+  if(active===s&&seq===s.seq&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked);
  },source.localDelay);
 }
 function finish(s){

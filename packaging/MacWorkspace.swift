@@ -46,7 +46,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
             // Native marked text and modal state are checked before the hop.
             // The page checks DOM composition and switches in one JS turn.
             guard let self, !self.reading, self.canPresentPalette, let web = self.web else { return }
-            web.callAsyncJavaScript("return macWorkspace(command,key) === true",
+            web.callAsyncJavaScript("return (await macWorkspace(command,key)) === true",
                 arguments:["command":action,"key":value], in:nil, in:.page) { result in
                 switch result {
                 case .failure: NSSound.beep()
