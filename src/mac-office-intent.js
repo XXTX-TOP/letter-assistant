@@ -111,9 +111,11 @@ const letterOfficeIntent=(()=>{
  const clean=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
  const addressed=/^(?:尊敬的|请|敬请|烦请)?(?:全体|各位|广大|各|相关)?(?:业主朋友|业主|住户|居民|客户|缴费人|供应商|供货商|开票方|服务商|参会人员|与会人员|代表)(?:们|您好|大家好)?$/u;
  const named=/财务|项目部|采购部|各部门|同事|公司|与会人员|参会人员|代表/u;
- function acceptsReader(key,clause,previous){
-  const recipient=publicReader.test(clause)||vendor.test(clause)||named.test(clause)?clause:
+ function recipientFor(clause,previous){
+  return publicReader.test(clause)||vendor.test(clause)||named.test(clause)?clause:
    (addressed.test(previous)?previous:clause);
+ }
+ function acceptsReader(key,recipient){
   if(publicReader.test(recipient)&&key!=='charge')return false;
   if(vendor.test(recipient)&&!['bill','proof','cost'].includes(key))return false;
   return true;
@@ -121,10 +123,12 @@ const letterOfficeIntent=(()=>{
  // Apply the same audience check before any other ranker can reuse a
  // financial heading. Explicit objects in the current text remain available.
  function readerHeading(heading,clause,previous){
-  if(!heading||!previous&&!publicReader.test(clause)&&!vendor.test(clause))return heading;
+  if(!heading)return heading;
+  const recipient=recipientFor(clause,previous);
+  if(!publicReader.test(recipient)&&!vendor.test(recipient))return heading;
   const key=focus(heading);
   if(!['claim','budget','cost','proof','bill','charge','review'].includes(key))return heading;
-  return acceptsReader(key,clause,previous)?heading:'';
+  return acceptsReader(key,recipient)?heading:'';
  }
  // Keep a workflow local to the last instruction. A heading, a document noun
  // or a planned result on its own is not evidence that a step took place.
@@ -329,7 +333,8 @@ const letterOfficeIntent=(()=>{
   if(!key)return null;
   // A salutation and its instruction can be in adjacent clauses. Associate
   // only explicit addressees, never the incidental subject of an older task.
-  if(!acceptsReader(key,clause,recent[0]||''))return null;
+  const recipient=recipientFor(clause,recent[0]||'');
+  if(!acceptsReader(key,recipient))return null;
   const diagnostic=diagnostics[key];
   if(diagnostic){
    if(!kind.endsWith('函')&&!request)return null;
