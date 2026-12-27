@@ -414,12 +414,30 @@ struct FormSuggestion {
 struct FormOffer: Equatable {
     // The exact collapsed text, either a single suggestion, shared part or ranked first choice.
     let prefix: String
-    let alternatives: [String]
+    // Compare duplicate callbacks in wire order, even after a menu promotion.
+    private var promotedFrom: Int?
+    var sourceAlternatives: [String] {
+        guard let promotedFrom else { return alternatives }
+        var source = alternatives
+        let item = source.removeFirst()
+        source.insert(item, at: promotedFrom)
+        return source
+    }
+    private(set) var alternatives: [String]
     private(set) var expanded = false
     private(set) var index: Int?
     init(prefix: String, alternatives: [String] = []) {
         self.prefix = prefix
         self.alternatives = alternatives
+    }
+
+    func promoting(_ suffix: String) -> Self {
+        guard !expanded, promotedFrom == nil, let i = alternatives.firstIndex(of: suffix), i > 0 else { return self }
+        var result = self
+        result.promotedFrom = i
+        result.alternatives.remove(at: i)
+        result.alternatives.insert(suffix, at: 0)
+        return result
     }
 
     static let withdrawn = FormOffer(prefix: "")
@@ -472,6 +490,74 @@ struct FormOffer: Equatable {
         let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
         let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，点击标志或按 Option 加下方向键展开。"
         return hint + more + "按 Esc 收起。"
+    }
+}
+
+// One focused field only. Votes contain a session-salted, process-local
+// fingerprint of the set and the chosen ordinal in canonical order. No
+// document text, candidate strings or dictionary of unselected items.
+struct FormChoiceHistory {
+    private struct Vote {
+        let group: Int
+        let ordinal: Int
+    }
+    private var session: UUID?
+    private var pending: (seq: Int, vote: Vote)?
+    private var votes: [Vote] = []
+
+    mutating func reset() { self = Self() }
+
+    mutating func track(_ id: String) {
+        if let session, session != UUID(uuidString: id) { reset() }
+    }
+
+    // Only an explicit visible row can reach here. insertText synchronously
+    // reports the new value; a vetoed edit does not arm a new request.
+    mutating func stage(_ offer: FormOffer, row: Int, before: FormSuggestion, after: FormSuggestion) {
+        guard let suffix = offer.clickedSuffix(at: row), let id = UUID(uuidString: before.session),
+              before.session == after.session, after.seq > 0, after.seq - 1 == before.seq,
+              before.start >= 0, before.start <= before.value.utf16.count,
+              after.start == before.start + suffix.utf16.count,
+              after.value.utf16.count == before.value.utf16.count + suffix.utf16.count,
+              (after.value as NSString).substring(with: NSRange(location: before.start, length: suffix.utf16.count)) == suffix
+        else { return }
+        track(before.session)
+        session = id
+        let items = offer.alternatives.sorted()
+        guard let ordinal = items.firstIndex(of: suffix) else { return }
+        pending = (after.seq, Vote(group: fingerprint(items, id), ordinal: ordinal))
+    }
+
+    private func fingerprint(_ items: [String], _ id: UUID) -> Int {
+        var hash = Hasher()
+        hash.combine(id)
+        hash.combine(items)
+        return hash.finalize()
+    }
+
+    // mac-form-fields.apply advances seq only after accepting the edit, never
+    // skips a seq and queues hints afterwards. A validated, nonempty reply for
+    // this or a later edit therefore confirms the write. No reply, no vote.
+    mutating func order(_ offer: FormOffer, for edit: FormSuggestion) -> FormOffer {
+        guard let session, UUID(uuidString: edit.session) == session, offer != .withdrawn,
+              !offer.expanded else { return offer }
+        if let pending {
+            guard edit.seq >= pending.seq else { return offer }
+            if votes.count == 16 { votes.removeFirst() }
+            votes.append(pending.vote)
+            self.pending = nil
+        }
+        guard offer.alternatives.count > 1 else { return offer }
+        let items = offer.alternatives.sorted()
+        let group = fingerprint(items, session)
+        var counts = [Int](repeating: 0, count: items.count)
+        var best = 0
+        for vote in votes where vote.group == group && items.indices.contains(vote.ordinal) {
+            counts[vote.ordinal] += 1
+            // The most recently chosen option wins a tie.
+            if counts[vote.ordinal] >= counts[best] { best = vote.ordinal }
+        }
+        return counts[best] > 0 ? offer.promoting(items[best]) : offer
     }
 }
 
@@ -808,8 +894,10 @@ struct FormTailLayout {
     var cancelHint: ((String, Int) -> Void)?
     private var tail: FormTail?
     private var replaying = false
+    private var choices = FormChoiceHistory()
 
     func track(session: String, seq: Int, value: String, selection: NSRange) {
+        choices.track(session)
         // The next apply already withdraws its predecessor in the page.
         discardSuggestion(notify: false)
         guard selection.length == 0, selection.location > 0, selection.location <= value.utf16.count else { return }
@@ -829,6 +917,7 @@ struct FormTailLayout {
     }
 
     override func viewWillMove(toWindow newWindow: NSWindow?) {
+        if newWindow !== window { choices.reset() }
         discardSuggestion()
         super.viewWillMove(toWindow: newWindow)
     }
@@ -868,17 +957,18 @@ struct FormTailLayout {
     }
 
     func suggest(_ message: [String: Any]) {
-        guard let offer = request?.offer(message, limit: cap) else { return }
+        guard let request, let offer = request.offer(message, limit: cap) else { return }
         guard offer != .withdrawn else { discardSuggestion(notify: false); return }
         // A repeated callback must not reset a user's selection or change
         // the meaning of Tab while they are looking at the list.
         if let tail {
-            if tail.offer.prefix != offer.prefix || tail.offer.alternatives != offer.alternatives {
+            if tail.offer.prefix != offer.prefix || tail.offer.sourceAlternatives != offer.alternatives {
                 discardSuggestion()
             }
             return
         }
-        _ = present(offer)
+        guard !composing, !history.isUndoing, !history.isRedoing else { return }
+        _ = present(choices.order(offer, for: request))
     }
 
     private func present(_ offer: FormOffer) -> Bool {
@@ -933,9 +1023,17 @@ struct FormTailLayout {
             if let next = offer.nextPage() { _ = present(next) }
         case .row(let index):
             guard let suffix = offer.clickedSuffix(at: index) else { return }
-            discardSuggestion()
-            FormSuggestion.insertAsOneEdit(suffix, into: self)
+            accept(suffix, from: offer, row: index)
         }
+    }
+
+    private func accept(_ suffix: String, from offer: FormOffer, row: Int?) {
+        let before = request
+        discardSuggestion()
+        FormSuggestion.insertAsOneEdit(suffix, into: self)
+        guard let row, let before, let after = request, !composing,
+              !history.isUndoing, !history.isRedoing else { return }
+        choices.stage(offer, row: row, before: before, after: after)
     }
 
     // Let the input context handle the physical keystroke first. Only
@@ -998,6 +1096,7 @@ struct FormTailLayout {
 
     func retire() {
         discardSuggestion()
+        choices.reset()
         cancelHint = nil
         report = nil
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
@@ -1014,6 +1113,7 @@ struct FormTailLayout {
 
     @objc private func selectionChanged(_ notification: Notification) {
         if notification.object as? UndoManager === history {
+            choices.reset()
             discardSuggestion()
             replaying = true
             defer { replaying = false }
@@ -1132,9 +1232,12 @@ struct FormTailLayout {
         // Keep it visible until the user explicitly accepts it.
         if let offer, let event = NSApp.currentEvent, offer.ignoresTabRepeat(event),
            event.window === window { return }
-        discardSuggestion()
-        guard let suffix = offer?.insertion else { report?("next"); return }
-        FormSuggestion.insertAsOneEdit(suffix, into: self)
+        guard let offer, let suffix = offer.insertion else {
+            discardSuggestion()
+            report?("next")
+            return
+        }
+        accept(suffix, from: offer, row: offer.index)
     }
     override func insertBacktab(_ sender: Any?) { if !composing { report?("previous") } }
     override func insertNewline(_ sender: Any?) {

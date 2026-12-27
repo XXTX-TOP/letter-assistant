@@ -6,6 +6,7 @@ on:
       - 'packaging/NativeForm*.swift'
       - 'src/mac-form-fields.js'
       - 'tests/mac-perf/NativeFormControlTest.swift'
+      - 'tests/mac-perf/NativeFormChoiceHistoryTest.swift'
       - 'tests/mac-perf/form-controls.sh'
 permissions:
   contents: read
