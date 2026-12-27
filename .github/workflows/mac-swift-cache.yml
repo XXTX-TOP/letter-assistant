@@ -4,6 +4,7 @@ on:
     paths:
       - 'packaging/swift_build.py'
       - 'packaging/macos.sh'
+      - 'packaging/mac_bundle_assets.py'
       - 'packaging/*.swift'
       - 'tests/NativeThumbnailsTest.swift'
       - 'packaging/DocKindModel.json'
