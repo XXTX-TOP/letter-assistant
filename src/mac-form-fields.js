@@ -110,7 +110,39 @@ function current(s){
  return !!field&&!styled(field)&&field.key===s.key&&field.kind===s.kind&&field.limit===s.limit&&field.anchor===s.anchor&&
   field.form===s.form&&previewSync.read(s.el)===s.value;
 }
+function suggest(s,suffix){
+ // Suggestions are optional. A refused hint must not reject an accepted edit.
+ try{post({op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix});s.offered=!!suffix}catch{}
+}
+function withdraw(s,notify=true){
+ if(!s)return;
+ if(s.request){clearTimeout(s.request.timer);s.request=null}
+ if(notify&&s.offered)suggest(s,'');
+}
+function queueHint(s,changed,length){
+ const source=globalThis.letterCompletion,start=s.start,seq=s.seq;
+ if(s.key!=='body'||s.kind!=='multiline'||!source?.nativeSuffix)return;
+ if(!changed||length||!start||start!==s.value.length||start>=s.limit)return withdraw(s);
+ withdraw(s,false);
+ const request=s.request={};
+ request.timer=setTimeout(()=>{
+  if(active!==s||s.request!==request||seq!==s.seq)return;
+  s.request=null;
+  let suffix='';
+  try{
+   if(current(s)&&s.el.selectionStart===start&&s.el.selectionEnd===start){
+    // Read only the bounded final line. Do not truncate a long sensitive
+    // line into a seemingly unrelated short prefix.
+    const tail=s.value.slice(-121),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+    const result=source.nativeSuffix(s.el,prefix);
+    if(start+result.length<=s.limit)suffix=result;
+   }
+  }catch{}
+  if(active===s&&seq===s.seq&&(suffix||s.offered))suggest(s,suffix);
+ },source.localDelay);
+}
 function finish(s){
+ withdraw(s);
  active=null;
  if(s.dirty)s.el.dispatchEvent(new Event('change',{bubbles:true}));
  // AppKit may already have taken first responder. Preserve the original
@@ -122,6 +154,7 @@ function finish(s){
 // host again or steal focus from the user who stayed in the ordinary field.
 function release(session){
  if(!active||active.applying||session!==active.session)return false;
+ withdraw(active,false);
  active=null;
  return true;
 }
@@ -135,7 +168,7 @@ function invalidate(finalize=false){
  const s=active;
  if(!s)return;
  if(finalize===true&&!s.applying&&current(s))finish(s);
- else active=null;
+ else {withdraw(s);active=null}
  post({op:'invalidate',session:s.session});
 }
 function refresh(){
@@ -164,6 +197,7 @@ function open(el){
  const session=crypto.randomUUID();
  active={...field,session,documentKind,seq:0,value,identity:letterIdentity,rev:revision,
   stamp:projectUI.stamp,position:JSON.stringify(pos),dirty:false,applying:false};
+ try{globalThis.letterCompletion?.clear()}catch{}
  try{post({op:'open',session,kind,label,value,limit,start,length,...pos});return true}
  catch{active=null;return false}
 }
@@ -206,8 +240,12 @@ function apply(message){
    }else s.rev++;
    if(!current(s)){invalidate();return false}
   }
-  s.seq=message.seq;
-  if(action==='change'){schedule();return true}
+  s.seq=message.seq;s.start=start;
+  if(action==='change'){
+   schedule();
+   try{queueHint(s,changed,length)}catch{}
+   return true;
+  }
   finish(s);
   if((action==='next'||action==='previous')&&s.identity===letterIdentity&&s.documentKind===projectUI.kind&&!blocked())
    navigate(s,action==='next'?1:-1);
@@ -218,7 +256,11 @@ function apply(message){
 // listener on startup or an input event. An in-progress IME stays in WebKit.
 document.addEventListener('compositionstart',e=>{marked=e.target;invalidate()},true);
 document.addEventListener('compositionend',()=>{marked=null},true);
-document.addEventListener('focusout',e=>{if(marked===e.target)marked=null},true);
+document.addEventListener('focusout',e=>{
+ if(marked===e.target)marked=null;
+ if(active?.el===e.target)withdraw(active);
+},true);
+globalThis.addEventListener('blur',()=>withdraw(active));
 document.addEventListener('blur',e=>{
  if(active?.el===e.target&&['seq','numberMonth'].includes(active.key)&&current(active))e.stopImmediatePropagation();
 },true);
@@ -255,5 +297,5 @@ globalThis.addEventListener('pagehide',invalidate);
 document.addEventListener('visibilitychange',schedule);
 new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,setEnabled})});
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,setEnabled,owns:el=>!!active&&active.el===el})});
 })();

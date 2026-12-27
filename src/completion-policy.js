@@ -105,11 +105,16 @@ const letterCompletionPolicy=(()=>{
   }
   return null;
  }
+ // Match the semantic provider's protected markers before any inline source,
+ // including standalone words and fields separated with full-width spaces.
+ const privatePattern=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
+ const privateField=line=>privatePattern.test(line.replace(/\s+/gu,''));
+ const restricted=/请勿|不得|禁止|严禁|不要|无需|无须|不必|不宜|不再|不需要|不予|取消|暂缓|未安排|不涉及|未计划|未要求|并非/u;
  function shortWord(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120)return null;
   const head=shortStem(line);
   if(!head||!letterGeneralOfficeLexicon.allowsExtension(line)||
-     /联系人|经办人|收件人|签收人|联络人|签发人|邮箱|地址|设备编号|请勿|不得|禁止|严禁|不要|无需|无须|不必|不宜|不再|不需要|不予|取消|暂缓|未安排|不涉及|未计划|未要求|并非/u.test(line))return null;
+     privateField(line)||restricted.test(line))return null;
   const before=line.slice(0,-head.length);
   if(before&&(!/[，。；：！？、 ]$/u.test(before)&&
      !/(?:请|联系|协调|督促|对接|通知|要求|组织|检查|核查|核实|排查|发现|现场|涉及|关于|设备|目前|仍然|仍|尚|存在|出现|更换|修复|安排)$/u.test(before)))return null;
@@ -124,13 +129,39 @@ const letterCompletionPolicy=(()=>{
   return {type:suffix?'unique':'choices',suffix,alternatives,count:alternatives.length,
    source:suffix?'word':'general-choices',head};
  }
+ // Reuse only the last clause of a reviewed closing in its own document
+ // family. Require all but one Han character; never offer punctuation alone.
+ const endings=new Map();
+ for(const [group,phrases] of Object.entries(groups))for(const phrase of phrases){
+  const tail=phrase.match(/，([\u3400-\u9fff]{3,7})([\u3400-\u9fff]。)$/u);
+  if(!tail)continue;
+  const key=group+':'+tail[1];
+  endings.set(key,endings.has(key)&&endings.get(key)!==tail[2]?null:tail[2]);
+ }
+ function finishReviewed(kind,line,base){
+  if(line.length<3||restricted.test(line.replace(/\s+/gu,'')))return null;
+  // Keep the reviewed two-Han anchor's kind and neutral context checks.
+  // Typing the first character of its two-character tail leaves just one.
+  const tail=index().findShort(kind,line.slice(0,-1));
+  if(tail?.length===2&&line.endsWith(tail[0])){
+   const suffix=tail[1];
+   if(!base&&!letterGeneralOfficeLexicon.allowsExtension(line))return null;
+   return {source:'word',type:'unique',suffix,alternatives:[suffix],count:1};
+  }
+  if(base)return null;
+  const clause=line.match(/(?:^|[，。；：！？、 \u3000])([\u3400-\u9fff]{3,7})$/u);
+  const suffix=clause&&endings.get(types[kind]+':'+clause[1]);
+  return suffix&&letterGeneralOfficeLexicon.allowsExtension(line)?
+   {source:'dictionary',type:'unique',suffix,alternatives:[suffix],count:1}:null;
+ }
  function resolveInline(kind,line){
+  if(!hasKind(kind)||typeof line!=='string'||line.length>120||privateField(line))return null;
   const base=resolve(kind,line);
   if(base&&base.source!=='general')return base;
   // Do not assume the user wants a review, summary or plan after
   // typing a complete noun. A further typed character can disambiguate.
   if(base&&['复盘','总结','方案'].includes(base.suffix)&&preferredWords.some(w=>line.endsWith(w)))return null;
-  const short=shortWord(kind,line);
+  const short=shortWord(kind,line)||finishReviewed(kind,line,base);
   if(!base)return short;
   // Finish a known noun before suggesting a longer phrase containing it.
   if(short?.suffix&&base.suffix?.startsWith(short.suffix)&&base.suffix!==short.suffix){

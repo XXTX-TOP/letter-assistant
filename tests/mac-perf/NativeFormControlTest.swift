@@ -15,7 +15,48 @@ import AppKit
         #endif
         guard #available(macOS 14.0, *) else { exit(64) }
         NSApplication.shared.setActivationPolicy(.prohibited)
+        checkSuggestionRules()
         checkFields()
+    }
+
+    static func checkSuggestionRules() {
+        let value = "甲𠮷请", caret = NSRange(location: 4, length: 0)
+        let edit = FormSuggestion(session: "same", seq: 1, value: value, start: caret.location)
+        func reply(_ suffix: Any, _ session: String = "same", seq: Any = 1, start: Any = 4, limit: Int = 80) -> String? {
+            edit.reply(["op":"suggest", "session":session, "seq":seq, "start":start, "suffix":suffix], limit: limit)
+        }
+        precondition(reply("核实。", seq: NSNumber(value: 1.0), limit: 7) == "核实。")
+        precondition(reply("核实。", limit: 6) == "" && reply("") == "")
+        precondition(reply("核实", "other") == nil && reply("", seq: 0) == nil)
+        precondition(reply("核实", seq: true) == nil && reply("核实", seq: 1.5) == nil)
+        precondition(reply("核实", start: 3) == nil && reply("核实", start: 5) == nil)
+        precondition(reply(123) == nil)
+        for bad in ["甲\n乙", "甲\r乙", "甲\u{2029}乙", "\0", "\t", "\u{200b}", "<b>甲</b>", String(repeating: "甲", count: 65)] {
+            precondition(reply(bad) == "")
+        }
+        precondition(reply(String(repeating: "甲", count: 64))?.count == 64)
+        precondition(edit.matches(value, selection: caret, focused: true, composing: false))
+        precondition(!edit.matches("乙𠮷请", selection: caret, focused: true, composing: false))
+        precondition(!edit.matches(value, selection: caret, focused: false, composing: false))
+        precondition(!edit.matches(value, selection: caret, focused: true, composing: true))
+        for r in [NSRange(location: 3, length: 0), NSRange(location: 4, length: 1)] {
+            precondition(!edit.matches(value, selection: r, focused: true, composing: false))
+        }
+        let rect = NSRect(x: 60, y: 10, width: 0, height: 20)
+        let viewport = NSRect(x: 0, y: 0, width: 180, height: 40)
+        let size = NSSize(width: 80, height: 18)
+        func place(_ inline: Bool, _ host: NSRect, _ caret: NSRect = rect) -> (box: NSRect, strip: Bool)? {
+            FormSuggestion.placement(caret: caret, size: size, inline: inline, viewport: viewport, host: host)
+        }
+        let inline = place(true, viewport)!
+        precondition(!inline.strip && inline.box.minX > rect.maxX && viewport.contains(inline.box))
+        let host = viewport.insetBy(dx: 0, dy: -30)
+        let middle = place(false, host)!
+        precondition(middle.strip && middle.box.minY > rect.maxY)
+        let edge = place(true, host, rect.offsetBy(dx: 105, dy: 0))!
+        precondition(edge.strip && host.contains(edge.box))
+        precondition(place(false, viewport) == nil && place(true, host, rect.offsetBy(dx: 0, dy: 60)) == nil)
+        print("PASS UTF16 suggestion identity, rejection, focus, IME, caret and geometry")
     }
 
     @available(macOS 14.0, *)
@@ -96,6 +137,38 @@ import AppKit
         input(lines).cancelOperation(nil)
         precondition(events.last?.0 == "cancel" && events.last?.1 == "甲\n乙")
         lines.retire()
+        events.removeAll()
+        let letter = make("multiline", "请", 20, 1)!
+        let field = input(letter)
+        let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,"suffix":"核实。"]
+        letter.trackSuggestion(session: "A", seq: 1)
+        letter.suggest(message)
+        precondition(events.isEmpty && field.string == "请" && !field.undoManager!.canUndo)
+        field.setMarkedText("he", selectedRange: NSRange(location: 2, length: 0), replacementRange: implicit)
+        letter.suggest(message)
+        field.insertTab(nil)
+        FormSuggestion.insertAsOneEdit("误写", into: field)
+        precondition(letter.isComposing && events.isEmpty)
+        field.cancelOperation(nil)
+        precondition(!letter.isComposing && letter.currentValue == "请" && events.isEmpty)
+        // No window means no visible suggestion. Exercise the same native
+        // insertion transaction directly, then verify fallback navigation.
+        FormSuggestion.insertAsOneEdit("核实。", into: field)
+        precondition(events.count == 1 && events.last?.1 == "请核实。")
+        field.undoManager!.undo()
+        precondition(field.string == "请" && events.last?.1 == "请")
+        field.undoManager!.redo()
+        precondition(field.string == "请核实。" && events.last?.1 == field.string)
+        field.setSelectedRange(NSRange(location: 0, length: 1))
+        FormSuggestion.insertAsOneEdit("误写", into: field)
+        precondition(field.string == "请核实。")
+        letter.suggest(message)
+        field.insertTab(nil)
+        precondition(events.last?.0 == "next" && events.last?.1 == "请核实。")
+        letter.retire()
+        let count = events.count
+        letter.suggest(message)
+        precondition(events.count == count)
         print("PASS native form controls: selection, IME, undo, navigation, date and level")
     }
 }

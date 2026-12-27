@@ -2,6 +2,7 @@
 // existing textarea editor. No input-method replacement, model, network,
 // clipboard, history or document mutation until an explicit acceptance.
 ;(()=>{
+ if(globalThis.letterCompletion)return;
  const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
  let provider=null;
  function registerProvider(p){
@@ -131,6 +132,7 @@
   ghostFrame=requestAnimationFrame(()=>{ghostFrame=null;if(state?.suffix)paintGhost(state)});
  }
  function current(field){
+  if(globalThis.letterFormFields?.owns?.(field))return null;
   if(!(field instanceof HTMLTextAreaElement)||!['body','docBody'].includes(field.id)||
      document.activeElement!==field||composing.has(field)||document.hidden||field.disabled||field.readOnly||
      !field.isConnected||field.closest('[hidden],[inert]')||!field.getClientRects().length||
@@ -216,9 +218,14 @@
   // continuation is never removed or replaced to accept a candidate.
   if(s.middle){
    const next=s.value[s.pos];
-   // Also abstain on partial overlap (施工|单 or 消防|统). Do not
-   // silently promote another alternative to the Tab default.
-   if(!decision||decision.alternatives.some(x=>x.length>4||x.startsWith(next)||x.endsWith(next)))return clear();
+   // Reject the whole set if any click or Tab insertion would repeat
+   // the right prefix (e.g. 工单位 + 单位到场). Never trim or re-rank.
+   const overlaps=x=>{
+    if(x.length>4||x.startsWith(next))return true;
+    for(let i=1;i<x.length;i++)if(s.value.startsWith(x.slice(i),s.pos))return true;
+    return false;
+   };
+   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix)))return clear();
   }
   if(decision){
    if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
@@ -259,6 +266,21 @@
  // Resolve deterministic dictionaries only on committed text after a brief
  // pause. Semantic model eligibility/invocation retain their old totals.
  const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
+ // AppKit can display one insertable suffix only. Never promote a click-only
+ // alternative, consult the model, record acceptance or build a DOM panel.
+ function nativeSuffix(field,prefix){
+  if(!isBody(field)||composing.has(field)||!globalThis.letterFormFields?.owns?.(field)||
+     !prefix||prefix.length>120)return '';
+  const compact=prefix.replace(/\s+/gu,'');
+  if(/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|账[号户]|帐号|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱/u.test(compact))return '';
+  const kind=activeKind(field);
+  if(!hasKind(kind))return '';
+  const d=resolveCandidate(kind,prefix);
+  if(!d||!validSuffix(d.suffix)||!['word','dictionary','general','general-shared'].includes(d.source))return '';
+  if(d.type==='unique')return d.suffix;
+  return d.type==='shared'&&Array.isArray(d.alternatives)&&d.alternatives.length>=2&&
+   d.alternatives.every(x=>validSuffix(x)&&x.startsWith(d.suffix))?d.suffix:'';
+ }
  function queue(field,localOnly=false){
   const token=generation;
   // Bind the debounce to this edit, without loading a dictionary in input.
@@ -310,7 +332,11 @@
  document.addEventListener('compositionend',e=>{
   const field=e.target;
   if(!isBody(field))return;
-  const before=beforeIME.get(field);beforeIME.delete(field);composing.delete(field);clear();
+  const before=composing.delete(field)&&beforeIME.get(field);
+  clear();
+  // A cancelled composition can echo one or more input events, even with
+  // nonempty data. Retain only the unchanged baseline until a real edit,
+  // a new composition or focusout. Do not suppress a delayed final edit.
   if(!before||!e.data)return;
   // The existing preview bind's capture listener queues its recovery
   // input/commit at 0ms. As a document bubble listener, enqueue AFTER it;
@@ -320,17 +346,25 @@
    commitWait=null;commitTimer=null;
    if(token!==generation||document.activeElement!==field||composing.has(field)||
       before.kind!==activeKind(field)||before.value===field.value)return;
+   beforeIME.delete(field);
    queue(field);
   },0);
  });
  document.addEventListener('input',e=>{
   if(!isBody(e.target)){if(state||timer||commitWait)clear();return}
+  if(!composing.has(e.target)){
+   const before=beforeIME.get(e.target);
+   if(before&&before.value===e.target.value&&
+      e.inputType!=='historyUndo'&&e.inputType!=='historyRedo')return;
+   if(before)beforeIME.delete(e.target);
+  }
   // WebKit's missing final input recovery is an ordinary Event; allow the
   // composition-end callback to observe that committed value afterward.
   if(commitWait?.field===e.target&&!e.isComposing&&
      (!e.inputType||e.inputType==='insertCompositionText'))return;
   clear();
-  if(accepting||e.isComposing||composing.has(e.target)||!['insertText','insertFromComposition'].includes(e.inputType))return;
+  if(accepting||e.isComposing||composing.has(e.target)||globalThis.letterFormFields?.owns?.(e.target)||
+     !['insertText','insertFromComposition'].includes(e.inputType))return;
   queue(e.target);
  });
  document.addEventListener('keydown',e=>{
@@ -350,5 +384,5 @@
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,localDelay:DETERMINISTIC_IDLE_MS});
 })();

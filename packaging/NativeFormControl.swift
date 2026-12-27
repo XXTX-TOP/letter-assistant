@@ -46,6 +46,7 @@ import AppKit
             text.isAutomaticQuoteSubstitutionEnabled = false
             text.isAutomaticDashSubstitutionEnabled = false
             text.isAutomaticTextReplacementEnabled = false
+            text.inlinePredictionType = .no // One owner for the visible Tab offer.
             text.isAutomaticDataDetectionEnabled = false
             text.isAutomaticLinkDetectionEnabled = false
             text.isContinuousSpellCheckingEnabled = false
@@ -175,6 +176,18 @@ import AppKit
             if flags == [.command, .shift] { if history.canRedo { history.redo() }; return true }
         }
         return super.performKeyEquivalent(with: event)
+    }
+
+    func clearSuggestion() { editor?.discardSuggestion() }
+
+    func trackSuggestion(session: String, seq: Int) {
+        guard let editor, !ending, send != nil else { return }
+        editor.track(session: session, seq: seq, value: confirmed, selection: selection)
+    }
+
+    func suggest(_ message: [String: Any]) {
+        guard !ending, send != nil else { return }
+        editor?.suggest(message)
     }
 
     func retire() {
@@ -309,8 +322,169 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 }
 
+// Captured only when the bridge sends an apply. No ranges or text from a
+// reply are ever used to replace a selection or reconstruct the original.
+struct FormSuggestion {
+    let session: String
+    let seq: Int
+    let value: String
+    let start: Int
+
+    @MainActor static func insertAsOneEdit(_ text: String, into editor: NSTextView) {
+        guard !editor.hasMarkedText(), editor.selectedRanges.count == 1, editor.selectedRange().length == 0 else { return }
+        editor.breakUndoCoalescing()
+        editor.insertText(text, replacementRange: editor.selectedRange())
+        editor.breakUndoCoalescing()
+    }
+
+    func matches(_ text: String, selection: NSRange, focused: Bool, composing: Bool) -> Bool {
+        focused && !composing && selection == NSRange(location: start, length: 0)
+            && value.utf16.elementsEqual(text.utf16)
+    }
+
+    // Coordinates in a flipped TextKit view. If the next glyph would be
+    // covered, offer the complete phrase in a small strip beside the line.
+    static func placement(caret: NSRect, size: NSSize, inline: Bool, viewport: NSRect,
+                          host: NSRect) -> (box: NSRect, strip: Bool)? {
+        guard caret.height > 0, viewport.contains(NSPoint(x: caret.minX, y: caret.midY)) else { return nil }
+        let box = NSRect(x: ceil(caret.maxX) + 1, y: round(caret.midY - size.height / 2),
+                         width: size.width, height: size.height)
+        if inline && viewport.contains(box) && host.contains(box) { return (box, false) }
+        let width = size.width + 12, height = size.height + 6
+        let x = max(host.minX, min(box.minX, host.maxX - width))
+        for y in [ceil(caret.maxY) + 2, floor(caret.minY) - height - 2] {
+            let strip = NSRect(x: x, y: y, width: width, height: height)
+            if host.contains(strip) { return (strip, true) }
+        }
+        return nil
+    }
+
+    // nil means unrelated. An empty reply retracts just this edit's preview.
+    func reply(_ message: [String: Any], limit: Int) -> String? {
+        func integer(_ key: String) -> Int? {
+            guard let number = message[key] as? NSNumber,
+                  CFGetTypeID(number) != CFBooleanGetTypeID() else { return nil }
+            return number as? Int
+        }
+        guard message["session"] as? String == session, integer("seq") == seq,
+              integer("start") == start, let suffix = message["suffix"] as? String else { return nil }
+        // Match the shared completion policy. In particular, never insert
+        // line breaks, control characters, markup or invisible suffixes.
+        guard suffix.utf16.count <= min(64, limit - value.utf16.count),
+              suffix.unicodeScalars.allSatisfy({
+                  (0x3400...0x9fff).contains($0.value) || "，。；：！？、（）《》“”‘’…—".unicodeScalars.contains($0)
+              }) else { return "" }
+        return suffix
+    }
+}
+
+@MainActor private final class FormTail: NSView {
+    let text: NSAttributedString
+    let measured: NSSize
+    var strip = false
+    private(set) var painted = false
+    init(_ suffix: String, font: NSFont) {
+        text = NSAttributedString(string: suffix, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
+        measured = NSRect(origin: .zero, size: text.size()).integral.size
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError() }
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func draw(_ dirtyRect: NSRect) {
+        if strip {
+            let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
+            NSColor.textBackgroundColor.setFill()
+            path.fill()
+            NSColor.separatorColor.setStroke()
+            path.stroke()
+        }
+        text.draw(at: strip ? NSPoint(x: 6, y: 3) : .zero)
+        if dirtyRect.contains(bounds) { painted = true }
+    }
+}
+
 @available(macOS 14.0, *)
 @MainActor private final class FormTextView: NSTextView {
+    private var request: FormSuggestion?
+    private var tail: FormTail?
+    private var replaying = false
+
+    func track(session: String, seq: Int, value: String, selection: NSRange) {
+        discardSuggestion()
+        guard !replaying, !composing, selection.length == 0, selection.location > 0, selection.location <= value.utf16.count,
+              selectedRanges.count == 1, !history.isUndoing, !history.isRedoing else { return }
+        request = FormSuggestion(session: session, seq: seq, value: value, start: selection.location)
+    }
+
+    private func hideTail() {
+        guard let tail else { return }
+        self.tail = nil
+        tail.removeFromSuperview()
+        setAccessibilityHelp(nil)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        discardSuggestion()
+        super.viewWillMove(toWindow: newWindow)
+    }
+
+    @objc private func viewportChanged(_ note: Notification) {
+        if tail != nil { discardSuggestion() }
+    }
+
+    func discardSuggestion() {
+        request = nil
+        hideTail()
+    }
+
+    private var host: NSView? { (enclosingScrollView?.superview as? NativeFormControl)?.superview }
+
+    private func placement(_ candidate: FormTail) -> NSRect? {
+        guard let request, let host, let window, window.isKeyWindow, window.isVisible, window.attachedSheet == nil,
+              !isHiddenOrHasHiddenAncestor, isEditable, selectedRanges.count == 1,
+              request.matches(string, selection: selectedRange(), focused: window.firstResponder === self,
+                              composing: composing) else { return nil }
+        let caret = selectedRange()
+        var actual = caret
+        let screen = firstRect(forCharacterRange: caret, actualRange: &actual)
+        guard actual.location == caret.location else { return nil }
+        let rect = convert(window.convertFromScreen(screen), from: nil)
+        let text = request.value as NSString
+        let end = caret.location == text.length || text.character(at: caret.location) == 10
+        let size = candidate.measured
+        guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end,
+            viewport: visibleRect, host: convert(host.visibleRect, from: host)) else { return nil }
+        candidate.strip = result.strip
+        return convert(result.box, to: host)
+    }
+
+    func suggest(_ message: [String: Any]) {
+        guard let suffix = request?.reply(message, limit: cap) else { return }
+        // A withdrawal ends this sequence, including any offer still in flight.
+        guard !suffix.isEmpty else { discardSuggestion(); return }
+        hideTail()
+        guard let font else { return }
+        let candidate = FormTail(suffix, font: font)
+        guard let host, let box = placement(candidate) else { return }
+        candidate.frame = box
+        tail = candidate
+        host.addSubview(candidate, positioned: .above, relativeTo: nil)
+        setAccessibilityHelp("建议补全“" + suffix + "”。按 Tab 采纳，按 Esc 收起。")
+    }
+
+    private func visibleSuffix() -> String? {
+        guard let tail, tail.painted, tail.superview === host, !tail.isHiddenOrHasHiddenAncestor,
+              tail.visibleRect.contains(tail.bounds),
+              placement(tail) == tail.frame else { return nil }
+        return tail.text.string
+    }
+
+    @objc private func lostKey(_ note: Notification) {
+        if note.object as? NSWindow === window { discardSuggestion() }
+    }
+
     var multiline = false
     var cap = Int.max
     var report: ((String) -> Void)?
@@ -335,6 +509,16 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 
     func observeChanges() {
+        NotificationCenter.default.addObserver(self, selector: #selector(lostKey(_:)),
+                                               name: NSWindow.didResignKeyNotification, object: nil)
+        for view in [self as NSView, enclosingScrollView?.contentView].compactMap({ $0 }) {
+            NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged(_:)),
+                                                   name: NSView.frameDidChangeNotification, object: view)
+        }
+        if let clip = enclosingScrollView?.contentView {
+            NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged(_:)),
+                                                   name: NSView.boundsDidChangeNotification, object: clip)
+        }
         for name in [NSTextView.didChangeSelectionNotification, Notification.Name.NSUndoManagerDidUndoChange,
                      Notification.Name.NSUndoManagerDidRedoChange] {
             NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
@@ -343,7 +527,14 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 
     func retire() {
+        discardSuggestion()
         report = nil
+        NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
+        NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: self)
+        if let clip = enclosingScrollView?.contentView {
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: clip)
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: clip)
+        }
         NotificationCenter.default.removeObserver(self, name: NSTextView.didChangeSelectionNotification, object: self)
         NotificationCenter.default.removeObserver(self, name: .NSUndoManagerDidUndoChange, object: history)
         NotificationCenter.default.removeObserver(self, name: .NSUndoManagerDidRedoChange, object: history)
@@ -352,8 +543,14 @@ private func formNavigation(_ event: NSEvent) -> String? {
 
     @objc private func selectionChanged(_ notification: Notification) {
         if notification.object as? UndoManager === history {
+            discardSuggestion()
+            replaying = true
+            defer { replaying = false }
             report?("change")
             return
+        }
+        if let request, selectedRanges.count != 1 || selectedRange() != NSRange(location: request.start, length: 0) {
+            discardSuggestion()
         }
         guard !composing, !history.isUndoing, !history.isRedoing else { return }
         // Selection notifications also occur mid-edit. Only publish the settled pair.
@@ -361,6 +558,7 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 
     override func didChangeText() {
+        discardSuggestion()
         super.didChangeText()
         if !composing && !history.isUndoing && !history.isRedoing { report?("change") }
     }
@@ -380,6 +578,7 @@ private func formNavigation(_ event: NSEvent) -> String? {
     // Do not put provisional input into the undo stack. Keep the replaced text
     // so cancelling marked input over a selection cannot delete the selection.
     override func setMarkedText(_ value: Any, selectedRange selection: NSRange, replacementRange range: NSRange) {
+        discardSuggestion()
         guard !changing, let raw = (value as? NSAttributedString)?.string ?? value as? String else { return }
         if raw.isEmpty { unmarkText(); return }
         guard valid(selection, in: raw as NSString) else { return }
@@ -420,6 +619,7 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 
     override func insertText(_ value: Any, replacementRange range: NSRange) {
+        discardSuggestion()
         guard !changing, let raw = (value as? NSAttributedString)?.string ?? value as? String else { return }
         changing = true
         defer { changing = false; report?("change") }
@@ -448,9 +648,19 @@ private func formNavigation(_ event: NSEvent) -> String? {
 
     override func cancelOperation(_ sender: Any?) {
         if pending != nil { unmarkText() }
-        else if !composing { report?("cancel") }
+        else if !composing {
+            let visible = visibleSuffix() != nil
+            discardSuggestion()
+            if !visible { report?("cancel") }
+        }
     }
-    override func insertTab(_ sender: Any?) { if !composing { report?("next") } }
+    override func insertTab(_ sender: Any?) {
+        guard !composing else { return }
+        let suffix = visibleSuffix()
+        discardSuggestion()
+        guard let suffix else { report?("next"); return }
+        FormSuggestion.insertAsOneEdit(suffix, into: self)
+    }
     override func insertBacktab(_ sender: Any?) { if !composing { report?("previous") } }
     override func insertNewline(_ sender: Any?) {
         guard !composing else { return }
@@ -467,6 +677,7 @@ private func formNavigation(_ event: NSEvent) -> String? {
         return super.performKeyEquivalent(with: event)
     }
     override func resignFirstResponder() -> Bool {
+        discardSuggestion()
         guard report == nil || !composing else { return false }
         guard super.resignFirstResponder() else { return false }
         (enclosingScrollView?.superview as? NativeFormControl)?.didResign()

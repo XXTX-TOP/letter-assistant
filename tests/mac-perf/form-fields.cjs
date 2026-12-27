@@ -4,7 +4,7 @@ const fs=require('node:fs'),vm=require('node:vm'),assert=require('node:assert/st
 const source=fs.readFileSync('src/mac-form-fields.js','utf8');
 const {dateOK,levels}=require('../../src/letter.js');
 vm.runInNewContext(source,{});
-function fixture(){
+function fixture(withInline=false){
  const messages=[],events=[],frames=[],listeners={},later=[];
  function on(type,fn){(listeners[type]??=[]).push(fn)}
  function fire(type,target,attrs={}){
@@ -53,10 +53,22 @@ function fixture(){
  }
  const click=(el,props)=>{ctx.hit=el.group||el;return fire('click',el,props)};
  const tick=()=>{while(later.length)later.shift()();while(frames.length)frames.shift()()};
+ if(withInline){
+  Object.assign(ctx,{HTMLTextAreaElement:class{},window:{addEventListener:on},clearTimeout(){},clearInterval(){}});
+  document.body.classList={contains:()=>false};
+  // Deliberately deliver cancelled timers too. A stale callback must be harmless.
+  const controller=fs.readFileSync('src/inline-completion.js','utf8');
+  vm.runInNewContext(inline,ctx);
+  const count=listeners.input.length;
+  vm.runInNewContext(controller,ctx);
+  assert.equal(listeners.input.length,count);
+  ctx.modelCalls=0;
+  ctx.letterCompletion.registerProvider({enabled(){ctx.modelCalls++;return true},suggest(){ctx.modelCalls++}});
+ }
  vm.runInNewContext(source,ctx);vm.runInNewContext(source,ctx);
  const send=(m={})=>ctx.letterFormFields.apply({session:messages.findLast(x=>x.op==='open')?.session,
   action:'change',seq:1,value:'甲新乙',start:2,length:0,...m});
- return {ctx,events,element,fire,click,tick,messages,send,entry,project};
+ return {ctx,events,element,fire,click,tick(){tick();if(withInline)assert.equal(ctx.modelCalls,0)},messages,send,entry,project};
 }
 {
  const t=fixture(),el=t.element('body',undefined,{tagName:'TEXTAREA',type:'textarea',maxLength:50000});
@@ -239,5 +251,96 @@ for(const key of ['title','body','theme','period','issuer','attachments']){
   assert(t.send({value:'',action:'done',start:0}));
  }
  assert.deepEqual(tags.filter(x=>x.includes('name="level"')).map(x=>x.match(/value="([^"]+)"/)[1]),['普通','紧急','加急']);
+}
+// Real offline policies, no model, WebView, DOM overlay or real user input.
+const inline=['phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion',
+ 'completion-policy','inline-completion'].map(name=>fs.readFileSync('src/'+name+'.js','utf8')).join('\n');
+function native(id='body',attrs={}){
+ const t=fixture(true),{ctx}=t;
+ const other=id==='docBody';
+ if(other)ctx.projectUI={active:true,kind:'对外通知',stamp:5};
+ const el=t.element(id,'',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:0,selectionEnd:0,
+  ...(other?{form:t.project,dataset:{doc:'body'}}:{}),...attrs});
+ Object.setPrototypeOf(el,ctx.HTMLTextAreaElement.prototype);
+ ctx.document.activeElement=el;
+ t.click(el);
+ let seq=0;
+ const edit=(value,extra={})=>t.send({seq:++seq,value,start:value.length,...extra});
+ const hints=()=>t.messages.filter(m=>m.op==='suggest');
+ return {...t,el,edit,hints};
+}
+{
+ const t=native(),value='𠮷\n消',session=t.messages[0].session;
+ assert.equal(t.edit(value),true);
+ t.tick();
+ assert.equal(t.hints().length,1,'confirmed native Han needs a candidate without another keystroke');
+ assert.deepEqual({...t.hints()[0]},{op:'suggest',session,seq:1,start:4,suffix:'防'});
+ assert.equal(t.el.value,value);
+ assert.deepEqual(t.events.map(x=>x[0]),['beforeinput','input']);
+ assert.equal(t.ctx.revision,2);
+ assert(!t.send({seq:1,value:'故',start:1}));
+ assert(t.edit(value,{start:3}));t.tick();
+ assert.deepEqual({...t.hints().at(-1)},{op:'suggest',session,seq:2,start:3,suffix:''});
+ assert.equal(t.events.length,2);
+ assert(t.edit('施工单'));assert(t.edit('给排'));t.tick();
+ assert.deepEqual(t.hints().filter(x=>x.suffix).map(x=>x.suffix),['防','水']);
+ assert.equal(t.hints().at(-1).seq,4);
+ assert(t.edit('给排水',{action:'done'}));t.tick();
+ assert.equal(t.hints().at(-1).suffix,'');
+ assert.deepEqual(t.events.map(x=>x[0]),['beforeinput','input','beforeinput','input','beforeinput','input','beforeinput','input','change']);
+}
+{
+ const t=native('docBody');
+ assert(t.edit('感谢您的理解'));t.tick();
+ assert.equal(t.hints().at(-1)?.suffix,'与配合。');
+ assert.equal(t.ctx.projectUI.stamp,6);
+}
+for(const [text,start=text.length,length=0] of [['消防',1],['施工单位',3],['消，后文',1],['消\n后段',1],
+ ['消',0,1],['电话，消'],['联系人，消'],['账 号，消'],['验证码，消'],['邮箱，消'],['密钥，消'],['设备编号，消'],['收件人，消'],['给排A'],['施工'],['请联系施工'],['无匹配无匹配']]){
+ const t=native();assert(t.edit(text,{start,length}));t.tick();
+ assert(!t.hints().some(x=>x.suffix),text);
+}
+for(const cancel of [t=>t.fire('compositionstart',t.el),t=>t.fire('focusout',t.el),
+ t=>t.fire('blur',t.ctx.window),t=>t.ctx.letterIdentity=Symbol(),t=>t.ctx.projectUI.stamp++,
+ t=>t.ctx.previewSync.imePending=true,t=>t.el.marked=true,t=>t.ctx.styles=true,
+ t=>t.el.readOnly=true,t=>t.ctx.document.hidden=true,t=>t.ctx.letterFormFields.release(t.messages[0].session),
+ t=>t.el.setSelectionRange(0,0),t=>t.ctx.letterPeers={summary:()=>true}]){
+ const t=native();assert(t.edit('消'));cancel(t);t.tick();
+ assert(!t.hints().some(x=>x.suffix),'stale native suggestion');
+}
+for(const [id,attrs] of [['agent'],['subject'],['closing'],['body',{maxLength:1}]]){
+ const t=native(id,attrs);assert(t.edit('消'));t.tick();assert(!t.hints().some(x=>x.suffix));
+}
+{
+ const t=native();assert(t.edit('消'));t.tick();
+ assert(t.edit('电话，消'));t.tick();
+ assert.deepEqual(t.hints().map(x=>x.suffix),['防','']);
+ assert(t.edit('故'));t.tick();
+ assert.equal(t.hints().at(-1).suffix,'障');
+ t.fire('compositionstart',t.el);t.fire('compositionend',t.el,{data:''});t.tick();
+ assert.equal(t.hints().at(-1).suffix,'');
+ assert.equal(t.el.value,'故');
+}
+{
+ const t=native(),start=t.messages[0].session;
+ t.el.onInput=()=>t.fire('input',t.el,{inputType:'insertText'});
+ assert(t.edit('甲'.repeat(49000)+'\n故'));
+ t.tick();assert.deepEqual({...t.hints()[0]},{op:'suggest',session:start,seq:1,start:49002,suffix:'障'});
+ t.fire('focusout',t.el);assert.equal(t.hints().at(-1).suffix,'');
+ assert(t.edit('消'));t.fire('pagehide');t.click(t.el);
+ const next=t.messages.at(-1).session;assert.notEqual(start,next);
+ assert(t.send({value:'存',start:1}));t.tick();
+ assert.deepEqual(t.hints().filter(x=>x.suffix).map(x=>[x.session,x.seq,x.suffix]),[[start,1,'障'],[next,1,'在']]);
+}
+{
+ const t=native();
+ t.el.before=()=>{t.ctx.projectUI.stamp++};
+ assert(!t.edit('消'));t.tick();
+ assert.equal(t.hints().length,0);
+}
+{
+ const t=native();
+ t.ctx.webkit.messageHandlers.letterFormFields.postMessage=()=>{throw Error('host unavailable')};
+ assert(t.edit('消'));t.tick();assert.equal(t.el.value,'消');assert.equal(t.ctx.revision,2);
 }
 console.log('Mac inline form bridge synthetic checks passed');

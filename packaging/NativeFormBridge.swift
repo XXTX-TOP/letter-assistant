@@ -19,6 +19,9 @@ import WebKit
         let id: String
         let label: String
         var next = 0
+        var outstanding = 0
+        var acceptedSeq = 0
+        var recoveryChecked = false
         var accepted: String
         var latest: String
         var failed = false
@@ -87,8 +90,9 @@ import WebKit
     // A rejected write must never be redirected into the next draft. Recovery
     // stays local and requires an explicit choice before copying or discarding.
     private func recoverIfNeeded(_ edit: Edit) {
-        guard !edit.failed else { return }
         edit.failed = true
+        guard !edit.recoveryChecked else { return }
+        edit.recoveryChecked = true
         guard !edit.accepted.utf16.elementsEqual(edit.latest.utf16) else { return }
         recovery.append(edit)
         showRecovery()
@@ -138,6 +142,14 @@ import WebKit
               let view = message.webView, accepts(view), let data = message.body as? [String:Any],
               let session = data["session"] as? String, UUID(uuidString: session) != nil,
               let op = data["op"] as? String else { return }
+        // Suggestions carry no geometry. A stale or malformed reply must
+        // never pass through the frame rejection / field release path.
+        if op == "suggest" {
+            guard let edit = active, edit.id == session, !edit.failed, !marking,
+                  !changingMode, recovery.isEmpty else { return }
+            (overlay as? NativeFormControl)?.suggest(data)
+            return
+        }
         if op == "invalidate" {
             if active?.id == session && !marking { dismiss() }
             return
@@ -150,7 +162,10 @@ import WebKit
             return
         }
         if op == "move" {
-            if active?.id == session { overlay?.frame = box }
+            if active?.id == session, overlay?.frame != box {
+                (overlay as? NativeFormControl)?.clearSuggestion()
+                overlay?.frame = box
+            }
             return
         }
         guard op == "open", !marking, !changingMode, toggleItem?.state == .on, recovery.isEmpty, let label = data["label"] as? String,
@@ -175,23 +190,38 @@ import WebKit
 
     private func send(_ edit: Edit, _ action: String, _ value: String, _ range: NSRange) {
         guard active === edit, !edit.failed, let view = web, accepts(view) else { return }
+        let changed = !edit.latest.utf16.elementsEqual(value.utf16)
         edit.next += 1
+        let seq = edit.next
+        edit.outstanding += 1
         edit.latest = value
         let args: [String:Any] = ["session":edit.id, "seq":edit.next, "action":action, "value":value,
                                   "start":range.location, "length":range.length]
         if action != "change" { dismiss() }
+        else if #available(macOS 14, *) {
+            let field = overlay as? NativeFormControl
+            if changed { field?.trackSuggestion(session: edit.id, seq: edit.next) }
+            else { field?.clearSuggestion() }
+        }
         pending += 1
         view.callAsyncJavaScript("return window.letterFormFields.apply(edit)", arguments:["edit":args],
                                  in:nil, in:.page) { [weak self] result in
             guard let self else { return }
             self.pending -= 1
+            edit.outstanding -= 1
             if case .success(let answer) = result, answer as? Bool == true {
-                edit.accepted = value
-            } else {
+                if seq > edit.acceptedSeq {
+                    edit.acceptedSeq = seq
+                    edit.accepted = value
+                }
+            } else if !edit.failed {
+                edit.failed = true
                 if self.active === edit && !self.marking { self.dismiss() }
                 self.release(edit.id, in:view)
-                self.recoverIfNeeded(edit)
             }
+            // Undo can return to an earlier value. Compare only after this
+            // edit's replies settle. Page loss still recovers immediately.
+            if edit.failed && edit.outstanding == 0 { self.recoverIfNeeded(edit) }
         }
     }
 }
