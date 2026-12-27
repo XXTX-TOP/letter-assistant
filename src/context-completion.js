@@ -819,8 +819,6 @@ const letterContextCompletion=(()=>{
   const lastStatement=compact(value.replace(/[\r\n]+/gu,'。')).slice(0,clause? -clause.length:undefined)
     .split(/[。；！？]/u).filter(Boolean).at(-1)||'';
   const blocked=privateLine(lastStatement)||denied(lastStatement)||safety.test(lastStatement)||stop.test(lastStatement)||finished.test(lastStatement);
-  const safeHeading=blocked||privateLine(hint)||safety.test(hint)||denied(hint)||finished.test(hint)||
-   withdrawnHeading(hint)?'':hint;
   const recent=[];
   if(!title&&clause&&!blocked){
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[，。；！？：]/u).reverse()){
@@ -830,6 +828,8 @@ const letterContextCompletion=(()=>{
     if(recent.length===2)break;
    }
   }
+  const safeHeading=blocked||privateLine(hint)||safety.test(hint)||denied(hint)||finished.test(hint)||
+   withdrawnHeading(hint)?'':letterOfficeIntent.readerHeading(hint,clause,recent.at(-1)||'');
   const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
    letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
@@ -850,6 +850,7 @@ const letterContextCompletion=(()=>{
    }
    return ranked([...options,...endings],room);
   }
+  const shortNotice=/^关于.*(?:调整|变更|改期|延期|开放|停用|启用|停水|停电|放假|活动|会议|演练|培训|报名|征集|搬迁|检修)通$/u.test(line);
   if(title){
    if(!allowed.test(line)||letterTitleContinuation.finished(line))return null;
    // “关于 … 的通知” and a standalone “… 调整通知” have different
@@ -858,8 +859,7 @@ const letterContextCompletion=(()=>{
    if(notice.test(kind)&&/^关于.*[^的]通$/u.test(line)){
     // Explicit events allow the shorter title without 的. Do not guess
     // between 通道 and 通知 for a bare technical noun.
-    if(/^(?:通知|对外通知|会议通知|通告)$/u.test(kind)&&
-       /(?:调整|变更|改期|延期|开放|停用|启用|停水|停电|放假|活动|会议|演练|培训|报名|征集|搬迁|检修)通$/u.test(line))
+    if(/^(?:通知|对外通知|会议通知|通告)$/u.test(kind)&&shortNotice)
      return ranked(forms,room);
     return null;
    }
@@ -885,7 +885,8 @@ const letterContextCompletion=(()=>{
    if(kind.includes('报告'))return ranked(['报告'],room);
    return null;
   }
-  if(clause&&!allowed.test(clause))return null;
+  // A title-only connector must not turn into a body suggestion.
+  if(shortNotice||clause&&!allowed.test(clause))return null;
   // A new word can refer back to a term even if only the first Han is
   // committed. Stop at a private, closed, or negated statement.
   let reference;
@@ -914,6 +915,9 @@ const letterContextCompletion=(()=>{
    macNextObject.suggest({clause,history:recent,heading:safeHeading,kind,room}):[];
   if(officeTask?.owned){
    if(!officeTask.options.length)return null;
+   // A partially typed follow-up belongs to the preceding request, not
+   // to an isolated noun at the caret (e.g. 留存提交记录 vs 提交方式).
+   if(officeTask.followThrough)return ranked(officeTask.options,room);
    if(observed.length&&officeTask.options.some(option=>option.startsWith(observed[0].slice(0,2))))
     return ranked([...observed,...officeTask.options],room);
    const task=association();
@@ -929,7 +933,8 @@ const letterContextCompletion=(()=>{
   // Leave an equally specific list intact when it already contains the
   // requested object. An unspecific check must not displace a concrete task.
   if(observed.length&&!task.terms.includes(observed[0])&&!/^(?:现场复查|现场排查|设备检修)$/u.test(observed[0]))
-   return ranked(observed,room);
+   return ranked(observed.map(option=>kind.endsWith('报告')&&clause==='建议'&&option.length<room&&
+     /^(?:排查|检查|核实|安排|复核|复查|落实|更换|清理|维修)/u.test(option)?option+'。':option),room);
   if(terms?.length&&reference.specific){
    if(task.action&&!task.prefix&&!reference.document&&task.terms[0]?.startsWith(terms[0]))
     return ranked([...task.terms,...terms],room);
@@ -959,6 +964,10 @@ const letterContextCompletion=(()=>{
   // An explicit topic + verb row outranks a noun inferred from its
   // grammatical role. Only disable the untargeted chain fallback.
   const predicted=predict(!action&&!match&&!connected.length);
+  // When a standalone task matches a complete action exactly, preserve
+  // its sentence ending. A predicted noun alone does not end the line.
+  if(clause===line&&match&&predicted.length&&predicted[0].length<room&&match.slice(1,4).includes(clause+predicted[0]))
+   return ranked([predicted[0]+'。',...predicted.slice(1)],room);
   if(predicted.length)return extend(predicted,action?task.terms:[]);
   const followThrough=situation(value,safeHeading,kind,clause,match);
   if(followThrough.length)return ranked(followThrough,room);

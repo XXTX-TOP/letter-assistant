@@ -174,3 +174,27 @@ test('handoffs follow the actor, delivery channel and conditional request',()=>{
  }
  assert.deepEqual(failures,[]);
 });
+
+test('audience limits inherited finance topics without suppressing the new request',()=>{
+ const request=(heading,left)=>options({left,heading,kind:'通知'});
+ const expense='关于差旅报销的通知';
+ for(const who of ['各位业主','各位住户','广大居民','供应商','各位客户']){
+  for(const separator of ['，','：','。\n']){
+   const alternatives=request(expense,who+separator+'请核对');
+   assert.doesNotMatch(alternatives.join(' '),/差旅|报销|财务|发票|原始凭证/u);
+  }
+ }
+ assert.match(request(expense,'各位同事，请核对')[0],/报销/u);
+ assert.match(request(expense,'各位业主，财务部请核对')[0],/报销/u);
+ assert.match(request('关于物业费缴费的通知','各位住户，请核对')[0],/缴费|收费|计费/u);
+ assert.match(request('关于开票信息的通知','供应商，请核对')[0],/开票|发票/u);
+ assert.match(request('关于计划停水的通知','各位住户，请提前')[0],/储水/u);
+});
+
+test('a whole action can end a line without closing a partial word or exceeding space',()=>{
+ assert.equal(options(data('核查电梯','会议通知',4))[0],'运行情况');
+ assert.equal(options(data('核查电梯','会议通知',5))[0],'运行情况。');
+ assert.equal(options(data('关于地下车库消防通'))[0],'道');
+ assert.equal(options(data('现场发现管道渗漏，建议','工作报告',6))[0],'排查渗漏原因');
+ assert.equal(options(data('现场发现管道渗漏，建议','工作报告',7))[0],'排查渗漏原因。');
+});
