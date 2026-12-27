@@ -31,7 +31,7 @@ jobs:
           test "$(sw_vers -productVersion | cut -d. -f1)" -ge 26
           /usr/sbin/ioreg -n Root -d1 -a | /usr/bin/python3 -IBS -c '
           import os, plistlib, sys
-          sessions = plistlib.load(sys.stdin.buffer).get("IOConsoleUsers", [])
+          sessions = plistlib.loads(sys.stdin.buffer.read()).get("IOConsoleUsers", [])
           if not any(s.get("kCGSSessionUserIDKey") == os.getuid() and s.get("kCGSSessionOnConsoleKey")
                      and s.get("kCGSessionLoginDoneKey") and not s.get("CGSSessionScreenIsLocked") for s in sessions):
               raise SystemExit("An unlocked PR test desktop is required")'
