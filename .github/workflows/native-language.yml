@@ -32,6 +32,8 @@ jobs:
             arch: arm64
           - runner: macos-15-intel
             arch: x86_64
+    # Assign the run-specific label only after reviewing this PR's merge commit.
+    # The guest also checks the event, both parents and the merge SHA before checkout.
     runs-on: >-
       ${{ fromJSON(matrix.arch == 'x86_64' && '["macos-15-intel"]' ||
       (matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
@@ -45,7 +47,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 15
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -107,7 +111,7 @@ jobs:
           8d09dfa6b24b8af8069ccd393d7fab8338dd0fe9ca30b347cb2b98d4fff1414f 8001 lock.json native46.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py applanguage "$GITHUB_SHA"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
         with:
           persist-credentials: false
