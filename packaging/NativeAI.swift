@@ -910,7 +910,12 @@ struct LocalFunctionRequest: Sendable {
         let refusal = "不要(?!求)|请勿|禁止|不想|不希望|" +
             "(不必|不用|不需要|无需|别|勿|不)(再|现在|立刻|马上|帮我|帮忙|给我|替我|为我|进行|自动|直接)*" +
             "(检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|(?:调用|使用|启用|用)(?:本地|本机|任何)?(?:ai|模型|大模型))"
-        guard !forbidden.contains(where: compact.contains),
+        // The user can refuse a provider even without a verb, e.g. “无需模型”.
+        // A recommendation elsewhere in the command never overrides that refusal.
+        let modelTerm = compact.range(of: "模型|人工智能|智能助手|(?<![a-z])ai(?![a-z])|qwen|deepseek|kimi|千问|通义|元宝", options: .regularExpression) != nil
+        let denied = ["不","勿","别","无需","无须","禁止","禁用","停用","拒绝","关闭","避免"].contains(where: compact.contains)
+        guard !(modelTerm && denied),
+              !forbidden.contains(where: compact.contains),
               compact.range(of: refusal, options: .regularExpression) == nil
         else { return nil }
         let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
