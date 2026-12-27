@@ -409,6 +409,11 @@ struct FormOffer: Equatable {
         return prefix.isEmpty ? nil : prefix
     }
 
+    func clickedSuffix(at row: Int) -> String? {
+        guard expanded, alternatives.indices.contains(row) else { return nil }
+        return alternatives[row]
+    }
+
     func moving(down: Bool, option: Bool) -> FormOffer? {
         guard !alternatives.isEmpty else { return nil }
         var next = self
@@ -426,19 +431,45 @@ struct FormOffer: Equatable {
     var help: String {
         if expanded {
             let current = index.map { "第\($0 + 1)项，\(alternatives[$0])。" } ?? "尚未选择。"
-            return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，Esc 收起。"
+            return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，或直接点击候选，Esc 收起。"
         }
         let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
-        let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，按 Option 加下方向键展开。"
+        let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，点击标志或按 Option 加下方向键展开。"
         return hint + more + "按 Esc 收起。"
     }
 }
 
+// A press belongs to one rendered tail and one screen position. Once
+// the pointer leaves its target, returning to that target cannot re-arm it.
+struct FormTailPointer {
+    enum Target: Equatable { case expand, row(Int) }
+    private var pressed: Target?
+    private var origin = NSRect.zero
+
+    mutating func begin(_ target: Target?, screen: NSRect) {
+        pressed = target
+        origin = screen
+    }
+
+    mutating func drag(_ target: Target?, screen: NSRect) {
+        if target != pressed || origin != screen { pressed = nil }
+    }
+
+    mutating func end(_ target: Target?, screen: NSRect) -> Target? {
+        defer { pressed = nil }
+        return origin == screen && target == pressed ? pressed : nil
+    }
+}
+
+@available(macOS 14.0, *)
 @MainActor final class FormTail: NSView {
     let offer: FormOffer
     let measured: NSSize
     private let rows: [NSAttributedString]
     private let rowHeight: CGFloat
+    private let targets: [(FormTailPointer.Target, NSRect)]
+    private var pointer = FormTailPointer()
+    fileprivate weak var editor: FormTextView?
     var strip = false
     private(set) var painted = false
     override var isFlipped: Bool { true }
@@ -450,6 +481,7 @@ struct FormOffer: Equatable {
                 .font: small ? NSFont.systemFont(ofSize: 12, weight: .medium) : font, .foregroundColor: color])
         }
         let lines: [NSAttributedString]
+        var badgeWidth: CGFloat = 0
         if offer.expanded {
             let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
             lines = [instruction] + offer.alternatives.enumerated().map { i, value in
@@ -458,7 +490,10 @@ struct FormOffer: Equatable {
         } else {
             let hint = NSMutableAttributedString(attributedString: label(offer.prefix, .secondaryLabelColor))
             if !offer.alternatives.isEmpty {
-                hint.append(label("  ⌥↓  \(offer.alternatives.count) 项", .controlAccentColor, small: true))
+                let badge = label("⌥↓  \(offer.alternatives.count) 项", .controlAccentColor, small: true)
+                badgeWidth = badge.size().width
+                hint.append(label("  ", .controlAccentColor, small: true))
+                hint.append(badge)
             }
             lines = [hint]
         }
@@ -466,6 +501,19 @@ struct FormOffer: Equatable {
         let sizes = lines.map { $0.size() }
         let height = ceil(sizes.map(\.height).max() ?? 0) + (offer.expanded ? 6 : 0)
         rowHeight = height
+        // Use the same measurements as draw(_:). Exclude the common
+        // prefix, header, row gaps and padding after shorter choices.
+        if offer.expanded {
+            targets = sizes.enumerated().dropFirst().map { row, size in
+                let y = CGFloat(row) * height + floor((height - size.height) / 2)
+                return (.row(row - 1), NSRect(x: 0, y: y, width: size.width, height: size.height))
+            }
+        } else if badgeWidth > 0 {
+            targets = [(.expand, NSRect(x: sizes[0].width - badgeWidth, y: 0,
+                                        width: badgeWidth, height: height))]
+        } else {
+            targets = []
+        }
         measured = NSSize(width: ceil(sizes.map(\.width).max() ?? 0), height: height * CGFloat(lines.count))
         super.init(frame: .zero)
         setAccessibilityElement(false)
@@ -480,7 +528,68 @@ struct FormOffer: Equatable {
         return offer.moving(down: code == 125, option: modifiers == .option)
     }
 
-    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override var acceptsFirstResponder: Bool { false }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    func target(at point: NSPoint) -> FormTailPointer.Target? {
+        guard painted, bounds.contains(point) else { return nil }
+        let local = strip ? NSPoint(x: point.x - 6, y: point.y - 3) : point
+        return targets.first { $0.1.contains(local) }?.0
+    }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let superview, !isHiddenOrHasHiddenAncestor else { return nil }
+        let local = convert(point, from: superview)
+        guard visibleRect.contains(local), target(at: local) != nil else { return nil }
+        return self
+    }
+
+    override func resetCursorRects() {
+        for (_, box) in targets {
+            addCursorRect(strip ? box.offsetBy(dx: 6, dy: 3) : box, cursor: .pointingHand)
+        }
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        cancelPress()
+        if let window {
+            NotificationCenter.default.removeObserver(self, name: NSWindow.didMoveNotification, object: window)
+        }
+        super.viewWillMove(toWindow: newWindow)
+        if let newWindow {
+            NotificationCenter.default.addObserver(self, selector: #selector(windowMoved(_:)),
+                                                   name: NSWindow.didMoveNotification, object: newWindow)
+        }
+    }
+
+    @objc private func windowMoved(_ note: Notification) { cancelPress() }
+    private func cancelPress() { pointer = FormTailPointer() }
+
+    private func hit(_ event: NSEvent) -> (FormTailPointer.Target, NSRect)? {
+        guard let window, event.window === window, event.buttonNumber == 0,
+              event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
+              let editor, window.firstResponder === editor, !editor.composing,
+              let target = target(at: convert(event.locationInWindow, from: nil)) else { return nil }
+        return (target, window.convertToScreen(convert(bounds, to: nil)))
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        cancelPress()
+        guard event.clickCount == 1, let (target, box) = hit(event), editor?.isCurrent(self) == true else { return }
+        pointer.begin(target, screen: box)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let (target, box) = hit(event) else { cancelPress(); return }
+        pointer.drag(target, screen: box)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        guard let (target, box) = hit(event) else { cancelPress(); return }
+        guard let action = pointer.end(target, screen: box) else { return }
+        editor?.clicked(action, in: self)
+    }
+
     override func draw(_ dirtyRect: NSRect) {
         if strip {
             let path = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 5, yRadius: 5)
@@ -582,6 +691,7 @@ struct FormOffer: Equatable {
             return !offer.prefix.isEmpty && present(FormOffer(prefix: offer.prefix))
         }
         hideTail()
+        candidate.editor = self
         candidate.frame = box
         tail = candidate
         host.addSubview(candidate, positioned: .above, relativeTo: nil)
@@ -598,6 +708,25 @@ struct FormOffer: Equatable {
               tail.visibleRect.contains(tail.bounds),
               placement(tail) == tail.frame else { return nil }
         return tail.offer
+    }
+
+    fileprivate func isCurrent(_ candidate: FormTail) -> Bool {
+        tail === candidate && !composing && !history.isUndoing && !history.isRedoing &&
+            visibleOffer() != nil
+    }
+
+    fileprivate func clicked(_ action: FormTailPointer.Target, in candidate: FormTail) {
+        guard isCurrent(candidate) else { return }
+        let offer = candidate.offer
+        switch action {
+        case .expand:
+            guard !offer.expanded, let expanded = offer.moving(down: true, option: true) else { return }
+            _ = present(expanded)
+        case .row(let index):
+            guard let suffix = offer.clickedSuffix(at: index) else { return }
+            discardSuggestion()
+            FormSuggestion.insertAsOneEdit(suffix, into: self)
+        }
     }
 
     // Let the input context handle the physical keystroke first. Only

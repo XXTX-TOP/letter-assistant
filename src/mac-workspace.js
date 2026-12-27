@@ -62,7 +62,23 @@ const macWorkspace=(()=>{
  return (command,key)=>{
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;
   const reading=document.body.classList.contains('reading');
-  if(command==='pinned'||command==='template'||command==='file'&&!['save','export','saveWord','printPdf'].includes(key))viewOnly(false);
+  if(command==='pinned'||command==='template'){
+   // Check in the same turn as the switch. WebKit's native first responder
+   // alone cannot tell us about uncommitted DOM text or a pending final input.
+   if(reading||previewSync.imePending||previewSync.composing(document.activeElement)||filing.printing||
+      document.querySelector('dialog[open]')||
+      Array.from(document.querySelectorAll('[aria-modal=true]')).some(el=>el.getClientRects().length))return false;
+   if(command==='pinned'){
+    // Keep the existing group shortcuts, which can select a recent subtype.
+    const button=[...rail.querySelectorAll('button')].find(n=>n.textContent===key);
+    if(!button||button.disabled)return false;
+    button.click();
+    if(selected()!==key)return false;
+   }else if(!projectDocs.catalog.items.has(key)||projectUI.choose(key)!==true)return false;
+   viewOnly(false);previous='';update();
+   return true;
+  }
+  if(command==='file'&&!['save','export','saveWord','printPdf'].includes(key))viewOnly(false);
   if(command==='inspector'){
    inspecting=!!key;
    if(inspecting)personalFonts.catalog();
@@ -95,8 +111,6 @@ const macWorkspace=(()=>{
    else if(/^[A-F0-9]{6}$/.test(key))formatUI.command('color',key);
   }else if(command==='importFonts')$('fontFiles').click();
   else if(command==='theme'&&['light','system','dark'].includes(key))$('themeMenu').querySelector('[data-theme="'+key+'"]').click();
-  else if(command==='pinned'&&!reading)[...rail.querySelectorAll('button')].find(n=>n.textContent===key)?.click();
-  else if(command==='template'&&!reading&&projectDocs.catalog.items.has(key))projectUI.choose(key);
   else if(command==='file'&&controls.includes(key)&&!$(key).disabled){
    if((reading?['backDraft','importWord','saveWord','filingButton','wordLibrary']:['fresh','open','importWord','save','export','printPdf','filingButton','shelfButton','wordLibrary','peerButton']).includes(key))$(key).click();
   }

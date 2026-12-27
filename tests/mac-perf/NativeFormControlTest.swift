@@ -18,6 +18,7 @@ import AppKit
         checkSuggestionRules()
         checkMultipleOffers()
         checkFields()
+        checkPointer()
         checkChoiceControls()
     }
 
@@ -96,6 +97,39 @@ import AppKit
         print("PASS legacy, shared, ambiguous, malformed, withdrawal, explicit choice and wrap")
     }
 
+    static func checkPointer() {
+        var press = FormTailPointer()
+        let box = NSRect(x: 100, y: 60, width: 170, height: 68)
+        let moved = box.offsetBy(dx: 1, dy: 0)
+        let offer = FormOffer(prefix: "核", alternatives: ["核对。","核实。"])
+        precondition(offer.clickedSuffix(at: 0) == nil)
+        press.begin(.expand, screen: box)
+        precondition(press.end(.expand, screen: box) == .expand)
+        precondition(press.end(.expand, screen: box) == nil)
+        press.begin(.expand, screen: box)
+        press.drag(nil, screen: box)
+        precondition(press.end(.expand, screen: box) == nil)
+        let list = offer.moving(down: true, option: true)!.moving(down: false, option: false)!
+        precondition(list.insertion == "核实。" && list.clickedSuffix(at: 0) == "核对。")
+        precondition(list.clickedSuffix(at: -1) == nil && list.clickedSuffix(at: 2) == nil)
+        press.begin(.row(0), screen: box)
+        press.drag(.row(0), screen: box)
+        precondition(press.end(.row(0), screen: box) == .row(0))
+        precondition(press.end(.row(0), screen: box) == nil)
+        press.begin(.row(0), screen: box)
+        precondition(press.end(.row(1), screen: box) == nil)
+        press.begin(.row(0), screen: box)
+        press.drag(.row(1), screen: box)
+        press.drag(.row(0), screen: box)
+        precondition(press.end(.row(0), screen: box) == nil)
+        press.begin(.row(0), screen: box)
+        precondition(press.end(.row(0), screen: moved) == nil)
+        press.begin(.row(0), screen: box)
+        press.drag(.row(0), screen: moved)
+        precondition(press.end(.row(0), screen: box) == nil)
+        print("PASS pointer: expand, clicked row vs keyboard selection, single release, drag out/back, adjacent row, moved window")
+    }
+
     // Approved guest only. Paint the real NSView offscreen and use the actual
     // text system and UndoManager, without activating a window or an IME.
     @available(macOS 14.0, *)
@@ -127,6 +161,24 @@ import AppKit
         precondition(list.optionForArrow(126, flags: .shift) == nil)
         let chosen = paint(list.optionForArrow(126, flags: [])!)
         precondition(chosen.offer.insertion == "核实。" && chosen.offer.help.contains("核实。"))
+        let single = paint(FormOffer(prefix: "核对。"))
+        precondition(single.target(at: NSPoint(x: 9, y: single.bounds.midY)) == nil)
+        let shared = paint(FormOffer(prefix: "核", alternatives: ["核对。","核实。"]))
+        precondition(!shared.acceptsFirstResponder && !shared.mouseDownCanMoveWindow)
+        precondition(shared.target(at: NSPoint(x: 9, y: shared.bounds.midY)) == nil)
+        precondition(shared.target(at: NSPoint(x: shared.bounds.maxX - 12, y: shared.bounds.midY)) == .expand)
+        let height = chosen.measured.height / 3
+        let first = NSPoint(x: 10, y: 3 + 1.5 * height)
+        let second = NSPoint(x: 10, y: 3 + 2.5 * height)
+        precondition(chosen.target(at: first) == .row(0) && chosen.target(at: second) == .row(1))
+        precondition(chosen.target(at: NSPoint(x: 10, y: 3 + height / 2)) == nil)
+        precondition(chosen.target(at: NSPoint(x: 10, y: 3 + 2 * height)) == nil)
+        precondition(chosen.target(at: NSPoint(x: chosen.bounds.maxX - 10, y: first.y)) == nil)
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 550, height: 420))
+        chosen.setFrameOrigin(NSPoint(x: 15, y: 40))
+        host.addSubview(chosen)
+        precondition(chosen.hitTest(chosen.convert(first, to: host)) === chosen)
+        precondition(chosen.hitTest(chosen.convert(.zero as NSPoint, to: host)) == nil)
         for kind in ["text","multiline"] {
             var values: [String] = []
             let control = NativeFormControl(kind: kind, label: "示例", value: "请", limit: 4,
@@ -144,6 +196,16 @@ import AppKit
             field.undoManager!.redo()
             precondition(field.string == "请核实。" && values.last == "请核实。")
             control.retire()
+
+            let click = NativeFormControl(kind: kind, label: "示例", value: "请", limit: 4,
+                start: 1, length: 0) { _,_,_ in }!
+            let target = (click.subviews.first as! NSScrollView).documentView as! NSTextView
+            guard case .row(let row) = chosen.target(at: first) else { preconditionFailure("missing first choice") }
+            FormSuggestion.insertAsOneEdit(chosen.offer.clickedSuffix(at: row)!, into: target)
+            precondition(click.currentValue == "请核对。")
+            target.undoManager!.undo()
+            precondition(click.currentValue == "请" && !target.undoManager!.canUndo)
+            click.retire()
         }
         print("PASS AppKit candidate drawing, keyboard boundaries, single and multiline one-step undo")
     }

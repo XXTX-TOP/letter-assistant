@@ -42,7 +42,18 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         self.web = web
         self.window = window
         super.init()
-        sidebar.choose = { [weak self] action,value in self?.send(action,value) }
+        sidebar.choose = { [weak self] action, value, accepted in
+            // Native marked text and modal state are checked before the hop.
+            // The page checks DOM composition and switches in one JS turn.
+            guard let self, !self.reading, self.canPresentPalette, let web = self.web else { return }
+            web.callAsyncJavaScript("return macWorkspace(command,key) === true",
+                arguments:["command":action,"key":value], in:nil, in:.page) { result in
+                switch result {
+                case .failure: NSSound.beep()
+                case .success(let answer): if answer as? Bool == true { accepted() }
+                }
+            }
+        }
         sidebar.navigate = { [weak self] destination in
             guard let self, self.ready, !self.reading else { return }
             switch destination {
@@ -471,9 +482,25 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     private var pinned:[Row]=[], all:[Row]=[], rows:[Row]=[]
     private var kind="", pin=""
     private var expanded=false, reading=false
-    var choose:((String,String)->Void)?
+    // Clicking a template must not blur the editor before it can veto a
+    // switch. Keep ordinary keyboard traversal and the tools list unchanged.
+    private final class TemplateList: NSTableView {
+        var browsingTemplates = true
+        override var acceptsFirstResponder: Bool {
+            if browsingTemplates, NSApp.currentEvent?.type == .leftMouseDown,
+               let responder = window?.firstResponder,
+               responder is NSTextInputClient || responder is WKWebView { return false }
+            return super.acceptsFirstResponder
+        }
+        override func mouseDown(with event: NSEvent) {
+            if browsingTemplates, (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() == true { return }
+            super.mouseDown(with: event)
+        }
+    }
+    var choose:((String,String,@escaping @MainActor () -> Void)->Void)?
+    private var choice: UUID?
     let search=NSSearchField()
-    private let list=NSTableView()
+    private let list=TemplateList()
     private let more=NSButton()
     private let scroll=NSScrollView()
 
@@ -552,6 +579,7 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         refresh()
     }
     func reflect(kind:String,pin:String,reading:Bool) {
+        if reading { choice = nil }
         self.kind=kind
         self.pin=pin
         self.reading=reading
@@ -578,6 +606,7 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         }
         if showingTools { toolQuery=search.stringValue } else { templateQuery=search.stringValue }
         showingTools=next
+        list.browsingTemplates = !next
         search.stringValue=next ? toolQuery : templateQuery
         let hint=next ? "搜索常用功能" : "搜索模板"
         search.placeholderString=hint
@@ -594,6 +623,7 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         if showingTools { list.reloadData() }
     }
     private func refresh(){
+        choice = nil
         let q=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
         if q.isEmpty { rows = showingTools ? shortcuts : expanded ? all : pinned }
         else {
@@ -638,8 +668,23 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
             navigate?(destination)
             return
         }
-        choose?(row.action,row.title)
-        if !search.stringValue.isEmpty {search.stringValue="";expanded=false;refresh()}
+        // The table selects on mouse-down, before the editor decides. Only
+        // the published draft state may highlight a different document.
+        reflect(kind:kind,pin:pin,reading:reading)
+        choice = nil
+        guard (search.currentEditor() as? NSTextInputClient)?.hasMarkedText() != true else { return }
+        let ticket = UUID()
+        choice = ticket
+        choose?(row.action,row.title) { [weak self] in
+            guard let self, self.choice == ticket, !self.showingTools, !self.reading,
+                  (self.search.currentEditor() as? NSTextInputClient)?.hasMarkedText() != true else { return }
+            self.choice = nil
+            if !self.search.stringValue.isEmpty {
+                self.search.stringValue=""
+                self.expanded=false
+                self.refresh()
+            }
+        }
     }
     func numberOfRows(in tableView:NSTableView) -> Int {rows.count}
     func tableView(_ tableView:NSTableView, isGroupRow row:Int) -> Bool {rows[row].isGroup}

@@ -110,11 +110,12 @@ const letterCompletionPolicy=(()=>{
  const privatePattern=/姓名|人名|单位编号|单位代码|社会信用代码|证件编号|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
  const privateField=line=>privatePattern.test(line.replace(/[\s\u200b-\u200f\u2060]/gu,''));
  const restricted=/请勿|不得|禁止|严禁|不要|无需|无须|不必|不宜|不再|不需要|不予|取消|暂缓|未安排|不涉及|未计划|未要求|并非/u;
+ const restrictedLine=line=>restricted.test(line.replace(/[\s\u200b-\u200f\u2060]/gu,''));
  function shortWord(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120)return null;
   const head=shortStem(line);
   if(!head||!letterGeneralOfficeLexicon.allowsExtension(line)||
-     privateField(line)||restricted.test(line))return null;
+     privateField(line)||restrictedLine(line))return null;
   const before=line.slice(0,-head.length);
   if(before&&(!/[，。；：！？、 ]$/u.test(before)&&
      !/(?:请|联系|协调|督促|对接|通知|要求|组织|检查|核查|核实|排查|发现|现场|涉及|关于|设备|目前|仍然|仍|尚|存在|出现|更换|修复|安排)$/u.test(before)))return null;
@@ -184,14 +185,42 @@ const letterCompletionPolicy=(()=>{
   }
   return null;
  }
+ // Sentence-level gaps in engineering letters and notices. Only finish the
+ // typed noun. In particular, a sign does not imply that it is missing.
+ const workEnds=new Map([
+  ['风险隐','患'],['安全隐','患'],['隐患排','查'],['整改措','施'],
+  ['验收资','料'],['复查记','录'],['查验记','录'],['成品保','护'],
+  ['出行安','全'],['施工安','全'],['消防通','道'],['警示标','志识牌'],['移交清','单册']
+ ]);
+ // Consume the entire lead, including previous clauses. Unknown fragments
+ // (e.g. a name, date, negation or amount) must not enable a trailing hit.
+ const workLead=/施工单位|相关单位|移交单位|各单位|施工期间|园区|期间|项目|现场|配电房|电梯|工程|整改|施工|交付|验收|材料|设备|档案|公区|安全|风险|隐患|通行|作业|人员|各位业主|存在|较大|重大|一定|发现|进一步|及时|落实|完善|安排|组织|开展|排查|复查|检查|核实|核查|核对|跟进|督促|提供|补充|提交|移交|协助|配合|保障|注意|保持|留意|设置|做好|针对|关于|烦请|建议|经|请|为|各|的|[，。；：、]/gu;
  function resolveInline(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120||privateField(line))return null;
+  // A negative instruction may itself be a reviewed warning. Require a
+  // match covering the entire input, never an unrelated word at its tail.
+  if(restrictedLine(line)){
+   const warning=index().findMatch(kind,line);
+   if(line.length<4||warning?.matchedLength!==line.length)return null;
+   const exact=resolve(kind,line);
+   return exact?.source==='dictionary'&&exact.suffix===warning.suffix?exact:null;
+  }
+  // A bare instruction to inspect the site doesn't identify a task. Preserve
+  // existing topic ranking when the author has actually supplied context.
+  if(types[kind]==='letter'&&/^(?:请|烦请)?(?:协助)?(?:核实|核查|核对|检查|复核)现场工程$/u.test(line))return null;
+  const work=(types[kind]==='letter'||types[kind]==='notice')&&workEnds.get(line.slice(-3));
+  if(work&&line.slice(0,-3).replace(workLead,''))return null;
   const base=resolve(kind,line);
   if(base&&base.source!=='general')return base;
   // Do not assume the user wants a review, summary or plan after
   // typing a complete noun. A further typed character can disambiguate.
   if(base&&['复盘','总结','方案'].includes(base.suffix)&&preferredWords.some(w=>line.endsWith(w)))return null;
   const short=shortWord(kind,line)||finishReviewed(kind,line,base);
+  if(work&&!short&&(!base||(base.suffix.length>1&&work.includes(base.suffix[0])))){
+   if(!base&&!letterGeneralOfficeLexicon.allowsExtension(line))return null;
+   const alternatives=[...work],count=alternatives.length;
+   return generalResult({type:count===1?'unique':'choices',suffix:count===1?work:null,alternatives,count},'word');
+  }
   if(!base)return short||letterTail(kind,line);
   // Finish a known noun before suggesting a longer phrase containing it.
   if(short?.suffix&&base.suffix?.startsWith(short.suffix)&&base.suffix!==short.suffix){

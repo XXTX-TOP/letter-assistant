@@ -123,12 +123,14 @@ function withdraw(s,notify=true){
  if(s.request){clearTimeout(s.request.timer);s.request=null}
  if(notify&&s.offered)suggest(s,'');
 }
-function queueHint(s,changed,length){
+function queueHint(s,changed,length,atExistingBreak){
  const source=globalThis.letterCompletion,start=s.start,seq=s.seq;
  const body=s.key==='body'&&s.kind==='multiline';
  const title=s.key===(s.other?'title':'subject');
  if(!(body||title)||!source?.nativeOptions)return withdraw(s);
- if(!changed||length||!start||start!==s.value.length||start>=s.limit)return withdraw(s);
+ // Count later paragraphs against the limit without passing them to the resolver.
+ const room=s.limit-s.value.length;
+ if(!changed||length||!start||room<=0||(start!==s.value.length&&!(body&&atExistingBreak)))return withdraw(s);
  withdraw(s,false);
  const request=s.request={};
  request.timer=setTimeout(()=>{
@@ -137,10 +139,9 @@ function queueHint(s,changed,length){
   let hint=null;
   try{
    if(current(s)&&s.el.selectionStart===start&&s.el.selectionEnd===start){
-    // Read only the bounded final line. Do not truncate a long sensitive
-    // line into a seemingly unrelated short prefix.
-    const tail=s.value.slice(-121),prefix=tail.slice(tail.lastIndexOf('\n')+1);
-    if(body||prefix===s.value)hint=source.nativeOptions(s.el,prefix,s.limit-start);
+    // One extra unit distinguishes a 120-unit line from a truncated one.
+    const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+    if(prefix&&prefix.length<=120&&(body||prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
    }
   }catch{}
   if(active===s&&seq===s.seq&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives);
@@ -223,6 +224,10 @@ function apply(message){
     action==='cancel'&&value!==s.value)return false;
  if(!current(s)){invalidate();return false}
  const text=s.kind==='text'||s.kind==='multiline',changed=value!==s.value;
+ // A caret parked inside a bulk multiline replacement is not a line-end
+ // edit. Check for an existing LF at the same offset from the end, without
+ // slicing or comparing the rest of the draft.
+ const atExistingBreak=value[start]==='\n'&&s.value[s.value.length-(value.length-start)]==='\n';
  s.applying=true;
  try{
   if(changed){
@@ -248,7 +253,7 @@ function apply(message){
   s.seq=message.seq;s.start=start;
   if(action==='change'){
    schedule();
-   try{queueHint(s,changed,length)}catch{}
+   try{queueHint(s,changed,length,atExistingBreak)}catch{}
    return true;
   }
   finish(s);

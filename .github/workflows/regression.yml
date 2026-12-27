@@ -125,7 +125,8 @@ jobs:
           node tests/font-availability.cjs
           node tests/font-permissions.cjs
           node tests/short-completion.cjs
-          node --test --test-reporter=tap tests/mac-comp-09.cjs tests/mac-comp-09b.cjs tests/mac-comp-06b-ime.cjs tests/inline-right-overlap.cjs tests/inline-reviewed-continuation.cjs tests/mac-perf/form-fields.cjs tests/native-suggestion-options.cjs tests/domain-phrase-rank.cjs tests/native-choices-review.cjs
+          node --test --test-reporter=tap tests/mac-comp-09.cjs tests/mac-comp-09b.cjs tests/mac-comp-06b-ime.cjs tests/inline-right-overlap.cjs tests/inline-reviewed-continuation.cjs tests/mac-perf/form-fields.cjs tests/native-suggestion-options.cjs tests/domain-phrase-rank.cjs tests/native-choices-review.cjs tests/native-line-end.cjs tests/domain-work-phrases.cjs tests/mac-perf/workspace-template-ime.cjs
+          node tests/mac-completion-experience.cjs
           node tests/diagnostics.cjs
           node tests/repertoire.cjs
           node tests/project.cjs
