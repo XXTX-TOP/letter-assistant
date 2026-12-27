@@ -292,6 +292,17 @@ import AppKit
         let menu = paint(ranked.optionForArrow(125, flags: .option)!)
         precondition(ranked.offer.insertion == "核实。" && menu.offer.insertion == nil)
         precondition(menu.optionForArrow(126, flags: [])?.insertion == "反馈")
+        // Construct events only. No event posting, keyboard monitor or window.
+        func tab(repeating: Bool) -> NSEvent {
+            NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                windowNumber: 0, context: nil, characters: "\t", charactersIgnoringModifiers: "\t",
+                isARepeat: repeating, keyCode: 48)!
+        }
+        let held = tab(repeating: true), fresh = tab(repeating: false)
+        for offer in [ranked.offer, chosen.offer] {
+            precondition(offer.ignoresTabRepeat(held) && !offer.ignoresTabRepeat(fresh))
+        }
+        precondition(!menu.offer.ignoresTabRepeat(held) && !compact.offer.ignoresTabRepeat(held))
         let single = paint(FormOffer(prefix: "核对。"))
         precondition(single.target(at: NSPoint(x: 9, y: single.bounds.midY)) == nil)
         let shared = paint(FormOffer(prefix: "核", alternatives: ["核对。","核实。"]))

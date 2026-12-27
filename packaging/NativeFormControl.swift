@@ -430,6 +430,10 @@ struct FormOffer: Equatable {
         return prefix.isEmpty ? nil : prefix
     }
 
+    func ignoresTabRepeat(_ event: NSEvent) -> Bool {
+        insertion != nil && event.type == .keyDown && event.keyCode == 48 && event.isARepeat
+    }
+
     func clickedSuffix(at row: Int) -> String? {
         guard expanded, alternatives.indices.contains(row) else { return nil }
         return alternatives[row]
@@ -1123,9 +1127,13 @@ struct FormTailLayout {
     }
     override func insertTab(_ sender: Any?) {
         guard !composing else { return }
-        let suffix = visibleOffer()?.insertion
+        let offer = visibleOffer()
+        // A new completion can arrive while the original Tab is still held.
+        // Keep it visible until the user explicitly accepts it.
+        if let offer, let event = NSApp.currentEvent, offer.ignoresTabRepeat(event),
+           event.window === window { return }
         discardSuggestion()
-        guard let suffix else { report?("next"); return }
+        guard let suffix = offer?.insertion else { report?("next"); return }
         FormSuggestion.insertAsOneEdit(suffix, into: self)
     }
     override func insertBacktab(_ sender: Any?) { if !composing { report?("previous") } }
