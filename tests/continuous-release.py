@@ -21,7 +21,9 @@ OTHER = "c" * 40
 
 def simulated(folder):
     for name in gate.ASSETS["names"](V):
-        if name != gate.UPDATE:
+        if name == gate.UPDATE:
+            (folder / name).write_bytes((gate.ROOT / "packaging/legacy-updates-1.6.18.json").read_bytes())
+        elif name != gate.update_name(V):
             (folder / name).write_bytes(b"x" * 1000001 if name.endswith(".pkg") else name.encode())
     return dict(phase="assemble", run=200, attempt=1, version=V, branch=BRANCH, verifier=SHA,
                 inventory={"sha": SHA, "artifacts": build.inventory(folder, V)})
@@ -71,10 +73,20 @@ class Signing(unittest.TestCase):
                                   ("1.6.100", ["arm64"]), ("1.7.0", ["arm64"])):
             plan = dict(phase="assemble", version=version, verifier=SHA, run=200, attempt=1,
                         branch=client.version_sha(version, SHA), inventory=dict(sha=SHA, artifacts={
-                            k: {"size": 1000001, "sha256": "a" * 64} for k in gate.ASSETS["names"](version)
+                            k: ({"size": 494, "sha256": gate.ASSETS["LEGACY_SHA"]} if k == gate.UPDATE else
+                                {"size": 1000001, "sha256": "a" * 64})
+                            for k in gate.ASSETS["names"](version) if k != gate.update_name(version)
                         }))
             payload, _ = client.signature_input(plan, version, SHA, 200)
             self.assertEqual(sorted(gate.load(payload)["files"]), expected)
+            self.assertEqual(gate.load(payload)["schema"], 2 if len(expected)==1 else 1)
+            if len(expected)==1:
+                self.assertEqual(gate.load(payload)["minimumSystemVersion"], "26.0")
+                for bad_key in [gate.UPDATE, gate.update_name(version), f"LetterAssistant-{version}-macOS-arm64.pkg"]:
+                    invalid = copy.deepcopy(plan)
+                    invalid["inventory"]["artifacts"][bad_key] = {"sha256":"a"*64, "size":494}
+                    with self.assertRaises(ValueError):
+                        client.signature_input(invalid, version, SHA, 200)
             self.assertEqual(len(gate.ASSETS["names"](version)) + 1, 13 + 2 * len(expected))
             self.assertEqual("intel-installer" in gate.origin_bundles(version)["platforms"], len(expected) == 2)
             packages = plan["inventory"]["artifacts"]
@@ -106,7 +118,7 @@ class Draft(unittest.TestCase):
             files = Path(root) / "stable-files"
             files.mkdir()
             plan = simulated(files)
-            (files / gate.UPDATE).write_bytes(b"only-for-simulated-upload")
+            (files / gate.update_name(V)).write_bytes(b"only-for-simulated-upload")
             table = gate.ASSETS["checksums"](files, V)
             (files / gate.SUMS).write_bytes(table)
             report = files.parent / "stable-evidence.json"

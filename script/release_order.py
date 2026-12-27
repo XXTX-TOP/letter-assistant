@@ -63,16 +63,27 @@ def signature_input(plan, version, sha, run):
     files = {}
     # Keep this audited client independent of all files in the candidate tree.
     arches = ("arm64",) if tuple(map(int, version.split("."))) >= (1, 6, 19) else ("arm64", "x86_64")
+    modern = arches == ("arm64",)
+    if modern:
+        # This standalone verifier may not import or trust the candidate.
+        require(inv["artifacts"].get("LetterAssistant-Updates.json") == {
+            "size": 494, "sha256": "8eee77ba3808c6a4eb8f2f49ba9c26a52be153e5b9b4d75d924744171e247a21"},
+            "old client manifest must be exactly the public 1.6.18 artifact")
+        require("LetterAssistant-Mac26-Updates.json" not in inv["artifacts"], "unexpected unsigned update")
     expected = {f"LetterAssistant-{version}-macOS-{arch}{suffix}.pkg"
-                for arch in arches for suffix in ("", "-Setup")}
+                for arch in arches for suffix in (("-Setup",) if modern else ("", "-Setup"))}
     require({k for k in inv["artifacts"] if k.lower().endswith(".pkg")} == expected,
             "wrong Mac package set for this release")
     for arch in arches:
-        item = inv["artifacts"][f"LetterAssistant-{version}-macOS-{arch}.pkg"]
+        suffix = "-Setup.pkg" if modern else ".pkg"
+        item = inv["artifacts"][f"LetterAssistant-{version}-macOS-{arch}{suffix}"]
         require(type(item["size"]) is int and 1_000_000 <= item["size"] <= 100_000_000
                 and re.fullmatch("[0-9a-f]{64}", item["sha256"]), "invalid signing input")
         files[arch] = {"bytes": item["size"], "sha256": item["sha256"]}
-    payload = canonical({"app": APP, "schema": 1, "version": version, "files": files})
+    index = {"app": APP, "schema": 1, "version": version, "files": files}
+    if modern:
+        index.update(schema=2, minimumSystemVersion="26.0")
+    payload = canonical(index)
     # Domain-separated approval covers the other assets, reports and rollback point too.
     authorization = b"letter-assistant/stable-order/v1\n" + hashlib.sha256(canonical(plan)).digest()
     return payload, authorization

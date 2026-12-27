@@ -59,7 +59,7 @@ def compiler_inputs(arch):
     require_native(arch)
     sdk = output(["xcrun", "--sdk", "macosx", "--show-sdk-path"])
     swift = output(["xcrun", "--sdk", "macosx", "--find", "swiftc"])
-    common = ["-sdk", sdk, "-target", arch + "-apple-macos11.0", "-module-name", MODULE,
+    common = ["-sdk", sdk, "-target", arch + "-apple-macos26.0", "-module-name", MODULE,
               "-framework", "Cocoa", "-framework", "WebKit"]
     link_flags = [*common, "-lsqlite3"]
     compile_flags = ["-parse-as-library", "-O", *common, "-emit-object"]
@@ -115,7 +115,7 @@ def build(arch, destination, local_modules):
     if not cache_base:
         require_native(arch)
         # Preserve the ordinary one-shot compilation when caching is not requested.
-        run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos11.0",
+        run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos26.0",
              "-module-cache-path", str(local_modules), "-framework", "Cocoa", "-framework", "WebKit",
              *SOURCES, "-lsqlite3", "-o", str(destination)])
         check_executable(destination)

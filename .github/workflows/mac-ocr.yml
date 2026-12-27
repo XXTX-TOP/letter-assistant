@@ -61,7 +61,7 @@ jobs:
           TARGET_ARCH: arm64
         run: |
           set -euo pipefail
-          swiftc -parse-as-library -O -target "$TARGET_ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+          swiftc -parse-as-library -O -target "$TARGET_ARCH-apple-macos26.0" -D LETTER_TEST_FIXTURES \
             -module-cache-path "$RUNNER_TEMP/ocr-modules" -framework Cocoa -framework WebKit -framework Vision \
             packaging/Updates.swift packaging/NativeMedia.swift tests/NativeOCRTest.swift -o "$RUNNER_TEMP/NativeOCRChecks"
           "$RUNNER_TEMP/NativeOCRChecks"

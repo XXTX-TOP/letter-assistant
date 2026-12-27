@@ -45,12 +45,12 @@ jobs:
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
-          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -framework Cocoa -framework PDFKit packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$RUNNER_TEMP/pdf-review"
+          swiftc -parse-as-library -target "$ARCH-apple-macos26.0" -framework Cocoa -framework PDFKit packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$RUNNER_TEMP/pdf-review"
           "$RUNNER_TEMP/pdf-review"
       - uses: ./.github/actions/swift-build-cache
         with:
           arch: arm64
-      - name: Compile and link the complete application for macOS 11+
+      - name: Compile and link the complete application for macOS 26+
         env:
           ARCH: arm64
         run: |

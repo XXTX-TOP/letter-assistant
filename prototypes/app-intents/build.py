@@ -100,7 +100,7 @@ def generate_project(folder, root=ROOT, sources=SOURCES):
     frameworks = obj("PBXFrameworksBuildPhase", buildActionMask="2147483647", files=[], runOnlyForDeploymentPostprocessing="0")
     resources = obj("PBXResourcesBuildPhase", buildActionMask="2147483647", files=resource_builds, runOnlyForDeploymentPostprocessing="0")
     common = {
-        "ARCHS": "arm64", "SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "13.0", "SWIFT_VERSION": "5.0",
+        "ARCHS": "arm64", "SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "26.0", "SWIFT_VERSION": "5.0",
         "SWIFT_OPTIMIZATION_LEVEL": "-Onone", "CODE_SIGNING_ALLOWED": "NO",
         "CODE_SIGNING_REQUIRED": "NO", "ENABLE_APP_INTENTS_METADATA_EXTRACTION": "YES",
     }

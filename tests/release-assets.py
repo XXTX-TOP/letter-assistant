@@ -7,7 +7,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
-from release_assets import SUMS, checksums, mac_arches, names, sha, verify_release
+from release_assets import LEGACY_MANIFEST, MAC26_MANIFEST, SUMS, checksums, mac_arches, names, sha, verify_release
 import sign_updates
 
 def mac_files(version, guided):
@@ -98,23 +98,29 @@ def mac_contract(version, arches):
     # Check signing inputs without invoking the signer, loading any key or using real packages.
     assert mac_arches(version) == sign_updates.mac_arches(version) == arches
     prefix = f"LetterAssistant-{version}-macOS-"
-    packages = [prefix + arch + suffix for suffix in (".pkg", "-Setup.pkg") for arch in arches]
+    modern = arches == ("arm64",)
+    suffixes = ("-Setup.pkg",) if modern else (".pkg", "-Setup.pkg")
+    packages = [prefix + arch + suffix for suffix in suffixes for arch in arches]
+    assert (MAC26_MANIFEST in names(version)) == modern and LEGACY_MANIFEST in names(version)
     assert [name for name in names(version) if name.endswith(".pkg")] == packages
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         files = {}
         for i, arch in enumerate(arches):
             data = bytes([42+i]) * (1_000_000+i)
-            (folder/(prefix + arch + ".pkg")).write_bytes(data)
+            (folder/(prefix + arch + suffixes[0])).write_bytes(data)
             files[arch] = {"bytes":len(data), "sha256":hashlib.sha256(data).hexdigest()}
-        expected = json.dumps({"app":"com.xxtx.letter-assistant", "schema":1, "version":version,
-                               "files":files}, separators=(",", ":"), sort_keys=True).encode("ascii")
+        info = {"app":"com.xxtx.letter-assistant", "schema":1, "version":version, "files":files}
+        if modern:
+            info.update(schema=2, minimumSystemVersion="26.0")
+            (folder/(prefix + "arm64.pkg")).write_bytes(b"not the public package")
+        expected = json.dumps(info, separators=(",", ":"), sort_keys=True).encode("ascii")
         assert sign_updates.payload(version, folder) == expected
         if "x86_64" not in arches:
             (folder/(prefix + "x86_64.pkg")).write_bytes(b"stale")
             assert sign_updates.payload(version, folder) == expected
         for arch in arches:
-            component = folder/(prefix + arch + ".pkg")
+            component = folder/(prefix + arch + suffixes[0])
             data = component.read_bytes()
             component.unlink()
             reject(lambda: sign_updates.payload(version, folder), "missing component " + arch)
@@ -135,7 +141,14 @@ def windows_contract(version, legacy, count):
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for item in inventory:
-            (folder/item).write_bytes(item.encode("ascii"))
+            if item == LEGACY_MANIFEST and MAC26_MANIFEST in inventory:
+                (folder/item).write_bytes(b"incorrect 1.6.18 feed")
+            else:
+                (folder/item).write_bytes(item.encode("ascii"))
+        if MAC26_MANIFEST in inventory:
+            reject(lambda: checksums(folder, version), "legacy update bytes must be pinned")
+            (folder/LEGACY_MANIFEST).write_bytes((Path(__file__).resolve().parents[1]/
+                                                 "packaging"/"legacy-updates-1.6.18.json").read_bytes())
         body = checksums(folder, version)
         if legacy:
             assert hashlib.sha256(body).hexdigest() == pinned[version]
@@ -155,6 +168,14 @@ def windows_contract(version, legacy, count):
 
         good = [asset(n, (folder/n).read_bytes()) for n in inventory]
         remote(good, body)
+        if MAC26_MANIFEST in inventory:
+            bad = b"changed but rehashed old feed"
+            altered = [asset(gate_name, bad) if (gate_name := x["name"]) == LEGACY_MANIFEST else x for x in good]
+            new_body = body.replace(sha(folder/LEGACY_MANIFEST).encode(), hashlib.sha256(bad).hexdigest().encode())
+            reject(lambda: remote(altered, new_body), "replaced legacy Mac manifest")
+            raw = prefix + "macOS-arm64.pkg"
+            reject(lambda: remote(good+[asset(raw,bad)], body+(hashlib.sha256(bad).hexdigest()+"  "+raw+"\n").encode()),
+                   "flat component cannot be a public download")
         # Reject even coordinated changes to the Mac assets and the corresponding checksums.
         for suffix in (".pkg", "-Setup.pkg"):
             key = prefix + "macOS-x86_64" + suffix

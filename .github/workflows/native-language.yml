@@ -121,6 +121,6 @@ jobs:
           ARCH: arm64
         run: |
           set -euo pipefail
-          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+          swiftc -parse-as-library -target "$ARCH-apple-macos26.0" -D LETTER_TEST_FIXTURES \
             packaging/NativeLanguage.swift tests/NativeLanguageTest.swift -o "$RUNNER_TEMP/LanguageChecks"
           "$RUNNER_TEMP/LanguageChecks"
