@@ -57,7 +57,7 @@
 | 本机台账 | [规则](src/register.js)、[存档](src/filing.js)、[列表](src/register-ui.js) | 保存与发出分离，撤回、重复号、逾期、复查、销项、复发、失败重试。 |
 | Mac | [窗口](packaging/main.swift)、[原生工作区](packaging/MacWorkspace.swift)、[更新](packaging/Updates.swift) | 后续只验 Apple Silicon，1.6.18 及以前的双架构清单保留只读复核。预览版隔离、关闭时写入、签名、更新中断和回退。 |
 | Windows | [表单桥接](windows-native/model.js)、[引擎](windows-native/Engine.hpp)、[分页](windows-native/Layout.hpp)、[PDF](windows-native/Pdf.hpp)、[存档](windows-native/Data.hpp) | x86、x64、ARM64。草稿保存再开、中文输入、分页、PDF 字形和解包后 Word 对齐。 |
-| Office 技能 | [对话入口](skills/work-contact-letter/SKILL.md)、[云端打包](build_cloud.py) | 与桌面复用引擎，验证包内白名单、独立解压与空目录生成。平台账号安装另验。 |
+| Office 技能 | [对话入口](skills/work-contact-letter/SKILL.md)、[云端打包](build_cloud.py) | Dot 与桌面共用版本及引擎。[托管检查](tests/cloud.py)核对包名、插件清单和跟办脚本，再从解压目录验证出文及待办。平台账号安装另验。 |
 
 ## 桌面协作、备份与帮助
 
