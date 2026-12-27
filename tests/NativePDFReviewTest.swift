@@ -48,8 +48,10 @@ struct NativePDFReviewTest {
         var selected: URL? = url
         let reviewer = NativePDFReview(selectURL: { selected })
         let menu = NSMenu()
-        reviewer.installMenu(menu)
-        let command = try XCTUnwrap(menu.items.first?.submenu?.items.first)
+        let installed = reviewer.installMenu(menu)
+        let command = try XCTUnwrap(menu.items.first)
+        precondition(menu.items.count == 1 && command === installed && command.submenu == nil &&
+                     command.target === reviewer && command.title == "打开本地 PDF 复核…")
         let action = try XCTUnwrap(command.action)
         precondition(app.sendAction(action, to: command.target, from: command))
         reviewer.window?.contentView?.layoutSubtreeIfNeeded()

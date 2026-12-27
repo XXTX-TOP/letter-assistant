@@ -43,7 +43,17 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         self.window = window
         super.init()
         sidebar.choose = { [weak self] action,value in self?.send(action,value) }
+        sidebar.navigate = { [weak self] destination in
+            guard let self, self.ready, !self.reading else { return }
+            switch destination {
+            case .file(let key): self.performFile(key)
+            case .tool(let tool): self.openTool?(tool)
+            case .center: self.openReviewCenter?()
+            }
+        }
+        sidebar.fileEnabled = { [weak self] key in self?.enabled(key) == true }
         inspector.perform = { [weak self] action,value in self?.send(action,value) }
+        inspector.exportFile = { [weak self] key in self?.performFile(key) }
         let nav = NSSplitViewItem(sidebarWithViewController: sidebar)
         nav.minimumThickness = 195
         nav.maximumThickness = 310
@@ -94,6 +104,24 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     }
 
     var openReviewCenter: (() -> Void)?
+    var openTool: ((DocumentReviewCenter.Tool) -> Void)?
+
+    // Only dispatch an installed file command, with its original target.
+    // A document mode change during the async availability check cancels it.
+    private func performFile(_ key:String) {
+        guard enabled(key) else { NSSound.beep(); return }
+        withAvailableEditor { [weak self] in
+            guard let self, self.enabled(key), let item = self.paletteItems[key],
+                  item.menu === self.fileMenu, item.target === self,
+                  item.action == #selector(self.fileAction(_:)), item.isEnabled,
+                  !item.isHiddenOrHasHiddenAncestor,
+                  let index = self.fileMenu.items.firstIndex(where:{ $0 === item }) else {
+                NSSound.beep()
+                return
+            }
+            self.fileMenu.performActionForItem(at:index)
+        }
+    }
     private var paletteItems: [String:NSMenuItem] = [:]
     private var palette: WorkspacePalette?
     private var checkingPalette = false
@@ -106,7 +134,12 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
-        menuItem.action != #selector(showPalette) || canPresentPalette
+        switch menuItem.action {
+        case #selector(showPalette): return canPresentPalette
+        case #selector(searchTemplates), #selector(toggleTemplates):
+            return ready && !reading && (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true
+        default: return true
+        }
     }
 
     // Read only editor state. Never send a query, a title or a selector to the web view.
@@ -281,13 +314,16 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
             let item = bar.items.first{$0.itemIdentifier.rawValue == key}
             item?.isEnabled = enabled(key)
             item?.label = title
-            item?.toolTip = title+"  ⌘"+shortcut.uppercased()
+            let keyEquivalent = reading && key == "export" ? "s" : reading && key == "save" ? "" : shortcut
+            item?.toolTip = keyEquivalent.isEmpty ? title : title+"  ⌘"+keyEquivalent.uppercased()
             if key == "export" { item?.title = title }
             let entry = fileMenu.items.first{$0.identifier?.rawValue == key}
             entry?.title = title
             entry?.isEnabled = enabled(key)
-            entry?.keyEquivalent = key=="export" && reading ? "s" : key=="save" && reading ? "" : shortcut
+            entry?.keyEquivalent = keyEquivalent
         }
+        inspector.updateExport(word:enabled("export"),pdf:enabled("printPdf"),reading:reading)
+        sidebar.updateAvailability()
     }
     private func setAppearance(_ value:String) {
         guard appearance != value, Self.themes.contains(where:{$0.0 == value}) else { return }
@@ -359,16 +395,27 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         send("theme",key)
     }
     @objc private func togglePaper() { send("view","toggle") }
-    @objc private func toggleTemplates() {
-        guard !reading else {return}
-        split.toggleSidebar(nil)
+    private func openSidebar(search: Bool) {
+        guard !reading else { return }
+        withAvailableEditor { [weak self] in
+            guard let self, !self.reading, let window = self.window,
+                  (self.sidebar.search.currentEditor() as? NSTextInputClient)?.hasMarkedText() != true else { return }
+            let items = self.split.splitViewItems
+            if !search && !items[0].isCollapsed {
+                self.split.toggleSidebar(nil)
+                return
+            }
+            // Both side panels need more space than a narrow window provides.
+            // Close via the inspector command to update the toolbar and preview.
+            if window.frame.width < 1340 && !items[2].isCollapsed { self.displayInspector("") }
+            items[0].isCollapsed = false
+            guard search else { return }
+            self.sidebar.showTemplates()
+            if window.makeFirstResponder(self.sidebar.search) { self.sidebar.search.selectText(nil) }
+        }
     }
-    @objc private func searchTemplates() {
-        guard !reading else {return}
-        split.splitViewItems[0].isCollapsed=false
-        window?.makeFirstResponder(sidebar.search)
-        sidebar.search.selectText(nil)
-    }
+    @objc private func toggleTemplates() { openSidebar(search:false) }
+    @objc private func searchTemplates() { openSidebar(search:true) }
     private func send(_ action:String,_ value:String) {
         guard ready else {return}
         web?.callAsyncJavaScript("macWorkspace(command,key)", arguments:["command":action,"key":value], in:nil,in:.page) { result in
@@ -378,18 +425,49 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
 }
 
 
-/// Rows and search results come from the same template catalog as Windows.
+private enum SidebarDestination {
+    case file(String), tool(DocumentReviewCenter.Tool), center
+}
+
+/// The template catalog stays shared. Only the shortcuts are Mac-specific.
 @available(macOS 26, *)
 @MainActor
 private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTableViewDataSource, NSSearchFieldDelegate {
     private struct Row {
         let action:String, title:String, detail:String
+        var destination:SidebarDestination?
+        var symbol:String?
         var isGroup:Bool {action=="group"}
+        static func shortcut(_ title:String,_ detail:String,_ symbol:String,_ destination:SidebarDestination) -> Self {
+            Self(action:"shortcut",title:title,detail:detail,destination:destination,symbol:symbol)
+        }
     }
     private let icons = ["工作联系函":"envelope","会议纪要":"list.clipboard","约谈记录表":"person.2","会议通知":"calendar.badge.clock","项目请示":"square.and.pencil",
         "项目合同":"doc.text","对外通知":"megaphone","公告":"speaker.wave.2","温馨提示":"info.circle",
         "业主通知与提示":"person.2","整改通知书":"doc.badge.ellipsis","户内整改日报":"calendar","承接查验汇报":"checklist","集团整改汇报":"tablecells",
         "工程维改工作报告":"wrench.and.screwdriver","工程管理表单":"tablecells","工作报事单":"text.badge.plus","突发事件":"bolt"]
+    private let shortcuts:[Row] = [
+        Row(action:"group",title:"我的文稿",detail:""),
+        .shortcut("最近草稿","恢复或继续编辑","clock.arrow.circlepath",.file("shelfButton")),
+        .shortcut("我的模板","使用已存模板","doc.on.doc",.file("wordLibrary")),
+        .shortcut("发文台账","查看已归档文书","tray.full",.file("filingButton")),
+        Row(action:"group",title:"识别与写作",detail:""),
+        .shortcut("图片文字识别","从本机图片提取文字 OCR","text.viewfinder",.tool(.ocr)),
+        .shortcut("录音转文字","转写本机录音","waveform",.tool(.speech)),
+        .shortcut("文种推荐","选择合适的文种","list.bullet.rectangle",.tool(.kind)),
+        .shortcut("文字复核","输入或粘贴待检查的文字","text.magnifyingglass",.tool(.language)),
+        Row(action:"group",title:"阅读与附件",detail:""),
+        .shortcut("PDF 复核","打开本地 PDF","doc.richtext",.tool(.pdf)),
+        .shortcut("OFD 阅读","打开本地 OFD（实验版）","doc.text",.tool(.ofd)),
+        .shortcut("文件快览","预览本机文件","eye",.tool(.quicklook)),
+        .shortcut("浏览图片","查看图片缩略图","photo.on.rectangle",.tool(.attachments)),
+        .shortcut("文件完整性校验","核对本机文件","checkmark.shield",.tool(.integrity))
+    ]
+    private let sections=NSSegmentedControl(labels:["模板","常用"],trackingMode:.selectOne,target:nil,action:nil)
+    private var showingTools=false
+    private var templateQuery="", toolQuery=""
+    var navigate:((SidebarDestination)->Void)?
+    var fileEnabled:((String)->Bool)?
     private var pinned:[Row]=[], all:[Row]=[], rows:[Row]=[]
     private var kind="", pin=""
     private var expanded=false, reading=false
@@ -402,8 +480,12 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     override func loadView() {
         let container=NSView(frame:NSRect(x:0,y:0,width:240,height:760))
         view=container
-        let title=NSTextField(labelWithString:"模板库")
-        title.font = .systemFont(ofSize:16,weight:.semibold)
+        sections.identifier = .init("workspaceSections")
+        sections.selectedSegment = 0
+        sections.segmentDistribution = .fillEqually
+        sections.target=self
+        sections.action=#selector(changeSection)
+        sections.setAccessibilityLabel("侧栏分区")
         search.placeholderString="搜索模板"
         search.delegate=self
         search.target=self
@@ -435,15 +517,16 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         scroll.documentView=list
         scroll.hasVerticalScroller=true
         scroll.drawsBackground=false
-        for v in [title,search,scroll,more] as [NSView] {
+        for v in [sections,search,scroll,more] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints=false
             container.addSubview(v)
         }
         let guide=container.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
-            title.topAnchor.constraint(equalTo:guide.topAnchor,constant:8),
-            title.leadingAnchor.constraint(equalTo:guide.leadingAnchor,constant:16),
-            search.topAnchor.constraint(equalTo:title.bottomAnchor,constant:10),
+            sections.topAnchor.constraint(equalTo:guide.topAnchor,constant:8),
+            sections.leadingAnchor.constraint(equalTo:guide.leadingAnchor,constant:11),
+            sections.trailingAnchor.constraint(equalTo:guide.trailingAnchor,constant:-11),
+            search.topAnchor.constraint(equalTo:sections.bottomAnchor,constant:10),
             search.leadingAnchor.constraint(equalTo:guide.leadingAnchor,constant:11),
             search.trailingAnchor.constraint(equalTo:guide.trailingAnchor,constant:-11),
             scroll.topAnchor.constraint(equalTo:search.bottomAnchor,constant:8),
@@ -472,22 +555,54 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         self.kind=kind
         self.pin=pin
         self.reading=reading
+        sections.isEnabled = !reading
         search.isEnabled = !reading
         more.isEnabled = !reading
         list.isEnabled = !reading
+        guard !showingTools else {return}
         let index=rows.firstIndex{!$0.isGroup && ($0.action=="pinned" ? $0.title==pin : $0.title==kind)}
         if !reading,let i=index {
             if list.selectedRow != i { list.selectRowIndexes(IndexSet(integer:i),byExtendingSelection:false) }
         } else if list.selectedRow >= 0 { list.deselectAll(nil) }
     }
+    func showTemplates() {
+        sections.selectedSegment = 0
+        changeSection()
+    }
+    @objc private func changeSection() {
+        let next = sections.selectedSegment == 1
+        guard next != showingTools else { return }
+        if reading || (search.currentEditor() as? NSTextInputClient)?.hasMarkedText() == true {
+            sections.selectedSegment = showingTools ? 1 : 0
+            return
+        }
+        if showingTools { toolQuery=search.stringValue } else { templateQuery=search.stringValue }
+        showingTools=next
+        search.stringValue=next ? toolQuery : templateQuery
+        let hint=next ? "搜索常用功能" : "搜索模板"
+        search.placeholderString=hint
+        search.setAccessibilityLabel(hint)
+        list.setAccessibilityLabel(next ? "常用功能" : "文书模板")
+        more.image=NSImage(systemSymbolName:next ? "checklist" : "square.stack.3d.up",accessibilityDescription:nil)
+        refresh()
+    }
+    private func available(_ row:Row) -> Bool {
+        if case .file(let key)? = row.destination { return fileEnabled?(key) == true }
+        return true
+    }
+    func updateAvailability() {
+        if showingTools { list.reloadData() }
+    }
     private func refresh(){
         let q=search.stringValue.trimmingCharacters(in:.whitespacesAndNewlines)
-        if q.isEmpty {rows=expanded ? all : pinned}
+        if q.isEmpty { rows = showingTools ? shortcuts : expanded ? all : pinned }
         else {
-            rows=all.filter{!$0.isGroup && ($0.title+" "+$0.detail).localizedCaseInsensitiveContains(q)}
-            if rows.isEmpty {rows=[Row(action:"group",title:"没有匹配的模板",detail:"")]}
+            let source=showingTools ? shortcuts : all
+            rows=source.filter { !$0.isGroup && ($0.title+" "+$0.detail).localizedCaseInsensitiveContains(q) }
+            if rows.isEmpty { rows=[Row(action:"group",title:showingTools ? "没有匹配的功能" : "没有匹配的模板",detail:"")] }
         }
-        more.title = expanded || !q.isEmpty ? "常用模板" : "全部模板"
+        more.title = showingTools ? "文档审阅中心" : expanded || !q.isEmpty ? "常用模板" : "全部模板"
+        list.deselectAll(nil)
         list.reloadData()
         reflect(kind:kind,pin:pin,reading:reading)
         if !rows.isEmpty {list.scrollRowToVisible(0)}
@@ -495,11 +610,20 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     func controlTextDidChange(_ notification: Notification) {refresh()}
     @objc private func enter() {
         if NSEvent.pressedMouseButtons==0,NSApp.currentEvent?.type == .keyDown,
-           [36,76].contains(NSApp.currentEvent?.keyCode ?? 0),let i=rows.firstIndex(where:{!$0.isGroup}) {
+           [36,76].contains(NSApp.currentEvent?.keyCode ?? 0) {
+            guard !reading, (search.currentEditor() as? NSTextInputClient)?.hasMarkedText() != true else { return }
+            guard let i=rows.firstIndex(where:{ !$0.isGroup && available($0) }) else { NSSound.beep(); return }
+            if showingTools && i != rows.firstIndex(where:{ !$0.isGroup }) && list.selectedRow != i {
+                // A disabled top result must not silently launch another tool.
+                list.selectRowIndexes(IndexSet(integer:i), byExtendingSelection:false)
+                list.scrollRowToVisible(i)
+                return
+            }
             open(i)
         }else{refresh()}
     }
     @objc private func toggleAll(){
+        if showingTools { navigate?(.center);return }
         expanded = search.stringValue.isEmpty && !expanded
         search.stringValue=""
         refresh()
@@ -508,12 +632,18 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
     private func open(_ index:Int){
         guard !reading,rows.indices.contains(index),!rows[index].isGroup else {return}
         let row=rows[index]
+        if let destination=row.destination {
+            guard showingTools, available(row) else { return }
+            list.deselectAll(nil)
+            navigate?(destination)
+            return
+        }
         choose?(row.action,row.title)
         if !search.stringValue.isEmpty {search.stringValue="";expanded=false;refresh()}
     }
     func numberOfRows(in tableView:NSTableView) -> Int {rows.count}
     func tableView(_ tableView:NSTableView, isGroupRow row:Int) -> Bool {rows[row].isGroup}
-    func tableView(_ tableView:NSTableView, shouldSelectRow row:Int) -> Bool {!reading && !rows[row].isGroup}
+    func tableView(_ tableView:NSTableView, shouldSelectRow row:Int) -> Bool {!reading && !rows[row].isGroup && available(rows[row])}
     func tableView(_ tableView:NSTableView, heightOfRow row:Int) -> CGFloat {rows[row].isGroup ? 31 : 34}
     func tableView(_ tableView:NSTableView, viewFor tableColumn:NSTableColumn?, row:Int) -> NSView? {
         let value=rows[row],group=value.isGroup
@@ -544,7 +674,9 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
                 label.centerYAnchor.constraint(equalTo:cell.centerYAnchor)])
         }
         cell.textField?.stringValue=value.title
-        cell.imageView?.image=NSImage(systemSymbolName:icons[value.title] ?? "doc.text",accessibilityDescription:nil)
+        cell.textField?.textColor=group ? .secondaryLabelColor : available(value) ? .labelColor : .disabledControlTextColor
+        cell.imageView?.contentTintColor=available(value) ? .controlAccentColor : .disabledControlTextColor
+        cell.imageView?.image=NSImage(systemSymbolName:value.symbol ?? icons[value.title] ?? "doc.text",accessibilityDescription:nil)
         cell.toolTip=value.detail.isEmpty ? value.title : value.title+"\n"+value.detail
         return cell
     }
@@ -842,6 +974,26 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
         }
     }
 
+    func openFromSidebar(_ tool:Tool) {
+        guard request == nil, ready, tools[tool]?.available == true else { return }
+        let id = UUID()
+        request = id
+        check(id) { [weak self] _,_ in self?.perform(tool,id:id) }
+    }
+
+    private func perform(_ tool:Tool,id:UUID) {
+        check(id, tool:tool) { [weak self] _, _ in
+            guard let self else { return }
+            defer { if self.request == id { self.request = nil } }
+            guard let binding = self.tools[tool], binding.available, let menu = binding.menu else { return }
+            menu.update()
+            guard self.request == id, self.ready, binding.available,
+                  let index = menu.items.firstIndex(where:{ $0 === binding.item }) else { return }
+            self.request = nil
+            menu.performActionForItem(at:index)
+        }
+    }
+
     @objc func show() {
         guard request == nil, ready else { return }
         let id = UUID()
@@ -863,16 +1015,7 @@ final class DocumentReviewCenter: NSObject, NSMenuItemValidation {
                 // Keep this ticket reserved across dismissal and the asynchronous
                 // page check. A late reply cannot consume a newer sheet's choice.
                 DispatchQueue.main.async { [weak self] in
-                    self?.check(id, tool:tool) { [weak self] _, _ in
-                        guard let self else { return }
-                        defer { if self.request == id { self.request = nil } }
-                        guard let binding = self.tools[tool], binding.available, let menu = binding.menu else { return }
-                        menu.update()
-                        guard self.request == id, self.ready, binding.available,
-                              let index = menu.items.firstIndex(where:{ $0 === binding.item }) else { return }
-                        self.request = nil
-                        menu.performActionForItem(at:index)
-                    }
+                    self?.perform(tool,id:id)
                 }
             }
         }

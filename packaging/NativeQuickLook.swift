@@ -161,11 +161,8 @@ final class NativeQuickLook:NSObject,NSWindowDelegate {
     @discardableResult
     func add(to menu:NSMenu,owner:NSWindow)->NSMenuItem {
         self.owner=owner
-        let top=NSMenuItem()
-        let submenu=NSMenu(title:"快览")
-        let command=submenu.addItem(withTitle:"打开本机文件快览…",action:#selector(openPreview(_:)),keyEquivalent:"")
+        let command=menu.addItem(withTitle:"打开本机文件快览…",action:#selector(openPreview(_:)),keyEquivalent:"")
         command.target=self
-        top.submenu=submenu;menu.addItem(top)
         return command
     }
     @objc private func openPreview(_ sender:Any?) {

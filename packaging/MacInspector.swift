@@ -7,6 +7,9 @@ import AppKit
 @MainActor
 final class MacInspector: NSViewController {
     var perform: ((String,String)->Void)?
+    var exportFile: ((String)->Void)?
+    private let wordExport=NSButton(title:"导出 Word",target:nil,action:nil)
+    private let pdfExport=NSButton(title:"导出 PDF",target:nil,action:nil)
     private let format = NSStackView()
     private let document = NSStackView()
     private let heading = NSTextField(labelWithString:"格式")
@@ -118,6 +121,17 @@ final class MacInspector: NSViewController {
         button("导入本地字体…","importFonts",format)
         documentKind.font = .systemFont(ofSize:15,weight:.medium)
         add(documentKind,to:document);add(display,to:document)
+        let exports=NSStackView(views:[wordExport,pdfExport])
+        exports.orientation = .horizontal
+        exports.distribution = .fillEqually
+        exports.spacing = 6
+        for (button,key) in [(wordExport,"export"),(pdfExport,"printPdf")] {
+            button.identifier = .init(key)
+            button.target=self
+            button.action=#selector(exportDocument(_:))
+            button.bezelStyle = .automatic
+        }
+        add(exports,to:document)
         separator(document)
         add(label("显示比例"),to:document)
         zoom.target=self;zoom.action=#selector(magnification(_:))
@@ -139,6 +153,19 @@ final class MacInspector: NSViewController {
         button("版式与附件设置","options",editable)
         button("检查排版","review",editable)
         show("format")
+    }
+
+    func updateExport(word:Bool,pdf:Bool,reading:Bool) {
+        wordExport.title=reading ? "另存 Word" : "导出 Word"
+        wordExport.isEnabled=word
+        pdfExport.isEnabled=pdf
+        pdfExport.isHidden=reading
+    }
+
+    @objc private func exportDocument(_ sender:NSButton) {
+        guard sender.isEnabled, !sender.isHiddenOrHasHiddenAncestor else { return }
+        if sender === wordExport { exportFile?("export") }
+        if sender === pdfExport { exportFile?("printPdf") }
     }
 
     func show(_ key:String) {

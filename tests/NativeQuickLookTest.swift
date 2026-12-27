@@ -87,7 +87,7 @@ import Foundation
         let menu=NSMenu()
         let controller=NativeQuickLook(select:{_,done in done(selection)})
         let command=controller.add(to:menu,owner:owner)
-        precondition(command.title=="打开本机文件快览…" && menu.items.first?.submenu?.items.first===command)
+        precondition(command.title=="打开本机文件快览…" && menu.items.count==1 && menu.items.first===command && command.submenu==nil && command.target===controller)
         // Cancel is a normal user outcome, not a preview.
         precondition(NSApp.sendAction(command.action!,to:command.target,from:command))
         precondition(controller.presentedURL==nil)
