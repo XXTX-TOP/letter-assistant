@@ -75,6 +75,15 @@ for i in range(int(sys.argv[2])):
             title = ''.join(visible[2:recipient] if red else visible[:issue])
             assert title == ('示例项目服务中心' + ('' if red else '　　项目部') + '关于印发《示例管理办法》的通知')
             assert issue == (1 if red else recipient-1)
+            if not red:
+                # Keep both issuer and subject lines inside one Word title.
+                rows = [[]]
+                for node in paragraphs[0].iter():
+                    if node.tag == w+'br':
+                        rows.append([])
+                    elif node.tag == w+'t':
+                        rows[-1].append(node.text or '')
+                assert [''.join(row) for row in rows] == ['示例项目服务中心　　项目部', '关于印发《示例管理办法》的通知']
             assert paragraphs[issue].find(w+'pPr/'+w+'jc').get(w+'val') == 'center'
             assert paragraphs[issue].find(w+'pPr/'+w+'keepNext') is not None
             assert (paragraphs[issue].find('.//'+w+'pBdr') is not None) == red
