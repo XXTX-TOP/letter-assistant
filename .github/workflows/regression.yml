@@ -41,6 +41,8 @@ jobs:
           python3 -B build.py --daily --contract --forms
           python3 -B build.py --macos
           node tests/product-contact.cjs
+      - name: Check page breaks, notice reuse and bitmap lifetime with synthetic geometry
+        run: node tests/layout/prefix-probe.cjs
   word-pane:
     needs: product-contact
     if: ${{ always() && !cancelled() && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs['word-pane'] != 'false') }}

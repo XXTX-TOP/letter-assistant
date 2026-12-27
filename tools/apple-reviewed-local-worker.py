@@ -86,7 +86,7 @@ def main():
     expected={"doc-kind-core":"e75ae6510795e1b078f672bf5b857e907ce162ea6e3d5560612dd67b83ba1c58","ocr-core":"9bca5d58dd5d47feb912d2f1f9a1b1e08fab1cd1d8207e5bcebab6ac70da0342","pdf-core":"5e5b11ebfc8c320587194509e32abb3f769628c8c05eb886c1a4450c2befcd8c"}[profile]
     if hashlib.sha256((base/"Fixture.swift").read_bytes()).hexdigest()!=expected:fail("manifest","integrity")
     mark("PASS manifest")
-    common=["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos11.0","-module-cache-path",str(base/"modules")]
+    common=["/usr/bin/xcrun","swiftc","-parse-as-library","-target","arm64-apple-macos26.0","-module-cache-path",str(base/"modules")]
     if profile=="doc-kind-core":
         stage(base,"wire",["/usr/bin/python3","-I","-B","src/tests/doc-kind-model.py"],30,b"Core ML model wire 418 bytes, 76 reviewed weights and 8 synthetic scoring cases passed; native inference not executed here")
         stage(base,"model-generate",["/usr/bin/python3","-I","-B","src/packaging/doc_kind_model.py","DocKindModel.mlmodel"],30)

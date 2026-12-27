@@ -7,6 +7,10 @@ on:
       - 'packaging/mac_bundle_assets.py'
       - 'packaging/*.swift'
       - 'tests/NativeThumbnailsTest.swift'
+      - 'tests/UpdateTest.swift'
+      - 'tests/mac-update-transition.py'
+      - 'packaging/legacy-updates-1.6.18.json'
+      - 'packaging/mac-installer.py'
       - 'packaging/DocKindModel.json'
       - 'packaging/doc_kind_model.py'
       - 'tests/doc-kind-model.py'
@@ -115,6 +119,12 @@ jobs:
           bash tests/mac-installed-lifecycle.sh
       - name: Exercise native editor and document exports
         run: bash tests/native.sh
+      - name: Check the historical update feed and the macOS 26 Setup package
+        run: |
+          set -euo pipefail
+          python3 -IB tests/mac-update-transition.py
+          swiftc -parse-as-library -target arm64-apple-macos26.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
+          "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64-Setup.pkg
       - name: Preserve measured logs only
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -61,6 +61,6 @@ jobs:
         env:
           ARCH: arm64
         run: |
-          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
+          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos26.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
           test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
           "$RUNNER_TEMP/kimi-card-proof"

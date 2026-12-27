@@ -9,7 +9,7 @@ umask 077
 base=$(mktemp -d "${RUNNER_TEMP:?}/letter-proof-test.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
 mkdir "$base/home" "$base/tmp"
-swiftc -parse-as-library -target arm64-apple-macos11.0 \
+swiftc -parse-as-library -target arm64-apple-macos26.0 \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   -framework Cocoa -framework WebKit -framework PDFKit -framework Security \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/layout/SwiftProofTest.swift \

@@ -54,17 +54,95 @@ const northLayout=(()=>{
  }
  // Most Chinese paragraphs map code points to UTF-16 offsets directly.
  // Reuse one code path for the letter and all other template splitters.
+ let segmenter;
  function cursor(text){
+  // Only construct grapheme boundaries for text that can need them.
+  // Keep offsets in UTF-16, as used by the style ranges and editor.
+  if(/[\p{M}\u200d\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}\u{e0020}-\u{e007f}]/u.test(text)){
+   const offsets=new (text.length>65535?Uint32Array:Uint16Array)(text.length+1);
+   let count=0;
+   if(typeof Intl!=='undefined'&&typeof Intl.Segmenter==='function'){
+    segmenter??=new Intl.Segmenter(undefined,{granularity:'grapheme'});
+    for(const part of segmenter.segment(text))offsets[count++]=part.index;
+   }else{
+    // Older embedded engines: protect the common combinations above,
+    // without claiming the complete Unicode segmentation algorithm.
+    let at=0,join=false,flag=false;
+    for(const ch of text){
+     const regional=/[\u{1f1e6}-\u{1f1ff}]/u.test(ch);
+     const attached=/[\p{M}\u200d\u{1f3fb}-\u{1f3ff}\u{e0020}-\u{e007f}]/u.test(ch);
+     if(!at||(!attached&&!join&&!(regional&&flag)))offsets[count++]=at;
+     join=ch==='\u200d';flag=regional&&!flag;at+=ch.length;
+    }
+   }
+   offsets[count]=text.length;
+   return {count,at:i=>offsets[i]};
+  }
   if(!/[\ud800-\udbff][\udc00-\udfff]/.test(text))return {count:text.length,at:identity};
   const index=positions(text);
   return {count:index.length-1,at:i=>index[i]};
  }
  function identity(i){return i}
+ // Only strip ink from an existing generated run; keeping the element
+ // boundary matters for shaping. Never normalize a literal in the text.
+ function metricKey(markup){
+  return markup.includes('<span class="textMark')?
+   markup.replace(/(<span class="textMark(?: markedBold| markedPlain)?" style="[^"]*?)color:#[A-Fa-f0-9]{6};">/g,'$1">'):markup;
+ }
+ // One probe per page fragment. Reuse both formatted markup and measured
+ // height during the fit, widow and punctuation passes. Never share across
+ // offsets, font changes, pages, documents or preview/print switches.
+ function prefixProbe(format,measure){
+  const seen=new Map();
+  function at(n){
+   let row=seen.get(n);
+   if(!row){
+    const html=format(n);
+    row={html,height:measure(html)};
+    seen.set(n,row);
+   }
+   return row;
+  }
+  function fit(max,room){
+   let lo=0,hi=max;
+   while(lo<hi){
+    const mid=Math.ceil((lo+hi)/2);
+    if(at(mid).height<=room)lo=mid;else hi=mid-1;
+   }
+   return lo;
+  }
+  return {at,fit,seed:(n,html,height)=>seen.set(n,{html,height})};
+ }
+ // Cut only at scalar boundaries. Heights are CSS pixels, offsets UTF-16.
+ // Measure the continuation without the first-line indent or end spacing.
+ // Bound the extra work for very long paragraphs. A long suffix is left
+ // intact rather than building the rest of the document on every page.
+ function pageCut(text,pos,index,n,probe,line,tailHeight,withSignature=false,fullHeight=0){
+  const remaining=pos.count-index;
+  if(!n||!(line>0))return n;
+  const shorter=limit=>probe.fit(limit,probe.at(limit).height-line/2);
+  if(n===remaining&&withSignature){
+   const cut=shorter(n);
+   if(cut)n=cut;
+  }
+  // A known whole box with several lines left needs no suffix read.
+  if(n<remaining&&remaining-n<=256&&fullHeight-probe.at(n).height<2.5*line){
+   const start=pos.at(index+n);
+   if(tailHeight(start,start-pos.at(index))<=line+0.5){
+    const cut=shorter(n);
+    // Prefer a single continuation line to leaving only one line here.
+    if(cut&&probe.at(cut).height>=line*1.5)n=cut;
+   }
+  }
+  while(n>1&&n<remaining&&(/[，。！？、）】；：”’》」』]/.test(text[pos.at(index+n)])||
+    /[（【“‘《「『]/.test(text[pos.at(index+n-1)])))n--;
+  return n;
+ }
  // Count Unicode characters without allocating an array for every glyph.
  // The editor measures ranges in UTF-16, but displays one unit per scalar.
  function characters(s){
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
  }
- return Object.freeze({units,profiles,apply,page,title,positions,cursor,characters,rules});
+ return Object.freeze({units,profiles,apply,page,title,positions,cursor,metricKey,prefixProbe,pageCut,characters,rules});
 })();
 if(typeof module!=='undefined')module.exports=northLayout;

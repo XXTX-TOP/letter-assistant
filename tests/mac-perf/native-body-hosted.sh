@@ -18,7 +18,7 @@ out="$RUNNER_TEMP/native-body-proof"
 mkdir "$out"
 printf '%s\n' "$GITHUB_SHA" > "$out/source.sha"
 dir=$(mktemp -d "$RUNNER_TEMP/body-input.XXXXXXXX")
-swift=(xcrun swiftc -parse-as-library -O -target "$arch-apple-macos14.0" -D PREVIEW_TEXTKIT -D LETTER_TEST_FIXTURES)
+swift=(xcrun swiftc -parse-as-library -O -target "$arch-apple-macos26.0" -D PREVIEW_TEXTKIT -D LETTER_TEST_FIXTURES)
 if [[ "$mode" == window ]]; then
   "${swift[@]}" packaging/NativeBodyDelta.swift tests/mac-perf/NativeDeltaChecks.swift -o "$dir/delta"
   "$dir/delta"
@@ -62,7 +62,7 @@ assert all(sources.count(name) == 1 for name in added)
 arch = platform.machine()
 out = Path(sys.argv[1]) / 'main-preview'
 subprocess.run(['xcrun','swiftc','-parse-as-library','-Onone',
-                '-target',arch+'-apple-macos11.0','-framework','Cocoa','-framework','WebKit',
+                '-target',arch+'-apple-macos26.0','-framework','Cocoa','-framework','WebKit',
                 *sources,'-lsqlite3','-o',str(out)],check=True)
 if subprocess.check_output(['lipo','-archs',str(out)],text=True).strip()!=arch:
     raise SystemExit('wrong native app architecture')

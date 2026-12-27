@@ -8,6 +8,10 @@ if [[ "$(/usr/bin/uname -s)" != Darwin || "$(/usr/bin/uname -m)" != arm64 ]]; th
   echo 'Mac builds require native Apple Silicon (arm64), without Rosetta.' >&2
   exit 2
 fi
+if [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
+  echo 'The Mac app requires macOS 26 or newer.' >&2
+  exit 2
+fi
 readonly arch=arm64
 cd "$(dirname "$0")/.."
 python3 build.py --macos
@@ -60,7 +64,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-<key>LSMinimumSystemVersion</key><string>11.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -81,12 +85,15 @@ plutil -lint "$app/Contents/Info.plist"
 # Check both the native binary and the metadata before signing.
 test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
 executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
-xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/$executable")
+grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
+grep -Eq 'minos[[:space:]]+26[.]0([.]0)?[[:space:]]*$' <<< "$metadata"
+test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
 python3 -IBS packaging/mac_bundle_assets.py finish-signature "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
-# Keep the signed-update component flat for clients that read Payload directly.
+# Build the flat component for comparison only. Publish its guarded Setup wrapper.
 component="dist/LetterAssistant-$version-macOS-$arch.pkg"
 pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "$component"
 python3 packaging/mac-installer.py "$component"

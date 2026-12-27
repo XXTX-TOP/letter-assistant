@@ -24,6 +24,7 @@ on:
       - 'packaging/*.swift'
       - 'packaging/swift_build.py'
       - 'tests/mac-build-inputs.py'
+      - 'tests/mac-installer-boundaries.py'
       - 'packaging/mac_bundle_assets.py'
       - 'tests/native.sh'
       - 'build.py'
@@ -41,6 +42,7 @@ on:
       - 'packaging/main.swift'
       - 'packaging/swift_build.py'
       - 'tests/mac-build-inputs.py'
+      - 'tests/mac-installer-boundaries.py'
       - 'packaging/mac_bundle_assets.py'
       - 'tests/native.sh'
       - 'tests/desktop.sh'
@@ -76,7 +78,9 @@ jobs:
         with:
           persist-credentials: false
       - name: Check combined Mac source lists, link flags and bridge cleanup without Swift
-        run: python3 -B tests/mac-build-inputs.py
+        run: |
+          python3 -B tests/mac-build-inputs.py
+          python3 -B tests/mac-installer-boundaries.py
       - name: Reject stale review choices, withdrawn consent and private diagnostic fields
         run: |
           node tests/mac-perf/form-fields.cjs

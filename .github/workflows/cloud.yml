@@ -182,7 +182,7 @@ jobs:
                   raw = get("assets/" + str(a["id"]), True)
                   if len(raw) != a["size"] or "sha256:" + hashlib.sha256(raw).hexdigest() != a["digest"]:
                       raise ValueError("Downloaded draft asset differs")
-                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json"):
+                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json", "LetterAssistant-Mac26-Updates.json"):
                       if len(raw) > 16384:
                           raise ValueError("Oversized release metadata")
                       extra[a["name"]] = base64.b64encode(raw).decode()

@@ -10,6 +10,13 @@ ROOT = Path(__file__).resolve().parents[1]
 SUMS = "SHA256SUMS.txt"
 LAST_LEGACY_WINDOWS = (1, 6, 11)
 FIRST_ARM_ONLY_MAC = (1, 6, 19)
+LEGACY_MANIFEST = "LetterAssistant-Updates.json"
+LEGACY_SHA = "8eee77ba3808c6a4eb8f2f49ba9c26a52be153e5b9b4d75d924744171e247a21"
+MAC26_MANIFEST = "LetterAssistant-Mac26-Updates.json"
+
+
+def update_name(version):
+    return MAC26_MANIFEST if mac_arches(version) == ("arm64",) else LEGACY_MANIFEST
 
 
 def mac_arches(version):
@@ -23,7 +30,10 @@ def mac_arches(version):
 def names(version):
     arches = mac_arches(version)
     parts = tuple(map(int, version.split(".")))
-    packages = [f"macOS-{arch}.pkg" for arch in arches]
+    # Never expose a flat component to Finder: it has no Distribution
+    # volume check. The verified component remains inside Setup.pkg.
+    modern = parts >= FIRST_ARM_ONLY_MAC
+    packages = [] if modern else [f"macOS-{arch}.pkg" for arch in arches]
     packages.extend(["Win10-11-ARM64.msi", "Win10-11-Setup.exe"])
     # Keep published checksum files byte-for-byte reproducible, including order.
     if parts <= LAST_LEGACY_WINDOWS:
@@ -33,10 +43,11 @@ def names(version):
         "Native-Windows-x64-Setup.exe", "Native-Windows-arm64-Setup.exe", "Assessment.html",
     ])
     if parts >= (1, 6, 10):
-        # Only the flat components are signed-update inputs, never the Finder UI.
+        # Pre-26 clients consumed the flat package. New clients verify Setup itself.
         packages.append("LayoutLab.zip")
         packages.extend(f"macOS-{arch}-Setup.pkg" for arch in arches)
-    return [f"LetterAssistant-{version}-{s}" for s in packages] + ["LetterAssistant-Updates.json", "LICENSE.txt"]
+    updates = [LEGACY_MANIFEST, MAC26_MANIFEST] if modern else [LEGACY_MANIFEST]
+    return [f"LetterAssistant-{version}-{s}" for s in packages] + updates + ["LICENSE.txt"]
 
 
 def sha(path):
@@ -50,6 +61,8 @@ def sha(path):
 
 
 def checksums(folder, version):
+    if update_name(version) == MAC26_MANIFEST and sha(folder / LEGACY_MANIFEST) != LEGACY_SHA:
+        raise ValueError("旧版更新入口必须保持 1.6.18 原始签名清单")
     return "".join(f"{sha(folder / name)}  {name}\n" for name in names(version)).encode("ascii")
 
 
@@ -63,6 +76,8 @@ def verify_release(release, manifest, version):
         digest, sep, name = line.partition("  ")
         if not sep or name not in allowed or name in expected or not re.fullmatch("[0-9a-f]{64}", digest):
             raise ValueError("校验表包含未知文件、重复项或无效摘要")
+        if name == LEGACY_MANIFEST and MAC26_MANIFEST in allowed and digest != LEGACY_SHA:
+            raise ValueError("旧版更新清单与 1.6.18 签名原件不符")
         expected[name] = digest
     if expected.keys() != allowed:
         raise ValueError("校验表缺少正式文件")

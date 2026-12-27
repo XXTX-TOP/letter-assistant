@@ -145,7 +145,7 @@ def isolated_app(app, temp, arch, env):
     main = temp / "main.swift"
     main.write_text(probe_source(), encoding="utf-8")
     sources = production_sources()
-    command(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos11.0",
+    command(["/usr/bin/xcrun", "swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos26.0",
              "-D", "LETTER_TEST_FIXTURES", "-module-cache-path", temp / "swift-cache",
              "-framework", "Cocoa", "-framework", "WebKit", "-framework", "CoreText", "-framework", "PDFKit", "-lsqlite3",
              main, *sources[1:], "-o", binary], env, temp, 240)

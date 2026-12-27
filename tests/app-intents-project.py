@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "PBXNativeTarget" in source and "com.apple.product-type.application" in source
     assert 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LETTER_APP_INTENTS_PREVIEW";' in source
     assert "com.xxtx.letter-assistant.intents-preview" in source
-    assert 'MACOSX_DEPLOYMENT_TARGET = "13.0"' in source
+    assert 'MACOSX_DEPLOYMENT_TARGET = "26.0"' in source
     assert 'ENABLE_APP_INTENTS_METADATA_EXTRACTION = "YES";' in source
     assert "-parse-as-library" in source
     expected = tuple(runpy.run_path(str(root / 'packaging/swift_build.py'))['SOURCES']) + ('packaging/NativeIntents.swift',)
