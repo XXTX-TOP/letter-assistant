@@ -54,14 +54,20 @@ def canonical(data):
 
 
 def signature_input(plan, version, sha, run):
-    """Never sign arbitrary bytes from an archive. Reconstruct the two permitted messages."""
+    """Never sign arbitrary bytes from an archive. Reconstruct the update manifest and the order approval."""
     version_sha(version, sha)
     inv = plan["inventory"]
     require(plan["phase"] == "assemble" and plan["version"] == version and
             inv["sha"] == plan["verifier"] == sha and plan["run"] == run and plan["attempt"] == 1
             and plan["branch"] == version_sha(version, sha), "unexpected signing request")
     files = {}
-    for arch in ("arm64", "x86_64"):
+    # Keep this audited client independent of all files in the candidate tree.
+    arches = ("arm64",) if tuple(map(int, version.split("."))) >= (1, 6, 19) else ("arm64", "x86_64")
+    expected = {f"LetterAssistant-{version}-macOS-{arch}{suffix}.pkg"
+                for arch in arches for suffix in ("", "-Setup")}
+    require({k for k in inv["artifacts"] if k.lower().endswith(".pkg")} == expected,
+            "wrong Mac package set for this release")
+    for arch in arches:
         item = inv["artifacts"][f"LetterAssistant-{version}-macOS-{arch}.pkg"]
         require(type(item["size"]) is int and 1_000_000 <= item["size"] <= 100_000_000
                 and re.fullmatch("[0-9a-f]{64}", item["sha256"]), "invalid signing input")

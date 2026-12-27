@@ -1,15 +1,18 @@
 #!/bin/bash
 set -euo pipefail
+if [[ $# -gt 1 || "${1-arm64}" != arm64 ]]; then
+  echo 'Usage: bash packaging/macos.sh [arm64]' >&2
+  exit 2
+fi
+if [[ "$(/usr/bin/uname -s)" != Darwin || "$(/usr/bin/uname -m)" != arm64 ]]; then
+  echo 'Mac builds require native Apple Silicon (arm64), without Rosetta.' >&2
+  exit 2
+fi
+readonly arch=arm64
 cd "$(dirname "$0")/.."
 python3 build.py --macos
 python3 packaging/ofd/build.py
 version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
-case "${1:-both}" in
-  both) targets=(arm64 x86_64) ;;
-  x86_64|arm64) targets=("$1") ;;
-  *) echo "Usage: bash packaging/macos.sh [arm64|x86_64|both]" >&2; exit 2 ;;
-esac
-for arch in "${targets[@]}"; do
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 # A preview runs in place. Give the helper a physical path even if TMPDIR
 # uses /var or /tmp, both aliases on a standard macOS installation.
@@ -83,7 +86,3 @@ component="dist/LetterAssistant-$version-macOS-$arch.pkg"
 pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "$component"
 python3 packaging/mac-installer.py "$component"
 echo "$app"
-done
-if [[ ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then
-  python3 packaging/sign_updates.py
-fi

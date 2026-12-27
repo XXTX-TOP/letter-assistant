@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 ROOT = Path(__file__).resolve().parents[1]
-HOSTED = re.compile(r'(?<![A-Za-z0-9_])macos-(?:latest|\d+)(?!-intel(?:\b|$))(?=[^A-Za-z0-9]|$)', re.I)
+HOSTED = re.compile(r'(?<![A-Za-z0-9_])(?:macos-(?:latest|\d+|intel|x64|x86_64)|mac-x64|darwin-amd64)(?=[^A-Za-z0-9]|$)', re.I)
 DYNAMIC = re.compile(
     r"""runs-on:\s*\$\{\{\s*inputs\.[\w-]+\s*}}|format\(\s*['"]macos-\{|macos-\$\{\{""",
     re.I,
@@ -17,7 +17,7 @@ def scan(sources):
     """Reject hosted Apple labels anywhere, including unused matrix rows and aliases."""
     issues = []
     for path, source in sorted(sources.items()):
-        for pattern, reason in ((HOSTED, 'hosted Mac ARM label'), (DYNAMIC, 'unbounded runner expression')):
+        for pattern, reason in ((HOSTED, 'hosted Mac or retired Mac Intel route'), (DYNAMIC, 'unbounded runner expression')):
             for hit in pattern.finditer(source):
                 issues.append(f"{path}:{1 + source.count(chr(10), 0, hit.start())} {reason}")
         # Check each direct isolated job independently, including matrix jobs.

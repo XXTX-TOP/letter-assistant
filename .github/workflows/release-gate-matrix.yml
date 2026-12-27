@@ -1,5 +1,18 @@
 name: Stable release job matrix proof
 on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-gate-matrix.yml'
+      - '.github/workflows/cloud.yml'
+      - '.github/workflows/platforms.yml'
+      - '.github/workflows/peer.yml'
+      - 'script/stable_*.py'
+      - 'script/release_order.py'
+      - 'packaging/release_assets.py'
+      - 'packaging/sign_updates.py'
+      - 'tests/release-assets.py'
+      - 'tests/continuous-release.py'
+      - 'tests/stable-gate.py'
   push:
     branches: ['codex/release-gate-matrix-*']
   workflow_dispatch:
@@ -28,6 +41,7 @@ jobs:
           persist-credentials: false
       - name: Verify strict expected jobs, provenance and artifact mismatch rejection
         run: |
+          /usr/bin/python3 -IB tests/release-assets.py
           /usr/bin/python3 -IB tests/stable-gate.py
           /usr/bin/python3 -IB tests/portable-release.py
           /usr/bin/python3 -IB tests/continuous-release.py

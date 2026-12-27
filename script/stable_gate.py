@@ -22,12 +22,12 @@ UPDATE = "LetterAssistant-Updates.json"
 SUMS = ASSETS["SUMS"]
 JOBS = {
     "regression": ["product-contact", "visual", "word-pane", "regression", "laboratory / laboratory"],
-    "platforms": ["common", "build-arm", "apple-silicon", "intel", "windows-arm"],
+    "platforms": ["common", "build-arm", "apple-silicon", "windows-arm"],
     "windows": ["test"],
     "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
-    "peer": [f"peer ({s})" for s in ("letter-mac-arm64-isolated", "ubuntu-24.04", "macos-15-intel",
+    "peer": [f"peer ({s})" for s in ("letter-mac-arm64-isolated", "ubuntu-24.04",
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
@@ -46,10 +46,9 @@ HISTORICAL_JOBS = {**JOBS,
 RELEASE_SKIPPED = {"platforms": ["apple-silicon", "shared-editor-proof"],
                    "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
-                "platforms": ["common", "build-arm", "intel", "windows-arm"]}
+                "platforms": ["common", "build-arm", "windows-arm"]}
 ORIGINS = {
     "platforms": {"apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
-                  "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"],
                   "arm64-installer": ["Win10-11-ARM64.msi"]},
     "windows": {"windows-editor-installer": ["Win10-11-Setup.exe", "Daily.html"]},
     "win-native": {f"win-native-{a}": [f"Native-Windows-{a}-Setup.exe"] for a in ("x86", "x64", "arm64")},
@@ -270,10 +269,21 @@ def portable_release(plan, destination):
     return origin
 
 
+def origin_bundles(version):
+    # Legacy downloads are read only. No job is dispatched for either artifact.
+    if "x86_64" in ASSETS["mac_arches"](version):
+        return {**ORIGINS, "platforms": {**ORIGINS["platforms"],
+                "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"]}}
+    return ORIGINS
+
+
 def origins(plan, destination=None):
-    for workflow, bundles in ORIGINS.items():
+    archives = files = 0
+    for workflow, bundles in origin_bundles(plan["version"]).items():
         run_id = plan["runs"][workflow][0]
         for bundle, parts in bundles.items():
+            archives += 1
+            files += len(parts)
             with archive(run_id, bundle) as z:
                 for part in parts:
                     name = f"LetterAssistant-{plan['version']}-{part}"
@@ -284,13 +294,16 @@ def origins(plan, destination=None):
                     else:
                         with (destination / name).open("xb") as out:
                             out.write(member(z, entry, 400_000_000))
-    summary("已从 7 份托管档案提取 10 件原件。" if destination is not None else
-            "7 份托管档案中 10 个交付文件与签发前清单一致。")
+    summary(f"已从 {archives} 份托管档案提取 {files} 件原件。" if destination is not None else
+            f"{archives} 份托管档案中 {files} 个交付文件与签发前清单一致。")
 
 
 def dispatch_matrix(sha, *, historical_rehearsal=False):
     if historical_rehearsal and sha == HISTORICAL_SHA:
         return HISTORICAL_JOBS, {}
+    if historical_rehearsal and sha == "265fcb0111917f8424f1b63eac97193e70e28082":
+        return {**JOBS, "platforms": [*JOBS["platforms"], "intel"],
+                "peer": [*JOBS["peer"], "peer (macos-15-intel)"]}, DISPATCH_SKIPPED
     return JOBS, DISPATCH_SKIPPED
 
 
@@ -305,7 +318,7 @@ def suite(plan, soak=False, *, historical_rehearsal=False):
         # Only the immutable historical rehearsal can read the old hosted ARM receipts.
         mac = {"platforms": "apple-silicon", "peer": "peer (letter-mac-arm64-isolated)"}
         checked_jobs(run, jobs[name], skipped.get(name, ()),
-                     local_mac=mac.get(name) if jobs is JOBS else None)
+                     local_mac=mac.get(name) if jobs is not HISTORICAL_JOBS else None)
         if soak:
             endurance(run, plan)
         summary(f"[{name} · {rid}/{attempt}](https://github.com/{REPO}/actions/runs/{rid})"
@@ -433,7 +446,7 @@ def verify_files(plan, r, live, extra):
         subprocess.run([sys.executable, "-IB", "packaging/sign_updates.py", "--verify", "--dist", tmp],
                        check=True, timeout=40)
     summary(f"{'匿名下载' if live else '草稿'} {len(by_name)} 件逐件一致，原 {len(inv)} 件未变，"
-            "Mac 双架构应用内更新验签通过。")
+            f"Mac 更新验签通过（{'、'.join(ASSETS['mac_arches'](version))}）。")
     summary("SHA256SUMS.txt · " + plan["seal"])
 
 

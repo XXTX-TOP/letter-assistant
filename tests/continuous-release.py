@@ -61,10 +61,30 @@ class Signing(unittest.TestCase):
             manifest = build.signed_files(p, env, files, pub)
             with patch.object(build, "OUT", files):
                 sealed = dict(p, seal=manifest)
-                self.assertEqual(len(build.release_files(sealed)), 17)
+                self.assertEqual(len(build.release_files(sealed)), 15)
                 (files / "unexpected.docx").write_text("synthetic")
                 with self.assertRaises(ValueError):
                     build.release_files(sealed)
+
+    def test_architecture_boundary(self):
+        for version, expected in (("1.6.18", ["arm64", "x86_64"]), ("1.6.19", ["arm64"]),
+                                  ("1.6.100", ["arm64"]), ("1.7.0", ["arm64"])):
+            plan = dict(phase="assemble", version=version, verifier=SHA, run=200, attempt=1,
+                        branch=client.version_sha(version, SHA), inventory=dict(sha=SHA, artifacts={
+                            k: {"size": 1000001, "sha256": "a" * 64} for k in gate.ASSETS["names"](version)
+                        }))
+            payload, _ = client.signature_input(plan, version, SHA, 200)
+            self.assertEqual(sorted(gate.load(payload)["files"]), expected)
+            self.assertEqual(len(gate.ASSETS["names"](version)) + 1, 13 + 2 * len(expected))
+            self.assertEqual("intel-installer" in gate.origin_bundles(version)["platforms"], len(expected) == 2)
+            packages = plan["inventory"]["artifacts"]
+            key = f"LetterAssistant-{version}-macOS-x86_64.pkg"
+            if key in packages:
+                del packages[key]
+            else:
+                packages[key] = {"size": 1000001, "sha256": "f" * 64}
+            with self.assertRaises(ValueError):
+                client.signature_input(plan, version, SHA, 200)
 
     def test_versions(self):
         for v in ("v1.6.13", "1.6.13-linux.1", "1.6.01", "1.2", ".1.2.3", "1.2.3\n"):
@@ -132,11 +152,11 @@ class Draft(unittest.TestCase):
                 build.upload(env)
                 build.upload(env)
                 self.assertEqual(len(drafts), 1)
-                self.assertEqual(len(drafts[0]["assets"]), 17)
+                self.assertEqual(len(drafts[0]["assets"]), 15)
                 drafts[0]["assets"][0]["digest"] = "sha256:" + "b"*64
                 with self.assertRaisesRegex(ValueError, "draft collision"):
                     build.upload(env)
-                self.assertEqual(len(drafts[0]["assets"]), 17)
+                self.assertEqual(len(drafts[0]["assets"]), 15)
 
 
 class Run(unittest.TestCase):
@@ -149,7 +169,7 @@ class Run(unittest.TestCase):
         self.lost = set()
         self.age = 0
         self.current = dict(id=99, draft=True, tag_name="v" + V, prerelease=False, target_commitish=SHA,
-                            updated_at="sealed", assets=[{"id": i} for i in range(17)])
+                            updated_at="sealed", assets=[{"id": i} for i in range(15)])
         self.sandbox = tempfile.TemporaryDirectory()
         self.addCleanup(self.sandbox.cleanup)
         self.controller = client.Controller(Path(self.sandbox.name) / "state", self.data)
@@ -209,7 +229,7 @@ class Run(unittest.TestCase):
         before = {"assemble": "preflight", "stage": "assemble", "intake": "stage", "ready": "intake", "public": "ready"}
         return dict(phase=phase, run=rid, id=99, version=V, verifier=SHA, inventory={"sha": SHA},
                     previous=self.data["runs"].get(before.get(phase)), draft_updated_at="sealed",
-                    base={"tag": "v1.6.13", "main": OTHER}, approved_ids=list(range(17)),
+                    base={"tag": "v1.6.13", "main": OTHER}, approved_ids=list(range(15)),
                     checked_at=client.time.time() - self.age)
 
     def execute(self):

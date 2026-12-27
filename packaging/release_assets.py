@@ -9,16 +9,22 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 SUMS = "SHA256SUMS.txt"
 LAST_LEGACY_WINDOWS = (1, 6, 11)
+FIRST_ARM_ONLY_MAC = (1, 6, 19)
+
+
+def mac_arches(version):
+    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}", version):
+        raise ValueError("无效的正式版号")
+    if tuple(map(int, version.split("."))) < FIRST_ARM_ONLY_MAC:
+        return ("arm64", "x86_64")
+    return ("arm64",)
 
 
 def names(version):
-    if not isinstance(version, str) or not re.fullmatch(r"(?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2}", version):
-        raise ValueError("无效的正式版号")
+    arches = mac_arches(version)
     parts = tuple(map(int, version.split(".")))
-    packages = [
-        "macOS-arm64.pkg", "macOS-x86_64.pkg", "Win10-11-ARM64.msi",
-        "Win10-11-Setup.exe",
-    ]
+    packages = [f"macOS-{arch}.pkg" for arch in arches]
+    packages.extend(["Win10-11-ARM64.msi", "Win10-11-Setup.exe"])
     # Keep published checksum files byte-for-byte reproducible, including order.
     if parts <= LAST_LEGACY_WINDOWS:
         packages.append("Win7-8-Setup.exe")
@@ -27,9 +33,9 @@ def names(version):
         "Native-Windows-x64-Setup.exe", "Native-Windows-arm64-Setup.exe", "Assessment.html",
     ])
     if parts >= (1, 6, 10):
-        # The two flat packages above remain the only signed-update inputs.
-        # Setup packages contain the corresponding component plus the Finder UI.
-        packages.extend(["LayoutLab.zip", "macOS-arm64-Setup.pkg", "macOS-x86_64-Setup.pkg"])
+        # Only the flat components are signed-update inputs, never the Finder UI.
+        packages.append("LayoutLab.zip")
+        packages.extend(f"macOS-{arch}-Setup.pkg" for arch in arches)
     return [f"LetterAssistant-{version}-{s}" for s in packages] + ["LetterAssistant-Updates.json", "LICENSE.txt"]
 
 
@@ -76,8 +82,13 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--write", action="store_true", help="核对正式文件后生成新的校验表，不覆盖已有清单")
     modes.add_argument("--remote", action="store_true", help="从标准输入核对 GitHub 附件及本地校验表")
+    parser.add_argument("--version", help="仅核验历史清单时指定三段正式版号")
     options = parser.parse_args()
+    if options.version is not None and options.write:
+        parser.error("生成清单时必须使用当前项目版本")
     version = json.loads((ROOT / ".codex-plugin/plugin.json").read_text(encoding="utf-8"))["version"]
+    if options.version is not None:
+        version = options.version
     path = options.dir / SUMS
     if options.remote:
         verify_release(json.load(sys.stdin), path.read_bytes(), version)

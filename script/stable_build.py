@@ -25,8 +25,11 @@ def notes(version):
     entries = [item[1].split(None, 1)[1] for item in rows[1:] if len(item) == 2
                and item[1].split(None, 1)[:1] == [version] and len(item[1].split(None, 1)) == 2]
     require(entries, "no version-specific release notes in the handbook")
+    mac_install = ("Mac 新版仅支持 Apple 芯片，首次安装请选择 arm64-Setup.pkg。"
+                   if gate.ASSETS["mac_arches"](version) == ("arm64",)
+                   else "Mac 初次安装请选择对应架构的 Setup.pkg。")
     return (f"## 工作联系函助手 {version}\n\n" + "\n\n".join(entries)
-            + "\n\n更新前请备份草稿和台账。Mac 初次安装请选择对应架构的 Setup.pkg。"
+            + "\n\n更新前请备份草稿和台账。" + mac_install +
             "应用内更新清单有独立签名，安装包未使用 Apple 开发者证书签名，未经 Apple 公证。"
             "Windows 安装包未做 Authenticode 签名。\n\n"
             "本软件限非商业使用。请参阅 LICENSE.txt。真实分页请在 Word 或 WPS 中复核。\n")
@@ -67,6 +70,7 @@ def build(plan, folder, *, historical_rehearsal=False):
 def preflight(env):
     mac_runner_policy.check(ROOT)
     sha, version = env["GITHUB_SHA"], env["VERSION"]
+    require(gate.ASSETS["mac_arches"](version) == ("arm64",), "historical Mac releases are read-only")
     require(version_sha(version, sha) == env["GITHUB_REF_NAME"], "not the immutable order ref")
     require(gate.load((ROOT / ".codex-plugin/plugin.json").read_bytes())["version"] == version, "wrong version")
     inv = {"sha": sha, "tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()}

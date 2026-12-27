@@ -13,4 +13,4 @@
 
 技术依据：[Apple Vision：识别图像中的文本](https://developer.apple.com/documentation/vision/recognizing-text-in-images)；[可用语种查询](https://developer.apple.com/documentation/vision/vnrecognizetextrequest/supportedrecognitionlanguages(for:revision:))。不使用或宣称 macOS 26 专属的文档结构识别 API。
 
-独立托管 CI 使用生成的双语图像，验证拉丁字母、数字与系统支持的中文模型、语言回退、文件/尺寸约束、取消、预览及主动复制；另外按原有打包编译入口编译 arm64 与 x86_64，并核对 Vision 框架链接。托管验证不等同于覆盖每一台 macOS 11 机器。
+独立托管 CI 使用生成的双语图像，验证拉丁字母、数字与系统支持的中文模型、语言回退、文件/尺寸约束、取消、预览及主动复制；另外按原有打包编译入口在本机 ARM64 隔离环境编译 arm64，并核对 Vision 框架链接。托管验证不等同于覆盖每一台 macOS 11 机器。

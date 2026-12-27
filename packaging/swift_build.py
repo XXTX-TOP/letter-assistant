@@ -50,7 +50,13 @@ def hash_json(value):
     return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
+def require_native(arch):
+    if arch != "arm64" or platform.system() != "Darwin" or platform.machine() != "arm64":
+        raise ValueError("Mac builds require native Apple Silicon (arm64), without Rosetta")
+
+
 def compiler_inputs(arch):
+    require_native(arch)
     sdk = output(["xcrun", "--sdk", "macosx", "--show-sdk-path"])
     swift = output(["xcrun", "--sdk", "macosx", "--find", "swiftc"])
     common = ["-sdk", sdk, "-target", arch + "-apple-macos11.0", "-module-name", MODULE,
@@ -81,6 +87,8 @@ def object_names():
 
 
 def valid(directory, key, arch):
+    if arch != "arm64":
+        return False
     # Reject missing, unexpected, symlinked or damaged object files.
     try:
         manifest_path = directory / "manifest.json"
@@ -105,10 +113,12 @@ def valid(directory, key, arch):
 def build(arch, destination, local_modules):
     cache_base = os.environ.get("LETTER_SWIFT_OBJECT_CACHE")
     if not cache_base:
+        require_native(arch)
         # Preserve the ordinary one-shot compilation when caching is not requested.
         run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos11.0",
              "-module-cache-path", str(local_modules), "-framework", "Cocoa", "-framework", "WebKit",
              *SOURCES, "-lsqlite3", "-o", str(destination)])
+        check_executable(destination)
         return
 
     swift, link_flags, compile_flags, toolchain, key = compiler_inputs(arch)
@@ -152,13 +162,17 @@ def build(arch, destination, local_modules):
     run([swift, *link_flags, *(str(entry / name) for name in object_names()),
          "-o", str(destination)])
     print(f"Swift fresh link seconds: {time.monotonic()-link_start:.3f}", flush=True)
-    if output(["lipo", "-archs", str(destination)]) != arch:
+    check_executable(destination)
+
+
+def check_executable(destination):
+    if output(["lipo", "-archs", str(destination)]) != "arm64":
         raise RuntimeError("Wrong architecture in linked Swift executable")
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("arch", choices=("arm64", "x86_64"))
+    parser.add_argument("arch", choices=("arm64",))
     parser.add_argument("--keys", action="store_true")
     parser.add_argument("--output", type=Path)
     parser.add_argument("--module-cache", type=Path)

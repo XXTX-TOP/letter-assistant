@@ -65,12 +65,14 @@
 
 ## 安装
 
+**Mac 平台支持范围**　1.6.18 是最后一个提供 Intel 安装包的版本。后续 Mac 版本只面向 Apple 芯片。Intel 用户请保留 1.6.18，勿安装 arm64 包。已发布的历史文件保持原样。Windows、Linux 和信创的处理器支持范围不变。
+
 **初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.18 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
 | Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
+| Mac，Intel 芯片（停止更新） | [历史版 1.6.18 · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
 | Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
 | Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
 | 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Daily.html) | 先保存到本机，再用兼容浏览器打开 |

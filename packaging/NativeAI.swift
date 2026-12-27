@@ -484,8 +484,6 @@ enum LocalAIProvider {
             }
         }
         return "本地 AI 需要 macOS 26 或更新版本。"
-#elseif arch(x86_64)
-        return "本地 AI 需要支持 Apple Intelligence 的 Apple 芯片设备。"
 #else
         return "此构建未包含 Apple Foundation Models SDK，本地 AI 暂不可用。"
 #endif

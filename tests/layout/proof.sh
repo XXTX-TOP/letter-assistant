@@ -1,7 +1,7 @@
 #!/bin/bash
 set -euo pipefail
 if ! bash "$(dirname "$0")/../mac-ci-runtime.sh"; then
-  echo '本项含 WebKit 集成测试，须由 GitHub Actions 的 Intel 运行器或隔离的本机 Apple 芯片虚拟机执行。' >&2
+  echo '本项含 WebKit 集成测试，须由本机隔离的 Apple 芯片虚拟机执行。' >&2
   exit 2
 fi
 cd "$(dirname "$0")/../.."
@@ -9,7 +9,7 @@ umask 077
 base=$(mktemp -d "${RUNNER_TEMP:?}/letter-proof-test.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
 mkdir "$base/home" "$base/tmp"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target arm64-apple-macos11.0 \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   -framework Cocoa -framework WebKit -framework PDFKit -framework Security \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/layout/SwiftProofTest.swift \

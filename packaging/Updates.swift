@@ -10,13 +10,12 @@ struct MacRelease {
     static let manifest = "LetterAssistant-Updates.json"
     static let manifestLimit = 8192
     static let repository = "github.com/XXTX-TOP/letter-assistant"
-    #if arch(arm64)
+    #if !arch(arm64)
+    #error("Mac releases require Apple Silicon")
+    #endif
     static let cpu = "arm64"
     static let machine: Int32 = CPU_TYPE_ARM64
-    #else
-    static let cpu = "x86_64"
-    static let machine: Int32 = CPU_TYPE_X86_64
-    #endif
+    static let firstARMOnly = [1, 6, 19]
 
     enum Problem: String, LocalizedError {
         case download = "未能从 GitHub 下载正式版。请检查网络连接，或稍后从发布页下载。当前版本仍可离线使用。"
@@ -69,10 +68,17 @@ struct MacRelease {
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
         guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Problem.signature }
         let index = try decoder.decode(Index.self, from: envelope.payload)
-        guard index.app == Self.bundleID, index.schema == 1, let asset = index.files[Self.cpu],
-              (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.utf8.count == 64,
-              asset.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw Problem.signature }
-        return try Self.version(current).lexicographicallyPrecedes(Self.version(index.version)) ? index : nil
+        let target = try Self.version(index.version)
+        // Older Intel clients use an exact x86_64 lookup. Never alias one CPU to another.
+        let expected: Set<String> = target.lexicographicallyPrecedes(Self.firstARMOnly)
+            ? ["arm64", "x86_64"] : ["arm64"]
+        guard index.app == Self.bundleID, index.schema == 1,
+              Set(index.files.keys) == expected, index.files[Self.cpu] != nil else { throw Problem.signature }
+        for asset in index.files.values {
+            guard (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.utf8.count == 64,
+                  asset.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw Problem.signature }
+        }
+        return try Self.version(current).lexicographicallyPrecedes(target) ? index : nil
     }
     func verified(_ folder: URL) throws -> Index {
         guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: Self.manifestLimit)),
@@ -212,7 +218,11 @@ struct MacRelease {
     static func inspect(_ bundle: URL, version: String) throws {
         guard bundle.standardizedFileURL.path == bundle.resolvingSymlinksInPath().path,
               try metadata(bundle) == version,
-              Bundle(url:bundle)?.executableArchitectures?.contains(where: { $0.int32Value == machine }) == true else { throw Problem.package }
+              let architectures = Bundle(url:bundle)?.executableArchitectures,
+              architectures.contains(where: { $0.int32Value == machine }) else { throw Problem.package }
+        if !(try Self.version(version)).lexicographicallyPrecedes(firstARMOnly), architectures.count != 1 {
+            throw Problem.package
+        }
         for file in ["LetterAssistant.html","LetterFang.ttf","Song.ttf","update-ed25519.pub"] {
             guard FileManager.default.isReadableFile(atPath: bundle.appendingPathComponent("Contents/Resources/"+file).path) else { throw Problem.package }
         }

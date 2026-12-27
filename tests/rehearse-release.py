@@ -32,7 +32,7 @@ def main():
         with patch.object(build, "OUT", folder):
             build.release_files(plan)
         build.command("packaging/sign_updates.py", "--verify", "--dist", str(folder))
-    gate.summary(f"只读复演 {tag} · 来源提交 {sha} · 15 件重新组装，17 件与已发布校验表一致。"
+    gate.summary(f"只读复演 {tag} · 来源提交 {sha} · {len(plan['inventory']['artifacts'])} 件重新组装，{len(release['assets'])} 件与已发布校验表一致。"
                  "仅复用既有托管记录。未创建草稿、签名、标签或变更正式渠道。")
 
 

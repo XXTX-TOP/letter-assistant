@@ -21,27 +21,18 @@ concurrency:
   cancel-in-progress: true
 jobs:
   proof:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: letter-mac-arm64-isolated
-            arch: arm64
-            go: darwin-arm64
-          - os: macos-15-intel
-            arch: x86_64
-            go: darwin-amd64
+    name: proof (letter-mac-arm64-isolated, arm64, darwin-arm64)
     runs-on: >-
-      ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-install"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 20
     steps:
       - name: Require local Apple Silicon VM before checkout
-        if: matrix.os == 'letter-mac-arm64-isolated'
         shell: bash
         run: |
           set -euo pipefail
@@ -51,43 +42,22 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-      - name: Select latest stable Xcode on Intel
-        if: matrix.arch == 'x86_64'
-        run: |
-          set -euo pipefail
-          xcode=$(python3 - <<'PY'
-          import re
-          from pathlib import Path
-          choices=[]
-          for path in Path('/Applications').glob('Xcode*.app'):
-              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
-              if match:
-                  version=tuple(map(int,match[1].split('.')))
-                  if version[0]>=26: choices.append((version,path))
-          print(max(choices)[1] if choices else '/Applications/Xcode.app')
-          PY
-          )
-          echo "DEVELOPER_DIR=$xcode/Contents/Developer" >> "$GITHUB_ENV"
-          export DEVELOPER_DIR="$xcode/Contents/Developer"
-          xcodebuild -version
-          sdk=$(xcrun --sdk macosx --show-sdk-version)
-          test "${sdk%%.*}" -ge 26
       - uses: actions/setup-go@v6
         with:
           go-version: '1.26.12'
           cache: false
       - uses: ./.github/actions/go-build-cache
         with:
-          target: ${{ matrix.go }}
+          target: darwin-arm64
       - uses: ./.github/actions/swift-build-cache
         with:
-          arch: ${{ matrix.arch }}
+          arch: arm64
       - name: Build the original package and prove resource-only warm build
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
@@ -111,10 +81,10 @@ jobs:
           object_count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
           grep -F "Swift object cache HIT: $object_count objects" "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
-          ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
+          if grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"; then exit 1; fi
           test "$first" != "$second"
           test "$(lipo -archs "$second/Contents/MacOS/LetterAssistant")" = "$ARCH"
-          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
           codesign --verify --strict --deep "$second"
           cmp "$second/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           grep -F 'swift-cache-proof-resource-only' "$second/Contents/Resources/LetterAssistant.html"
@@ -132,7 +102,12 @@ jobs:
             echo 'Resource digest changed; executable target and signed bundle verified.'
           } >> "$GITHUB_STEP_SUMMARY"
           # Install freshly packaged app in disposable runner; launch preserved native entrypoint.
-          sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
+          if [[ "$GITHUB_EVENT_NAME" = pull_request ]]; then
+            # No interactive sudo or generic installer permission on the PR guest.
+            sudo -n /Library/LetterPR/install-reviewed
+          else
+            sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
+          fi
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
           cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
@@ -141,9 +116,9 @@ jobs:
         run: bash tests/native.sh
       - name: Preserve measured logs only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: swift-cache-proof-${{ matrix.arch }}
+          name: swift-cache-proof-arm64
           path: ${{ runner.temp }}/swift-*.log
           if-no-files-found: warn
           retention-days: 14

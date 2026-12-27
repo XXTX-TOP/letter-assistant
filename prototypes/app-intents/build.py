@@ -5,6 +5,7 @@ packaging/cache and signing/release pipeline are intentionally unchanged.
 """
 import argparse
 import json
+import os
 from pathlib import Path
 import platform
 import plistlib
@@ -99,7 +100,7 @@ def generate_project(folder, root=ROOT, sources=SOURCES):
     frameworks = obj("PBXFrameworksBuildPhase", buildActionMask="2147483647", files=[], runOnlyForDeploymentPostprocessing="0")
     resources = obj("PBXResourcesBuildPhase", buildActionMask="2147483647", files=resource_builds, runOnlyForDeploymentPostprocessing="0")
     common = {
-        "SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "13.0", "SWIFT_VERSION": "5.0",
+        "ARCHS": "arm64", "SDKROOT": "macosx", "MACOSX_DEPLOYMENT_TARGET": "13.0", "SWIFT_VERSION": "5.0",
         "SWIFT_OPTIMIZATION_LEVEL": "-Onone", "CODE_SIGNING_ALLOWED": "NO",
         "CODE_SIGNING_REQUIRED": "NO", "ENABLE_APP_INTENTS_METADATA_EXTRACTION": "YES",
     }
@@ -141,27 +142,31 @@ def main():
     parser.add_argument("--output", type=Path, required=True, help="Dedicated non-existing preview build directory")
     parser.add_argument("--metadata-only", action="store_true", help="Do not sign or launch the synthetic preview app")
     args = parser.parse_args()
+    if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
+        raise SystemExit("App Intents metadata proof requires native Apple Silicon and Xcode.")
+    if os.getenv("CI") or os.getenv("GITHUB_ACTIONS"):
+        subprocess.run(["/bin/bash", ROOT / "tests/mac-ci-runtime.sh"], check=True)
     output = args.output.resolve()
     output.mkdir(parents=True, exist_ok=False)
     project = output / (TARGET + ".xcodeproj")
     generate_project(project)
-    if platform.system() != "Darwin":
-        raise SystemExit("App Intents metadata proof requires macOS Xcode.")
     subprocess.run(["python3", "build.py", "--macos"], cwd=ROOT, check=True)
     subprocess.run(["python3", "-B", "packaging/ofd/build.py"], cwd=ROOT, check=True)
     for name in list(SOURCES) + list(RESOURCES):
         if not (ROOT / name).is_file():
             raise SystemExit(f"Required preview input missing: {name}")
     command = ["xcodebuild", "-project", str(project), "-target", TARGET, "-configuration", "Debug",
-               "-sdk", "macosx", "-arch", platform.machine(), f"CONFIGURATION_BUILD_DIR={output / 'Build'}",
+               "-sdk", "macosx", "-arch", "arm64", f"CONFIGURATION_BUILD_DIR={output / 'Build'}",
                f"OBJROOT={output / 'Obj'}", f"SYMROOT={output / 'Sym'}", "build"]
     with (output / "build.log").open("w") as log:
         result = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT)
     if result.returncode:
-        # Hosted runner uses source-only synthetic data. Keep build errors visible.
+        # The isolated VM uses source-only synthetic data. Keep build errors visible.
         print((output / "build.log").read_text()[-16000:])
         raise SystemExit(result.returncode)
     app = output / "Build" / (TARGET + ".app")
+    if subprocess.check_output(["/usr/bin/lipo", "-archs", app / "Contents/MacOS" / TARGET], text=True).strip() != "arm64":
+        raise SystemExit("Unexpected App Intents preview architecture.")
     verify_preview(app)
     count = verify_metadata(app, (output / "build.log").read_text())
     if args.metadata_only:

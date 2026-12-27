@@ -1,12 +1,14 @@
 """Synthetic release contract, with no service calls or installed packages."""
 from copy import deepcopy
 import hashlib
+import json
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "packaging"))
-from release_assets import SUMS, checksums, names, sha, verify_release
+from release_assets import SUMS, checksums, mac_arches, names, sha, verify_release
+import sign_updates
 
 def mac_files(version, guided):
     suffixes = [".pkg", "-Setup.pkg"] if guided else [".pkg"]
@@ -92,7 +94,34 @@ def reject(function, label):
     raise AssertionError(label)
 
 
-def windows_contract(version, legacy):
+def mac_contract(version, arches):
+    # Check signing inputs without invoking the signer, loading any key or using real packages.
+    assert mac_arches(version) == sign_updates.mac_arches(version) == arches
+    prefix = f"LetterAssistant-{version}-macOS-"
+    packages = [prefix + arch + suffix for suffix in (".pkg", "-Setup.pkg") for arch in arches]
+    assert [name for name in names(version) if name.endswith(".pkg")] == packages
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        files = {}
+        for i, arch in enumerate(arches):
+            data = bytes([42+i]) * (1_000_000+i)
+            (folder/(prefix + arch + ".pkg")).write_bytes(data)
+            files[arch] = {"bytes":len(data), "sha256":hashlib.sha256(data).hexdigest()}
+        expected = json.dumps({"app":"com.xxtx.letter-assistant", "schema":1, "version":version,
+                               "files":files}, separators=(",", ":"), sort_keys=True).encode("ascii")
+        assert sign_updates.payload(version, folder) == expected
+        if "x86_64" not in arches:
+            (folder/(prefix + "x86_64.pkg")).write_bytes(b"stale")
+            assert sign_updates.payload(version, folder) == expected
+        for arch in arches:
+            component = folder/(prefix + arch + ".pkg")
+            data = component.read_bytes()
+            component.unlink()
+            reject(lambda: sign_updates.payload(version, folder), "missing component " + arch)
+            component.write_bytes(data)
+
+
+def windows_contract(version, legacy, count):
     prefix = "LetterAssistant-" + version + "-"
     old = prefix + "Win7-8-Setup.exe"
     normal = prefix + "Win10-11-Setup.exe"
@@ -102,7 +131,7 @@ def windows_contract(version, legacy):
     assert (old in inventory) == legacy, "Windows support boundary " + version
     assert {normal, arm, *native}.issubset(inventory)
     assert len(inventory) == len(set(inventory))
-    assert len(inventory) + 1 == (15 if version == "1.6.9" else 18 if legacy else 17)
+    assert len(inventory) + 1 == count
     with TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for item in inventory:
@@ -126,6 +155,19 @@ def windows_contract(version, legacy):
 
         good = [asset(n, (folder/n).read_bytes()) for n in inventory]
         remote(good, body)
+        # Reject even coordinated changes to the Mac assets and the corresponding checksums.
+        for suffix in (".pkg", "-Setup.pkg"):
+            key = prefix + "macOS-x86_64" + suffix
+            if key in inventory:
+                rows = [a for a in good if a["name"] != key]
+                changed = b"".join(line for line in body.splitlines(keepends=True)
+                                   if not line.endswith(key.encode("ascii") + b"\n"))
+            else:
+                (folder/key).write_bytes(b"retired")
+                assert checksums(folder, version) == body
+                rows = good + [asset(key, b"retired")]
+                changed = body + (sha(folder/key) + "  " + key + "\n").encode("ascii")
+            reject(lambda: remote(rows, changed), "wrong Intel asset policy " + key)
         # Even a rehashed checksum file must not change which files belong to a version.
         old_line = (sha(folder/old) + "  " + old + "\n").encode("ascii")
         if legacy:
@@ -148,8 +190,13 @@ def windows_contract(version, legacy):
 
 
 for previous in pinned:
-    windows_contract(previous, True)
-for future in ("1.6.12","1.7.0","2.0.0"):
-    windows_contract(future, False)
-for bad_version in ("1.6", "1.6.011", "v1.6.12", "1.6.11-rc1", "1.6.12/.."):
+    windows_contract(previous, True, 15 if previous == "1.6.9" else 18)
+for previous in ("1.6.12", "1.6.18"):
+    windows_contract(previous, False, 17)
+    mac_contract(previous, ("arm64", "x86_64"))
+for future in ("1.6.19", "1.6.100", "1.7.0", "2.0.0"):
+    windows_contract(future, False, 15)
+    mac_contract(future, ("arm64",))
+for bad_version in ("1.6", "1.6.011", "v1.6.12", "1.6.11-rc1", "1.6.12/..", "1.6.019", "1000000.0.0"):
     reject(lambda: names(bad_version), "invalid " + bad_version)
+    reject(lambda: sign_updates.mac_arches(bad_version), "invalid update " + bad_version)

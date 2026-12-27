@@ -125,7 +125,7 @@ def isolated_app(app, temp, arch, env):
     original = app / "Contents/MacOS" / allowed[ident]
     require(original.resolve().is_relative_to(app) and original.is_file(), "找不到应用的原生可执行文件。")
     command(["/usr/bin/codesign", "--verify", "--strict", "--deep", app], env, temp)
-    require(arch in command(["/usr/bin/lipo", "-archs", original], env, temp).split(), "应用与当前处理器不匹配。")
+    require(arch == "arm64" and command(["/usr/bin/lipo", "-archs", original], env, temp) == arch, "应用与当前处理器不匹配。")
     stage = temp / "LetterProbe.app"
     resources = stage / "Contents/Resources"
     binary = stage / "Contents/MacOS/LetterProbe"
@@ -250,9 +250,13 @@ def main():
     parser.add_argument("--retain-synthetic", type=Path, help="New subdirectory under a temporary directory")
     args = parser.parse_args()
     arch = platform.machine()
-    hosted = os.getenv("GITHUB_ACTIONS") == "true" and os.getenv("RUNNER_ENVIRONMENT") == "github-hosted"
-    local = os.getenv("LETTER_APPLE_LOCAL") == "1" and arch == "arm64" and not os.getenv("CI") and not os.getenv("GITHUB_ACTIONS")
-    require(platform.system() == "Darwin" and (hosted or local), "仅限 GitHub 托管的 Mac 或显式指定的 Apple 芯片 Mac 单次验收。")
+    require(platform.system() == "Darwin" and arch == "arm64", "请使用原生 Apple 芯片 Mac。")
+    vm = os.getenv("GITHUB_ACTIONS") == "true"
+    if vm:
+        subprocess.run(["/bin/bash", HERE.parent / "mac-ci-runtime.sh"], check=True)
+    else:
+        require(os.getenv("LETTER_APPLE_LOCAL") == "1" and not os.getenv("CI") and not os.getenv("GITHUB_ACTIONS"),
+                "仅限本机隔离的 Apple 芯片虚拟机或显式指定的 Apple 芯片 Mac 单次验收。")
     require(int(platform.mac_ver()[0].split(".")[0]) >= 14, "隔离 WebKit 持久化配置需要 macOS 14 或更高版本。")
     app = args.app.resolve(strict=True)
     require(app.is_dir() and app.suffix == ".app", "请指定已构建的应用目录。")
@@ -261,7 +265,7 @@ def main():
     if args.retain_synthetic:
         keep = safe_target(args.retain_synthetic, app)
         roots = [Path("/private/tmp"), Path(tempfile.gettempdir()).resolve()]
-        if hosted and os.getenv("RUNNER_TEMP"):
+        if vm and os.getenv("RUNNER_TEMP"):
             roots.append(Path(os.environ["RUNNER_TEMP"]).resolve())
         require(keep != output and any(keep.is_relative_to(p) for p in roots), "合成稿必须保存在新建的临时子目录。")
     with tempfile.TemporaryDirectory(prefix="letter-mac-probe-") as work:
@@ -283,7 +287,7 @@ def main():
                             "idle_after_exports": report.pop("idle_after_exports")}
         report["schema"] = "letter-mac-layout-probe/v1"
         report["build"] = build
-        report["environment"] = {"host": "github-hosted" if hosted else "local-apple-silicon",
+        report["environment"] = {"host": "local-apple-silicon-vm" if vm else "local-apple-silicon",
             "os": platform.mac_ver()[0], "arch": arch,
             "swift": command(["/usr/bin/xcrun", "swiftc", "--version"], env, temp).splitlines()[0]}
         for name in ["machdep.cpu.brand_string", "hw.model", "hw.logicalcpu", "hw.physicalcpu", "hw.memsize", "kern.osversion"]:

@@ -4,7 +4,9 @@ import importlib.util
 import os
 from pathlib import Path
 import shlex
+import sys
 import tempfile
+import unittest
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -18,6 +20,8 @@ def load(name, path):
 
 
 builder = load("swift_build", "packaging/swift_build.py")
+installer = load("mac_installer", "packaging/mac-installer.py")
+peer = load("build_peer", "packaging/build_peer.py")
 probe = load("mac_probe", "tests/layout/mac-probe.py")
 sources = Counter(builder.SOURCES)
 for name in ("NativeFilingSQLite", "NativeSemanticCompletion", "NativeBodyBridge", "NativeBodyInput", "NativeBodyDelta"):
@@ -30,18 +34,69 @@ def check_sources(label, args):
     assert files == sources, (label, "missing", sources-files, "extra", files-sources)
 
 
+# Every build path must stop before calling tools or touching caches. Rosetta
+# reports x86_64 to the running process even on Apple Silicon hardware.
+raises = unittest.TestCase().assertRaises
+with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True), \
+        patch.object(builder.subprocess, "run") as command:
+    root = Path(tmp)
+    target = root / "LetterAssistant"
+    notice = root / "Go-LICENSE.txt"
+    for system, machine, arch in (("Darwin", "x86_64", "arm64"), ("Linux", "arm64", "arm64"),
+                                  ("Darwin", "arm64", "x86_64"), ("Darwin", "arm64", "amd64"),
+                                  ("Darwin", "arm64", "both")):
+        with patch("platform.system", return_value=system), patch("platform.machine", return_value=machine):
+            raises(ValueError, builder.compiler_inputs, arch)
+            raises(ValueError, builder.build, arch, target, root)
+            with patch.dict(os.environ, LETTER_SWIFT_OBJECT_CACHE=tmp):
+                raises(ValueError, builder.build, arch, target, root)
+            raises(SystemExit, peer.build, "darwin", arch, target, notice)
+            raises(ValueError, installer.check_new_component, root/f"LetterAssistant-9.9.9-macOS-{arch}.pkg", root)
+    command.assert_not_called()
+    assert not list(root.iterdir())
+    with patch("platform.system", return_value="Darwin"), patch("platform.machine", return_value="arm64"):
+        with patch.object(peer.subprocess, "check_output", return_value="darwin\namd64\n"):
+            raises(SystemExit, peer.build, "darwin", "arm64", target, notice)
+        command.assert_not_called()
+        with patch.object(installer, "run", side_effect=[b"", b"arm64", b"x86_64"]):
+            raises(ValueError, installer.check_new_component, root/"LetterAssistant-9.9.9-macOS-arm64.pkg", root)
+        with patch.object(builder, "output", return_value="arm64 x86_64"):
+            raises(RuntimeError, builder.check_executable, target)
+    for arch in ("x86_64", "arm64"):
+        old = root/f"LetterAssistant-1.6.18-macOS-{arch}.pkg"
+        old.touch()
+        with patch.object(sys, "argv", ["mac-installer.py", str(old), "--verify"]), \
+                patch.object(installer, "verify") as verify, patch.object(installer, "check_new_component") as create:
+            with patch("builtins.print"):
+                installer.main()
+            create.assert_not_called()
+            verify.assert_called_once()
+            assert verify.call_args.kwargs["arm_only"] is False
+    for version, flags in (("1.6.18", []), ("1.6.19", ["--verify"])):
+        intel = root/f"LetterAssistant-{version}-macOS-x86_64.pkg"
+        intel.touch()
+        with patch.object(sys, "argv", ["mac-installer.py", str(intel), *flags]):
+            raises(ValueError, installer.main)
+    command.assert_not_called()
+    # Preserve the non-Mac Go mapping including Windows 32-bit and x64 aliases.
+    assert {arch: peer.TARGETS[arch] for arch in ("x86", "x64", "amd64", "x86_64", "arm64")} == {
+        "x86": "386", "x64": "amd64", "amd64": "amd64", "x86_64": "amd64", "arm64": "arm64"}
+
 # Exercise the real direct and cached link builders with stubbed compiler probes.
 with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {}, clear=True), \
+        patch("platform.system", return_value="Darwin"), patch("platform.machine", return_value="arm64"), \
         patch.object(builder, "run") as run, patch.object(builder, "output", return_value="arm64"):
     target = Path(tmp) / "LetterAssistant"
     builder.build("arm64", target, Path(tmp))
     direct = run.call_args.args[0]
     check_sources("direct", direct)
+    assert direct[direct.index("-target")+1] == "arm64-apple-macos11.0"
     assert direct.count("-lsqlite3") == 1, direct
     os.environ["LETTER_SWIFT_OBJECT_CACHE"] = tmp
     with patch.object(builder, "valid", return_value=True):
         builder.build("arm64", target, Path(tmp))
     cached = run.call_args.args[0]
+    assert cached[cached.index("-target")+1] == "arm64-apple-macos11.0"
     assert cached.count("-lsqlite3") == 1, cached
     assert Counter(Path(arg).name for arg in cached if arg.endswith(".o")) == Counter(builder.object_names())
     _, _, compile_flags, _, _ = builder.compiler_inputs("arm64")
@@ -66,4 +121,4 @@ assert "PREVIEW_TEXTKIT" not in main
 assert main.count("nativeBody?.bind(to:web,editMenu:edit)") == 1
 assert main.count("if nativeBody?.presented == true") == 2
 assert 'if #available(macOS 14.0, *) {\n            let nativeBody = NativeBodyBridge(page: page)' in main
-print(f"PASS {len(sources)} Swift sources, direct/cached links, NativeQA/DesktopQA, probe sources and three bridge lifecycles (no compiler)")
+print(f"PASS native arm64 guards, historical verification routing, {len(sources)} Swift sources, direct/cached links, NativeQA/DesktopQA, probe sources and three bridge lifecycles (no compiler)")

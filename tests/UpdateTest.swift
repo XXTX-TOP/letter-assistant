@@ -13,8 +13,13 @@ import CryptoKit
         throw TestFailure.failed("Accepted: "+name)
     }
     static func signedEnvelope(_ key: Curve25519.Signing.PrivateKey, _ asset: [String:Any], _ version: String,
-                               cpu: String = MacRelease.cpu, app: String = MacRelease.bundleID, damage: Bool = false) throws -> Data {
-        let info:[String:Any] = ["schema":1,"version":version,"app":app,"files":[cpu:asset]]
+                               cpu: String = MacRelease.cpu, app: String = MacRelease.bundleID, damage: Bool = false,
+                               architectures: [String]? = nil) throws -> Data {
+        let legacy = version.split(separator: ".").compactMap { Int($0) }.lexicographicallyPrecedes([1, 6, 19])
+        let cpus = architectures ?? (legacy ? [cpu, "x86_64"] : [cpu])
+        var files = [String: [String: Any]]()
+        for arch in cpus { files[arch] = asset }
+        let info:[String:Any] = ["schema":1,"version":version,"app":app,"files":files]
         let bytes = try JSONSerialization.data(withJSONObject:info)
         var sig = try key.signature(for:bytes)
         if damage {sig[0] ^= 1}
@@ -27,6 +32,14 @@ import CryptoKit
         let release = MacRelease(installed: fs.temporaryDirectory, current: "1.0.0", publicKey: key.publicKey.rawRepresentation)
         let data = Data(repeating: 42, count: 1_000_000)
         let asset:[String:Any] = ["bytes":data.count,"sha256":SHA256.hash(data:data).map{String(format:"%02x",$0)}.joined()]
+        let old = try signedEnvelope(key, asset, "1.6.18", architectures: ["arm64", "x86_64"])
+        try require(try release.check(old)?.package == "LetterAssistant-1.6.18-macOS-arm64.pkg", "dual archive")
+        for version in ["1.6.19", "1.6.100", "1.7.0", "2.0.0"] {
+            let arm = try signedEnvelope(key, asset, version, architectures: ["arm64"])
+            guard let index = try release.check(arm) else { throw TestFailure.failed("missing ARM upgrade") }
+            try require(index.files["x86_64"] == nil && index.package == "LetterAssistant-\(version)-macOS-arm64.pkg",
+                        "no Intel alias")
+        }
         let signed = try signedEnvelope(key, asset, "1.0.1")
         let package = "LetterAssistant-1.0.1-macOS-\(MacRelease.cpu).pkg"
         let base = "https://github.com/XXTX-TOP/letter-assistant/releases/"
@@ -64,6 +77,18 @@ import CryptoKit
         for version in ["1.0.0", "0.9.9"] {
             let old = try signedEnvelope(key, asset, version)
             try require(try release.fetch(download: { _,_,_ in old }, fallback: legacy) == nil, "no upgrade")
+        }
+        for (version, cpus) in [("1.6.18", ["arm64"]), ("1.6.19", ["x86_64"]),
+                                ("1.6.19", ["arm64", "x86_64"]), ("1.7.0", ["arm64", "universal"])] {
+            let wrong = try signedEnvelope(key, asset, version, architectures: cpus)
+            try reject("wrong architecture set") {
+                _ = try release.fetch(download: { url,_,_ in
+                    calls.append(url.absoluteString)
+                    return wrong
+                }, fallback: legacy)
+            }
+            try require(calls == [indexURL], "unsupported manifest must stop before any package or fallback")
+            calls.removeAll()
         }
         for invalid in [try signedEnvelope(key, asset, "1.0.1", damage: true),
                         try signedEnvelope(key, asset, "1.0.1/.."), Data(repeating: 0, count: 8193)] {
