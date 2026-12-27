@@ -10,7 +10,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 PROFILE = "(version 1) (allow default) (deny network*)"
 parser = argparse.ArgumentParser()
-parser.add_argument("--model", choices=("qwen25", "qwen3", "deepseek14"), required=True)
+parser.add_argument("--model", choices=("qwen25", "qwen3", "deepseek14", "kimilinear"), required=True)
 parser.add_argument("--model-dir", type=Path, required=True)
 parser.add_argument("--python", type=Path, required=True)
 args = parser.parse_args()
@@ -28,7 +28,7 @@ environment = {"HOME": str(Path.home()), "PATH": "/usr/bin:/bin", "HF_HUB_OFFLIN
                "DO_NOT_TRACK":"1","TOKENIZERS_PARALLELISM":"false","PYTHONNOUSERSITE":"1"}
 start = time.monotonic()
 result = subprocess.run(command, input=json.dumps(sample, ensure_ascii=False).encode(),
-                        capture_output=True, timeout=(310 if args.model == "deepseek14" else 180), env=environment)
+                        capture_output=True, timeout=(610 if args.model == "kimilinear" else 310 if args.model == "deepseek14" else 180), env=environment)
 elapsed = time.monotonic() - start
 try:
     payload = json.loads(result.stdout)
