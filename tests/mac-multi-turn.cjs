@@ -119,3 +119,23 @@ test('open verb tails rely on the nearest safe clause and keep specific menus in
  for(const text of ['请勿尽快查','请勿认真分','请不要尽快查'])
   assert.deepEqual(query(text).options,[]);
 });
+
+test('a complete assignee keeps the requested work through every committed Han',()=>{
+ for(const [prefix,work] of [
+  ['电梯运行有异响。请贵单位安排人员','到场核查电梯运行情况'],
+  ['车库照明故障，建议安排维修人员','排查照明线路及灯具'],
+  ['地下室漏水。请贵单位安排人员','排查渗漏原因']
+ ]){
+  for(let i=0;i<work.length;i++)
+   first(prefix+work.slice(0,i),work.slice(i)+'。');
+  assert.equal(query(prefix+work).options.filter(Boolean).length,0);
+ }
+ first('电梯运行有异响。请贵单位安排人','员');
+ assert.ok(first('请安排人员','到场').includes('检查'));
+ first('车库出入口停车受阻。请贵单位安排人员','核实车辆通行条件。');
+ first('地下车库门禁故障，请贵单位安排人员','检查相关设备和线路。');
+ first('地下室漏水，建议安排维修人员','排查渗漏原因。');
+ for(const prefix of ['电梯异响。请不要安排人员','车库照明已经修复。请贵单位安排人员'])
+  assert.deepEqual(query(prefix).options,[]);
+ assert.ok(!query('电梯异响。另请安排人员').options.some(x=>/电梯/.test(x)));
+});

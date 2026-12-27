@@ -489,7 +489,9 @@ const letterContextCompletion=(()=>{
   if(!line||denied(line)||finished.test(line)||safety.test(line))return null;
   // 消防水泵 is a fire pump, not a statement about waterproofing or
   // domestic water supply. Keep separate evidence like a reported leak.
-  const subject=line.replace(/消防水(?=泵|箱|池|管|带|枪|源|压|系统)/gu,'消防');
+  const subject=line.replace(/消防水(?=泵|箱|池|管|带|枪|源|压|系统)/gu,'消防')
+   // The garage is a location in 车库照明, not a request to reroute traffic.
+   .replace(/(?:车库|车位|车道|出入口)(?:内|入口|出口|出入口|区域)?的?(?=(?:公共|应急)?(?:照明|灯具|灯带|感应灯|监控|门禁|风机|排风|通风))/gu,'');
   for(const row of topics)if(row[0].test(subject))return row;
   return null;
  }
@@ -558,6 +560,25 @@ const letterContextCompletion=(()=>{
   return list;
  }
  const actionLeads=/^(?:针对(?:上述|以上|该|此)(?:情况|事项|问题)|就(?:上述|以上)(?:情况|事项|问题)|为此|下一步|后续|为避免类似问题再次发生|为确保安全|为保障安全|为消除安全隐患|为尽快解决上述问题|在此基础上)$/u;
+ const assignee=/(?:安排|组织|协调|督促|指派|派遣)(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人|工程师|负责人)([\u3400-\u9fff]{0,24})$/u;
+ function assignedTasks(row){
+  const work=row.slice(1,4).map(t=>t.replace(/^(?:安排|组织|协调|督促)(?:电梯|弱电)?(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人)?/u,''));
+  if(row[0].test('电梯'))work.unshift('到场核查电梯运行情况');
+  return work;
+ }
+ // Resolve the subject before the request: 维修 in 维修人员 denotes a role.
+ // Reconstruct continuations from that subject at every committed character.
+ function assignedWork(value,clause,heading,kind){
+  if(notice.test(kind)||!response.test(clause)||!value.endsWith(clause))return null;
+  const staff=assignee.exec(clause);
+  if(!staff||!lead.test(clause.slice(0,staff.index)))return null;
+  const row=choose(value.slice(0,-clause.length),heading);
+  if(!row)return null;
+  const typed=staff[1],tasks=assignedTasks(row);
+  if(typed&&tasks.includes(typed))return {complete:true,suffix:''};
+  const rest=follow(typed,tasks);
+  return rest.length?{rest:rest.map(t=>t+'。'),typed}:null;
+ }
  function prompt(row,kind,clause,prior){
   if(/(?:请|望|建议)(?:贵单位|贵司|贵方|贵公司|各部门)?于$/u.test(clause)){
    const when=kind.endsWith('函')?'收到本函后':'约定时间内';
@@ -578,11 +599,10 @@ const letterContextCompletion=(()=>{
     return text.map(x=>x.replace(/^请/u,'')).filter(x=>!removed||x.startsWith(removed)).map(x=>x.slice(removed.length));
    }
   }
-  if(row&&/(?:安排|组织|协调|督促|指派|派遣)(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人|工程师|负责人|人)$/u.test(clause)){
-   const work=tasks.map(t=>t.replace(/^(?:安排|组织|协调|督促)(?:电梯)?(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人)?/u,''));
-   if(row[0].test('电梯'))work.unshift('到场核查电梯运行情况');
-   const tail=clause.endsWith('排人')?'员':'';
-   return work.map(t=>tail+t+'。');
+  const incomplete=clause.endsWith('排人');
+  if(row&&(incomplete||assignee.exec(clause)?.[1]==='')){
+   const tail=incomplete?'员':'';
+   return assignedTasks(row).map(t=>tail+t+'。');
   }
   if(!clause){
    if(!row)return [];
@@ -899,7 +919,8 @@ const letterContextCompletion=(()=>{
   if(shortNotice||clause&&!allowed.test(clause))return null;
   // A new word can refer back to a term even if only the first Han is
   // committed. Stop at a private, closed, or negated statement.
-  let reference;
+  const work=!blocked&&!truncated?assignedWork(value,clause,safeHeading,kind):null;
+  let reference,priorTerm=[];
   if(clause&&!blocked&&(previous||safeHeading)){
    const safe=[];
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[。；！？]/u).reverse()){
@@ -913,14 +934,20 @@ const letterContextCompletion=(()=>{
    // The noun is complete, e.g. a request for an existing test report.
    // Its last word must not start a new action or a model fallback.
    if(reference.complete)return {complete:true,suffix:''};
-   const priorTerm=letterContextTerms.suggest(query);
-   if(priorTerm.length)return ranked([...priorTerm,...reference.terms],room);
+   priorTerm=letterContextTerms.suggest(query);
+   if(priorTerm.length&&(!work?.typed||reference.document))return ranked([...priorTerm,...reference.terms],room);
   }
   // A service can be the subject of a bill, a budget or an agenda item.
   // The current action and object take precedence over the service name.
   const officeTask=letterOfficeIntent.suggest({left:value,kind,
     heading:safeHeading,room});
   const terms=reference?.terms;
+  if(work&&!officeTask?.owned&&!reference?.document){
+   if(work.complete)return work;
+   const extra=[...priorTerm,...predict(true)].filter(s=>!work.typed||work.rest.some(t=>t.startsWith(s)));
+   const offer=ranked([...work.rest,...extra],room);
+   if(offer)return offer;
+  }
   const observed=!blocked&&recent.length&&!truncated?
    macNextObject.suggest({clause,history:recent,heading:safeHeading,kind,room}):[];
   if(officeTask?.owned){
