@@ -46,7 +46,8 @@
   const value=field.value;
   if(pos>value.length||(pos!==value.length&&(title||value[pos]!=='\n')))return null;
   const left=value.slice(Math.max(0,pos-640),pos);
-  return letterContextCompletion.suggest({left,heading,kind,title,room,truncated:pos>640});
+  const decide=letterContextCompletion.resolve||letterContextCompletion.suggest;
+  return decide({left,heading,kind,title,room,truncated:pos>640});
  }
  function nativeContinuation(field,pos,room){
   if(!globalThis.letterFormFields?.owns?.(field))return null;
@@ -289,6 +290,7 @@
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
+  if(writing?.complete)return;
   const decision=(!writing||writing.rootTie||writing.fromSlot)?resolveCandidate(s.kind,s.prefix):null;
   const preferShort=writing?.fromSlot&&decision?.suffix?.length===1&&decision.suffix!==writing.suffix;
   const preferChoices=writing?.rootTie&&['choices','shared'].includes(decision?.type);

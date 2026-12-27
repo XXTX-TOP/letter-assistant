@@ -264,6 +264,7 @@ function queueHint(s,changed,length,atExistingBreak){
     const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
     if(purpose==='closing')hint=closingHint(s,room);
     if(!hint)hint=source.nativeContinuation?.(s.el,start,room);
+    if(hint?.complete)return withdraw(s);
     if(!hint&&prefix&&prefix.length<=120&&(body||purpose==='title'&&prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
     if(purpose==='topic')hint=topicHint(s,hint);
     if(!hint&&fallback&&live()){

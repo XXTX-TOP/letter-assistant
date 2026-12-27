@@ -14,7 +14,7 @@ const letterContextCompletion=(()=>{
    '核对竣工图纸和移交清单','补齐尚未移交的资料','明确资料移交和归档安排','请提前备齐相关资料，配合办理交接手续。'],
   [/隐患|不安全|高空坠|脱落风险|坠落|防护缺失|危险源|安全风险|安全防护|安全事故|安全问题/,
    '组织现场复查','排查安全隐患','反馈整改措施和复查安排','请注意安全，远离作业区域。'],
-  [/漏水|漏点|渗漏|渗水|渗湿|返潮|洇水|水渍|水迹|滴水|防水|闭水|淋水|漏雨|渗雨/,
+  [/漏水|漏点|渗漏|渗水|渗湿|返潮|洇水|水渍|水迹|滴水|(?<!消)防水|闭水|淋水|漏雨|渗雨/,
    '排查渗漏原因','核实渗水部位及影响范围','提供维修方案和复查安排','请留意室内有无渗水迹象。'],
   [/排水|堵塞|积水|倒灌|雨水口|雨水井|污水|排污|疏浚|疏通|淤积|地漏|下水道|排涝/,
    '检查排水设施','排查管网堵塞情况','反馈疏通及清理安排','请绕开积水路段，注意通行安全。'],
@@ -204,7 +204,7 @@ const letterContextCompletion=(()=>{
   [/安排|协调|联系|配合|通知|专业|派驻/u,'弱电 弱电人员 强电 维保人员 技术人员 施工单位 相关人员'],
   [/图纸|竣工图|设计图|清单|现场|点位|记录|对照|逐项|重新|组织/u,'复核 核对 核实 复查 检查 排查 确认'],
   [/落实|做好|采取|负责|注意|加强|设置/u,'安全防护 成品保护 现场管理 防护措施 警示标志 安全措施'],
-  [/防水|渗漏|密封|蓄水|组织|进行|开展|安排/u,'淋水试验 闭水试验 通水试验 联动测试 联合检查'],
+  [/(?<!消)防水|渗漏|密封|蓄水|组织|进行|开展|安排/u,'淋水试验 闭水试验 通水试验 联动测试 联合检查'],
   [/排水|管道|管网|雨水井|集水井|排污|卫生间|厨房/u,'地漏 水封 集水井 排水沟 排水管'],
   [/计划|临时|分区|紧急|提前|检修期间|施工期间/u,'停水 停电 停气 检修 施工 调整'],
   [/供水|水压|供电|电压|网络|噪声|可能出现|可能产生/u,'短时波动 短时中断 短时影响 暂时无法使用'],
@@ -468,7 +468,7 @@ const letterContextCompletion=(()=>{
  // Only disambiguate the retrieval verb at an action boundary. In
  // particular, 协调取消 and 空调取消 must still revoke a previous task.
  function actionsForGuard(text){
-  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
+  return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|配合|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
  }
  const denied=text=>deny.test(actionsForGuard(text));
  const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
@@ -477,7 +477,10 @@ const letterContextCompletion=(()=>{
  const allowed=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  function topic(line){
   if(!line||denied(line)||finished.test(line)||safety.test(line))return null;
-  for(const row of topics)if(row[0].test(line))return row;
+  // 消防水泵 is a fire pump, not a statement about waterproofing or
+  // domestic water supply. Keep separate evidence like a reported leak.
+  const subject=line.replace(/消防水(?=泵|箱|池|管|带|枪|源|压|系统)/gu,'消防');
+  for(const row of topics)if(row[0].test(subject))return row;
   return null;
  }
  // A newer paragraph overrides an earlier one. A closed or superseded
@@ -777,7 +780,7 @@ const letterContextCompletion=(()=>{
    start=match.index+match[0].length;
   return start?value.slice(start):value;
  }
- function suggest({left,heading='',kind,title=false,room=64,truncated=false}){
+ function resolve({left,heading='',kind,title=false,room=64,truncated=false}){
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
@@ -830,8 +833,10 @@ const letterContextCompletion=(()=>{
   const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
    letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
-  const associationsForWord=()=>clause&&!blocked&&value.endsWith(clause)&&!clause.endsWith('施工')?
-   letterCollocations.suggest({clause,history:recent,heading:safeHeading,title,room}):[];
+  let activity;
+  const association=()=>activity??=(clause&&!blocked&&value.endsWith(clause)&&!clause.endsWith('施工')?
+   letterCollocations.resolve({clause,history:recent,heading:safeHeading,title,room}):{terms:[]});
+  const associationsForWord=()=>association().terms;
   // Prefer longer recognised compounds when a new, shorter choice agrees
   // with their first word. Keep alternative readings available in the menu.
   function extend(options,endings=[],lexical=words()){
@@ -883,7 +888,7 @@ const letterContextCompletion=(()=>{
   if(clause&&!allowed.test(clause))return null;
   // A new word can refer back to a term even if only the first Han is
   // committed. Stop at a private, closed, or negated statement.
-  let relatedTerm;
+  let reference;
   if(clause&&!blocked&&(previous||safeHeading)){
    const safe=[];
    for(const part of compact(value.replace(/[\r\n]+/gu,'。')).slice(0,-clause.length).split(/[。；！？]/u).reverse()){
@@ -893,16 +898,43 @@ const letterContextCompletion=(()=>{
     if(safe.length===2)break;
    }
    const query={clause,history:safe.join('。'),heading:safeHeading,room};
-   relatedTerm=macReferenceContinuation.suggest(query);
+   reference=macReferenceContinuation.resolve(query);
+   // The noun is complete, e.g. a request for an existing test report.
+   // Its last word must not start a new action or a model fallback.
+   if(reference.complete)return {complete:true,suffix:''};
    const priorTerm=letterContextTerms.suggest(query);
-   if(priorTerm.length)return ranked([...priorTerm,...relatedTerm],room);
+   if(priorTerm.length)return ranked([...priorTerm,...reference.terms],room);
   }
   // A service can be the subject of a bill, a budget or an agenda item.
   // The current action and object take precedence over the service name.
   const officeTask=letterOfficeIntent.suggest({left:value,kind,
     heading:safeHeading,room});
-  if(officeTask?.owned)return ranked(officeTask.options,room);
-  if(relatedTerm?.length)return ranked(relatedTerm,room);
+  const terms=reference?.terms;
+  const observed=!blocked&&recent.length&&!truncated?
+   macNextObject.suggest({clause,history:recent,heading:safeHeading,kind,room}):[];
+  if(officeTask?.owned){
+   if(!officeTask.options.length)return null;
+   if(observed.length&&officeTask.options.some(option=>option.startsWith(observed[0].slice(0,2))))
+    return ranked([...observed,...officeTask.options],room);
+   const task=association();
+   // Keep a deliberate office veto. Enrich an open noun only when an
+   // explicit verb, typed noun and the active topic support the new choice.
+   if(task.action&&task.prefix>=2)return ranked([...task.terms.slice(0,3),...officeTask.options,...task.terms],room);
+   return ranked(officeTask.options,room);
+  }
+  if(terms?.length&&reference.specific&&reference.document)return ranked(terms,room);
+  // A reported symptom and an explicit request are stronger evidence than
+  // the usual inventory of the equipment, e.g. a loose rail vs. its drawings.
+  const task=association();
+  // Leave an equally specific list intact when it already contains the
+  // requested object. An unspecific check must not displace a concrete task.
+  if(observed.length&&!task.terms.includes(observed[0])&&!/^(?:现场复查|现场排查|设备检修)$/u.test(observed[0]))
+   return ranked(observed,room);
+  if(terms?.length&&reference.specific){
+   if(task.action&&!task.prefix&&!reference.document&&task.terms[0]?.startsWith(terms[0]))
+    return ranked([...task.terms,...terms],room);
+   return ranked(terms,room);
+  }
   const immediate=convention(kind,sentence);
   // Keep a short phrase open for further typing. Offer a full stop only
   // for a complete clause, never as a second way to choose the same item.
@@ -911,11 +943,26 @@ const letterContextCompletion=(()=>{
   const match=choose(value,safeHeading);
   const connected=match===false?[]:relatedActions(value,clause,safeHeading);
   const explicit=verbObjects(clause,connected,room);
+  if(terms?.length){
+   // An exact action on the current object outranks a related measurement.
+   // A synonym alone cannot displace the verb the writer actually used.
+   if(explicit&&connected.some(action=>clause.endsWith(action.slice(0,2))&&action.slice(2)===explicit.suffix)&&
+      !terms.includes(explicit.suffix)){
+    return ranked([...(explicit.alternatives||[explicit.suffix]),...terms],room);
+   }
+   return ranked(terms,room);
+  }
   if(explicit)return explicit;
-  const predicted=predict(!match&&!connected.length);
-  if(predicted.length)return extend(predicted);
+  // Specific evidence, e.g. settlement documents, still outranks an
+  // ordinary activity such as groundskeeping. Generic prose comes later.
+  const action=task.action&&task.terms.length&&!task.prefix;
+  // An explicit topic + verb row outranks a noun inferred from its
+  // grammatical role. Only disable the untargeted chain fallback.
+  const predicted=predict(!action&&!match&&!connected.length);
+  if(predicted.length)return extend(predicted,action?task.terms:[]);
   const followThrough=situation(value,safeHeading,kind,clause,match);
   if(followThrough.length)return ranked(followThrough,room);
+  if(action)return ranked(task.terms,room);
   if(!clause&&/(?:观察|发现|看到|显示|反馈如下|主要包括|结果为|核实为)[，：]$/u.test(line))return null;
   if(match&&notice.test(kind)&&/^(?:还|敬|烦)?请/u.test(clause)){
    const contextual=prompt(match,kind,clause,true);
@@ -969,5 +1016,9 @@ const letterContextCompletion=(()=>{
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
- return Object.freeze({suggest,afterWithdrawal,currentTopic,withdrawnHeading});
+ function suggest(input){
+  const result=resolve(input);
+  return result?.complete?null:result;
+ }
+ return Object.freeze({suggest,resolve,afterWithdrawal,currentTopic,withdrawnHeading});
 })();

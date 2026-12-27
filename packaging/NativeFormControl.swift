@@ -516,13 +516,57 @@ struct FormTabSequence {
 }
 
 // One focused field only. Votes contain a session-salted, process-local
-// fingerprint of the set and the chosen ordinal in canonical order. No
-// document text, candidate strings or dictionary of unselected items.
+// set fingerprint, chosen ordinal and offsets, never document or option text.
 struct FormChoiceHistory {
     private struct Vote {
         let group: Int
         let ordinal: Int
+        let anchor: Int
+        let end: Int
+        let opener: Int?
+        let continuation: Int?
     }
+
+    // Compare both occurrences in the live field. Never retain or hash
+    // surrounding prose. The only standalone prompts are fixed public cues.
+    private static let openers = ["请", "请您", "敬请", "烦请", "恳请", "建议"]
+    private static let breaks = CharacterSet(charactersIn: "。！？!?\r\n")
+    private static let separators = CharacterSet(charactersIn: "，；：,;:")
+    private static func context(_ text: NSString, at end: Int, options: [String]) -> [String]? {
+        guard end > 0, end <= text.length else { return nil }
+        let start = max(0, end - 160)
+        let window = text.substring(with: NSRange(location: start, length: end - start))
+        var parts = window.components(separatedBy: breaks)
+        if start > 0 { parts.removeFirst() } // do not match a truncated clause
+        guard let last = parts.popLast() else { return nil }
+        // Keep the whole request with its lead-in, so a shared transition
+        // after a change of subject cannot hide the preceding sentence.
+        let request = last.trimmingCharacters(in: .whitespaces)
+        let tail = request.rangeOfCharacter(from: separators, options: .backwards)?.upperBound ?? request.startIndex
+        let clause = request[tail...].trimmingCharacters(in: .whitespaces)
+        guard clause.count >= 2 || openers.contains(clause) else { return nil }
+        // A transition may also occupy its own line. Keep its subject,
+        // stopping at a previous occurrence of this completed request.
+        var scope = [request]
+        for part in parts.reversed() {
+            let topic = part.trimmingCharacters(in: .whitespaces)
+            if topic.isEmpty { continue }
+            if topic.hasPrefix(request), options.contains(String(topic.dropFirst(request.count))) {
+                if scope.count > 1 { break }
+                continue
+            }
+            scope.append(topic)
+            if scope.count == 3 { break }
+        }
+        return scope.count > 1 || start == 0 ? scope.reversed() : nil
+    }
+
+    // Changes before the end of an accepted phrase invalidate its offsets.
+    mutating func editing(from start: Int) {
+        if let pending, start < pending.vote.end { self.pending = nil }
+        if !votes.isEmpty { votes.removeAll { start < $0.end } }
+    }
+
     private var session: UUID?
     private var pending: (seq: Int, vote: Vote)?
     private var votes: [Vote] = []
@@ -547,7 +591,17 @@ struct FormChoiceHistory {
         session = id
         let items = offer.alternatives.sorted()
         guard let ordinal = items.firstIndex(of: suffix) else { return }
-        pending = (after.seq, Vote(group: fingerprint(items, id), ordinal: ordinal))
+        guard let scope = Self.context(before.value as NSString, at: before.start, options: items) else { return }
+        let opener = scope.count == 1 ? Self.openers.firstIndex(of: scope[0]) : nil
+        // A committed short head can leave an exact menu of continuations.
+        // Hash only the admitted options, never any bytes from the draft.
+        var continuation: Int?
+        if ordinal > 0, items.count >= 3, items.allSatisfy({ $0.hasPrefix(items[0]) }) {
+            let rest = items.dropFirst().map { String($0.dropFirst(items[0].count)) }
+            continuation = fingerprint(rest, id)
+        }
+        pending = (after.seq, Vote(group: fingerprint(items, id), ordinal: ordinal,
+                                   anchor: before.start, end: after.start, opener: opener, continuation: continuation))
     }
 
     private func fingerprint(_ items: [String], _ id: UUID) -> Int {
@@ -569,15 +623,36 @@ struct FormChoiceHistory {
             votes.append(pending.vote)
             self.pending = nil
         }
-        guard offer.alternatives.count > 1 else { return offer }
+        guard offer.alternatives.count > 1, !votes.isEmpty else { return offer }
+        let text = edit.value as NSString
+        guard edit.start > 0, edit.start <= text.length else { return offer }
         let items = offer.alternatives.sorted()
         let group = fingerprint(items, session)
+        guard votes.contains(where: { $0.group == group || $0.continuation == group }),
+              let current = Self.context(text, at: edit.start, options: items), let clause = current.last else { return offer }
         var counts = [Int](repeating: 0, count: items.count)
         var best = 0
-        for vote in votes where vote.group == group && items.indices.contains(vote.ordinal) {
-            counts[vote.ordinal] += 1
-            // The most recently chosen option wins a tie.
-            if counts[vote.ordinal] >= counts[best] { best = vote.ordinal }
+        for vote in votes {
+            let continued = vote.continuation == group
+            guard continued || vote.group == group else { continue }
+            let index = continued ? vote.ordinal - 1 : vote.ordinal
+            guard items.indices.contains(index) else { continue }
+            let opening = vote.opener.map { index in
+                let prompt = Self.openers[index]
+                return !continued && current.count == 1 && (clause == prompt ||
+                    items.contains(where: { clause == prompt + $0 }))
+            } ?? false
+            if !opening {
+                // For a continuation, compare the shared head on both sides
+                // as part of the live clause, not just the remaining suffix.
+                let at = vote.end - items[index].utf16.count
+                guard continued ? at > vote.anchor : at == vote.anchor,
+                      vote.end <= edit.start,
+                      text.substring(with: NSRange(location: at, length: vote.end - at)) == items[index],
+                      Self.context(text, at: at, options: items) == current else { continue }
+            }
+            counts[index] += 1
+            if counts[index] >= counts[best] { best = index }
         }
         return counts[best] > 0 ? offer.promoting(items[best]) : offer
     }
@@ -1166,7 +1241,9 @@ struct FormTailLayout {
                 return false
             }
         }
-        return super.shouldChangeText(in: range, replacementString: text)
+        guard super.shouldChangeText(in: range, replacementString: text) else { return false }
+        if !changing { choices.editing(from: range.location) }
+        return true
     }
 
     // Do not put provisional input into the undo stack. Keep the replaced text
@@ -1227,6 +1304,7 @@ struct FormTailLayout {
         let old = string as NSString
         guard valid(target, in: old), accepts(text),
               text.utf16.count <= cap - (old.length - target.length) else { NSSound.beep(); return }
+        choices.editing(from: target.location)
         super.insertText(text, replacementRange: target)
     }
 

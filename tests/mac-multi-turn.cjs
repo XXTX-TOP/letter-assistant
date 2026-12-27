@@ -75,3 +75,24 @@ test('keep the subject for an actual equipment failure but never a revoked docum
   assert.equal(query('屋面防水层失效的通知已失效'+join+'建议').options.length,0);
  }
 });
+
+test('specific topic objects keep the applicable alternatives from the ordinary form path',()=>{
+ first('园区将分区消杀。请提前告知','消杀时间');
+ first('书展打算重新布展。请提供','展品清单');
+ first('近期准备组织读书会。烦请整理','阅读笔记');
+ first('下月准备签订合同。请复核','合同内容');
+ const speech=first('本次议题涉及业态调整。请整理发言','摘要');
+ for (const choice of ['提纲','材料']) assert.ok(speech.includes(choice));
+ const billing=first('有几张票据需要补开。请梳理开票','信息');
+ for (const choice of ['申请','资料','要求','流程']) assert.ok(billing.includes(choice));
+});
+
+test('fire-water equipment needs an actual leak clue and retrieval stops only at the full name',()=>{
+ for(const term of ['消防水箱','消防水泵','消防水泵运行记录']){
+  const choices=query('档案里有'+term+'。\n请').options;
+  assert.doesNotMatch(choices.join(' '),/渗漏|渗水|防水层/u);
+ }
+ assert.match(query('消防水泵出现渗水。\n请').primary,/渗漏|渗水/u);
+ first('请及时调取消防水泵运行记录。\n请核对','消防水泵运行记录');
+ first('档案里有消防水泵运行记录表。\n请调取消防水泵运行记录','表');
+});

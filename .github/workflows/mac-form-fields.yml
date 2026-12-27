@@ -8,6 +8,9 @@ on:
       - 'tests/mac-perf/NativeFormControlTest.swift'
       - 'tests/mac-perf/NativeFormChoiceHistoryTest.swift'
       - 'tests/mac-perf/NativeFormRepeatTest.swift'
+      - 'tests/mac-perf/NativeFormContextTest.swift'
+      - 'tests/mac-perf/NativeFormTopicBoundaryTest.swift'
+      - 'tests/mac-perf/n4-topic-boundary.json'
       - 'tests/mac-perf/form-controls.sh'
 permissions:
   contents: read

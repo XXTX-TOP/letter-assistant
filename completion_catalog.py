@@ -7,7 +7,7 @@ from original_completion_catalog import compile_original
 
 MAC_WORDS = '/* MAC_OFFICE_WORDS_V1 */ null'
 MAC_MODULES = '/* MAC_CONTEXT_MODULES */'
-MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js', 'mac-word-prediction.js', 'mac-collocations.js', 'mac-reference-continuation.js')
+MAC_CONTEXT_SOURCES = ('mac-title-continuation.js', 'mac-context-terms.js', 'mac-office-intent.js', 'mac-title-slots.js', 'mac-word-prediction.js', 'mac-collocations.js', 'mac-reference-continuation.js', 'mac-next-object.js')
 
 
 def writing_slots(root):

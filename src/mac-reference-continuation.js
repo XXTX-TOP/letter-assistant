@@ -58,7 +58,7 @@ const macReferenceContinuation=(()=>{
  }
  // An explicit record can be named without a device-specific rule. These
  // heads have no inferred slots: mentioning a pipe is not a maintenance task.
- for(const key of words('设备 设施设备 机械设备 特种设备 车辆 消防控制室 消防泵房 配电室 冷却塔 发电机 热水系统 变频器 燃气管道 供电线路 电缆桥架 管道 园区消杀 消杀 绿化养护 垃圾清运 保洁 环境卫生 园区巡查 值班 档案 用印 公章 公共收益 服务质量 材料样板 安全培训 安全技术交底'))
+ for(const key of words('设备 设施设备 机械设备 特种设备 车辆 消防 消防控制室 消防泵房 配电室 冷却塔 发电机 热水系统 变频器 燃气管道 供电线路 电缆桥架 管道 园区消杀 消杀 清洗消毒 消毒 绿化养护 垃圾清运 保洁 环境卫生 园区巡查 值班 档案 用印 公章 公共收益 服务质量 材料样板 安全培训 安全技术交底'))
   add(roots,key,[]);
  function addParts(role,list){for(const word of words(list))add(pieces,word,role)}
  addParts(symptom,'渗水 渗漏 漏水 返潮 空鼓 开裂 裂缝 磕碰 划痕 划伤 起皮 脱落 积水 堵塞');
@@ -115,9 +115,12 @@ const macReferenceContinuation=(()=>{
  const clean=s=>s.replace(/[ \t\u3000]+/gu,'');
  // Evaluate the committed action separately. The adjacent characters in
  // 调取 + 消防 are not the cancellation verb 取消.
- const blocked=s=>privateText.test(s)||stop.test(s.replace(/调取(?=消防|消火栓|消毒|消杀)/gu,''));
+ const blocked=s=>privateText.test(s)||/(?:协调|空调)取消/u.test(s)||
+  stop.test(s.replace(/调取(?=消防|消火栓|消毒|消杀)/gu,''));
+ const statements=s=>clean(s).split(/[。；！？\r\n]+/u).filter(Boolean);
+ const listing=/^(?:本次|此次|相关|技术|设备|交接|交付|存档|归档|随函|随附){0,2}(?:档案|目录|清册|清单|资料|台账)[里内中]?(?:有|含|包括|包含|列有|附有|收录|为|载有|存有)[《“]?$/u;
  function references(history,heading){
-  const latest=clean(history).split(/[。；！？\r\n]+/u).filter(Boolean).slice(-2).reverse();
+  const latest=statements(history).slice(-2).reverse();
   for(const line of latest){
    const current=line.split(shifted).at(-1);
    if(!current||blocked(current))return [];
@@ -130,7 +133,7 @@ const macReferenceContinuation=(()=>{
   }
   return !heading||blocked(heading)||shifted.test(heading)?[]:nouns(heading);
  }
- function suggest(input){
+ function collect(input,match){
   if(!input||typeof input!=='object')return [];
   const {clause,history='',heading='',room=64}=input;
   if(typeof clause!=='string'||!clause||clause.length>128||typeof history!=='string'||history.length>640||
@@ -139,6 +142,18 @@ const macReferenceContinuation=(()=>{
   if(!text||privateText.test(text)||shifted.test(text))return [];
   let rest=text,p;
   while((p=lead.exec(rest)))rest=rest.slice(p[0].length);
+  // A request following an explicit document listing is about that
+  // record, not necessarily a fault with the equipment named in it.
+  if(!rest&&text.includes('请')){
+   const last=statements(history).at(-1);
+   if(!last||blocked(last)||shifted.test(last))return [];
+   const ref=nouns(last).at(-1);
+   if(ref?.role!==file)return [];
+   const term=ref.parts.join(''),line=last.replace(/[》”]$/u,'');
+   if(!line.endsWith(term)||!listing.test(line.slice(0,-term.length)))return [];
+   match.specific=true;
+   return ['查阅','核对'].map(verb=>verb+term).filter(s=>s.length<=room&&!history.includes(s));
+  }
   const partial=rest.length===1&&rest!==text?starts[rest]:null;
   const verb=partial||rest.slice(0,2),roles=actions.get(verb);
   const typed=roles?rest.slice(2):text;
@@ -163,11 +178,42 @@ const macReferenceContinuation=(()=>{
    if(!typed&&parts.length===1&&role===inspect&&verb!=='盘点'&&verb!=='清点')continue;
    for(let j=0;j<(typed?parts.length:1);j++){
     const term=parts.slice(j).join('');
-    if(typed===term)return [];
+    if(typed===term){
+     if(roles&&role===file&&typed.length>=4)match.complete=true;
+     return [];
+    }
     if(!typed&&history.includes(verb+term)){repeated=true;break}
-    if(term.startsWith(typed)){offer(term);break}
+    if(term.startsWith(typed)){
+     offer(term);
+     if(role===file&&parts.length>1)match.document=true;
+     break;
+    }
    }
   }
+  // A later request may drop a modifier inside a dictionary head (备用钥匙
+  // → 钥匙). Only shorten a named file at another known noun. An exact
+  // reference always wins, and a bare equipment mention cannot create a file.
+  if(typed&&!candidates.size&&roles?.includes(file)){
+   for(let i=subjects.length-1;i>=0;i--){
+    const {parts,role}=subjects[i];
+    if(role!==file)continue;
+    for(let j=0;j<parts.length;j++){
+     const part=parts[j],at=part.indexOf(typed[0],1);
+     if(at<0)continue;
+     const root=read(roots,part,at),head=root||read(pieces,part,at);
+     if(!head||(!root&&head.item!==inspect))continue;
+     const tail=part.slice(at+head.word.length);
+     if(tail&&!pieces.get(tail[0])?.some(p=>p.item===file&&p.word===tail))continue;
+     const term=part.slice(at)+parts.slice(j+1).join('');
+     if(term===typed){
+      if(typed.length>=4)match.complete=true;
+      return [];
+     }
+     offer(term);
+    }
+   }
+  }
+  match.specific=candidates.size>0||!!typed;
   if((candidates.size&&typed)||!roles||partial||repeated)return [...candidates].slice(0,5);
   // No heading fallback once a new object is in scope. Infer only slots
   // compatible with the last object and the writer's explicit verb.
@@ -175,6 +221,7 @@ const macReferenceContinuation=(()=>{
   // Do not imply an issue or a course of work solely from a device name.
   if(issue&&roles.some(role=>role===reading||role===location||role===inspect)){
    for(const what of ['部位','范围'])offer(issue+what);
+   if(candidates.size)match.specific=true;
   }
   if(roles.includes(progress)){
    const stage=stages.find(word=>parts.some(part=>part.endsWith(word)||part.startsWith(word)));
@@ -197,5 +244,13 @@ const macReferenceContinuation=(()=>{
   }
   return [...candidates].slice(0,5);
  }
- return Object.freeze({suggest});
+ // Keep the result of matching a named object distinct from suggestions
+ // inferred solely from its domain. All metadata is local to this call.
+ function resolve(input){
+  const match={specific:false,complete:false};
+  match.terms=collect(input,match);
+  return match;
+ }
+ function suggest(input){return resolve(input).terms}
+ return Object.freeze({suggest,resolve});
 })();

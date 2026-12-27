@@ -13,6 +13,21 @@ print(embed_mac_words(Path('src/context-completion.js').read_text(encoding='utf8
  {cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8',maxBuffer:3*1024*1024});
 const setup=new vm.Script(embedded);
 const cases=[
+ ['家长会准备分班进行。请提前收集','参会回执'],
+ ['第二批货物准备开箱验收。请准备','设备清单'],
+ ['班车准备绕开南门。\n请告知','发车时间'],
+ ['部门正在办理费用报销。请备齐','原始凭证'],
+ ['新刊进入排版阶段。\n请检查','段落间距'],
+ ['外墙防水需要做闭水试验。请留存','试验记录'],
+ ['库房计划盘库。\n请核实','实盘数量'],
+ ['家长会先放一放。\n轮到开箱验收了。请准备','装箱单','参会回执'],
+ ['现场准备开箱验收。请准备设备清','单','设备清单'],
+ ['家长会放在小礼堂。已提前收集',null,'参会回执'],
+ ['礼堂正在开家长会。另有一事。请提前收集',null,'参会回执'],
+ ['礼堂正在开家长会。取消收集',null,'参会回执'],
+ ['礼堂正在开家长会。请提前收集',null,'参会回执',3],
+ ['请准备',null,'设备清单'],
+ ['请提前收集',null,'参会回执'],
  ['演出临近。请核实候','场区域','车地点'],
  ['车队将增加通勤车。请大家核对候车','地点'],
  ['准备演出。另有一事，通勤车准备改线。请确认候','车地点','场区域'],
@@ -50,3 +65,25 @@ for(const [left,want,avoid,room=64,id='body'] of cases){
 }
 console.log('mac-activity-bridge:',cases.length-failures,'passed,',failures,'failed');
 if(failures)process.exitCode=1;
+
+// Inspect local alternatives before other sources apply their priorities.
+// The probe exposes the existing evaluator only inside this synthetic VM.
+{
+ const context=mount('body').ctx;
+ const source=embedded.replace('const letterCollocations=', 'const letterCollocations=globalThis.probe=');
+ new vm.Script(source).runInContext(context);
+ for(const [history,clause,wanted] of [
+  ['议题需要重新讨论','请整理发言',['摘要','提纲']],
+  ['票据需要重新核对','请梳理开票',['信息','流程']],
+  ['园区消杀分片进行','请提前告知',['消杀时间','消杀范围']]
+ ]){
+  const options=context.probe.suggest({history:[history],clause,heading:'',room:64});
+  assert.ok(options.length<=5&&options.length===new Set(options).size);
+  assert.ok(wanted.every(x=>options.includes(x)),clause);
+ }
+ for(const stop of ['该事项已取消','暂缓执行','本次安排已撤销']){
+  const options=context.probe.suggest({history:['筹备家长会',stop],clause:'请收集',heading:'家长会',room:64});
+  assert.equal(options.length,0,stop);
+ }
+ console.log('mac-activity-bridge: 3 local candidate groups and 3 withdrawal checks passed');
+}
