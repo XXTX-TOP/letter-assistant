@@ -16,7 +16,9 @@ import AppKit
         guard #available(macOS 14.0, *) else { exit(64) }
         NSApplication.shared.setActivationPolicy(.prohibited)
         checkSuggestionRules()
+        checkMultipleOffers()
         checkFields()
+        checkChoiceControls()
     }
 
     static func checkSuggestionRules() {
@@ -57,6 +59,93 @@ import AppKit
         precondition(edge.strip && host.contains(edge.box))
         precondition(place(false, viewport) == nil && place(true, host, rect.offsetBy(dx: 0, dy: 60)) == nil)
         print("PASS UTF16 suggestion identity, rejection, focus, IME, caret and geometry")
+    }
+
+    static func checkMultipleOffers() {
+        let edit = FormSuggestion(session: "A", seq: 7, value: "𠮷请", start: 3)
+        func parse(_ suffix: String, _ alternatives: Any? = nil, limit: Int = 80, seq: Int = 7) -> FormOffer? {
+            var m: [String: Any] = ["op":"suggest", "session":"A", "seq":seq, "start":3, "suffix":suffix]
+            if let alternatives { m["alternatives"] = alternatives }
+            return edit.offer(m, limit: limit)
+        }
+        let words = ["核对。", "核实。"]
+        let unique = parse("核实。")!
+        precondition(unique.insertion == "核实。" && unique.moving(down: true, option: true) == nil)
+        precondition(parse("") == .withdrawn && parse("", words, seq: 6) == nil)
+        for bad: Any in [[], ["核实。"], ["核实。","核实。"], ["核",""], ["核","核\n实"],
+                         ["核", "核\u{202e}"], ["核",1], NSNull(), ["甲","乙","丙","丁","戊","己"],
+                         ["核",String(repeating:"甲",count:65)]] {
+            precondition(parse("", bad) == .withdrawn)
+        }
+        precondition(parse("核", ["核实","处理"]) == .withdrawn)
+        precondition(parse("\n", words) == .withdrawn)
+        precondition(parse("", words, limit: 5) == .withdrawn)
+        let shared = parse("核", words, limit: 6)!
+        precondition(shared.insertion == "核" && shared.alternatives == words)
+        precondition(shared.moving(down: true, option: false) == nil)
+        let open = shared.moving(down: true, option: true)!
+        precondition(open.expanded && open.insertion == nil)
+        let first = open.moving(down: true, option: false)!
+        let last = first.moving(down: false, option: false)!
+        precondition(first.insertion == "核对。" && last.insertion == "核实。")
+        precondition(last.moving(down: true, option: false) == first)
+        let ambiguous = parse("", ["甲","乙","丙","丁","戊"])!
+        precondition(ambiguous != .withdrawn && ambiguous.insertion == nil)
+        let choices = ambiguous.moving(down: true, option: true)!
+        precondition(choices.insertion == nil && choices.moving(down: false, option: false)?.insertion == "戊")
+        print("PASS legacy, shared, ambiguous, malformed, withdrawal, explicit choice and wrap")
+    }
+
+    // Approved guest only. Paint the real NSView offscreen and use the actual
+    // text system and UndoManager, without activating a window or an IME.
+    @available(macOS 14.0, *)
+    static func checkChoiceControls() {
+        func paint(_ offer: FormOffer) -> FormTail {
+            let view = FormTail(offer, font: .systemFont(ofSize: 15))
+            view.strip = true
+            view.setFrameSize(NSSize(width: view.measured.width + 12, height: view.measured.height + 6))
+            precondition(!view.painted && view.optionForArrow(125, flags: .option) == nil)
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(view.bounds.width),
+                pixelsHigh: Int(view.bounds.height), bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: bitmap)!
+            view.draw(view.bounds)
+            precondition(view.painted && view.hitTest(.zero) == nil)
+            return view
+        }
+        let suggestion = FormSuggestion(session: "A", seq: 1, value: "请", start: 1)
+        let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,
+                                    "suffix":"","alternatives":["核对。","核实。"]]
+        let compact = paint(suggestion.offer(message, limit: 4)!)
+        precondition(compact.optionForArrow(125, flags: []) == nil)
+        precondition(compact.optionForArrow(125, flags: [.option,.control]) == nil)
+        let list = paint(compact.optionForArrow(125, flags: [.option,.function,.numericPad])!)
+        precondition(list.offer.insertion == nil && list.measured.height > compact.measured.height)
+        for key: UInt16 in [36, 49, 76] { precondition(list.optionForArrow(key, flags: []) == nil) }
+        precondition(list.optionForArrow(126, flags: .shift) == nil)
+        let chosen = paint(list.optionForArrow(126, flags: [])!)
+        precondition(chosen.offer.insertion == "核实。" && chosen.offer.help.contains("核实。"))
+        for kind in ["text","multiline"] {
+            var values: [String] = []
+            let control = NativeFormControl(kind: kind, label: "示例", value: "请", limit: 4,
+                start: 1, length: 0) { action, value, _ in
+                    if action == "change" { values.append(value) }
+                }!
+            let field = (control.subviews.first as! NSScrollView).documentView as! NSTextView
+            control.trackSuggestion(session: "A", seq: 1)
+            control.suggest(message)
+            precondition(field.string == "请" && values.isEmpty && !field.undoManager!.canUndo)
+            FormSuggestion.insertAsOneEdit(chosen.offer.insertion!, into: field)
+            precondition(field.string == "请核实。" && values == ["请核实。"])
+            field.undoManager!.undo()
+            precondition(field.string == "请" && !field.undoManager!.canUndo && values.last == "请")
+            field.undoManager!.redo()
+            precondition(field.string == "请核实。" && values.last == "请核实。")
+            control.retire()
+        }
+        print("PASS AppKit candidate drawing, keyboard boundaries, single and multiline one-step undo")
     }
 
     @available(macOS 14.0, *)

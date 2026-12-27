@@ -359,7 +359,14 @@ struct FormSuggestion {
         return nil
     }
 
-    // nil means unrelated. An empty reply retracts just this edit's preview.
+    private func validSuffix(_ suffix: String, limit: Int) -> Bool {
+        suffix.utf16.count <= min(64, limit - value.utf16.count) &&
+            suffix.unicodeScalars.allSatisfy {
+                (0x3400...0x9fff).contains($0.value) || "，。；：！？、（）《》“”‘’…—".unicodeScalars.contains($0)
+            }
+    }
+
+    // nil means unrelated. An empty prefix may still have explicit choices.
     func reply(_ message: [String: Any], limit: Int) -> String? {
         func integer(_ key: String) -> Int? {
             guard let number = message[key] as? NSNumber,
@@ -368,29 +375,111 @@ struct FormSuggestion {
         }
         guard message["session"] as? String == session, integer("seq") == seq,
               integer("start") == start, let suffix = message["suffix"] as? String else { return nil }
-        // Match the shared completion policy. In particular, never insert
-        // line breaks, control characters, markup or invisible suffixes.
-        guard suffix.utf16.count <= min(64, limit - value.utf16.count),
-              suffix.unicodeScalars.allSatisfy({
-                  (0x3400...0x9fff).contains($0.value) || "，。；：！？、（）《》“”‘’…—".unicodeScalars.contains($0)
-              }) else { return "" }
-        return suffix
+        return validSuffix(suffix, limit: limit) ? suffix : ""
+    }
+
+    func offer(_ message: [String: Any], limit: Int) -> FormOffer? {
+        guard let suffix = reply(message, limit: limit) else { return nil }
+        // A rejected prefix must not be reinterpreted as an ambiguous offer.
+        guard suffix == message["suffix"] as? String else { return .withdrawn }
+        guard let raw = message["alternatives"] else { return FormOffer(prefix: suffix) }
+        guard let items = raw as? [Any], (2...5).contains(items.count),
+              let options = items as? [String],
+              options.allSatisfy({ !$0.isEmpty && validSuffix($0, limit: limit) && $0.hasPrefix(suffix) }),
+              Set(options).count == options.count else { return .withdrawn }
+        return FormOffer(prefix: suffix, alternatives: options)
     }
 }
 
-@MainActor private final class FormTail: NSView {
-    let text: NSAttributedString
+struct FormOffer: Equatable {
+    let prefix: String
+    let alternatives: [String]
+    private(set) var expanded = false
+    private(set) var index: Int?
+    init(prefix: String, alternatives: [String] = []) {
+        self.prefix = prefix
+        self.alternatives = alternatives
+    }
+
+    static let withdrawn = FormOffer(prefix: "")
+
+    // All options are full suffixes; never prepend the common part twice.
+    var insertion: String? {
+        if expanded { return index.map { alternatives[$0] } }
+        return prefix.isEmpty ? nil : prefix
+    }
+
+    func moving(down: Bool, option: Bool) -> FormOffer? {
+        guard !alternatives.isEmpty else { return nil }
+        var next = self
+        if !expanded {
+            guard option && down else { return nil }
+            next.expanded = true
+        } else {
+            guard !option else { return nil }
+            let count = alternatives.count
+            next.index = ((index ?? (down ? -1 : 0)) + (down ? 1 : -1) + count) % count
+        }
+        return next
+    }
+
+    var help: String {
+        if expanded {
+            let current = index.map { "第\($0 + 1)项，\(alternatives[$0])。" } ?? "尚未选择。"
+            return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，Esc 收起。"
+        }
+        let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
+        let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，按 Option 加下方向键展开。"
+        return hint + more + "按 Esc 收起。"
+    }
+}
+
+@MainActor final class FormTail: NSView {
+    let offer: FormOffer
     let measured: NSSize
+    private let rows: [NSAttributedString]
+    private let rowHeight: CGFloat
     var strip = false
     private(set) var painted = false
-    init(_ suffix: String, font: NSFont) {
-        text = NSAttributedString(string: suffix, attributes: [.font: font, .foregroundColor: NSColor.secondaryLabelColor])
-        measured = NSRect(origin: .zero, size: text.size()).integral.size
+    override var isFlipped: Bool { true }
+
+    init(_ offer: FormOffer, font: NSFont) {
+        self.offer = offer
+        func label(_ text: String, _ color: NSColor, small: Bool = false) -> NSAttributedString {
+            NSAttributedString(string: text, attributes: [
+                .font: small ? NSFont.systemFont(ofSize: 12, weight: .medium) : font, .foregroundColor: color])
+        }
+        let lines: [NSAttributedString]
+        if offer.expanded {
+            let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
+            lines = [instruction] + offer.alternatives.enumerated().map { i, value in
+                label(value, i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
+            }
+        } else {
+            let hint = NSMutableAttributedString(attributedString: label(offer.prefix, .secondaryLabelColor))
+            if !offer.alternatives.isEmpty {
+                hint.append(label("  ⌥↓  \(offer.alternatives.count) 项", .controlAccentColor, small: true))
+            }
+            lines = [hint]
+        }
+        rows = lines
+        let sizes = lines.map { $0.size() }
+        let height = ceil(sizes.map(\.height).max() ?? 0) + (offer.expanded ? 6 : 0)
+        rowHeight = height
+        measured = NSSize(width: ceil(sizes.map(\.width).max() ?? 0), height: height * CGFloat(lines.count))
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
+    func optionForArrow(_ code: UInt16, flags: NSEvent.ModifierFlags) -> FormOffer? {
+        guard painted, code == 125 || code == 126 else { return nil }
+        let modifiers = flags.intersection([.command, .shift, .control, .option])
+        guard modifiers.isEmpty || modifiers == .option else { return nil }
+        return offer.moving(down: code == 125, option: modifiers == .option)
+    }
+
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override func draw(_ dirtyRect: NSRect) {
         if strip {
@@ -400,7 +489,15 @@ struct FormSuggestion {
             NSColor.separatorColor.setStroke()
             path.stroke()
         }
-        text.draw(at: strip ? NSPoint(x: 6, y: 3) : .zero)
+        for (row, label) in rows.enumerated() {
+            let y = (strip ? 3 : 0) + CGFloat(row) * rowHeight
+            if offer.expanded && offer.index == row - 1 {
+                NSColor.selectedContentBackgroundColor.setFill()
+                NSBezierPath(roundedRect: NSRect(x: 2, y: y, width: bounds.width - 4, height: rowHeight),
+                             xRadius: 4, yRadius: 4).fill()
+            }
+            label.draw(at: NSPoint(x: strip ? 6 : 0, y: y + floor((rowHeight - label.size().height) / 2)))
+        }
         if dirtyRect.contains(bounds) { painted = true }
     }
 }
@@ -431,7 +528,7 @@ struct FormSuggestion {
     }
 
     @objc private func viewportChanged(_ note: Notification) {
-        if tail != nil { discardSuggestion() }
+        if tail != nil || note.name == NSView.boundsDidChangeNotification { discardSuggestion() }
     }
 
     func discardSuggestion() {
@@ -454,31 +551,65 @@ struct FormSuggestion {
         let text = request.value as NSString
         let end = caret.location == text.length || text.character(at: caret.location) == 10
         let size = candidate.measured
-        guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end,
+        guard let result = FormSuggestion.placement(caret: rect, size: size, inline: end && !candidate.offer.expanded,
             viewport: visibleRect, host: convert(host.visibleRect, from: host)) else { return nil }
         candidate.strip = result.strip
         return convert(result.box, to: host)
     }
 
     func suggest(_ message: [String: Any]) {
-        guard let suffix = request?.reply(message, limit: cap) else { return }
-        // A withdrawal ends this sequence, including any offer still in flight.
-        guard !suffix.isEmpty else { discardSuggestion(); return }
+        guard let offer = request?.offer(message, limit: cap) else { return }
+        guard offer != .withdrawn else { discardSuggestion(); return }
+        // A repeated callback must not reset a user's selection or change
+        // the meaning of Tab while they are looking at the list.
+        if let tail {
+            if tail.offer.prefix != offer.prefix || tail.offer.alternatives != offer.alternatives {
+                discardSuggestion()
+            }
+            return
+        }
+        _ = present(offer)
+    }
+
+    private func present(_ offer: FormOffer) -> Bool {
+        guard let host, let font else { return false }
+        let candidate = FormTail(offer, font: font)
+        guard let box = placement(candidate) else { return false }
+        if !offer.expanded, let expanded = offer.moving(down: true, option: true),
+           placement(FormTail(expanded, font: font)) == nil {
+            // Never advertise a list that cannot fit. A shared prefix is
+            // still safe on its own, but a first alternative never is.
+            return !offer.prefix.isEmpty && present(FormOffer(prefix: offer.prefix))
+        }
         hideTail()
-        guard let font else { return }
-        let candidate = FormTail(suffix, font: font)
-        guard let host, let box = placement(candidate) else { return }
         candidate.frame = box
         tail = candidate
         host.addSubview(candidate, positioned: .above, relativeTo: nil)
-        setAccessibilityHelp("建议补全“" + suffix + "”。按 Tab 采纳，按 Esc 收起。")
+        setAccessibilityHelp(offer.help)
+        if offer.expanded {
+            NSAccessibility.post(element: self, notification: .announcementRequested,
+                                 userInfo: [.announcement: offer.help, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+        return true
     }
 
-    private func visibleSuffix() -> String? {
+    private func visibleOffer() -> FormOffer? {
         guard let tail, tail.painted, tail.superview === host, !tail.isHiddenOrHasHiddenAncestor,
               tail.visibleRect.contains(tail.bounds),
               placement(tail) == tail.frame else { return nil }
-        return tail.text.string
+        return tail.offer
+    }
+
+    // Let the input context handle the physical keystroke first. Only
+    // intercept arrow commands that AppKit actually forwards to the editor.
+    override func doCommand(by selector: Selector) {
+        if !composing, let tail, let event = NSApp.currentEvent, event.type == .keyDown,
+           event.window === window,
+           selector == #selector(moveDown(_:)) || selector == #selector(moveUp(_:)) ||
+           selector == #selector(moveToEndOfParagraph(_:)),
+           let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
+           visibleOffer() != nil, present(next) { return }
+        super.doCommand(by: selector)
     }
 
     @objc private func lostKey(_ note: Notification) {
@@ -516,6 +647,7 @@ struct FormSuggestion {
                                                    name: NSView.frameDidChangeNotification, object: view)
         }
         if let clip = enclosingScrollView?.contentView {
+            clip.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged(_:)),
                                                    name: NSView.boundsDidChangeNotification, object: clip)
         }
@@ -649,14 +781,14 @@ struct FormSuggestion {
     override func cancelOperation(_ sender: Any?) {
         if pending != nil { unmarkText() }
         else if !composing {
-            let visible = visibleSuffix() != nil
+            let visible = visibleOffer() != nil
             discardSuggestion()
             if !visible { report?("cancel") }
         }
     }
     override func insertTab(_ sender: Any?) {
         guard !composing else { return }
-        let suffix = visibleSuffix()
+        let suffix = visibleOffer()?.insertion
         discardSuggestion()
         guard let suffix else { report?("next"); return }
         FormSuggestion.insertAsOneEdit(suffix, into: self)

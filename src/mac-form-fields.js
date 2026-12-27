@@ -110,9 +110,13 @@ function current(s){
  return !!field&&!styled(field)&&field.key===s.key&&field.kind===s.kind&&field.limit===s.limit&&field.anchor===s.anchor&&
   field.form===s.form&&previewSync.read(s.el)===s.value;
 }
-function suggest(s,suffix){
+function suggest(s,suffix,alternatives){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
- try{post({op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix});s.offered=!!suffix}catch{}
+ try{
+  const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
+  if(alternatives)message.alternatives=alternatives;
+  post(message);s.offered=!!(suffix||alternatives);
+ }catch{}
 }
 function withdraw(s,notify=true){
  if(!s)return;
@@ -121,24 +125,25 @@ function withdraw(s,notify=true){
 }
 function queueHint(s,changed,length){
  const source=globalThis.letterCompletion,start=s.start,seq=s.seq;
- if(s.key!=='body'||s.kind!=='multiline'||!source?.nativeSuffix)return;
+ const body=s.key==='body'&&s.kind==='multiline';
+ const title=s.key===(s.other?'title':'subject');
+ if(!(body||title)||!source?.nativeOptions)return withdraw(s);
  if(!changed||length||!start||start!==s.value.length||start>=s.limit)return withdraw(s);
  withdraw(s,false);
  const request=s.request={};
  request.timer=setTimeout(()=>{
   if(active!==s||s.request!==request||seq!==s.seq)return;
   s.request=null;
-  let suffix='';
+  let hint=null;
   try{
    if(current(s)&&s.el.selectionStart===start&&s.el.selectionEnd===start){
     // Read only the bounded final line. Do not truncate a long sensitive
     // line into a seemingly unrelated short prefix.
     const tail=s.value.slice(-121),prefix=tail.slice(tail.lastIndexOf('\n')+1);
-    const result=source.nativeSuffix(s.el,prefix);
-    if(start+result.length<=s.limit)suffix=result;
+    if(body||prefix===s.value)hint=source.nativeOptions(s.el,prefix,s.limit-start);
    }
   }catch{}
-  if(active===s&&seq===s.seq&&(suffix||s.offered))suggest(s,suffix);
+  if(active===s&&seq===s.seq&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives);
  },source.localDelay);
 }
 function finish(s){

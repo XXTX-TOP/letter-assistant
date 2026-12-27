@@ -107,8 +107,8 @@ const letterCompletionPolicy=(()=>{
  }
  // Match the semantic provider's protected markers before any inline source,
  // including standalone words and fields separated with full-width spaces.
- const privatePattern=/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
- const privateField=line=>privatePattern.test(line.replace(/\s+/gu,''));
+ const privatePattern=/姓名|人名|单位编号|单位代码|社会信用代码|证件编号|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)/u;
+ const privateField=line=>privatePattern.test(line.replace(/[\s\u200b-\u200f\u2060]/gu,''));
  const restricted=/请勿|不得|禁止|严禁|不要|无需|无须|不必|不宜|不再|不需要|不予|取消|暂缓|未安排|不涉及|未计划|未要求|并非/u;
  function shortWord(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120)return null;
@@ -154,6 +154,36 @@ const letterCompletionPolicy=(()=>{
   return suffix&&letterGeneralOfficeLexicon.allowsExtension(line)?
    {source:'dictionary',type:'unique',suffix,alternatives:[suffix],count:1}:null;
  }
+ // Only fill gaps in letter vocabulary. These are short, reviewed word
+ // endings, never findings, deadlines or promises. No user text is stored.
+ const letterTails=new Map([
+  ['墙脚返',['潮','碱']],['施工离场清',['理','单']],
+  ['同口径能',['耗对照','耗统计']],['表计倍率复',['核','查']],
+  ['计量边界核',['对','实','查']],['工程整改通',['知单','知书']],
+  ['交付验',['收']],['渗漏排',['查']],['清场移',['交']],
+  ['通知催',['办']],['催办通',['知']]
+ ]);
+ function letterTail(kind,line){
+  if(types[kind]!=='letter'||line.length<3)return null;
+  for(let n=Math.min(5,line.length);n>=3;n--){
+   const key=line.slice(-n),options=letterTails.get(key);
+   if(!options)continue;
+   // Recognize only a neutral lead in the current clause. Never reuse a
+   // location qualifier from leak inspection for an unrelated task.
+   let lead=line.slice(0,-n);
+   if(key==='渗漏排')lead=lead.replace(/(?:屋面|外墙|管道)$/u,'');
+   if(!/(?:^|[，。；：！？、 \u3000])(?:请|烦请)?(?:协助|现场)?(?:关于|针对|涉及|发现|复查|检查|核查|核实|跟进|安排|组织|开展|做好|协调|督促|排查|核对|按)?$/u.test(lead))return null;
+   const compact=line.replace(/\s+/gu,'');
+   if(restricted.test(compact)||/限期|承诺|责任|已确认|已完成|已通过|保证|付款|费用|时限/u.test(compact)||
+      !letterGeneralOfficeLexicon.allowsExtension(line))return null;
+   const count=options.length;
+   let common=options[0];
+   while(common&&!options.every(x=>x.startsWith(common)))common=common.slice(0,-1);
+   const type=count===1?'unique':common?'shared':'choices';
+   return generalResult({type,suffix:common||null,alternatives:options.slice(),count},'word');
+  }
+  return null;
+ }
  function resolveInline(kind,line){
   if(!hasKind(kind)||typeof line!=='string'||line.length>120||privateField(line))return null;
   const base=resolve(kind,line);
@@ -162,7 +192,7 @@ const letterCompletionPolicy=(()=>{
   // typing a complete noun. A further typed character can disambiguate.
   if(base&&['复盘','总结','方案'].includes(base.suffix)&&preferredWords.some(w=>line.endsWith(w)))return null;
   const short=shortWord(kind,line)||finishReviewed(kind,line,base);
-  if(!base)return short;
+  if(!base)return short||letterTail(kind,line);
   // Finish a known noun before suggesting a longer phrase containing it.
   if(short?.suffix&&base.suffix?.startsWith(short.suffix)&&base.suffix!==short.suffix){
    return {...short,alternatives:[short.suffix,base.suffix],count:2};

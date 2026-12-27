@@ -266,21 +266,33 @@
  // Resolve deterministic dictionaries only on committed text after a brief
  // pause. Semantic model eligibility/invocation retain their old totals.
  const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
- // AppKit can display one insertable suffix only. Never promote a click-only
- // alternative, consult the model, record acceptance or build a DOM panel.
- function nativeSuffix(field,prefix){
-  if(!isBody(field)||composing.has(field)||!globalThis.letterFormFields?.owns?.(field)||
-     !prefix||prefix.length>120)return '';
-  const compact=prefix.replace(/\s+/gu,'');
-  if(/姓名|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|账[号户]|帐号|密码|密钥|秘钥|验证码|银行卡|合同编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件号码|户号|设备编号|电表编号|邮箱/u.test(compact))return '';
-  const kind=activeKind(field);
-  if(!hasKind(kind))return '';
+ // Titles allow only a whole engineering topic (not an arbitrary trailing
+ // match after a name, organisation, address or code). All completions
+ // still come from the same reviewed policy, never the semantic provider.
+ const titleTopic=/^(?:关于)?(?:检查|核查|排查|复查|现场|维修|更换)?(?:施工[单现人方]?|消防(?:系|设[施备]?|通|联动?)?|车道反|设备[故维检]|电梯(?:维保?|安|检)?|供水[管设]?|给排(?:水[管设]?)?|配电[箱柜室]?|排烟系?|排水管?|排污|照明灯|防水|渗漏|门禁|维保|维修|整改|工程)$/u;
+ function nativeOptions(field,prefix,room=64){
+  if(!field||typeof projectUI==='undefined'||!globalThis.letterFormFields?.owns?.(field)||composing.has(field)||
+     typeof prefix!=='string'||!prefix||prefix.length>120)return null;
+  const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
+  if(title?field.value!==prefix||!titleTopic.test(prefix):!isBody(field))return null;
+  // resolveInline rejects sensitive labels before it consults any dictionary.
+  const kind=title?(projectUI.active?projectUI.kind:'工作联系函'):activeKind(field);
+  if(!hasKind(kind))return null;
   const d=resolveCandidate(kind,prefix);
-  if(!d||!validSuffix(d.suffix)||!['word','dictionary','general','general-shared'].includes(d.source))return '';
-  if(d.type==='unique')return d.suffix;
-  return d.type==='shared'&&Array.isArray(d.alternatives)&&d.alternatives.length>=2&&
-   d.alternatives.every(x=>validSuffix(x)&&x.startsWith(d.suffix))?d.suffix:'';
+  const fits=x=>validSuffix(x)&&x.length<=room;
+  // A reviewed primary is a single offer, even if a ranker also returned
+  // lower-ranked options. Do not infer a primary from a list of choices.
+  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return {suffix:d.suffix};
+  const options=d?.alternatives;
+  if(!Array.isArray(options)||options.length<2||options.length>5||
+     !Number.isSafeInteger(d.count)||d.count<options.length||new Set(options).size!==options.length||
+     !options.every(validSuffix))return null;
+  const shared=d.type==='shared'&&d.source==='general-shared'&&fits(d.suffix)&&options.every(x=>x.startsWith(d.suffix));
+  if(!shared&&!(d.type==='choices'&&d.source==='general-choices'&&d.suffix===null))return null;
+  const alternatives=options.filter(fits);
+  return alternatives.length>=2?{suffix:shared?d.suffix:'',alternatives}:null;
  }
+ function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
  function queue(field,localOnly=false){
   const token=generation;
   // Bind the debounce to this edit, without loading a dictionary in input.
@@ -384,5 +396,5 @@
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
  function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,localDelay:DETERMINISTIC_IDLE_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,nativeOptions,localDelay:DETERMINISTIC_IDLE_MS});
 })();
