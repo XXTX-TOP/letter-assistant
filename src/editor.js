@@ -143,6 +143,8 @@ function restoreBodyValue(field,value){
  finally{parent.insertBefore(field,next)}
 }
 function restore(d){
+ // Text and revision can coincide after restoring a different document.
+ globalThis.letterCompletion?.clear?.();
  filing.reset();
  workspace.resetPaste();
  formatUI.load(d,false);

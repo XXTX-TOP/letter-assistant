@@ -426,6 +426,14 @@ struct FormOffer: Equatable {
         return alternatives[row]
     }
 
+    // The compact list previews the first item before any explicit selection.
+    func nextPage() -> FormOffer? {
+        guard expanded, !alternatives.isEmpty else { return nil }
+        var next = self
+        next.index = ((index ?? 0) + 1) % alternatives.count
+        return next
+    }
+
     func moving(down: Bool, option: Bool) -> FormOffer? {
         guard !alternatives.isEmpty else { return nil }
         var next = self
@@ -454,7 +462,7 @@ struct FormOffer: Equatable {
 // A press belongs to one rendered tail and one screen position. Once
 // the pointer leaves its target, returning to that target cannot re-arm it.
 struct FormTailPointer {
-    enum Target: Equatable { case expand, row(Int) }
+    enum Target: Equatable { case expand, nextPage, row(Int) }
     private var pressed: Target?
     private var origin = NSRect.zero
 
@@ -532,6 +540,13 @@ struct FormTailLayout {
 @MainActor final class FormTail: NSView {
     let offer: FormOffer
     let measured: NSSize
+    let paged: Bool
+    var help: String {
+        if paged, offer.index == nil, let first = offer.alternatives.first {
+            return "预览第一项，" + first + "。" + offer.help
+        }
+        return offer.help
+    }
     private let rows: [(label: NSAttributedString, index: Int?)]
     var canDrawInline: Bool { !offer.expanded && rows.count == 1 }
     private let rowHeight: CGFloat
@@ -543,8 +558,31 @@ struct FormTailLayout {
     var painted: Bool { coverage.painted }
     override var isFlipped: Bool { true }
 
-    init(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat = .greatestFiniteMagnitude) {
+    static func fitted(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat, keepPage: Bool = false,
+                       placement: (FormTail) -> NSRect?) -> (FormTail, NSRect)? {
+        if !keepPage || !offer.expanded {
+            let full = FormTail(offer, font: font, maxWidth: maxWidth)
+            if let box = placement(full) {
+                guard !offer.expanded, let open = offer.moving(down: true, option: true) else { return (full, box) }
+                if fitted(open, font: font, maxWidth: maxWidth, placement: placement) != nil { return (full, box) }
+            }
+        }
+        if !offer.expanded {
+            // A wrapped badge can be the one line that no longer fits.
+            // Never infer a default for an ambiguous list.
+            guard !offer.alternatives.isEmpty, !offer.prefix.isEmpty else { return nil }
+            let gray = FormTail(FormOffer(prefix: offer.prefix), font: font, maxWidth: maxWidth)
+            guard let box = placement(gray) else { return nil }
+            return (gray, box)
+        }
+        let page = FormTail(offer, font: font, maxWidth: maxWidth, paged: true)
+        guard let box = placement(page) else { return nil }
+        return (page, box)
+    }
+
+    init(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat = .greatestFiniteMagnitude, paged: Bool = false) {
         self.offer = offer
+        self.paged = paged
         func label(_ text: String, _ color: NSColor, small: Bool = false) -> NSAttributedString {
             NSAttributedString(string: text, attributes: [
                 .font: small ? NSFont.systemFont(ofSize: 12, weight: .medium) : font, .foregroundColor: color])
@@ -554,12 +592,41 @@ struct FormTailLayout {
         }
         var lines: [(label: NSAttributedString, index: Int?)] = []
         var badgeWidth: CGFloat = 0
+        var pageButton: NSSize?
+        var pageRows = 0
+        var pageWidth: CGFloat = 0
+        var pageHeight: CGFloat = 0
         if offer.expanded {
-            let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
-            lines = wrap(instruction).map { ($0, nil) }
+            if paged {
+                let button = label("下一项 ›", .controlAccentColor, small: true)
+                pageButton = button.size()
+                let counter = "    \((offer.index ?? 0) + 1)/\(offer.alternatives.count)"
+                let header = NSMutableAttributedString(attributedString: button)
+                header.append(NSAttributedString(string: counter, attributes: [
+                    .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
+                    .foregroundColor: NSColor.secondaryLabelColor]))
+                let hint = label("    ↑↓ 选择    Tab 采纳", .secondaryLabelColor, small: true)
+                if ceil(header.size().width + hint.size().width) <= maxWidth { header.append(hint) }
+                lines = [(header, nil)]
+            } else {
+                let instruction = label("↑↓ 选择    Tab 采纳    Esc 收起", .secondaryLabelColor, small: true)
+                lines = wrap(instruction).map { ($0, nil) }
+            }
             for (i, value) in offer.alternatives.enumerated() {
                 let text = label(value, i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
-                lines += wrap(text).map { ($0, i) }
+                let runs = wrap(text)
+                if paged {
+                    // Reserve the tallest complete choice, so cycling never shifts
+                    // the panel or exposes only part of the next insertion.
+                    pageRows = max(pageRows, 1 + runs.count)
+                    for run in runs {
+                        let size = run.size()
+                        pageWidth = max(pageWidth, size.width)
+                        pageHeight = max(pageHeight, size.height)
+                    }
+                    if i != (offer.index ?? 0) { continue }
+                }
+                lines += runs.map { ($0, i) }
             }
         } else {
             if !offer.prefix.isEmpty {
@@ -580,12 +647,16 @@ struct FormTailLayout {
         }
         rows = lines
         let sizes = lines.map { $0.label.size() }
-        let height = ceil(sizes.map(\.height).max() ?? 0) + (offer.expanded ? 6 : 0)
+        let height = ceil(max(pageHeight, sizes.map(\.height).max() ?? 0)) + (offer.expanded ? 6 : 0)
         rowHeight = height
         // Use the same measurements as draw(_:). Exclude the common
         // prefix, header, row gaps and padding after shorter choices.
         if offer.expanded {
             targets = sizes.enumerated().compactMap { row, size in
+                if row == 0, let button = pageButton {
+                    return (.nextPage, NSRect(x: 0, y: floor((height - size.height) / 2),
+                                              width: button.width, height: button.height))
+                }
                 guard let index = lines[row].index else { return nil }
                 let y = CGFloat(row) * height + floor((height - size.height) / 2)
                 return (.row(index), NSRect(x: 0, y: y, width: size.width, height: size.height))
@@ -597,7 +668,8 @@ struct FormTailLayout {
         } else {
             targets = []
         }
-        measured = NSSize(width: ceil(sizes.map(\.width).max() ?? 0), height: height * CGFloat(lines.count))
+        measured = NSSize(width: ceil(max(pageWidth, sizes.map(\.width).max() ?? 0)),
+                          height: height * CGFloat(max(pageRows, lines.count)))
         super.init(frame: .zero)
         setAccessibilityElement(false)
     }
@@ -671,6 +743,17 @@ struct FormTailLayout {
         guard let (target, box) = hit(event) else { cancelPress(); return }
         guard let action = pointer.end(target, screen: box) else { return }
         editor?.clicked(action, in: self)
+    }
+
+    // The overlay is a sibling of the editor, outside its scroll view.
+    override func scrollWheel(with event: NSEvent) {
+        guard let editor, editor.isCurrent(self) else { super.scrollWheel(with: event); return }
+        let receiver = editor.enclosingScrollView ?? superview
+        if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
+            cancelPress()
+            editor.discardSuggestion()
+        }
+        receiver?.scrollWheel(with: event)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -776,24 +859,18 @@ struct FormTailLayout {
         guard let host, let font else { return false }
         let width = floor(convert(host.visibleRect, from: host).width) - 12
         guard width > 0 else { return false }
-        let candidate = FormTail(offer, font: font, maxWidth: width)
-        guard let box = placement(candidate) else { return false }
-        if !offer.expanded, let expanded = offer.moving(down: true, option: true),
-           placement(FormTail(expanded, font: font, maxWidth: width)) == nil {
-            // Keep only the validated collapsed text. Never infer it from the list.
-            return !offer.prefix.isEmpty && present(FormOffer(prefix: offer.prefix))
-        }
-        let opening = offer.expanded && tail?.offer.expanded != true
+        guard let (candidate, box) = FormTail.fitted(offer, font: font, maxWidth: width,
+            keepPage: tail?.paged == true, placement: placement) else { return false }
         hideTail()
         candidate.editor = self
         candidate.frame = box
         tail = candidate
         host.addSubview(candidate, positioned: .above, relativeTo: nil)
-        if opening { candidate.displayIfNeeded() }
-        setAccessibilityHelp(offer.help)
+        if offer.expanded { candidate.displayIfNeeded() }
+        setAccessibilityHelp(candidate.help)
         if offer.expanded {
             NSAccessibility.post(element: self, notification: .announcementRequested,
-                                 userInfo: [.announcement: offer.help, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+                                 userInfo: [.announcement: candidate.help, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
         }
         return true
     }
@@ -817,6 +894,8 @@ struct FormTailLayout {
         case .expand:
             guard !offer.expanded, let expanded = offer.moving(down: true, option: true) else { return }
             _ = present(expanded)
+        case .nextPage:
+            if let next = offer.nextPage() { _ = present(next) }
         case .row(let index):
             guard let suffix = offer.clickedSuffix(at: index) else { return }
             discardSuggestion()

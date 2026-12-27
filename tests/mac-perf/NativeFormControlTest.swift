@@ -172,6 +172,9 @@ import AppKit
         press.begin(.row(0), screen: box)
         press.drag(.row(0), screen: moved)
         precondition(press.end(.row(0), screen: box) == nil)
+        press.begin(.nextPage, screen: box)
+        press.drag(.row(0), screen: box)
+        precondition(press.end(.nextPage, screen: box) == nil)
         print("PASS pointer: expand, clicked row vs keyboard selection, single release, drag out/back, adjacent row, moved window")
     }
 
@@ -193,8 +196,7 @@ import AppKit
     // text system and UndoManager, without activating a window or an IME.
     @available(macOS 14.0, *)
     static func checkChoiceControls() {
-        func paint(_ offer: FormOffer, width: CGFloat = .greatestFiniteMagnitude) -> FormTail {
-            let view = FormTail(offer, font: .systemFont(ofSize: 15), maxWidth: width)
+        func drawView(_ view: FormTail) -> FormTail {
             view.strip = true
             view.setFrameSize(NSSize(width: view.measured.width + 12, height: view.measured.height + 6))
             precondition(!view.painted && view.optionForArrow(125, flags: .option) == nil)
@@ -208,6 +210,10 @@ import AppKit
             precondition(view.painted && view.hitTest(.zero) == nil)
             return view
         }
+        func paint(_ offer: FormOffer, width: CGFloat = .greatestFiniteMagnitude) -> FormTail {
+            drawView(FormTail(offer, font: .systemFont(ofSize: 15), maxWidth: width))
+        }
+        checkPagedOffers(drawView)
         let long = "请于约定时间前完成现场复核，并将问题清单和后续处理安排一并反馈。"
         let width: CGFloat = 236
         let one = paint(FormOffer(prefix: long), width: width)
@@ -312,6 +318,68 @@ import AppKit
             click.retire()
         }
         print("PASS AppKit candidate drawing, keyboard boundaries, single and multiline one-step undo")
+    }
+
+    @available(macOS 14.0, *)
+    static func checkPagedOffers(_ paint: (FormTail) -> FormTail) {
+        let lead = "，请核对上述情况。另请安排专人到场检查并说明进展，确认后请及时书面回复。"
+        let words = ["甲","乙","丙","丁"].map { lead + "经办人" + $0 + "将另行联系。" } + ["。请反馈。"]
+        let request = FormSuggestion(session: "B", seq: 3, value: "请示", start: 2)
+        let offer = request.offer(["session":"B", "seq":3, "start":2, "ranked":true,
+                                   "suffix":words[0], "alternatives":words], limit: 100)!
+        let area = NSRect(x: 0, y: 0, width: 248, height: 440)
+        let caret = NSRect(x: 211, y: 210, width: 0, height: 20)
+        let font = NSFont.systemFont(ofSize: 15)
+        func place(_ view: FormTail) -> NSRect? {
+            FormSuggestion.placement(caret: caret, size: view.measured, inline: view.canDrawInline,
+                                     viewport: area, host: area)?.box
+        }
+        func fitted(_ value: FormOffer) -> FormTail {
+            let (view, box) = FormTail.fitted(value, font: font, maxWidth: 236, placement: place)!
+            precondition(area.contains(box))
+            return paint(view)
+        }
+        let gray = fitted(offer)
+        precondition(!gray.paged && gray.offer.insertion == words[0])
+        precondition((0..<Int(gray.bounds.height)).contains { y in
+            (0..<Int(gray.bounds.width)).contains { x in
+                gray.target(at: NSPoint(x: x, y: y)) == .expand
+            }
+        })
+        // A badge or menu that cannot fit must not erase a visible default
+        // or silently turn the first ambiguous option into one.
+        func grayOnly(_ view: FormTail) -> NSRect? {
+            view.offer.alternatives.isEmpty ? place(view) : nil
+        }
+        let bare = FormTail.fitted(offer, font: font, maxWidth: 236, placement: grayOnly)!
+        precondition(bare.0.offer.insertion == words[0] && bare.0.offer.alternatives.isEmpty)
+        let ambiguous = FormOffer(prefix: "", alternatives: words)
+        precondition(FormTail.fitted(ambiguous, font: font, maxWidth: 236, placement: grayOnly) == nil)
+        let open = gray.optionForArrow(125, flags: .option)!
+        precondition(place(FormTail(open, font: font, maxWidth: 236)) == nil)
+        let first = fitted(open)
+        precondition(first.paged && first.offer.insertion == nil && first.help.contains(words[0]))
+        precondition(first.optionForArrow(125, flags: [])?.insertion == words[0])
+        precondition(first.optionForArrow(126, flags: [])?.insertion == words.last)
+        let button = NSPoint(x: 12, y: 15)
+        precondition(first.target(at: button) == .nextPage)
+        var page = first
+        for n in 1...words.count {
+            page = fitted(page.offer.nextPage()!)
+            let i = n % words.count
+            precondition(page.paged && page.measured == first.measured)
+            precondition(page.offer.insertion == words[i] && page.help.contains(words[i]))
+            precondition(page.target(at: button) == .nextPage)
+            let hits = (0..<Int(page.bounds.height)).compactMap {
+                page.target(at: NSPoint(x: 12, y: CGFloat($0)))
+            }
+            precondition(hits.contains(.row(i)) && hits.allSatisfy { $0 == .nextPage || $0 == .row(i) })
+            precondition(page.offer.clickedSuffix(at: i) == words[i])
+        }
+        precondition(FormTail.fitted(open, font: font, maxWidth: 236, placement: { _ in nil }) == nil)
+        let short = FormOffer(prefix: "", alternatives: ["甲","乙"]).moving(down: true, option: true)!
+        precondition(!fitted(short).paged)
+        print("PASS narrow paged choices, punctuation, complete preview, pointer and keyboard")
     }
 
     @available(macOS 14.0, *)

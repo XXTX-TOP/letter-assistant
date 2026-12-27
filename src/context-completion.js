@@ -6,6 +6,12 @@ const letterContextCompletion=(()=>{
  // clause. Prefer concrete details over "整改" and other generic actions.
  // Each entry has a task, an alternative, a follow-up and a notice to readers.
  const topics=[
+  [/计量|抄表|表计|电表倍率|水表读数|电表读数|能耗统计|计费口径|分项用量|读数差异/,
+   '复核表计倍率和计量口径','核对原始读数和分项用量','反馈计量差异及复核结果','请配合工作人员核对表计读数。'],
+  [/消杀|灭蚊|灭鼠|除四害|病媒|药剂喷洒|喷药|虫害防治/,
+   '核实消杀范围和作业时间','落实消杀作业防护措施','反馈现场消杀记录','请避开消杀作业区域，注意现场防护。'],
+  [/资料移交|移交资料|移交清单|竣工图纸?|竣工资料|归档清单|档案移交|交接清单|图纸目录/,
+   '核对竣工图纸和移交清单','补齐尚未移交的资料','明确资料移交和归档安排','请提前备齐相关资料，配合办理交接手续。'],
   [/隐患|不安全|高空坠|脱落风险|坠落|防护缺失|危险源|安全风险|安全防护|安全事故|安全问题/,
    '组织现场复查','排查安全隐患','反馈整改措施和复查安排','请注意安全，远离作业区域。'],
   [/漏水|漏点|渗漏|渗水|渗湿|返潮|洇水|水渍|水迹|滴水|防水|闭水|淋水|漏雨|渗雨/,
@@ -254,9 +260,9 @@ const letterContextCompletion=(()=>{
   for(const i of items)options.push(i.suffix);
   return ranked(options,room);
  }
- const safety=/姓名|人名|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
- const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|暂停办理/u;
- const finished=/(?:已经|已|均已)(?:办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
+ const safety=/姓名|人名|报修人|报修者|投诉人|报事人|反馈人|填报人|负责人姓名|业主姓名|住户姓名|申报人|登记人|受理人|申请人|签名|签署人|收件地址|联系方式|户号|邮编|单位代码|社会信用代码|联络人|联系人|证件|身份证|手机|电话|房号|单元号|门牌|文号|字号|住址|地址|邮箱|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|合同编号|编号|金额|单价|经办人|收件人|签收人|签发人|签字|先生|女士|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u;
+ const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|尚未决定|未同意|不同意|不建议|不应|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
+ const finished=/(?:已经|已|均已)(?:闭环|整改完成|修复|排除|解除|修好|恢复供水|恢复供电|恢复使用|办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
  const compact=s=>s.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'');
  const allowed=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  function topic(line){
@@ -267,6 +273,7 @@ const letterContextCompletion=(()=>{
  // A newer paragraph overrides an earlier one. A closed or superseded
  // issue cuts off inheritance; don't use the heading to resurrect it.
  function choose(before,heading){
+  let location=null;
   for(const sentence of before.split(/[。！？；\n]+/u).slice(-5).reverse()){
    const line=compact(sentence);
    if(deny.test(line)||finished.test(line)||stop.test(line))return false;
@@ -274,10 +281,18 @@ const letterContextCompletion=(()=>{
    if(safety.test(line))return false;
    for(const clause of line.split(/[，：]/u).reverse()){
     const match=topic(clause);
-    if(match)return match;
+    if(!match)continue;
+    // A location supplied as background is weaker than the activity.
+    // A fresh observation there still wins over any preceding topic.
+    if(/^(?:(?:本次|作业|施工|工作|本次作业|涉及|主要)?(?:范围|区域|地点|位置|路段|楼栋|场所)(?:在|为|包括|涉及|包含|是|涵盖)|其中包括|覆盖范围)/u.test(clause)
+       &&!/(?:发生|发现|出现|异常|问题|故障|需要|应当|计划|改造|受损|跳闸)/u.test(clause)){
+     location??=match;
+     continue;
+    }
+    return match;
    }
   }
-  return topic(compact(heading));
+  return topic(compact(heading))||location;
  }
  // Reuse action objects across document voices, but never supply a result,
  // a responsible person, an amount or a date as a fact.
@@ -299,6 +314,7 @@ const letterContextCompletion=(()=>{
  function forReaders(row,kind){
   if(kind==='会议通知')return ['请提前做好参会准备，按时参加会议。','请提前准备会议材料。'];
   if(!row)return ['请提前做好相关准备。','请留意后续通知。'];
+  if(row[0].test('消杀'))return [row[4],'请留意消杀作业时间，做好相应防护。','请勿进入正在喷洒药剂的区域。'];
   if(row[0].test('供水'))return [row[4],'请提前储备必要的生活用水。','请合理安排用水时间。'];
   if(row[0].test('停电'))return [row[4],'请提前关闭相关用电设备。','请合理安排用电时间。'];
   if(row[0].test('电梯'))return [row[4],'请提前安排出行，留意电梯检修提示。'];
@@ -331,6 +347,12 @@ const letterContextCompletion=(()=>{
     const removed=/(提前|及时|尽量|注意|配合)$/u.exec(clause)?.[1]||'';
     return text.map(x=>x.replace(/^请/u,'')).filter(x=>!removed||x.startsWith(removed)).map(x=>x.slice(removed.length));
    }
+  }
+  if(row&&/(?:安排|组织|协调|督促|指派|派遣)(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人|工程师|负责人|人)$/u.test(clause)){
+   const work=tasks.map(t=>t.replace(/^(?:安排|组织|协调|督促)(?:电梯)?(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人)?/u,''));
+   if(row[0].test('电梯'))work.unshift('到场核查电梯运行情况');
+   const tail=clause.endsWith('排人')?'员':'';
+   return work.map(t=>tail+t+'。');
   }
   if(!clause){
    if(!row)return [];
@@ -434,8 +456,12 @@ const letterContextCompletion=(()=>{
   }
   if(clause&&!allowed.test(clause))return null;
   const immediate=convention(kind,sentence);
-  if(immediate.length)return ranked(withStops(immediate),room);
   const match=choose(value,heading.slice(0,180));
+  if(match&&notice.test(kind)&&/^(?:还|敬|烦)?请/u.test(clause)){
+   const contextual=prompt(match,kind,clause,true);
+   if(contextual.length)return ranked(withStops(contextual),room);
+  }
+  if(immediate.length)return ranked(withStops(immediate),room);
   // Let a problem description lead directly into the action clause.
   // A closing sentence or an exact action must not feed back into itself.
   if(match&&clause.length>=4&&(risk.test(clause)||problem.test(clause))&&

@@ -284,6 +284,8 @@ projectUI=(()=>{
    if(older&&!draftShelf.before(older,d))return false;
    if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
+  // Invalidate callbacks only once all unsaved-draft checks allow departure.
+  globalThis.letterCompletion?.clear?.();
   previewSync.reset();clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
