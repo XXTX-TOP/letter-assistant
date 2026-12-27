@@ -11,6 +11,11 @@ const merged=peer.check({...base,daily:{...base.daily,total:'20000',closed:'5000
 assert.deepEqual([merged.daily.open,merged.daily.rate,merged.daily.partial,merged.daily.urgentOpen,merged.daily.sourceOpen],
  ['15000','25%','39','50','']);
 assert.deepEqual(peer.move('甲乙','新甲乙',1,2),[2,3]);
+assert.deepEqual(peer.move('甲乙','𠮷',1,1),[2,2]);
+assert.deepEqual(peer.move('甲乙','𠮷',0,1),[0,2]);
+assert.deepEqual(peer.move('甲乙','𠮷',1,2),[0,2]);
+assert.deepEqual(peer.move('甲乙丙丁','𠮷😀',1,3),[0,4]);
+assert.deepEqual(peer.move('𠮷','𠮷',1,1),[2,2]);
 assert.throws(()=>peer.wire({...sample,blocks:[{kind:'point'}]}));
 assert.throws(()=>peer.wire({sheet:{photos:[{}]}}));
 const actor={name:'示例甲',id:'a'.repeat(64),host:true},other={name:'<b>乙</b>',id:'b'.repeat(64),field:'正文'};
@@ -126,6 +131,23 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'&&e.seen==='D'));
   assert.equal(await p.inputValue('#to'),'重新连接');
   assert.equal((await call('edit')).length,1);
+  // Losing focus without compositionend cancels preedit and unblocks
+  // a queued remote draft. Blurring a different field is irrelevant.
+  await p.evaluate(()=>{
+   const el=$('body');el.focus();
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.value='chu';
+   el.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true}));
+   $('to').dispatchEvent(new FocusEvent('focusout',{bubbles:true}));
+  });
+  await deliver({event:'draft',draft:{...edit.draft,to:'失焦后同步'},seen:'E',serial:1});
+  await pause(150);
+  assert.equal(await p.inputValue('#to'),'重新连接');
+  await p.evaluate(()=>$('body').blur());
+  await p.waitForFunction(()=>out.some(e=>e.cmd==='seen'&&e.seen==='E'));
+  assert.equal(await p.inputValue('#body'),'处置');
+  assert.equal(await p.inputValue('#to'),'失焦后同步');
+  await pause(150);assert.equal((await call('edit')).length,1);
   await p.evaluate(()=>projectUI.choose('对外通知'));
   assert.equal(await p.evaluate(()=>projectUI.kind),'工作联系函');
   await deliver({...synced,conflicts:[{field:'数量',local:'12',remote:'21'}],choiceKey:'proof'});

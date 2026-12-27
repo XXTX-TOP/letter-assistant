@@ -213,10 +213,15 @@ const peerPresentation=(()=>{
   return [p,r];
  }
  function move(old,value,start,end){
-  if(old===value)return [start,end];
-  const [p,r]=sharedEnds(old,value);
+  const [p,r]=old===value?[old.length,0]:sharedEnds(old,value);
   const offset=i=>i<=p?i:i>=old.length-r?i+value.length-old.length:Math.min(i,value.length-r);
-  return [offset(start),offset(end)];
+  // A replacement of equal UTF-16 length can still introduce a pair at
+  // the mapped caret. Keep a caret collapsed and expand range edges out.
+  const boundary=(i,step)=>{
+   const low=value.charCodeAt(i),high=value.charCodeAt(i-1);
+   return low>=0xdc00&&low<=0xdfff&&high>=0xd800&&high<=0xdbff?i+step:i;
+  };
+  return [boundary(offset(start),start===end?1:-1),boundary(offset(end),1)];
  }
  // The local bridge is distinct from the network protocol. Only send a
  // sparse edit against an acknowledged snapshot of this exact editor. Keep

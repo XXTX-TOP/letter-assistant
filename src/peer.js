@@ -39,7 +39,7 @@ window.letterPeers=(()=>{
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
  let media=null,transferLabel='',preparing=false,launched=false,protecting=null;
- let current=null,joined=false,starting=false,closing=false,applying=false,ime=false,serial=0,seen='',template='';
+ let current=null,joined=false,starting=false,closing=false,applying=false,ime=null,serial=0,seen='',template='';
  let imeSequence=0,pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
  let localWrite=null,connection=0,lastDelivery=0,historyID=0,historyKey='',historyReady=false;
@@ -107,7 +107,7 @@ window.letterPeers=(()=>{
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(focusTimer);
   media?.close();media=null;protecting=null;transferLabel='';preparing=launched=false;
   current=deferred=null;pendingEdit=joined=closing=starting=showHistory=false;
-  connection++;ime=false;imeSequence++;clearHistory();stream.reset();serial=lastDelivery=0;latest=template=lastView=invalid=seen=lastField='';redraw();
+  connection++;ime=null;imeSequence++;clearHistory();stream.reset();serial=lastDelivery=0;latest=template=lastView=invalid=seen=lastField='';redraw();
  }
  function post(data){
   const result=bridge.postMessage(JSON.stringify(data));
@@ -517,21 +517,25 @@ window.letterPeers=(()=>{
  window.addEventListener('blur',()=>{if(joined&&!closing&&lastField){clearTimeout(focusTimer);lastField='';send({cmd:'focus',field:''})}});
  window.addEventListener('focus',scheduleFocus);
  document.addEventListener('compositionstart',e=>{
-  if(e.target.closest('.editor')){ime=true;imeSequence++}
+  if(e.target.closest('.editor')){ime=e.target;imeSequence++}
  },true);
- document.addEventListener('compositionend',e=>{
-  if(!ime||!e.target.closest('.editor'))return;
-  const sequence=imeSequence;
+ function finishComposition(e){
+  if(ime!==e.target)return;
+  // If a field blurs without compositionend, the preview guard restores
+  // its original text during focusout. Only release this field afterwards.
+  const sequence=++imeSequence;
   // Document capture runs before the form schedules its commit repair.
   // Defer past that task even when native listeners have separate microtask
   // checkpoints. Reset and a new composition invalidate this completion.
   // A transport disconnect alone does not end the editor session.
   setTimeout(()=>setTimeout(()=>{
    if(sequence!==imeSequence)return;
-   ime=false;
+   ime=null;
    if(pendingEdit)changed();else if(deferred)resume();
   },0),0);
- },true);
+ }
+ document.addEventListener('compositionend',finishComposition,true);
+ document.addEventListener('focusout',finishComposition,true);
  document.addEventListener('click',e=>{
   if(!running()||applying)return;
   const b=e.target.closest('button');
