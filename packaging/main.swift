@@ -98,7 +98,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let helpBook = NativeHelp()
     private let localAI = NativeAI()
     private let localModelManager = NativeModelManager()
-    private lazy var diagnosticAI = NativeDiagnosticAI(page:page)
+    private lazy var diagnosticAI = NativeDiagnosticAI(page:page,admit:{ [weak self] in
+        guard let self,let window=self.window else{return false}
+        return window.attachedSheet==nil && !self.localAI.isBusy && !self.localModelManager.isBusy
+    })
     private let languageTool = NativeLanguageTool()
     private lazy var peers = NativePeer(page)
     private lazy var vault = NativeVault(page)
@@ -269,15 +272,28 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
+    private func admitManualModel() -> Bool {
+        guard window.attachedSheet==nil else{return false}
+        guard diagnosticAI.isBusy || localAI.isBusy || localModelManager.isBusy else{return true}
+        let alert=NSAlert()
+        alert.messageText="本机模型正在使用中"
+        alert.informativeText="请等待任务完成，或在诊断日志中取消分析后重试。"
+        alert.addButton(withTitle:"确定")
+        alert.beginSheetModal(for:window,completionHandler:nil)
+        return false
+    }
     @objc private func openModelManager() {
+        guard admitManualModel() else{return}
         localModelManager.show(in:window)
     }
-    @objc private func openLocalAI() {
-        localAI.open(window:window,web:web,trustedPage:page)
+    private func openReview(_ action:LocalAIAction? = nil) {
+        guard admitManualModel() else{return}
+        localAI.open(window:window,web:web,trustedPage:page,requestedAction:action)
     }
-    @objc private func localAIPolish() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.polish)}
-    @objc private func localAISummary() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.summary)}
-    @objc private func localAITitle() {localAI.open(window:window,web:web,trustedPage:page,requestedAction:.title)}
+    @objc private func openLocalAI() {openReview()}
+    @objc private func localAIPolish() {openReview(.polish)}
+    @objc private func localAISummary() {openReview(.summary)}
+    @objc private func localAITitle() {openReview(.title)}
     @objc private func installWordAddin() {
         let ask=NSAlert()
         ask.messageText="安装或更新 Word 文书助手"

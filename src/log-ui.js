@@ -62,7 +62,10 @@
   clearTimeout(diagnosticRetryTimer);diagnosticRetryTimer=null;
   diagnosticKey=key;diagnosticLast=Date.now();diagnosticPending=true;diagnosticResult='';
   const ticket=++diagnosticEpoch;
-  Promise.resolve().then(()=>bridge().postMessage({op:'review',events:rows})).then(reply=>{
+  Promise.resolve().then(()=>{
+   if(ticket!==diagnosticEpoch||!diagnosticOptIn||!panel.open||prior||tab!=='diagnosis')return;
+   return bridge().postMessage({op:'review',events:rows});
+  }).then(reply=>{
    if(ticket!==diagnosticEpoch)return;
    diagnosticPending=false;
    const order=diagnosticOrder(reply,rows);
@@ -194,7 +197,7 @@
   byId('logAIEnable').onchange=e=>{diagnosticOptIn=e.target.checked;if(!diagnosticOptIn)cancelDiagnostic();else{diagnosticKey='';diagnosticLast=0;}draw()};
   byId('logAICancel').onclick=()=>{cancelDiagnostic();diagnosticResult='已取消本次分析；固定排查建议仍可使用。';draw()};
   for(const b of panel.querySelectorAll('[data-logtab]'))b.onclick=()=>{if(b.dataset.logtab!=='diagnosis')cancelDiagnostic();tab=b.dataset.logtab;draw()};
-  byId('logMark').onclick=()=>{journal.add('MARK');tab='incident';byId('logFeedback').textContent='已保留最近现场，继续记录接下来的 16 条事件。';draw()};
+  byId('logMark').onclick=()=>{if(tab==='diagnosis')cancelDiagnostic();journal.add('MARK');tab='incident';byId('logFeedback').textContent='已保留最近现场，继续记录接下来的 16 条事件。';draw()};
   byId('logDiff').onclick=()=>{
    if(projectUI?.active||document.body.classList.contains('reading')||document.fonts.status==='loading'||usingOriginals){
     byId('logFeedback').textContent='请在字体加载完成后的工作联系函填写页核对。';return;

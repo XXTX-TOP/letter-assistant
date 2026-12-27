@@ -105,6 +105,7 @@ final class NativeModelManager:NSObject {
     }
 
     private weak var owner:NSWindow?
+    var isBusy:Bool {panel != nil || task != nil}
     private var panel:NSPanel?
     private var modelCards:[NSButton]=[]
     private var selected:LocalAIBackend = .qwen3
@@ -131,7 +132,7 @@ final class NativeModelManager:NSObject {
     }
 
     func show(in window:NSWindow) {
-        guard panel==nil,window.attachedSheet==nil else{return}
+        guard !isBusy,window.attachedSheet==nil else{return}
         if !explicitlySelected {
             selected=LocalAIBackend.preferredManagedReady(LocalAIProvider.readyBackends(LocalAIBackend.managedModels))
         }
@@ -163,7 +164,7 @@ final class NativeModelManager:NSObject {
         refresh()
         window.beginSheet(p){[weak self,weak p] _ in
             guard let self,self.panel===p else{return}
-            self.task?.cancel();self.task=nil;self.epoch=nil;self.panel=nil;self.owner=nil;self.modelCards=[]
+            self.task?.cancel();self.epoch=nil;self.panel=nil;self.owner=nil;self.modelCards=[]
         }
     }
 
@@ -301,7 +302,10 @@ final class NativeModelManager:NSObject {
         }
         task=Task{[weak self] in
             guard let self else{return}
+            // If the sheet was closed externally, retain the slot until cleanup.
+            defer {if self.epoch == nil {self.task=nil}}
             do{
+                try Task.checkCancellation()
                 guard let executable=try await Self.resolveRuntime(current:self.python(),allowRuntimeDownload:allowRuntimeDownload,prepare:{
                     try await self.prepareRuntime(resources:resources,token:token,events:handler)
                 }) else{

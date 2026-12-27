@@ -532,6 +532,7 @@ final class NativeAI: NSObject {
     private weak var parent: NSWindow?
     private var panel: NSPanel?
     private var request: LocalAIRequest?
+    var isBusy: Bool { panel != nil || capture != nil || task != nil }
     private var capture: UUID?
     private var task: Task<Void, Never>?
     private var state = LocalAIReviewState()
@@ -544,7 +545,7 @@ final class NativeAI: NSObject {
     private weak var cancelButton: NSButton?
 
     func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil) {
-        guard panel == nil, capture == nil, window.attachedSheet == nil else { return }
+        guard !isBusy, window.attachedSheet == nil else { return }
         guard web.url?.isFileURL == true,
               web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
         let token = UUID()
@@ -702,6 +703,9 @@ final class NativeAI: NSObject {
         status?.stringValue = backend == .kimilinear ? "正在本机加载并生成Kimi建议（最长约10分钟，可取消）…" : backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
         cancelButton?.title = "取消并关闭"
         task = Task { [weak self] in
+            // Hold the slot through cancellation, until generation has returned.
+            defer { self?.task = nil }
+            guard !Task.isCancelled else { return }
             let suggestion: String?
             var blocked: String? = nil
             do { suggestion = try await LocalAIProvider.generate(request, action: action, backend: backend) }
@@ -718,7 +722,6 @@ final class NativeAI: NSObject {
             if let suggestion { blocked=LocalAIProtection.rejection(request.text,suggestion,action) }
             guard !Task.isCancelled, let self,
                   self.state.complete(token, suggestion: blocked == nil ? suggestion:nil) else { return }
-            self.task = nil
             self.generateButton?.isEnabled = true
             self.picker?.isEnabled = true
             self.backendPicker?.isEnabled = true
@@ -752,7 +755,6 @@ final class NativeAI: NSObject {
 
     private func reset() {
         task?.cancel()
-        task = nil
         state.cancel()
         capture = nil
         request = nil
@@ -838,7 +840,9 @@ final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
     private var task:Task<Void,Never>?
     private var lastTime:TimeInterval = -Double.infinity
     private var ticket=UUID()
-    init(page:URL){self.page=page}
+    private let admit:()->Bool
+    var isBusy:Bool {task != nil}
+    init(page:URL,admit:@escaping ()->Bool){self.page=page;self.admit=admit}
     func stop(){
         // Keep the task occupied until its actual asynchronous work returns.
         // This prevents starting another model while cancellation is pending.
@@ -855,13 +859,14 @@ final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
         guard let evidence=LocalDiagnosticEvidence(body:body,version:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown"),
               let selected=UserDefaults.standard.string(forKey:"localAI.lastProvider"),
               let backend=LocalAIBackend.allCases.first(where:{$0.preferenceID==selected}),
-              task==nil,evidence.present.count>=2,
+              task==nil,admit(),evidence.present.count>=2,
               ProcessInfo.processInfo.systemUptime-lastTime>=60,
               LocalAIProvider.unavailableReason(backend)==nil
         else{replyHandler(["ok":false],nil);return}
         lastTime=ProcessInfo.processInfo.systemUptime
         let token=UUID();ticket=token
         task=Task{[weak self] in
+            guard !Task.isCancelled else{self?.task=nil;replyHandler(["ok":false],nil);return}
             let output=try? await LocalAIProvider.diagnose(evidence,backend:backend)
             guard let self else{replyHandler(["ok":false],nil);return}
             self.task=nil
