@@ -11,6 +11,8 @@ on:
       - 'packaging/release_assets.py'
       - 'packaging/sign_updates.py'
       - 'tests/release-assets.py'
+      - 'tests/portable-release.py'
+      - 'tests/rehearse-release.py'
       - 'tests/continuous-release.py'
       - 'tests/stable-gate.py'
       - 'tests/mac-publish-review.py'
