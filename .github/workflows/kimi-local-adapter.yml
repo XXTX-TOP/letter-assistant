@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'local_ai/**'
+      - 'tests/ModelRuntimeConsentTest.swift'
       - 'packaging/NativeAI.swift'
       - 'packaging/NativeModelManager.swift'
       - 'tests/NativeAITest.swift'
@@ -72,6 +73,10 @@ jobs:
         env:
           ARCH: ${{ matrix.arch }}
         run: |
+          # Check runtime consent and cancellation before exercising the model card.
+          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$RUNNER_TEMP/runtime-consent"
+          test "$(lipo -archs "$RUNNER_TEMP/runtime-consent")" = "$ARCH"
+          "$RUNNER_TEMP/runtime-consent"
           swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
           test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
           "$RUNNER_TEMP/kimi-card-proof"
