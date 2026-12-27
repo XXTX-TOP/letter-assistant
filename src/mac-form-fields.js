@@ -121,7 +121,7 @@ function suggest(s,suffix,alternatives,ranked){
 }
 function withdraw(s,notify=true){
  if(!s)return;
- if(s.request){clearTimeout(s.request.timer);s.request=null}
+ if(s.request){clearTimeout(s.request.timer);s.request.cancel?.();s.request=null}
  if(notify&&s.offered)suggest(s,'');
 }
 function queueHint(s,changed,length,atExistingBreak){
@@ -133,10 +133,13 @@ function queueHint(s,changed,length,atExistingBreak){
  const room=s.limit-s.value.length;
  if(!changed||length||!start||room<=0||(start!==s.value.length&&!(body&&atExistingBreak)))return withdraw(s);
  withdraw(s,false);
+ const fallback=body&&source.nativeFallback?.();
  const request=s.request={};
+ const live=()=>s.request===request&&s.seq===seq&&s.start===start&&current(s)&&
+  document.activeElement===s.el&&!activeSaves&&!photoDrafts.busy&&writer(s.documentKind)&&
+  s.el.selectionStart===start&&s.el.selectionEnd===start&&!!geometry(s.anchor);
  request.timer=setTimeout(()=>{
   if(active!==s||s.request!==request||seq!==s.seq)return;
-  s.request=null;
   let hint=null;
   try{
    if(current(s)&&s.el.selectionStart===start&&s.el.selectionEnd===start){
@@ -144,8 +147,18 @@ function queueHint(s,changed,length,atExistingBreak){
     const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
     hint=source.nativeContinuation?.(s.el,start,room);
     if(!hint&&prefix&&prefix.length<=120&&(body||prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
+    if(!hint&&fallback&&live()){
+     request.cancel=fallback(s.el,start,room,live,suffix=>{
+      if(s.request===request&&active===s&&seq===s.seq)suggest(s,suffix);
+     });
+     // AppKit has already retired the previous seq. An empty offer here
+     // would discard the new seq before its asynchronous reply arrives.
+     if(request.cancel){s.offered=false;return}
+    }
    }
   }catch{}
+  if(s.request!==request)return;
+  s.request=null;
   if(active===s&&seq===s.seq&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked);
  },source.localDelay);
 }
@@ -165,6 +178,12 @@ function release(session){
  withdraw(active,false);
  active=null;
  return true;
+}
+// Optional host notification for a marked-text start or withdrawal that
+// AppKit does not mirror as an input. Never end the edit or touch its text.
+function cancelHint(session,seq){
+ if(!active||active.session!==session||active.seq!==seq)return false;
+ withdraw(active);return true;
 }
 function setEnabled(value){
  if(typeof value!=='boolean'||active||marked||previewSync.imePending||
@@ -306,8 +325,15 @@ for(const type of ['resize','scroll']) {
 }
 globalThis.addEventListener('storage',()=>{if(active&&!writer(active.documentKind))invalidate()});
 globalThis.addEventListener('pagehide',invalidate);
-document.addEventListener('visibilitychange',schedule);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)withdraw(active);schedule()});
+document.addEventListener('selectionchange',()=>{
+ const s=active;
+ if(s?.request&&!s.applying&&(s.el.selectionStart!==s.start||s.el.selectionEnd!==s.start))withdraw(s);
+});
+document.addEventListener('keydown',e=>{
+ if(active?.request&&e.key==='Escape'&&e.target===active.el)withdraw(active);
+},true);
 new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,setEnabled,owns:el=>!!active&&active.el===el})});
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,owns:el=>!!active&&active.el===el})});
 })();

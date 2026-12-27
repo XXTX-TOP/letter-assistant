@@ -18,6 +18,7 @@ import AppKit
         checkSuggestionRules()
         checkMultipleOffers()
         checkRankedOffers()
+        checkHintCancellation()
         checkFields()
         checkPointer()
         checkPartialPaint()
@@ -380,6 +381,49 @@ import AppKit
         let short = FormOffer(prefix: "", alternatives: ["甲","乙"]).moving(down: true, option: true)!
         precondition(!fitted(short).paged)
         print("PASS narrow paged choices, punctuation, complete preview, pointer and keyboard")
+    }
+
+    @available(macOS 14.0, *)
+    static func checkHintCancellation() {
+        var cancelled: [Int] = [], actions: [String] = []
+        func make() -> (NativeFormControl, NSTextView) {
+            let control = NativeFormControl(kind: "multiline", label: "正文", value: "请核对", limit: 80,
+                                            start: 3, length: 0) { action, _, _ in actions.append(action) }!
+            control.setHintCancellation { session, seq in
+                precondition(session == "A")
+                cancelled.append(seq)
+            }
+            return (control, (control.subviews.first as! NSScrollView).documentView as! NSTextView)
+        }
+        let (body, text) = make()
+        let late: [String: Any] = ["session":"A", "seq":1, "start":3, "suffix":"现场情况。"]
+        body.trackSuggestion(session: "A", seq: 1)
+        text.setMarkedText("he", selectedRange: NSRange(location: 2, length: 0),
+                           replacementRange: NSRange(location: NSNotFound, length: 0))
+        body.suggest(late)
+        text.cancelOperation(nil)
+        body.suggest(late)
+        body.clearSuggestion()
+        precondition(cancelled == [1] && actions.isEmpty && text.string == "请核对")
+        body.trackSuggestion(session: "A", seq: 2)
+        body.suggest(late.merging(["suffix":""]) { _, new in new })
+        text.setSelectedRange(NSRange(location: 1, length: 0))
+        text.setSelectedRange(NSRange(location: 3, length: 0))
+        precondition(cancelled == [1, 2])
+        body.trackSuggestion(session: "A", seq: 3)
+        body.suggest(["session":"A", "seq":3, "start":3, "suffix":""])
+        body.clearSuggestion()
+        precondition(cancelled == [1, 2]) // No echo of a page withdrawal.
+        body.trackSuggestion(session: "A", seq: 4)
+        text.cancelOperation(nil)
+        body.retire()
+        precondition(cancelled == [1, 2, 4] && actions == ["cancel"])
+        let (next, _) = make()
+        next.trackSuggestion(session: "A", seq: 5)
+        next.retire()
+        next.clearSuggestion()
+        precondition(cancelled == [1, 2, 4, 5] && actions == ["cancel"])
+        print("PASS marked text, late and repeated withdrawal, caret, Escape and retirement")
     }
 
     @available(macOS 14.0, *)

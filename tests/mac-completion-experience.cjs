@@ -16,11 +16,11 @@ assert.equal(new Set([...positive,...negative].map(r=>r[0])).size,90);
 const compiled=require('node:child_process').execFileSync('python3',['-B','-c',[
  'from pathlib import Path',
  'from completion_catalog import embed_completion',
- 'names="phrase-index general-office-lexicon professional-word-candidates original-office-completion completion-policy".split()',
+ 'names="phrase-index general-office-lexicon professional-word-candidates original-office-completion completion-policy context-completion".split()',
  'print(embed_completion(chr(10).join(Path("src",n+".js").read_text(encoding="utf8") for n in names),Path(".")))'
 ].join('\n')],{cwd:root,encoding:'utf8',maxBuffer:3*1024*1024});
 const policy=vm.runInNewContext(compiled+'\nletterCompletionPolicy');
-const host=new vm.Script([compiled,...['context-completion','inline-completion','mac-form-fields'].map(name=>
+const host=new vm.Script([compiled,...['inline-completion','mac-form-fields'].map(name=>
  fs.readFileSync(path.join(root,'src',name+'.js'),'utf8'))].join('\n'));
 
 // Minimal host model. One synthetic edit in a fresh session per case, using

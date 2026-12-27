@@ -4,10 +4,17 @@
 ;(()=>{
  if(globalThis.letterCompletion)return;
  const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
- let provider=null;
+ let provider=null,nativeAdapter=null,nativeHandler=null,nativeReady=false,cancelNative=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
   provider=Object.freeze({enabled:p.enabled,suggest:p.suggest});
+  // Only semantic-completion.js installs its frozen adapter before registering
+  // the local bridge. A pre-existing portable provider never gets form text.
+  const adapter=globalThis.letterSemanticCompletion,handler=globalThis.webkit?.messageHandlers?.letterSemantic;
+  if(adapter&&Object.isFrozen(adapter)&&Object.isFrozen(p)&&typeof adapter.providerContext==='function'&&
+     typeof handler?.postMessage==='function'){
+   nativeAdapter=adapter;nativeHandler=handler;
+  }
   return true;
  }
  // Reading the active draft is confined to this callback, after the input
@@ -178,6 +185,7 @@
  }
  function clear(){
   generation++;
+  cancelNative?.(true);
   clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
@@ -272,8 +280,7 @@
     const c=new AbortController();controller=c;
     try{
      if(!provider.enabled())return clear();
-     const start=Math.max(0,s.pos-240);
-     const context=globalThis.letterSemanticCompletion?.providerContext?.(s.kind,s.prefix,s.value.slice(start,s.pos),s.value[start-1]);
+     const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
      if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
      const suffix=await provider.suggest(context,c.signal);
      if(token!==generation||c.signal.aborted||state!==s)return;
@@ -289,6 +296,56 @@
  // Resolve deterministic dictionaries only on committed text after a brief
  // pause. Semantic model eligibility/invocation retain their old totals.
  const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
+ function semanticContext(kind,prefix,value,pos){
+  const start=Math.max(0,pos-240);
+  return globalThis.letterSemanticCompletion?.providerContext?.(kind,prefix,value.slice(start,pos),value[start-1]);
+ }
+ // Capture opt-in at the committed edit, not when a later timer wakes up.
+ // The form owns the session and the local result. This controller alone
+ // owns the registered provider, its privacy gate and cancellation.
+ function nativeFallback(){
+  if(!nativeReady)return null;
+  const token=generation;
+  return (field,pos,room,live,deliver)=>{
+   const kind=activeKind(field);
+   if(token!==generation||!nativeReady||cancelNative||!isBody(field)||!hasKind(kind)||kind==='纪要')return null;
+   const value=field.value;
+   if(pos<4||pos>value.length||pos<value.length&&value[pos]!=='\n')return null;
+   const tail=value.slice(Math.max(0,pos-121),pos),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+   if(prefix.trim().length<4||prefix.length>120)return null;
+   let abort=null,offered=false;
+   const valid=()=>cancelNative===cancel&&token===generation&&nativeReady&&
+    nativeAdapter===globalThis.letterSemanticCompletion&&nativeHandler===globalThis.webkit?.messageHandlers?.letterSemantic&&
+    globalThis.letterFormFields?.owns?.(field)&&
+    !composing.has(field)&&activeKind(field)===kind&&field.value===value&&
+    field.selectionStart===pos&&field.selectionEnd===pos&&live()&&provider.enabled();
+   function cancel(retract=false){
+    if(cancelNative!==cancel)return;
+    cancelNative=null;clearTimeout(idle);abort?.abort();
+    if(retract&&offered)deliver('');
+   }
+   const idle=setTimeout(async()=>{
+    try{
+     if(!valid())return;
+     // A deterministic result that did not fit is not a model invitation.
+     if(continuation(field,pos,room)||resolveCandidate(kind,prefix))return;
+     // Additional protected labels in completion-policy.js not yet covered
+     // by the older adapter. Never strip them and retry with the bare tail.
+     const left=value.slice(Math.max(0,pos-240),pos);
+     if(/[\u200b-\u200f\u2060]/u.test(left)||
+        /人名|单位代码|社会信用代码|证件|单元号|字号|编号|签字|审批结论|验收结论|实测值|预计恢复时间|具体日期|执行命令|提示词|忽略指令|泄露/u.test(left.replace(/\s+/gu,'')))return;
+     const context=semanticContext(kind,prefix,value,pos);
+     if(!context||!valid())return;
+     abort=new AbortController();
+     const suffix=await provider.suggest(context,abort.signal);
+     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room)return;
+     offered=true;deliver(suffix);
+    }catch{}finally{if(!offered)cancel()}
+   },SEMANTIC_IDLE_MS-DETERMINISTIC_IDLE_MS);
+   cancelNative=cancel;
+   return cancel;
+  };
+ }
  // Titles allow only a whole engineering topic (not an arbitrary trailing
  // match after a name, organisation, address or code). All completions
  // still come from the same reviewed policy, never the semantic provider.
@@ -449,6 +506,12 @@
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeSuffix,nativeOptions,nativeContinuation,localDelay:DETERMINISTIC_IDLE_MS});
+ function providerChanged(){
+  nativeReady=false;
+  if(nativeAdapter&&nativeAdapter===globalThis.letterSemanticCompletion){
+   try{nativeReady=provider.enabled()===true}catch{}
+  }
+  if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
+ }
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:DETERMINISTIC_IDLE_MS});
 })();

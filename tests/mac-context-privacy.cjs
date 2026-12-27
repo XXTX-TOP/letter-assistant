@@ -13,7 +13,7 @@ const end = source.indexOf('\nconst choices=');
 assert(source.includes('function mount(') && end > source.indexOf('function mount('));
 const mount = vm.compileFunction(source.slice(0, end) + '\nreturn mount;',
   ['require', '__dirname'], { filename: fixture })(require, __dirname);
-const context = new vm.Script(fs.readFileSync(require.resolve('../src/context-completion.js'), 'utf8'));
+const context = new vm.Script(require('./load-mac-context.cjs'));
 function open(...args) {
   const t = mount(...args);
   context.runInContext(t.ctx);

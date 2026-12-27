@@ -179,6 +179,19 @@ import WebKit
                                             length: length, send: { [weak self] action, value, range in
             self?.send(edit, action, value, range)
         }) else { return }
+        field.setHintCancellation { [weak self, weak edit] session, seq in
+            // A normal keystroke supersedes the old request in apply(). Wait
+            // one turn to avoid a second WebKit call for every character.
+            DispatchQueue.main.async { [weak self, weak edit] in
+                guard let self, let edit, self.active === edit, !edit.failed,
+                      edit.id == session, edit.next == seq,
+                      let view = self.web, self.accepts(view) else { return }
+                // Optional, text-free and independent of edit acknowledgement.
+                view.callAsyncJavaScript("return window.letterFormFields?.cancelHint?.(session,seq)",
+                                         arguments: ["session": session, "seq": seq],
+                                         in: nil, in: .page, completionHandler: nil)
+            }
+        }
         dismiss()
         refused = false
         active = edit

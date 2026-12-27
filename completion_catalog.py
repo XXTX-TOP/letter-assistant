@@ -1,8 +1,37 @@
 """Embed identical validated word and phrase catalogues into any host."""
 import json
+import re
 from phrase_catalog import compile_catalog
 from general_lexicon_catalog import compile_general_catalog
 from original_completion_catalog import compile_original
+
+MAC_WORDS = '/* MAC_OFFICE_WORDS_V1 */ null'
+
+
+def mac_words(root):
+    """Only reviewed, static fragments enter the per-document ranking code."""
+    result = {}
+    for name in ('compounds', 'actions', 'links', 'relations'):
+        rows = json.loads((root / 'data' / f'mac-office-{name}.v1.json').read_text(encoding='utf-8'))
+        if not isinstance(rows, list) or not rows or len(rows) > 1500:
+            raise ValueError(f'Invalid {name} count')
+        seen = set()
+        pattern = {'relations': r'[一-鿿]{2,8}(?:\|[一-鿿]{2,8}){0,3}',
+                   'links': r'[一-鿿]{3,9}'}.get(name, r'[一-鿿]{2,8}')
+        for row in rows:
+            if not isinstance(row, list) or len(row) != 2:
+                raise ValueError(f'Invalid {name} row')
+            key, values = row
+            if (not isinstance(key, str) or not re.fullmatch(pattern, key)
+                    or len(set(key.split('|'))) != len(key.split('|')) or seen.intersection(key.split('|'))
+                    or not isinstance(values, list) or not 1 <= len(values) <= 12
+                    or not all(isinstance(v, str) and re.fullmatch(r'[一-鿿]{1,12}', v) for v in values)
+                    or len(set(values)) != len(values)):
+                raise ValueError(f'Invalid {name} term')
+            seen.update(key.split('|'))
+        result[name] = rows
+    return result
+
 
 def embed_completion(source,root):
     marker='/* PROFESSIONAL_PHRASES_V1 */ null'
@@ -17,4 +46,11 @@ def embed_completion(source,root):
     if source.count(original_marker)!=1: raise ValueError('Original completion marker missing or duplicate')
     original_data=compile_original(root/'data'/'original-completion.v1.json',general_data,phrase_data)
     source=source.replace(original_marker,json.dumps(original_data,ensure_ascii=False,separators=(',',':')))
-    return source
+
+    return embed_mac_words(source, root) if MAC_WORDS in source else source
+
+
+def embed_mac_words(source, root):
+    if source.count(MAC_WORDS) != 1:
+        raise ValueError('Expected one Mac office word block')
+    return source.replace(MAC_WORDS, json.dumps(mac_words(root), ensure_ascii=False, separators=(',', ':')))

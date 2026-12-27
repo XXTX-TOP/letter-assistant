@@ -181,6 +181,10 @@ import CoreText
 
     func clearSuggestion() { editor?.discardSuggestion() }
 
+    func setHintCancellation(_ cancel: @escaping (String, Int) -> Void) {
+        editor?.cancelHint = cancel
+    }
+
     func trackSuggestion(session: String, seq: Int) {
         guard let editor, !ending, send != nil else { return }
         editor.track(session: session, seq: seq, value: confirmed, selection: selection)
@@ -789,13 +793,19 @@ struct FormTailLayout {
 @available(macOS 14.0, *)
 @MainActor private final class FormTextView: NSTextView {
     private var request: FormSuggestion?
+    var cancelHint: ((String, Int) -> Void)?
     private var tail: FormTail?
     private var replaying = false
 
     func track(session: String, seq: Int, value: String, selection: NSRange) {
-        discardSuggestion()
-        guard !replaying, !composing, selection.length == 0, selection.location > 0, selection.location <= value.utf16.count,
-              selectedRanges.count == 1, !history.isUndoing, !history.isRedoing else { return }
+        // The next apply already withdraws its predecessor in the page.
+        discardSuggestion(notify: false)
+        guard selection.length == 0, selection.location > 0, selection.location <= value.utf16.count else { return }
+        guard !replaying, !composing, selectedRanges.count == 1, !history.isUndoing, !history.isRedoing else {
+            // Undo/redo can publish a changed value without arming a native hint.
+            cancelHint?(session, seq)
+            return
+        }
         request = FormSuggestion(session: session, seq: seq, value: value, start: selection.location)
     }
 
@@ -815,9 +825,11 @@ struct FormTailLayout {
         if tail != nil || note.name == NSView.boundsDidChangeNotification { discardSuggestion() }
     }
 
-    func discardSuggestion() {
+    func discardSuggestion(notify: Bool = true) {
+        let old = request
         request = nil
         hideTail()
+        if notify, let old { cancelHint?(old.session, old.seq) }
     }
 
     private var host: NSView? { (enclosingScrollView?.superview as? NativeFormControl)?.superview }
@@ -843,7 +855,7 @@ struct FormTailLayout {
 
     func suggest(_ message: [String: Any]) {
         guard let offer = request?.offer(message, limit: cap) else { return }
-        guard offer != .withdrawn else { discardSuggestion(); return }
+        guard offer != .withdrawn else { discardSuggestion(notify: false); return }
         // A repeated callback must not reset a user's selection or change
         // the meaning of Tab while they are looking at the list.
         if let tail {
@@ -963,6 +975,7 @@ struct FormTailLayout {
 
     func retire() {
         discardSuggestion()
+        cancelHint = nil
         report = nil
         NotificationCenter.default.removeObserver(self, name: NSWindow.didResignKeyNotification, object: nil)
         NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: self)

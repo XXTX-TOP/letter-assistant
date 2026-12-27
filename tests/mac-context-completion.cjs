@@ -1,7 +1,7 @@
 'use strict';
-const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const vm=require('node:vm');
 const assert=require('node:assert/strict'),test=require('node:test');
-const code=fs.readFileSync(path.join(__dirname,'../src/context-completion.js'),'utf8');
+const code=require('./load-mac-context.cjs');
 const engine=vm.runInNewContext(code+'\nletterContextCompletion;',Object.create(null));
 function complete(value,heading='',kind='工作联系函',title=false,room=200){
  return engine.suggest({left:value.slice(-640),heading,kind,title,room,truncated:value.length>640});
