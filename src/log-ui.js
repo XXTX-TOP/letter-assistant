@@ -11,12 +11,66 @@
  byId('logButton').onclick=open;
  window.showLetterLog=open;
  journal.add('READY');
+ // Only serious, new current-session codes affect a non-modal badge.
+ // No model call is made by this background observer.
+ const knownCodes=new Set();let badgeTimer,unseen=false;
+ const logButton=byId('logButton'),normalButtonTitle=logButton.title;
+ function reviewBadge(){
+  badgeTimer=null;
+  const rows=journal.diagnosticSnapshot(),codes=new Set(rows.map(r=>r.code));
+  if(!codes.size){knownCodes.clear();unseen=false}
+  for(const code of codes)if(!knownCodes.has(code)){knownCodes.add(code);unseen=true}
+  logButton.title=unseen?'有新的严重本机故障；打开诊断中心查看排查建议':normalButtonTitle;
+  logButton.setAttribute('aria-label',unseen?'诊断日志：有新的严重故障':'诊断日志');
+  logButton.style.outline=unseen?'2px solid #b45309':'';
+ }
+ journal.subscribe(()=>{if(!badgeTimer)badgeTimer=setTimeout(reviewBadge,500)});
  function makeViewer(){
  const fixed=x=>x===0?'＜1':x.toFixed(2);
  const stamp=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});
  const choice=(el,label,value)=>el.add(new Option(label,value));
  const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=text;el.className=cls;return el};
  let panel,previous,unsubscribe,refreshTimer,tab='events',prior,stored=[],shown=[];
+ let diagnosticEpoch=0,diagnosticPending=false,diagnosticResult='',diagnosticKey='',diagnosticLast=0,diagnosticOptIn=false,diagnosticRetryTimer=null;
+ const bridge=()=>window.webkit?.messageHandlers?.letterDiagnosticAI;
+ const guidance=Object.freeze({
+  PROCESS:'网页进程异常退出；可能涉及进程生命周期或资源状态，尚不可定位。先另存草稿，再在合成短文中复现一次；记录是否再次出现，不主动制造崩溃。',
+  JS:'脚本异常；可能是输入边界或处理逻辑异常，尚不可定位。只用合成文字重复一次相同操作，检查是否重现。',
+  PROMISE:'异步任务失败；可能涉及任务完成、取消或异常处理。检查合成任务是否结束，不重复提交真实业务。',
+  STALE:'预览请求与版本不一致；可能涉及输入更新和预览同步。用合成短文结束输入后重新预览，比对显示与编辑内容。',
+  FAILED:'预览更新失败；原因待核实。用另建的合成短文复测预览，不修改原稿。',
+  DIFF:'完整重排比对发现差异；可能涉及增量排版状态。仅用合成文稿比对增量与完整重排，勿覆盖原稿。',
+  WRITE:'草稿保存失败；存储位置、写入状态待核实。先保留原稿，另存合成副本，人工确认保存是否成功。',
+  WORD_FAIL:'Word 生成失败；生成阶段原因待核实。保留原稿，用合成短文导出至独立测试文件并打开复核。',
+  FILE_FAIL:'原生保存失败；目标位置可写性或文件占用情况待核实。保留原稿，用合成副本尝试既有可写位置，不改系统权限。'
+ });
+ function diagnosticOrder(reply,rows){
+  if(!reply||reply.ok!==true||Object.keys(reply).sort().join(',')!=='ok,order'||!Array.isArray(reply.order))return null;
+  const expected=new Set(rows.map(r=>r.code)),order=reply.order;
+  if(order.length!==expected.size||new Set(order).size!==expected.size||
+     !order.every(code=>typeof code==='string'&&expected.has(code)&&Object.hasOwn(guidance,code)))return null;
+  return order;
+ }
+ function cancelDiagnostic(){clearTimeout(diagnosticRetryTimer);diagnosticRetryTimer=null;diagnosticEpoch++;diagnosticPending=false;diagnosticResult='';try{bridge()?.postMessage({op:'cancel'}).catch(()=>{})}catch(_){}}
+ function analysisRows(){return journal.diagnosticSnapshot()}
+ function maybeReview(rows){
+  if(!diagnosticOptIn||!bridge()||rows.length<2||diagnosticPending)return;
+  const key=JSON.stringify(rows);
+  if(key===diagnosticKey)return;
+  const wait=60000-(Date.now()-diagnosticLast);
+  if(wait>0){if(!diagnosticRetryTimer)diagnosticRetryTimer=setTimeout(()=>{diagnosticRetryTimer=null;draw()},wait+50);return;}
+  clearTimeout(diagnosticRetryTimer);diagnosticRetryTimer=null;
+  diagnosticKey=key;diagnosticLast=Date.now();diagnosticPending=true;diagnosticResult='';
+  const ticket=++diagnosticEpoch;
+  Promise.resolve().then(()=>bridge().postMessage({op:'review',events:rows})).then(reply=>{
+   if(ticket!==diagnosticEpoch)return;
+   diagnosticPending=false;
+   const order=diagnosticOrder(reply,rows);
+   diagnosticResult=order?
+      '本地 AI 实验排查顺序（并非根因或操作建议）：\n'+order.join(' → '):'本地模型未就绪、忙碌或无法完成；固定排查建议仍可使用。';
+   draw();
+  },()=>{if(ticket!==diagnosticEpoch)return;diagnosticPending=false;diagnosticResult='本地模型不可用；固定排查建议仍可使用。';draw()});
+ }
  const title={page:'页',paragraph:'段落',available:'剩余高度 px',need:'需要高度 px',reserve:'预留 px',
   pages:'页数',prior:'原页数',reused:'复用页',hit:'命中',miss:'未命中',bytes:'字节',count:'数量',
   revision:'模型版本',rendered:'预览版本',delay:'等待 ms',input:'输入至回调 ms',ime:'组词结束至回调 ms',
@@ -49,10 +103,26 @@
   byId('logDiff').hidden=!!prior||journal.mode!==3;
   for(const b of panel.querySelectorAll('[data-logtab]'))b.setAttribute('aria-pressed',String(tab===b.dataset.logtab));
   const pos=box.scrollTop;box.replaceChildren();
-  byId('logFilters').hidden=tab==='profile'||tab==='issues';
+  byId('logFilters').hidden=tab==='profile'||tab==='issues'||tab==='diagnosis';
+  byId('logAIOptions').hidden=tab!=='diagnosis'||!!prior;
   const issueCount=current.summary.reduce((s,e)=>s+e.count,0);
   byId('logTotal').textContent=current.events.length+' 条事件 · '+issueCount+' 次提醒或标记';
-  if(tab==='issues'){
+  if(tab==='diagnosis'){
+   unseen=false;logButton.title=normalButtonTitle;logButton.style.outline='';logButton.setAttribute('aria-label','诊断日志');
+   const rows=prior?[]:analysisRows();
+   box.append(node('h3','智能故障诊断 · 当前会话'));
+   box.append(node('p','仅使用严重事件代码与粗分档次数、耗时。不会读取文稿、路径、账号、历史日志或传给云端。固定指导不代表根因，不会自动执行。实验 AI 仅反馈已出现事件的排列，绝不显示生成文本或建议命令。'));
+   if(prior)box.append(node('p','历史会话不参与智能分析，请选择当前会话。'));
+   else if(!rows.length)box.append(node('p','当前没有需要分析的严重异常。'));
+   else for(const row of rows)box.append(node('p',row.code+' · '+({one:'1次',few:'2–4次',many:'≥5次'}[row.count])+' · '+guidance[row.code]));
+   byId('logAIOptions').hidden=!!prior;byId('logAIEnable').disabled=!bridge();
+   byId('logAIEnable').checked=diagnosticOptIn;byId('logAICancel').disabled=!diagnosticPending;
+   if(!prior&&rows.length>=2){maybeReview(rows);byId('logAICancel').disabled=!diagnosticPending;}
+   if(!bridge())box.append(node('p','此平台尚无本地 AI 接口；固定排查建议不依赖模型。'));
+   else if(diagnosticPending)box.append(node('p','正在本机分析…可取消或关闭。'));
+   else if(diagnosticResult&&!prior&&diagnosticKey===JSON.stringify(rows))box.append(node('pre',diagnosticResult));
+   else if(!prior&&diagnosticOptIn&&rows.length>=2&&diagnosticKey!==JSON.stringify(rows))box.append(node('p','有新异常，等待本机分析间隔；固定建议已更新。'));
+  }else if(tab==='issues'){
    box.append(node('pre',current.markdown));
   }else if(tab==='profile'){
    const values=current.metrics||[];
@@ -96,11 +166,12 @@
     <select id="logScope" aria-label="增强采集模块"><option value="">全部模块</option></select>
     <span id="logState"></span><button id="logDiff" hidden>核对完整排版</button><button id="logMark">记录问题</button></div>
    <div class="logRow logTabs"><button data-logtab="events">运行日志</button><button data-logtab="incident">问题现场</button>
-    <button data-logtab="profile">耗时排名</button><button data-logtab="issues">排查摘要</button><span id="logTotal"></span></div>
+    <button data-logtab="profile">耗时排名</button><button data-logtab="issues">排查摘要</button><button data-logtab="diagnosis">智能诊断</button><span id="logTotal"></span></div>
    <div class="logRow"><select id="logSession" aria-label="会话"><option value="0">当前会话</option></select>
     <div id="logFilters" class="logRow"><select id="logModule" aria-label="筛选模块"><option value="">所有模块</option></select>
     <select id="logLevel" aria-label="筛选级别"><option value="">所有级别</option></select>
     <input type="search" id="logFind" aria-label="搜索日志" placeholder="搜索事件、函数或编号" autocomplete="off"></div></div>
+   <div id="logAIOptions" class="logRow" hidden><label><input type="checkbox" id="logAIEnable">本次会话试验本地 AI 排查顺序（沿用已选模型）</label><button id="logAICancel" type="button">取消分析</button></div>
    <div id="logList" tabindex="0"></div>
    <small id="logFeedback" role="status"></small>
    <div class="logRow logBottom"><button type="button" class="link" id="logClear">清空日志</button>
@@ -118,9 +189,11 @@
    draw();
   };
   byId('logMode').onchange=byId('logScope').onchange=set;
-  byId('logSession').onchange=e=>{prior=stored[+e.target.value-1];draw()};
+  byId('logSession').onchange=e=>{cancelDiagnostic();prior=stored[+e.target.value-1];draw()};
   for(const id of ['logModule','logLevel','logFind'])byId(id).oninput=draw;
-  for(const b of panel.querySelectorAll('[data-logtab]'))b.onclick=()=>{tab=b.dataset.logtab;draw()};
+  byId('logAIEnable').onchange=e=>{diagnosticOptIn=e.target.checked;if(!diagnosticOptIn)cancelDiagnostic();else{diagnosticKey='';diagnosticLast=0;}draw()};
+  byId('logAICancel').onclick=()=>{cancelDiagnostic();diagnosticResult='已取消本次分析；固定排查建议仍可使用。';draw()};
+  for(const b of panel.querySelectorAll('[data-logtab]'))b.onclick=()=>{if(b.dataset.logtab!=='diagnosis')cancelDiagnostic();tab=b.dataset.logtab;draw()};
   byId('logMark').onclick=()=>{journal.add('MARK');tab='incident';byId('logFeedback').textContent='已保留最近现场，继续记录接下来的 16 条事件。';draw()};
   byId('logDiff').onclick=()=>{
    if(projectUI?.active||document.body.classList.contains('reading')||document.fonts.status==='loading'||usingOriginals){
@@ -134,14 +207,14 @@
   };
   byId('logClear').onclick=async()=>{
    if(!confirm('清空本机诊断日志和问题现场？文稿与台账将保留。'))return;
-   prior=undefined;stored=[];byId('logSession').value='0';
-   const ok=await journal.clear();
+   cancelDiagnostic();diagnosticKey='';diagnosticLast=0;knownCodes.clear();unseen=false;prior=undefined;stored=[];byId('logSession').value='0';
+   const ok=await journal.clear();reviewBadge();
    byId('logFeedback').textContent=ok?'日志已清空。':'已清空本次内存，未能确认本机存储已清空。';draw();
   };
   byId('logSummary').onclick=()=>download(new Blob([journal.report(prior).markdown],{type:'text/plain;charset=utf-8'}),'诊断摘要.txt');
   byId('logExport').onclick=()=>download(new Blob([JSON.stringify(journal.report(prior),null,2)],{type:'application/json'}),'诊断报告.json');
   panel.addEventListener('close',()=>{
-   unsubscribe?.();clearTimeout(refreshTimer);refreshTimer=null;
+   cancelDiagnostic();unsubscribe?.();clearTimeout(refreshTimer);refreshTimer=null;
    journal.releaseArchives();stored=[];prior=undefined;
    byId('logSession').length=1;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
    if(previous?.isConnected)previous.focus({preventScroll:true});previous=null;

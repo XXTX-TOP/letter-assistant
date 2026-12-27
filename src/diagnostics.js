@@ -193,6 +193,22 @@
    tx.objectStore('sessions').clear();tx.oncomplete=()=>resolve(true);tx.onabort=tx.onerror=()=>resolve(false);
   })}catch(_){return false}
  }
+ // AI review never receives the journal/report object, archive, event IDs,
+ // timestamps, arbitrary counters or strings. Only current-session severe
+ // codes and fixed coarse buckets derived from an already bounded ring.
+ const diagnosticCodes=Object.freeze(['PROCESS','JS','PROMISE','STALE','FAILED','DIFF','WRITE','WORD_FAIL','FILE_FAIL']);
+ function diagnosticSnapshot(){
+  const grouped=new Map();
+  for(const e of events().slice(-64)){
+   if(!e||!diagnosticCodes.includes(e.code))continue;
+   const previous=grouped.get(e.code)||{count:0,ms:0};
+   previous.count=Math.min(20,previous.count+(Number.isFinite(e.repeat)&&e.repeat>0?Math.min(20,Math.floor(e.repeat)):1));
+   previous.ms=Math.max(previous.ms,Number.isFinite(e.ms)&&e.ms>0?e.ms:0);
+   grouped.delete(e.code);grouped.set(e.code,previous);
+  }
+  return Array.from(grouped,([code,v])=>({code,count:v.count>=5?'many':v.count>=2?'few':'one',
+                 latency:v.ms>=1000?'slow':v.ms>=100?'medium':'short'})).slice(-6);
+ }
  const tests={'预览':'tests/live-preview-ui.cjs','输入':'tests/live-preview.cjs','排版':'tests/editor.cjs',
               '草稿':'tests/filing-ui.cjs','系统':'tests/diagnostics-ui.cjs'};
  function report(saved){
@@ -215,7 +231,7 @@
           capabilities:{physicalDisplay:false,webContentMemory:false,nativeIME:false}};
  }
  globalThis.letterLog=Object.freeze({add,enabled,stats,sample:(key,n)=>{if(own(rules,key))sample(key,n)},
-  report,configure,clear,events,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
+  report,diagnosticSnapshot,configure,clear,events,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
   newDocument(){doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
   incident(){return incident?.slice()||[]},subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});

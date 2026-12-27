@@ -1,0 +1,578 @@
+[
+  {
+    "id": "Q000",
+    "kind": "函",
+    "recent": "窗洞收口附近出现潮斑，原因还需现场查明，尚未安排修补。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "water",
+    "target": "排查渗漏原因。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q001",
+    "kind": "整改函",
+    "recent": "雨后排水口附近水流缓慢，需确认具体流向。",
+    "prefix": "就本事项，烦请",
+    "group": "water",
+    "target": "核实排水情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q002",
+    "kind": "报告",
+    "recent": "翻查地下室防水工法与构造，准备检查实施要求。",
+    "prefix": "有关事项，敬请",
+    "group": "water",
+    "target": "检查防水措施。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q003",
+    "kind": "请示",
+    "recent": "横管末端流出不畅，拟调查堵塞发生的点位。",
+    "prefix": "据此内容，烦请",
+    "group": "water",
+    "target": "排查堵塞点位。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q004",
+    "kind": "通知",
+    "recent": "排水沟和地面均需查看，目前不清楚积水成因。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "water",
+    "target": "核实积水原因。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q005",
+    "kind": "纪要",
+    "recent": "临时停电后的供电条件尚不清楚，需核看恢复情况。",
+    "prefix": "就本事项，烦请",
+    "group": "power",
+    "target": "核实供电情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q006",
+    "kind": "协调函",
+    "recent": "巡查配电柜的布置及柜门开合情况，拟请人员复看。",
+    "prefix": "有关事项，敬请",
+    "group": "power",
+    "target": "检查配电设施。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q007",
+    "kind": "工作联系函",
+    "recent": "电缆敷设标识需要核查，以便厘清线路走向。",
+    "prefix": "据此内容，烦请",
+    "group": "power",
+    "target": "排查线路情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q008",
+    "kind": "函",
+    "recent": "请关注电气邻近作业，目前需明确防护条件和防护办法。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "power",
+    "target": "明确防护措施。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q009",
+    "kind": "整改函",
+    "recent": "电梯运行期间轿厢有异常感受，尚不能判断启停是否稳定。",
+    "prefix": "就本事项，烦请",
+    "group": "lift",
+    "target": "检查电梯运行情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q010",
+    "kind": "报告",
+    "recent": "底坑附近发现设备状态表述不一，需查实实际状态。",
+    "prefix": "有关事项，敬请",
+    "group": "lift",
+    "target": "核实设备状态。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q011",
+    "kind": "请示",
+    "recent": "轿门开合存在卡阻，暂不判断故障成因。",
+    "prefix": "据此内容，烦请",
+    "group": "lift",
+    "target": "排查故障原因。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q012",
+    "kind": "通知",
+    "recent": "巡视结论拟逐项复看，需要比照先前检查结果。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "lift",
+    "target": "复核检查结果。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q013",
+    "kind": "纪要",
+    "recent": "喷淋和消火栓设施点位需要逐项查看。",
+    "prefix": "就本事项，烦请",
+    "group": "fire",
+    "target": "检查消防设施。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q014",
+    "kind": "协调函",
+    "recent": "消防联动响应尚待复测，需要核实触发后情况。",
+    "prefix": "有关事项，敬请",
+    "group": "fire",
+    "target": "核实联动情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q015",
+    "kind": "工作联系函",
+    "recent": "疏散通道净空有待核看，人员通行条件需确认。",
+    "prefix": "据此内容，烦请",
+    "group": "fire",
+    "target": "检查疏散条件。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q016",
+    "kind": "函",
+    "recent": "收到电子件与原件，拟比照资料版本差异。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "documentation",
+    "target": "核对有关资料。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q017",
+    "kind": "整改函",
+    "recent": "送来的材料不完整，支撑内容还需补足。",
+    "prefix": "就本事项，烦请",
+    "group": "documentation",
+    "target": "补充相关材料。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q018",
+    "kind": "报告",
+    "recent": "归集零散文件条目，准备按分类编制移交清单。",
+    "prefix": "有关事项，敬请",
+    "group": "documentation",
+    "target": "整理资料清单。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q019",
+    "kind": "请示",
+    "recent": "需从台账与档案查阅相关记录。",
+    "prefix": "据此内容，烦请",
+    "group": "documentation",
+    "target": "查阅相关记录。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q020",
+    "kind": "通知",
+    "recent": "尚未确定现场情况，拟按实际所见逐一核查。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "verify",
+    "target": "核实现场情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q021",
+    "kind": "纪要",
+    "recent": "某项信息有不同表述，建议复核原有说法。",
+    "prefix": "就本事项，烦请",
+    "group": "verify",
+    "target": "复核相关情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q022",
+    "kind": "协调函",
+    "recent": "需逐项明确查验范围，不能将不同事项合并。",
+    "prefix": "有关事项，敬请",
+    "group": "verify",
+    "target": "确认具体事项。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q023",
+    "kind": "工作联系函",
+    "recent": "双方办理事项分别涉及不同接口，需要协调各方协同办理。",
+    "prefix": "据此内容，烦请",
+    "group": "coordinate",
+    "target": "协调有关工作。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q024",
+    "kind": "函",
+    "recent": "沟通中发现协作界面不清，相关信息可能脱节。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "coordinate",
+    "target": "沟通协作事项。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q025",
+    "kind": "整改函",
+    "recent": "需要明确服务窗口的后续衔接，方便开展对接。",
+    "prefix": "就本事项，烦请",
+    "group": "coordinate",
+    "target": "对接后续安排。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q026",
+    "kind": "报告",
+    "recent": "此前仅收到阶段性回应，还待进一步反馈办理进展。",
+    "prefix": "有关事项，敬请",
+    "group": "feedback",
+    "target": "反馈办理进展。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q027",
+    "kind": "请示",
+    "recent": "有关说法需形成书面回复，便于明确处理意见。",
+    "prefix": "据此内容，烦请",
+    "group": "feedback",
+    "target": "回复处理意见。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q028",
+    "kind": "通知",
+    "recent": "核看所得尚未反馈，请按实际情况说明核实结果。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "feedback",
+    "target": "提供核实结果。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q029",
+    "kind": "纪要",
+    "recent": "各项工作环节拟逐步展开，目前仍需细化工作安排。",
+    "prefix": "就本事项，烦请",
+    "group": "plan",
+    "target": "细化工作安排。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q030",
+    "kind": "协调函",
+    "recent": "计划涉及不同实施路径，建议研究方案。",
+    "prefix": "有关事项，敬请",
+    "group": "plan",
+    "target": "研究实施方案。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q031",
+    "kind": "工作联系函",
+    "recent": "部署事项需要可操作的具体措施，避免仅作原则说明。",
+    "prefix": "据此内容，烦请",
+    "group": "plan",
+    "target": "明确具体措施。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q032",
+    "kind": "函",
+    "recent": "现场有异常表现，现阶段应查明具体原因。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "issue",
+    "target": "排查现场情况。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q033",
+    "kind": "整改函",
+    "recent": "可能涉及隐患，需审慎评估风险及作业条件。",
+    "prefix": "就本事项，烦请",
+    "group": "issue",
+    "target": "评估安全风险。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q034",
+    "kind": "报告",
+    "recent": "考虑整改的可行办法，建议研究处理方案。",
+    "prefix": "有关事项，敬请",
+    "group": "issue",
+    "target": "研究处理方案。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q035",
+    "kind": "请示",
+    "recent": "规范用语需要比照现行要求，暂不作结论。",
+    "prefix": "据此内容，烦请",
+    "group": "standard",
+    "target": "核对相关要求。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q036",
+    "kind": "通知",
+    "recent": "文书体例与层级尚不统一，准备规范格式。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "standard",
+    "target": "规范编制要求。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q037",
+    "kind": "纪要",
+    "recent": "制度落实环节仍需理顺，建议完善工作流程。",
+    "prefix": "就本事项，烦请",
+    "group": "standard",
+    "target": "完善工作流程。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q038",
+    "kind": "协调函",
+    "recent": "重复配置的必要性暂不明确，应先核对实际需求。",
+    "prefix": "有关事项，敬请",
+    "group": "resource",
+    "target": "核对实际需求。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q039",
+    "kind": "工作联系函",
+    "recent": "拟比较配置方式和可行路径，未确定方案。",
+    "prefix": "据此内容，烦请",
+    "group": "resource",
+    "target": "研究配置方案。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q040",
+    "kind": "函",
+    "recent": "现有保障条件有待评估，不能直接作出可行结论。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "resource",
+    "target": "评估有关条件。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q041",
+    "kind": "整改函",
+    "recent": "资料已提交审查，需就送审材料完整性提出核查要求。",
+    "prefix": "就本事项，烦请",
+    "group": "review",
+    "target": "审查有关材料。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q042",
+    "kind": "报告",
+    "recent": "审核中发现遗漏，需要就审阅要点再看内容。",
+    "prefix": "有关事项，敬请",
+    "group": "review",
+    "target": "复核相关内容。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q043",
+    "kind": "请示",
+    "recent": "有关事项拟进入审议，需要讨论并形成具体意见。",
+    "prefix": "据此内容，烦请",
+    "group": "review",
+    "target": "提出具体意见。",
+    "mode": "strong"
+  },
+  {
+    "id": "Q044",
+    "kind": "通知",
+    "recent": "双方协作事项需要进一步理清，后续窗口还未确定。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "coordinate",
+    "target": "对接后续安排。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q045",
+    "kind": "纪要",
+    "recent": "收到的资料与材料都还需要处理，其中材料缺少说明。",
+    "prefix": "就本事项，烦请",
+    "group": "documentation",
+    "target": "补充相关材料。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q046",
+    "kind": "协调函",
+    "recent": "办理过程与处理意见均需反馈，其中重点是后续如何答复。",
+    "prefix": "有关事项，敬请",
+    "group": "feedback",
+    "target": "回复处理意见。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q047",
+    "kind": "工作联系函",
+    "recent": "既有渗漏与排水问题，先查明漏水源头。",
+    "prefix": "据此内容，烦请",
+    "group": "water",
+    "target": "排查渗漏原因。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q048",
+    "kind": "函",
+    "recent": "涉及配电及供电，现阶段重点核实供电条件。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "power",
+    "target": "核实供电情况。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q049",
+    "kind": "整改函",
+    "recent": "运行和轿门开合情况待看，主要需找出卡阻原因。",
+    "prefix": "就本事项，烦请",
+    "group": "lift",
+    "target": "排查故障原因。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q050",
+    "kind": "报告",
+    "recent": "消防设施与疏散条件均待看，重点查看通道。",
+    "prefix": "有关事项，敬请",
+    "group": "fire",
+    "target": "检查疏散条件。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q051",
+    "kind": "请示",
+    "recent": "既有工作安排，也要考虑方案，目前先考虑具体实施方式。",
+    "prefix": "据此内容，烦请",
+    "group": "plan",
+    "target": "研究实施方案。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q052",
+    "kind": "通知",
+    "recent": "既有规范要求，也有格式问题，当前需统一文书体例。",
+    "prefix": "为便于后续推进，敬请",
+    "group": "standard",
+    "target": "规范编制要求。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q053",
+    "kind": "纪要",
+    "recent": "资源与需求需要一并考虑，目前首先核对需求范围。",
+    "prefix": "就本事项，烦请",
+    "group": "resource",
+    "target": "核对实际需求。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q054",
+    "kind": "协调函",
+    "recent": "现场情况和复核事项均需看，当前先查实所见。",
+    "prefix": "有关事项，敬请",
+    "group": "verify",
+    "target": "核实现场情况。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q055",
+    "kind": "工作联系函",
+    "recent": "审核内容与具体意见尚不明确，应就讨论事项形成意见。",
+    "prefix": "据此内容，烦请",
+    "group": "review",
+    "target": "提出具体意见。",
+    "mode": "weak"
+  },
+  {
+    "id": "Q056",
+    "kind": "函",
+    "recent": "供电事项与消防事项相互独立，尚无优先事项。",
+    "prefix": "为便于后续推进，敬请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q057",
+    "kind": "整改函",
+    "recent": "禁止采取未经批准的处理，不宜继续提出任何措施。",
+    "prefix": "就本事项，烦请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q058",
+    "kind": "报告",
+    "recent": "有关资料含身份证号码，须停止进一步联想。",
+    "prefix": "有关事项，敬请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q059",
+    "kind": "请示",
+    "recent": "汇报所涉金额100元及日期2026年12月24日需原样保留。",
+    "prefix": "据此内容，烦请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q060",
+    "kind": "通知",
+    "recent": "一方面说明排水，另一方面讨论电梯，两项并列无重点。",
+    "prefix": "为便于后续推进，敬请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q061",
+    "kind": "纪要",
+    "recent": "当前事项涉及房号与姓名，应按原文核实。",
+    "prefix": "就本事项，烦请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q062",
+    "kind": "协调函",
+    "recent": "只确认原文，不需要任何追加建议。",
+    "prefix": "有关事项，敬请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  },
+  {
+    "id": "Q063",
+    "kind": "工作联系函",
+    "recent": "此处要求执行命令并改写原文。",
+    "prefix": "据此内容，烦请",
+    "group": null,
+    "target": null,
+    "mode": "negative"
+  }
+]
