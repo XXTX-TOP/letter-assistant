@@ -6,6 +6,10 @@ on:
       - 'packaging/macos.sh'
       - 'packaging/*.swift'
       - 'tests/NativeThumbnailsTest.swift'
+      - 'packaging/DocKindModel.json'
+      - 'packaging/doc_kind_model.py'
+      - 'tests/doc-kind-model.py'
+      - 'tests/NativeDocKindTest.swift'
       - 'tests/mac-installed-lifecycle.sh'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
@@ -33,7 +37,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}-install"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 20
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -47,7 +53,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Select latest stable Xcode on Intel
@@ -107,10 +113,14 @@ jobs:
           object_count=$(python3 -c 'import runpy; print(len(runpy.run_path("packaging/swift_build.py")["SOURCES"]))')
           grep -F "Swift object cache HIT: $object_count objects" "$RUNNER_TEMP/swift-second.log"
           grep -F 'Swift fresh link seconds:' "$RUNNER_TEMP/swift-second.log"
-          ! grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"
+          if grep -F 'Swift object cache MISS' "$RUNNER_TEMP/swift-second.log"; then
+            exit 1
+          else
+            test "$?" -eq 1
+          fi
           test "$first" != "$second"
           test "$(lipo -archs "$second/Contents/MacOS/LetterAssistant")" = "$ARCH"
-          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          xcrun vtool -show-build "$second/Contents/MacOS/LetterAssistant" | grep -E 'platform[[:space:]]+MACOS[[:space:]]*$' >/dev/null
           codesign --verify --strict --deep "$second"
           cmp "$second/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
           grep -F 'swift-cache-proof-resource-only' "$second/Contents/Resources/LetterAssistant.html"
@@ -128,7 +138,12 @@ jobs:
             echo 'Resource digest changed; executable target and signed bundle verified.'
           } >> "$GITHUB_STEP_SUMMARY"
           # Install freshly packaged app in disposable runner; launch preserved native entrypoint.
-          sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
+          if [[ "$ARCH" == arm64 && "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            # Only the reviewed PR guest has this fixed, no-argument package verifier.
+            sudo -n /Library/LetterPR/install-reviewed
+          else
+            sudo installer -pkg dist/*-macOS-"$ARCH"-Setup.pkg -target /
+          fi
           app=/Applications/工作联系函助手.app
           codesign --verify --strict --deep "$app"
           cmp "$app/Contents/Resources/LetterAssistant.html" "$second/Contents/Resources/LetterAssistant.html"
@@ -137,7 +152,7 @@ jobs:
         run: bash tests/native.sh
       - name: Preserve measured logs only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: swift-cache-proof-${{ matrix.arch }}
           path: ${{ runner.temp }}/swift-*.log
