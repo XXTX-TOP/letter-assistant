@@ -42,8 +42,11 @@ def require_file(path):
 
 def installed(path):
     require_file(path)
-    check(path.resolve() == path and all(p.stat().st_uid == 0 and not p.stat().st_mode & 0o022
-                                        for p in [path, *path.parents]), f"unsafe input: {path}")
+    check(path.resolve(strict=True) == path, f"indirect package path: {path}")
+    for node in (path, *path.parents):
+        info = node.stat()
+        check(info.st_uid == 0 and not info.st_mode & 0o022,
+              f"unsafe package path {node}: uid={info.st_uid}, mode={info.st_mode & 0o7777:o}")
     owner = subprocess.check_output(["/usr/bin/dpkg-query", "-S", str(path)], env=ENV,
                                     text=True, timeout=10).split(":")[0]
     check(owner.startswith(("rime-", "librime", "libopencc")), f"unexpected package: {owner}")
@@ -69,6 +72,7 @@ def run():
           and os.getenv("RUNNER_OS") == "Linux", "requires GitHub-hosted Linux")
     osinfo = platform.freedesktop_os_release()
     check((osinfo["ID"], osinfo["VERSION_ID"]) == ("ubuntu", "24.04"), "requires Noble")
+    check(os.geteuid() != 0, "run as an unprivileged user")
     files = [SHARED / name for name in (
         "default.yaml", "essay.txt", "luna_pinyin.schema.yaml", "luna_pinyin_simp.schema.yaml",
         "build/luna_pinyin_simp.schema.yaml",

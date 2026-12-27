@@ -4,18 +4,11 @@
 
 ## 托管接入
 
-由工作流负责人在 GitHub 托管的 ubuntu-24.04 干净作业中配置 Node 22、Python 3.12 和下列 Ubuntu 正式包。步骤的 env 显式传入 `RUNNER_ENVIRONMENT: ${{ runner.environment }}`。只用受信任的检出，不挂载个人目录，不传密钥。脚本自身不安装软件。以下从仓库根目录运行。
+使用仓库中的 [拼音对照工作流](../../../.github/workflows/pinyin-reference.yml)。GitHub 托管的 Ubuntu 24.04 作业负责两项互相独立的测量。
 
-```bash
-set -euo pipefail
-sudo apt-get update
-sudo apt-get install -y --no-install-recommends build-essential librime-dev librime-bin \
-  rime-data-luna-pinyin rime-data-stroke rime-prelude rime-essay libopencc-data
-d=tests/mac-perf/pinyin-reference
-python3 -B "$d/check_results.py"
-node "$d/editor.cjs" > "$RUNNER_TEMP/assistant.json"
-python3 -B "$d/linux.py" > "$RUNNER_TEMP/rime.json"
-```
+- Node 22 在作业中运行合成表单。脚本只使用仓库中的公开样例与打包词表。
+- 容器构建使用固定摘要的官方 Ubuntu 24.04 基础镜像。安装编译器、Python、librime 和发行版词库时不提供仓库构建上下文。运行阶段关闭网络，使用普通账户，容器根目录及探针源码只读。仅在容器临时目录编译与部署，传入作业环境标志，不挂载用户目录、个人输入法或密钥。
+- 检查每个关键输入及其父目录的属主、权限与真实路径。若路径重定向、非系统所有、可由组或其他人写入、无法确定发行包来源或简体对照失败，则不报告名次。不调整运行器的系统目录权限。
 
 只在整步成功时收取两个 JSON，关联检出 SHA。包版本、文件摘要或架构变化时分组复核。缺少包、空文件、编译或首轮部署失败、选错方案、简体对照失败、完整拼音无候选、助手全部无数据均返回非零。单条助手无建议保留空列表，目标未出现保留 null。禁止以旧结果填补。
 
