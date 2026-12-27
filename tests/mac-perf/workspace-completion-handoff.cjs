@@ -22,7 +22,7 @@ function loadFixture(file,end){
 }
 const workspace=loadFixture('workspace-template-routing','async function main()');
 const native=loadFixture('form-fields','\n{\n const t=fixture()');
-function nativeEdit(){
+function nativeEdit(focused=true){
  const w=workspace(), t=native();
  t.ctx.projectUI=w.ctx.projectUI;
  // Bind the form's element to the letter seen by the real chooser.
@@ -30,10 +30,20 @@ function nativeEdit(){
  t.ctx.letterCompletion={nativeOptions:()=>null,nativeContinuation:options,localDelay:75};
  const el=t.element('body','',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:0,selectionEnd:0});
  w.ctx.$=id=>id==='body'?el:lookup(id);
+ // The fixture dispatches click without the browser's preceding focus.
+ // Model a real field for the switch and also exercise an unfocused click.
+ if(focused)el.focus();
  t.click(el);
+ assert.equal(t.ctx.document.activeElement===el,focused);
  assert.equal(t.send({value:body,start:body.length}),true);
  return {w,t,el};
 }
+test('unfocused click cannot receive a native suggestion',()=>{
+ const {t}=nativeEdit(false);
+ t.tick();
+ assert.equal(t.messages[0].op,'open');
+ assert.equal(t.messages.filter(m=>m.op==='suggest'&&m.suffix).length,0);
+});
 async function roundTrip(w){
  const start=w.ctx.projectUI.stamp;
  assert.equal(await w.send('template',notice),true);
