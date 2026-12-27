@@ -113,7 +113,9 @@ import WebKit
         }
         // Keep the fail-fast fixture in place. A refusal may not reach a
         // provider, the WebKit bridge, or either model preference.
-        for command in ["请不要现在检查当前公文","不要用本地 AI，汇报进度，请推荐文种",
+        for command in ["无需模型，汇报进度，请推荐文种","汇报进度，请推荐文种，无须借助本地 AI",
+                        "别让 Kimi 推荐文种，汇报进度","汇报进度，请推荐文种，禁用本机大模型",
+                        "请不要现在检查当前公文","不要用本地 AI，汇报进度，请推荐文种",
                         "汇报进度，请推荐文种，不要用本地 AI","不要推荐模板，向上级汇报进度"] {
             tool.fixtureField?.stringValue=command
             tool.fixtureRunButton?.performClick(nil)
