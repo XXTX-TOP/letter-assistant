@@ -52,6 +52,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          for name in SSH_AUTH_SOCK GH_TOKEN GITHUB_TOKEN PYTHONPATH; do
+            if [[ -n "${!name:-}" ]]; then echo "Runner inherited forbidden variable $name" >&2; exit 1; fi
+          done
           test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
           test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_RUN_ATTEMPT" = 1494600358:69441812:1
           case "$GITHUB_JOB:$RUNNER_NAME" in

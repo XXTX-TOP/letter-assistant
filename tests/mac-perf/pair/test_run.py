@@ -77,6 +77,12 @@ class RunTest(unittest.TestCase):
             return cli(["--base", str(self.base), "--role", role, "--out", str(self.out)]
                        + (["--smoke"] if smoke else []))
 
+    def test_probe_diagnostics(self):
+        for message in ("PreviewProbe exit 4", "PreviewProbe timeout"):
+            self.assertEqual(mod["safe_failure"](RuntimeError(message)), message)
+        for message in ("PreviewProbe exit 4 private", "PreviewProbe exit 4\nprivate", "private"):
+            self.assertEqual(mod["safe_failure"](RuntimeError(message)), "RuntimeError")
+
     def test_formal(self):
         fixture(self.source)
         self.assertEqual(self.invoke(), 0)

@@ -86,6 +86,14 @@ def plan(role, smoke):
                 order=[s for i in range(rounds) for s in (first[::-1] if i % 2 else first)])
 
 
+def safe_failure(error):
+    # Never forward exception text from the OS, a document, or a JS exception.
+    reason = str(error)
+    if re.fullmatch(r"PreviewProbe (?:exit -?[0-9]{1,3}|timeout|report missing|did not complete|incomplete resource counters|launch, sampling or output error)", reason):
+        return reason
+    return type(error).__name__
+
+
 def execute(command, root, timeout):
     subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                    stderr=subprocess.DEVNULL, check=True, timeout=timeout)
@@ -94,6 +102,7 @@ def execute(command, root, timeout):
 def prepare(root, base, work, meta):
     require(not any(k.startswith("LETTER_SHARED_EDITOR_") for k in os.environ), "shared editor")
     for side, tree in (("base", base), ("candidate", root)):
+        print("Building", side, flush=True)
         execute([sys.executable, "-B", "build.py", "--macos"], tree, 120)
         target = work / side
         target.mkdir()
@@ -107,6 +116,7 @@ def prepare(root, base, work, meta):
     config = {k: meta[k] for k in ("pages", "warmup", "samples", "burst")}
     (work / "appkit.js").write_text("const pairConfig=" + json.dumps(config) + ";\n"
                                      + (HERE / "appkit.js").read_text(encoding="utf-8"), encoding="utf-8")
+    print("Compiling PreviewProbe", flush=True)
     execute(["swiftc", "-parse-as-library", "-O", "-D", "LETTER_TEST_FIXTURES",
              "-D", "LETTER_PAIR_PROOF", "-framework", "Cocoa", "-framework", "WebKit",
              "packaging/Updates.swift", "packaging/NativeMedia.swift",
@@ -174,7 +184,7 @@ def main(argv=None):
         print("Pair step failed", Path(exc.cmd[0]).name, "exit", exc.returncode, file=sys.stderr)
         return 1
     except Exception as exc:
-        print("Pair check failed", type(exc).__name__, file=sys.stderr)
+        print("Pair check failed", safe_failure(exc), file=sys.stderr)
         return 1
     return 0
 
