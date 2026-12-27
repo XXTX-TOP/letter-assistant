@@ -19,6 +19,22 @@ def source(name, text):
         result = result.replace('connect-src letterfont:;', "connect-src 'none';")
         result = result.replace('<title>工作联系函助手</title>', '<title>工作联系函助手 · Linux 测试版</title>')
         result = result.replace('<span>打印 / PDF</span>', '<span>导出 PDF</span>')
+    if name == 'filing.js':
+        # Use the existing pending/saved queue just for requests with a receipt.
+        original = " function capture(file,name,request,p){\n  if(!p)return request;\n  if(!nativeSave()){"
+        if result.count(original) != 1:
+            raise ValueError('Check Linux pending archive binding')
+        result = result.replace(original, " function capture(file,name,request,p,waitForDisk=false){\n"
+                                "  if(!p)return request;\n  if(!nativeSave()&&!waitForDisk){")
+    if name == 'editor.js':
+        # Keep the shared web download for standalone HTML. A packaged editor
+        # with a missing preload must fail closed instead of taking that path.
+        original = "  download(blob,name,'',filing.prepare(getDraft(),m,name,'Word'));"
+        if result.count(original) != 1:
+            raise ValueError('Check Linux Word export binding')
+        result = result.replace(original, "  if(location.protocol==='letterapp:'){remember();"
+                                "return await saveLetterWordFile(blob,name,m,snapshot)}\n" + original)
+        result += '\n' + Path(__file__).with_name('word-renderer.js').read_text(encoding='utf-8')
     if name == 'project-editor.js':
         result = neutral_assets.section(result, '  const bridge=window.webkit?.messageHandlers?.printDoc;',
                                         ' }catch(_){filing.finishPDF(false);',
@@ -41,7 +57,7 @@ def source(name, text):
 
 def guide():
     return json.dumps([
-        ['更新日志', '1.6.17 支持提取并复用 Word 原稿中的正文对齐、段间距及分页设置，改进 Linux 系统字体识别及核对状态刷新。保留印发通知模板、x86_64、ARM64 和龙芯新旧世界安装包。仅供非商业测试，请先阅读随包说明。'],
+        ['更新日志', '1.6.18 工作联系函导出 Word 后核对保存内容和实际文件名。取消保存不登记文号，保存失败时保留原稿并提示重试。保留印发通知模板、x86_64、ARM64 和龙芯新旧世界安装包。仅供非商业测试，请先阅读随包说明。'],
         ['Linux 测试版', '请用非涉密副本试用。草稿和台账保存在当前用户的独立目录。卸载应用不会删除文稿。',
          '在文书列表选择模板，填写当前单位、标题和正文。右栏显示 A4 预览。导出前请核对落款、页码和附件。'],
         ['旧稿与图片', '导入 DOCX 后可在原稿模式局部修改并另存。转为表单后文字会重新排版，请保留原文件。',

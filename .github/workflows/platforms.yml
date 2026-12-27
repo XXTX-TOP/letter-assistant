@@ -137,6 +137,8 @@ jobs:
           python3 -IB tests/linux/test_abi.py
           python3 -IB tests/linux/test_preview_artifact.py
           node tests/linux/font-linux-status.cjs
+          node tests/linux/download.cjs
+          node tests/linux/word-receipt-offline.cjs
       - name: Build isolated native desktop Debian package
         run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
       - name: Check every ELF in the final deb before installing
@@ -149,6 +151,15 @@ jobs:
           python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
       - name: Install, run offline, verify Word, reopen after reinstall and uninstall
         run: bash tests/linux/install.sh
+      - name: Check Word cancel and retry in the packaged Linux editor, with and without pictures
+        run: bash tests/linux/word-ui-run.sh "$RUNNER_TEMP"/debs/*.deb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-word-dialog-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-evidence/word-ui
+          if-no-files-found: warn
+          retention-days: 5
       - name: Reopen and render every exported OFD page with a separate reader
         run: |
           set -euo pipefail
@@ -392,7 +403,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   intel:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     needs: common
     runs-on: macos-15-intel
     timeout-minutes: 15
@@ -507,7 +518,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.17-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     needs: common
     runs-on: windows-2022
     timeout-minutes: 12

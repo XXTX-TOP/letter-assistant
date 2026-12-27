@@ -21,7 +21,11 @@ on:
       - 'build.py'
       - 'packaging/linux/build.py'
       - 'packaging/linux/main.cjs'
+      - 'packaging/linux/editor.py'
+      - 'packaging/linux/pdf-preload.cjs'
       - 'packaging/linux/download.cjs'
+      - 'packaging/linux/download-staging.cjs'
+      - 'packaging/linux/word-renderer.js'
       - 'packaging/linux/preflight.sh'
       - 'packaging/linux/desktop.cjs'
       - 'packaging/linux/pdf.cjs'
@@ -31,6 +35,7 @@ on:
       - 'packaging/linux/ukui/**'
       - 'tests/linux/desktop-integration.cjs'
       - 'tests/linux/download.cjs'
+      - 'tests/linux/word-receipt-offline.cjs'
       - 'tests/linux/dtk-pdf-dialog.cjs'
       - 'tests/linux/dtk-pdf-dialog-real.cjs'
       - 'tests/linux/dtk6-dualabi.cjs'
@@ -46,6 +51,7 @@ on:
       - 'tests/fixtures/professional-double*.json'
       - 'tests/linux/inventory.py'
       - 'tests/linux/installed.cjs'
+      - 'tests/linux/word-ui-*'
       - 'tests/linux/install.sh'
       - 'tests/linux/wayland-installed.cjs'
       - 'tests/linux/wayland-installed.sh'
@@ -89,6 +95,7 @@ jobs:
           python3 -IB tests/linux/test_abi.py
           node tests/linux/desktop-integration.cjs
           node tests/linux/download.cjs
+          node tests/linux/word-receipt-offline.cjs
           node tests/linux/dtk-pdf-dialog.cjs
           node tests/linux/dtk6-dualabi.cjs
           node tests/linux/ukui-pdf-dialog.cjs
@@ -227,6 +234,17 @@ jobs:
           set -euo pipefail
           mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
           java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+
+      - name: Drive real Word save dialogs against the same package on a fresh offline desktop
+        run: bash tests/linux/word-ui-run.sh "$RUNNER_TEMP"/debs/*.deb
+      - name: Preserve synthetic Word documents, native dialogs and timing
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: word-dialog-amd64-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/linux-evidence/word-ui/
+          retention-days: 7
+          if-no-files-found: error
 
   standard-wayland:
     if: (github.event_name == 'pull_request' && github.base_ref == 'codex/linux-preview-1617') || (github.event_name == 'workflow_dispatch' && inputs.standard_wayland == true) || (github.event_name == 'push' && github.ref == 'refs/heads/codex/fix-113-download-1226')

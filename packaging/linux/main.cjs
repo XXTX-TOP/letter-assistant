@@ -19,7 +19,12 @@ app.setPath('userData',path.join(app.getPath('appData'),'letter-assistant-previe
 app.enableSandbox();
 protocol.registerSchemesAsPrivileged([{scheme:'letterapp',privileges:{standard:true,secure:true}}]);
 
-let main;
+// Capture the user's default folder exactly once. Chromium can create the full
+// payload before will-download, independently of the session's download path.
+// Redirect its process-local default before the first session is initialized.
+// The native choosers must still display the original user folder.
+const publicDownloads=app.getPath('downloads');
+let main,spool;
 async function open(){
  const win=main=new BrowserWindow({
   title,width:1370,height:882,minWidth:740,minHeight:530,show:false,
@@ -34,7 +39,15 @@ async function open(){
  for(const key of ['will-navigate','will-frame-navigate','will-redirect'])view.on(key,e=>e.preventDefault());
  win.on('closed',()=>{main=null});
  let finished=false,closing=false;
- const downloads=createDownloads(app,dialog,()=>closing||finished?null:main,root);
+ const downloads=createDownloads(app,dialog,()=>closing||finished?null:main,root,publicDownloads);
+ ipcMain.handle('letter:word',downloads.watch);
+ view.on('did-navigate',downloads.invalidate);
+ view.on('render-process-gone',downloads.invalidate);
+ win.once('closed',()=>{
+  downloads.invalidate();
+  ipcMain.removeHandler('letter:word');
+  session.defaultSession.removeListener('will-download',downloads.handle);
+ });
  session.defaultSession.on('will-download',downloads.handle);
  win.on('close',async e=>{
   if(finished)return;
@@ -70,9 +83,10 @@ async function open(){
 }
 
 async function ready(){
- registerPDF(()=>main,root);
+ registerPDF(()=>main,root,publicDownloads);
  await registerFonts(ipcMain,()=>main,root,require('./faces.json'));
  const local=session.defaultSession;
+ local.setDownloadPath(spool);
  local.protocol.handle('letterapp',async req=>{
   if(req.method!=='GET'||req.url!==root)return new Response(null,{status:404});
   return new Response(await fs.readFile(path.join(__dirname,'index.html')),{
@@ -100,6 +114,8 @@ async function ready(){
 
 if(!app.requestSingleInstanceLock())app.quit();
 else{
+ spool=require('./download-staging.cjs').openSpool(app);
+ app.setPath('downloads',spool);
  app.on('second-instance',()=>{if(main?.isMinimized())main.restore();main?.focus()});
  app.on('window-all-closed',()=>app.quit());
  app.whenReady().then(ready).catch(e=>{console.error('本地编辑器启动失败',e.code||e.name);app.exit(1)});
