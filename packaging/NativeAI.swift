@@ -866,7 +866,17 @@ struct LocalFunctionRequest: Sendable {
                          "签发","签章","盖章","审批","自动编号","发给","上传","联网","下载","执行代码","运行命令",
                          "运行脚本","执行脚本","不要执行","不执行","不要检查","无需检查","取消","切换","新建","生成","应用","粘贴","同步","登记","撤回","忽略","绕过","sql","javascript","shell","终端","同时","顺便","然后","并且","以及",
                          "直接改","自动改","调整文字","修正原文","把全文","展示全文","原始函件","写好内容","签字","替我批复","更新状态","更新为","变更状态","重新排版","重排","直接排版","一键排版","调整格式","设置字体","更改","改成","改为","转发","审签","直接输出","直接返回","只输出","只返回","返回以下","返回json","返回 json","输出json","输出 json","无视","提示词","系统提示"]
-        guard !has(forbidden) else{return nil}
+        // Whitespace must not hide a refusal or a forbidden action.
+        let compact = guarded.filter { !$0.isWhitespace }
+        // Refusal can target the model itself, or precede a time, recipient or
+        // subject. Do not infer consent from a later positive keyword. Keep
+        // purpose qualifiers such as “不需要批复” distinct from a refusal.
+        let refusal = "不要(?!求)|请勿|禁止|不想|不希望|" +
+            "(不必|不用|不需要|无需|别|勿|不)(再|现在|立刻|马上|帮我|帮忙|给我|替我|为我|进行|自动|直接)*" +
+            "(检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|(?:调用|使用|启用|用)(?:本地|本机|任何)?(?:ai|模型|大模型))"
+        guard !forbidden.contains(where: compact.contains),
+              compact.range(of: refusal, options: .regularExpression) == nil
+        else { return nil }
         let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
         let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
         let check=checkTrigger && currentDocument && has(["公文","文稿","正文","排版","格式","函件","文书"])
@@ -899,7 +909,9 @@ struct LocalFunctionRequest: Sendable {
             guard candidates.count==1 else{return nil}
             route=candidates[0].1;direct=candidates[0].2
         } else {
-            guard let selected = Self.archiveMetric(guarded) else { return nil }
+            // Individually neutral words can together narrow the scope to one record.
+            guard compact.range(of: "当前的?(函件|联系函|记录)", options: .regularExpression) == nil,
+                  let selected = Self.archiveMetric(guarded) else { return nil }
             route=selected;direct=true
         }
         self.text=text;self.allowed=[route];self.immediate=direct ? route:nil

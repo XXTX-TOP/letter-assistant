@@ -3,6 +3,24 @@ import Dispatch
 @main struct NativeFunctionPolicyTest {
     struct Input:Decodable {let id:String;let command:String;let expected:String?;let immediate:Bool}
     static func main() throws {
+        // Distinguish refusing the operation from narrowing what it may do.
+        for (text, route) in [("请检查当前公文，不要修改原文", LocalFunctionRoute.check),
+                              ("向上级汇报进度，不要求批复，用什么文种？", .templateReport),
+                              ("查询当前台账的逾期数量", .past), ("统计当前台账中待跟进的函件数量", .waiting),
+                              ("查看全台账有效发出数量", .sent)] {
+            let request=LocalFunctionRequest(text)
+            precondition(request?.immediate==route && request?.allowed==[route], text)
+        }
+        for text in [
+            "统计当前函件的逾期数量","查询当前 的 联系函待跟进数量","统计当前记录已发出数量",
+            "暂不检查当前公文","请不要现在检查当前公文","请勿帮忙检查当前公文","请不要替我检查当前公文",
+            "不 要 核对当前文稿","不要推荐模板，向上级汇报进度","请别再帮我推荐文种，汇报进度",
+            "不要再帮忙推荐模板，我要汇报进度","我不想知道应该用什么文种，汇报进度",
+            "请勿帮忙推荐文种，想申请设备","请不要现在推荐文种，我要汇报进度",
+            "不用模型，汇报进度，请推荐文种","不要使用本地模型，汇报进度，请推荐文种",
+            "不用本机 AI，汇报进度，请推荐文种","不要用本地 AI，汇报进度，请推荐文种",
+            "汇报进度，请推荐文种，不要用本地 AI"
+        ] { precondition(LocalFunctionRequest(text)==nil, text) }
         precondition(CommandLine.arguments.count==2)
         let cases=try JSONDecoder().decode([Input].self,from:Data(contentsOf:URL(fileURLWithPath:CommandLine.arguments[1])))
         precondition(cases.count==90 && Set(cases.map(\.id)).count==90)

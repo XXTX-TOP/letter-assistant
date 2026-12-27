@@ -6,6 +6,9 @@ on:
       - 'packaging/NativeAI.swift'
       - 'packaging/NativeModelManager.swift'
       - 'tests/NativeAITest.swift'
+      - 'tests/NativeFunctionDispatchTest.swift'
+      - 'tests/NativeFunctionPolicyTest.swift'
+      - 'tests/route-policy-90.json'
       - 'tests/kimi_tokenizer_reference.py'
       - '.github/workflows/kimi-local-adapter.yml'
       - 'tests/mac-hosted-sdk.sh'
@@ -16,7 +19,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
@@ -42,13 +45,17 @@ jobs:
             arch: arm64
           - os: macos-15-intel
             arch: x86_64
+    # Assign the run-specific label only after reviewing this PR's merge commit.
+    # The guest also checks the event, both parents and the merge SHA before checkout.
     runs-on: >-
       ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
       (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 8
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -62,7 +69,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
       - name: Verify native architecture and select SDK 26 on the disposable VM
@@ -74,3 +81,12 @@ jobs:
           swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
           test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
           "$RUNNER_TEMP/kimi-card-proof"
+      - name: Exercise command refusal, ledger scope and native WebKit dispatch
+        env:
+          ARCH: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift tests/NativeFunctionPolicyTest.swift -o "$RUNNER_TEMP/FunctionPolicyChecks"
+          "$RUNNER_TEMP/FunctionPolicyChecks" tests/route-policy-90.json
+          swiftc -parse-as-library -D LETTER_TEST_FIXTURES -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$RUNNER_TEMP/FunctionDispatchChecks"
+          "$RUNNER_TEMP/FunctionDispatchChecks"

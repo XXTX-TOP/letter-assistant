@@ -97,8 +97,9 @@ import WebKit
         precondition(tool.fixtureStatus?.contains("未执行：本机模型")==true && modelCalls==3)
         let rejected=try await calls();precondition(rejected==2)
         // No fallback to a model or an unfiltered query for unsupported requests.
-        tool.fixtureProvider={_,_ in preconditionFailure("Ambiguous archive request reached a provider")}
+        tool.fixtureProvider={_,_ in preconditionFailure("Refused request reached a provider")}
         for command in [
+            "统计当前函件的逾期数量","查询当前 的 联系函待跟进数量","统计当前记录已发出数量",
             "不要查询台账逾期数量","统计台账未逾期数量","统计台账待跟进、逾期未跟进各有多少份",
             "统计本月台账逾期数量","统计台账逾期未跟进、待跟进数量","统计台账待跟进和逾期数量",
             "查询台账未超过跟进期限的记录数量","统计台账逾期数量（仅本月）","请统计示例项目台账有效发出数量"
@@ -109,6 +110,17 @@ import WebKit
             precondition(message.hasPrefix("未执行") && message.contains("只选一项") && message.contains("筛选"))
             let after=try await calls()
             precondition(after==rejected && tool.fixtureRunButton?.isEnabled==true)
+        }
+        // Keep the fail-fast fixture in place. A refusal may not reach a
+        // provider, the WebKit bridge, or either model preference.
+        for command in ["请不要现在检查当前公文","不要用本地 AI，汇报进度，请推荐文种",
+                        "汇报进度，请推荐文种，不要用本地 AI","不要推荐模板，向上级汇报进度"] {
+            tool.fixtureField?.stringValue=command
+            tool.fixtureRunButton?.performClick(nil)
+            precondition(tool.fixtureStatus?.hasPrefix("未执行")==true && tool.fixtureRunButton?.isEnabled==true)
+            let after=try await calls()
+            precondition(after==rejected && tool.fixtureConfirmed==nil && modelCalls==3)
+            precondition(UserDefaults.standard.string(forKey:"localAI.lastProvider")==reviewChoice)
         }
         // Check the exact route received by WebKit, response and call count.
         tool.fixtureProvider=nil
