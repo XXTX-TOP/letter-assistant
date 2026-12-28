@@ -61,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", required=True, type=Path)
     parser.add_argument("--check-boundaries", action="store_true")
+    parser.add_argument("--pause-ms", type=int, choices=(850, 1310, 1950), default=850)
     args = parser.parse_args()
     if not (sys.flags.isolated and sys.dont_write_bytecode and platform.machine() == "arm64" and
             platform.system() == "Darwin" and subprocess.check_output(
@@ -91,7 +92,7 @@ def main():
             if model.scope is not None or model.ids or not worker.eligible(common, text):
                 raise RuntimeError("unexpected scope after warm-up")
             prefix_bytes = model.mx.get_active_memory() - initial_bytes
-            time.sleep(0.85)  # emulate reaching the first confirmed key
+            time.sleep(args.pause_ms / 1000)  # emulate reaching the first confirmed key
             scope = (f"{len(samples)+1:032x}", "工作联系函", field)
             frames = []
             start = time.perf_counter_ns()
@@ -110,7 +111,8 @@ def main():
     model.clear()
     usage = resource.getrusage(resource.RUSAGE_SELF)
     print(json.dumps(dict(worker=hashlib.sha256(script.read_bytes()).hexdigest(),
-                          setupUs=(loaded-started)//1000, samples=samples, rssBytes=usage.ru_maxrss,
+                          setupUs=(loaded-started)//1000, pauseMs=args.pause_ms,
+                          samples=samples, rssBytes=usage.ru_maxrss,
                           cpuUser=usage.ru_utime, cpuSys=usage.ru_stime)), flush=True)
 
 

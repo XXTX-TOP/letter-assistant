@@ -140,15 +140,43 @@ class Model:
                     if type(layer) is getattr(self, "_dense_kv", None) and layer.step == 256:
                         layer.step = 16
                 self.step(self.ids, 8)
-                if field == "body":
-                    # Warm the one-token path with the public separator only.
-                    self.step(self.ids[-1:], 1)
                 self.reset_to(len(self.ids))
-                initial[label] = (self.ids, self.cache, self.edges)
+                initial[label] = (self.ids, self.cache, self.edges, {})
                 self.clear()
+            if self.metal:
+                self._prime_starts(initial)
         finally:
             self.clear()
         self._initial = initial
+
+    def _prime_starts(self, frames):
+        """Bounded one-token lookahead from the two public labels alone.
+
+        Once at opt-in, share the two labels' likely first *keys*, not
+        their predictions. Keep no speculative KV branches or prompt text.
+        Nothing runs on a timer or in response to marked input.
+        """
+        starts = {}
+        for ids, _, edges, _ in frames.values():
+            found = 0
+            for _, token in edges.get(len(ids), ()):
+                key = self.tokenizer.decode([token])
+                if len(key) != 1 or not HAN.fullmatch(key) or not eligible(sibling(), key):
+                    continue
+                starts[token] = key
+                found += 1
+                if found == 4:
+                    break
+        for label, (ids, cache, edges, saved) in frames.items():
+            self.cache = cache
+            for token, key in starts.items():
+                seq = self.tokenizer.encode(label + key, add_special_tokens=False)
+                if seq != list(ids) + [token]:
+                    continue
+                self.ids, self.edges = seq, edges
+                saved[token] = tuple(self.step([token], 8))
+                self.reset_to(len(ids))
+            self.clear()
 
     def step(self, incoming, width):
         mx = self.mx
@@ -213,6 +241,16 @@ class Model:
             self.clear()
             raise RuntimeError("cache state")
 
+    def _options(self, prefix, top):
+        choices = []
+        for token in top:
+            text = self.tokenizer.decode([token])
+            if acceptable(prefix, text) and text not in choices:
+                choices.append(text)
+                if len(choices) == MAX_OPTIONS:
+                    break
+        return choices[:1], self.inside_token(prefix, choices)
+
     def generate(self, prefix, scope, cancel, deadline, first):
         """Only committed tokens survive. Never reuse a proposed completion."""
         started = time.monotonic()
@@ -240,33 +278,42 @@ class Model:
             kept -= 1
         # Only count previous input as a cache hit, never the public label.
         start = kept
+        saved = None
         if kept:
             self.reset_to(kept)
         elif seed is not None and len(seed[0]) < len(ids) and ids[:len(seed[0])] == seed[0]:
             # A different tokenization across the separator requires a full run.
             # Keep the last label score row for a token spanning the next key.
-            frame, self.cache, self.edges = seed
+            frame, self.cache, self.edges, starts = seed
             start = len(frame)
+            if len(ids) == start + 1 and ids[-1] in starts and self.tokenizer.decode([ids[-1]]) == prefix:
+                saved = starts[ids[-1]]
         else:
             self.cache = self.create(self.model)
             self.edges = {}
         self.ids, self.scope = ids, scope
-        top = self.step(ids[start:], 8)
+        # Resolve against the confirmed prefix, with the same output
+        # guards and token-boundary logic as every subsequent edit.
+        top = saved if saved else self.step(ids[start:], 8)
         initial = time.monotonic()
-        self.reset_to(len(ids))
-        choices = []
-        for token in top:
-            text = self.tokenizer.decode([token])
-            if acceptable(prefix, text) and text not in choices:
-                choices.append(text)
-                if len(choices) == MAX_OPTIONS:
-                    break
-        leading = choices[:1]
-        choices = self.inside_token(prefix, choices)
+        if not saved:
+            self.reset_to(len(ids))
+        leading, choices = self._options(prefix, top)
         def stats():
             return [len(ids), kept, int((initial-started)*1e6), int((time.monotonic()-started)*1e6)]
         if choices and not stale():
             first(list(choices), stats())
+        if saved:
+            # The early reply is from this very model. Advance KV on the
+            # committed token only, after letting the UI draw that reply.
+            if stale():
+                self.clear()
+                return [], stats()
+            actual = self.step(ids[start:], 8)
+            self.reset_to(len(ids))
+            if tuple(actual) != saved:
+                self.clear()
+                return [], stats()
         if choices[:1] != leading:
             return choices, stats()
         # Continue the highest scoring admissible branch only. Word pieces

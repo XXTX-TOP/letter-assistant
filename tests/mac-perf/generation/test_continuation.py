@@ -72,6 +72,35 @@ class TokenModel(worker.Model):
         return [{90: 93, 98: 99}.get(incoming[-1], 94)]
 
 
+class PublicStarts(TokenModel):
+    """Each public field favors different tokens. No list reaches generate()."""
+    def __init__(self):
+        super().__init__()
+        self.metal = True
+
+    def encode(self, text, *, add_special_tokens):
+        label, body = text.split("：", 1)
+        key = 81 if label.endswith("正文") else 82
+        if body == "并":
+            return [key, 84]  # merge across the label divider
+        return [key, 83] + list(map(ord, body))
+
+    def decode(self, ids):
+        if len(ids) == 1 and ids[0] > 255:
+            return chr(ids[0])
+        return super().decode(ids)
+
+    def step(self, incoming, width):
+        result = super().step(incoming, width)
+        if width == 8:
+            lead = "审查拟核严" if self.ids[0] == 81 else "递交检验函"
+            self.edges = {2: [(20, 90)] + [(10-i, ord(k)) for i, k in enumerate(lead)]}
+            self.edges.setdefault(len(self.ids), [])
+            if self.ids[0] == 82:
+                result = [91, 90, 92]
+        return result
+
+
 class Pipe:
     """The real reader thread waits for each end before seeing the next input."""
     def __init__(self, *records):
@@ -166,6 +195,65 @@ class ContinuationTests(unittest.TestCase):
             ctx = (SCOPE[0], "通知", "body") if reason=="other kind" else SCOPE
             model.generate(text, ctx, cancel, float("inf"), lambda *_: None)
             self.assertEqual(model.prompts[-1][0], [], reason)
+
+    def test_one_public_lookahead_before_kv_and_replay(self):
+        for field, first in (("body", "目录"), ("title", "资料")):
+            model = PublicStarts()
+            model.prime()
+            self.assertEqual([len(seed[3]) for seed in model._initial.values()], [8, 8])
+            self.assertTrue(all(layer.offset == 2 for seed in model._initial.values() for layer in seed[1]))
+            scope = (SCOPE[0], KIND, field)
+            delivered = []
+            def report(options, times):
+                delivered.append((options, len(model.prompts), times[:2]))
+            count = len(model.prompts)
+            result, _ = model.generate("核", scope, threading.Event(), float("inf"), report)
+            self.assertEqual(delivered, [([first, "资料" if field=="body" else "目录"], count, [3, 0])])
+            self.assertEqual(len(model.prompts), count + 1)
+            self.assertEqual(model.cache[0].tokens, model.ids)
+            self.assertEqual(model._initial, {})
+            fresh = PublicStarts()
+            cold, _ = fresh.generate("核", scope, threading.Event(), float("inf"), lambda *_: None)
+            self.assertEqual(result, cold)
+            model.generate("核对", scope, threading.Event(), float("inf"), report)
+            self.assertEqual(delivered[-1][1:], (count+2, [4, 3]))
+            model.generate("核", ("b"*32, KIND, field), threading.Event(), float("inf"), report)
+            self.assertEqual(delivered[-1][1:], (count+3, [3, 0]))
+
+    def test_unpredicted_retokenized_and_expired_starts_must_infer(self):
+        for key, kind, expired in (("函", KIND, False), ("并", KIND, False), ("核实", KIND, False),
+                                   ("核", "通知", False), ("核", KIND, True)):
+            model = PublicStarts()
+            model.prime()
+            if expired:
+                model.clear()
+            count, arrived = len(model.prompts), []
+            model.generate(key, (SCOPE[0], kind, "body"), threading.Event(), float("inf"),
+                           lambda *_: arrived.append(len(model.prompts)))
+            self.assertEqual(arrived, [count+1], (key, kind, expired))
+
+    def test_cancel_after_public_reply_never_uses_unadvanced_cache(self):
+        model = PublicStarts()
+        model.prime()
+        count, cancel = len(model.prompts), threading.Event()
+        result, _ = model.generate("核", SCOPE, cancel, float("inf"), lambda *_: cancel.set())
+        self.assertTrue(cancel.is_set())
+        self.assertFalse(result)
+        self.assertIsNone(model.cache)
+        self.assertEqual(len(model.prompts), count)
+        model.generate("核准", SCOPE, threading.Event(), float("inf"), lambda *_: None)
+        self.assertEqual(model.prompts[-1][0], [])
+
+    def test_public_reply_never_appends_a_divergent_replay(self):
+        model = PublicStarts()
+        model.prime()
+        model.top = [91, 90]
+        arrived = []
+        result, _ = model.generate("核", SCOPE, threading.Event(), float("inf"),
+                                   lambda v, _: arrived.append(v))
+        self.assertEqual(arrived, [["目录", "资料"]])
+        self.assertFalse(result)
+        self.assertIsNone(model.cache)
 
     def test_retokenize_delete_repeat_and_discard_speculation(self):
         model = TokenModel()
