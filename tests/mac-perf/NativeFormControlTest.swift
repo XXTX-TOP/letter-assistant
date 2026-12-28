@@ -248,6 +248,25 @@ import AppKit
         let local = FormOffer(prefix: "核查范围", alternatives: existing)
         let direct = FormOffer.withdrawn.appendingPrediction(["整理","联系"])!
         precondition(direct.insertion == "整理" && paint(direct).showsGeneratedWord)
+        do {
+            // The collapsed model badge can preview alternatives, never insert them.
+            let draft = FormOffer.withdrawn.appendingPrediction(["验收", "设施", "设备", "验收资料"])!
+            let model = paint(draft, width: 460)
+            precondition(model.examples == ["设施", "设备"] && model.showsGeneratedWord)
+            precondition(model.help.contains("按 Tab 采纳") && !model.help.contains("Tab 前往下一栏"))
+            precondition(model.offer.insertion == "验收" && model.offer.clickedSuffix(at: 1) == nil)
+            let mark = NSPoint(x: model.measured.width - 3, y: model.measured.height / 2)
+            precondition(model.target(at: mark) == .expand && model.target(at: NSPoint(x: 3, y: mark.y)) == nil)
+            let menu = model.optionForArrow(125, flags: .option)!
+            precondition(menu.insertion == nil && menu.clickedSuffix(at: 2) == "设备")
+            precondition(paint(menu).examples.isEmpty && menu.appendingPrediction(["其他"]) == nil)
+            precondition(paint(direct).examples == ["联系"])
+            precondition(paint(draft, width: 108).examples.isEmpty)
+            let compact = FormTail.fitted(draft, font: .systemFont(ofSize: 15), maxWidth: 460) { candidate in
+                candidate.examples.isEmpty ? NSRect(origin: .zero, size: candidate.measured) : nil
+            }
+            precondition(compact?.0.offer == draft && compact?.0.examples.isEmpty == true)
+        }
         let mixed = local.appendingPrediction(["核查范围","后续安排","登记表","情况说明"])!
         let more = mixed.appendingPrediction(["后续安排","登记表","情况说明","后续安排如下"])!
         precondition(more.alternatives.count == 9 && more.alternatives.starts(with: existing))

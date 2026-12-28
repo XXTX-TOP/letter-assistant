@@ -66,7 +66,7 @@ private enum NativeSuggestionWindowTest {
         print("PASS native suggestion window finished")
     }
 
-    enum Scenario: CaseIterable { case accept, repeatTab, withdraw, escape, previewTab }
+    enum Scenario: CaseIterable { case accept, repeatTab, withdraw, escape, previewTab, predictionTab }
 
     static func check(_ ok: Bool, _ label: String, line: Int = #line) {
         if !ok {
@@ -93,7 +93,7 @@ private enum NativeSuggestionWindowTest {
         window.contentView = root
         let seed = "合成稿𠮷\n"
         let prefix = seed + "请"
-        let suffix = "核实。"
+        let suffix = scenario == .predictionTab ? "核实" : "核实。"
         let accepted = prefix + suffix
         let session = UUID().uuidString
         let implicit = NSRange(location: NSNotFound, length: 0)
@@ -164,7 +164,27 @@ private enum NativeSuggestionWindowTest {
         }
         reply(suffix, request - 1)
         noOffer()
-        if scenario == .previewTab {
+        var predictionReply: FormPrediction.Reply?
+        defer {
+            if scenario == .predictionTab {
+                FormPrediction.revoke()
+                FormPrediction.send = nil
+            }
+        }
+        if scenario == .predictionTab {
+            // A synthetic two-stage model reply, using the real AppKit field,
+            // drawing, keyboard handling and undo stack. No model or network.
+            let options = ["field":"body", "kind":"工作联系函", "prefix":"请", "grant":"fixture"]
+            FormPrediction.send = { owner, info, receive in
+                check(owner == session && info == options, "unexpected prediction source")
+                predictionReply = receive
+                return {}
+            }
+            field.suggest(["op":"suggest", "session":session, "seq":request, "start":prefix.utf16.count,
+                           "suffix":"", "prediction":options])
+            check(predictionReply != nil, "missing prediction request")
+            predictionReply?([suffix, "检查", "留意"], false)
+        } else if scenario == .previewTab {
             field.suggest(["op":"suggest", "session":session, "seq":request, "start":prefix.utf16.count,
                            "suffix":"", "alternatives":[suffix,"检查。","留意。"], "previewChoices":true])
         } else {
@@ -175,6 +195,18 @@ private enum NativeSuggestionWindowTest {
             guard root.subviews.count == 2, let tail = root.subviews.last, tail !== field else { return false }
             return !tail.isHiddenOrHasHiddenAncestor && !tail.bounds.isEmpty && tail.visibleRect.contains(tail.bounds)
                 && editor.accessibilityHelp()?.contains(suffix) == true
+        }
+        if let predictionReply {
+            func showsChoices(_ count: Int) -> Bool {
+                window.displayIfNeeded()
+                guard let tail = root.subviews.last as? FormTail else { return false }
+                return tail.showsGeneratedWord && tail.examples == ["检查", "留意"] &&
+                    tail.offer.alternatives.count == count && tail.offer.insertion == suffix &&
+                    editor.accessibilityHelp()?.contains("按 Tab 采纳") == true
+            }
+            wait("first two model alternatives") { showsChoices(3) }
+            predictionReply([suffix, "检查", "留意", "核实情况"], true)
+            wait("stable model alternatives") { showsChoices(4) }
         }
         body(prefix)
         check(edits == [prefix] && exits.isEmpty, "suggestion reported as edit")
@@ -196,7 +228,7 @@ private enum NativeSuggestionWindowTest {
             noOffer()
             check(exits == ["next"] && edits == [prefix], "unselected preview took Tab")
             body(prefix)
-        case .accept, .repeatTab:
+        case .accept, .repeatTab, .predictionTab:
             // The control itself rejects Tab until the overlay has been drawn.
             key(48, "\t")
             wait("Tab accepted") { field.currentValue == accepted && history.groupingLevel == 0 }
