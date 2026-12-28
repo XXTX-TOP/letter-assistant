@@ -86,6 +86,10 @@
   const typed=field.value,tail=result.suffix;
   if(typed.endsWith('的')||/(?:会议纪|会议记|工作总)$/u.test(typed))return result;
   if(known.suffix===tail)return result;
+  if(result.completeTitle){
+   const alternatives=[...new Set([...(result.alternatives||[tail]),known.suffix])].slice(0,5);
+   return {suffix:tail,alternatives,ranked:true};
+  }
   return known;
  }
  const attached=new Map();
