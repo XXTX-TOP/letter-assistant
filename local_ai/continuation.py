@@ -42,6 +42,11 @@ FACT = re.compile(
 )
 HAN = re.compile(r"[\u3400-\u9fff]{1,10}")
 CROSSING = re.compile("(?=(" + FACT.pattern + "))")
+# The model has no inspection evidence. Check only findings extended by this
+# candidate, keeping questions, conditions and requests for a list intact.
+FINDING = re.compile(r"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))")
+QUALIFIER = re.compile(r"如$|(?:是否|有无|可能|疑似|一旦|若|如果|假如|如有|如发现|以便|应及时|有助于|请排查|需排查)[\u3400-\u9fff]{0,6}$")
+LIST_REQUEST = re.compile(r"(?:请|需)(?:提供|列出|整理|汇总|登记|报送|核对|记录)[\u3400-\u9fff]{0,4}$")
 COUNT = re.compile(r"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]")
 
 
@@ -64,6 +69,17 @@ def eligible(common, prefix):
                 not common.PRIVATE.search(flat) and not PRIVATE.search(flat))
 
 
+def new_finding(joined, boundary):
+    for match in FINDING.finditer(joined):
+        start, end = match.span(1)
+        if end <= boundary or QUALIFIER.search(joined, 0, start):
+            continue
+        if joined.startswith("的", end) and LIST_REQUEST.search(joined, 0, start):
+            continue
+        return True
+    return False
+
+
 def acceptable(prefix, value):
     if not isinstance(value, str) or not HAN.fullmatch(value) or prefix.endswith(value):
         return False
@@ -72,7 +88,7 @@ def acceptable(prefix, value):
     neutral = re.sub(r"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)", "文", joined)
     if COUNT.search(neutral[len(left):]) or sibling().PRIVATE.search(joined) or PRIVATE.search(joined):
         return False
-    if any(m.end(1) > len(left) for m in CROSSING.finditer(joined)):
+    if new_finding(joined, len(left)) or any(m.end(1) > len(left) for m in CROSSING.finditer(joined)):
         return False
     return not re.search(r"(.)\1\1|(..+)\2$|(.{2,4})(?:位置|范围)?[与和及或、]\3$", joined)
 
@@ -336,6 +352,11 @@ class Model:
                 if acceptable(prefix, text):
                     extension = text
                 elif not text.endswith("\ufffd"):
+                    # Do not leave a dangling fragment of a rejected finding.
+                    if extension and HAN.fullmatch(text):
+                        left = "".join(prefix.split())[-16:]
+                        if new_finding(left + text, len(left)):
+                            extension = ""
                     break
         finally:
             self.reset_to(len(ids))
