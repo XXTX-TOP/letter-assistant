@@ -16,7 +16,7 @@ const source=require('node:child_process').execFileSync('python3',['-B','-c',[
 ].join('\n')],{cwd:root,encoding:'utf8'});
 const context={};
 const policy=require('node:fs').readFileSync(path.join(root,'src/completion-policy.js'),'utf8');
-vm.runInNewContext(policy+'\n'+source,context);
+vm.runInNewContext(policy+'\n'+source+'\nglobalThis.host=letterContextCompletion.suggest;',context);
 function predict(clause,args={}){
  const values=[...context.probe({clause,kind:'工作联系函',...args})];
  assert.ok(values.length<=5);
@@ -72,4 +72,54 @@ test('withdrawn, private and uncommitted fragments produce no experimental optio
  for(const clause of ['','qing','请q','请勿','不再安排','请核对手机号','请起草\n请'])
   assert.deepEqual(predict(clause),[]);
  assert.deepEqual(predict('请',{room:0}),[]);
+});
+test('a complete action, not a random last character, admits the first noun syllable',()=>{
+ const lead='礼堂检修组准备更换';
+ const first=lead+'冷',args={left:first,kind:'工作联系函'};
+ assert.ok(!context.host(args)?.exploratory);
+ const active=context.host({...args,experimental:true});
+ assert.ok(active?.exploratory);
+ assert.equal(active.suffix,'');
+ for(const choice of ['却塔','冻水'])assert.ok(active.alternatives.includes(choice));
+ for(const [part,tail] of [['冷却','塔'],['冷却塔','补水管'],['冷却塔补','水管'],['冷却塔补水','管']])
+  assert.ok(predict(lead+part).includes(tail),part);
+ assert.deepEqual(predict(lead+'冷却塔补水管'),[]);
+ assert.deepEqual(predict('夜间空气冰冷'),[]);
+ assert.deepEqual(predict('夜间空气冰冷',{history:['保养冷却塔']}),[]);
+});
+test('a reviewed object stays available through the last committed character',()=>{
+ const history=['检修充电桩'];
+ for(const [part,tail] of [['充','电点位'],['充电','点位'],['充电点','位']]){
+  const clause='技术人员要核对'+part;
+  assert.equal(predict(clause,{history})[0],tail);
+  const visible=context.host({left:history[0]+'。\n'+clause,kind:'工作联系函',experimental:true});
+  assert.ok(visible?.suffix===tail||visible?.alternatives?.includes(tail),part);
+ }
+ assert.deepEqual(predict('技术人员要核对充电点位',{history}),[]);
+ assert.equal(predict('本轮巡查涉及充电桩还需核对充')[0],'电点位');
+ const recent={history:['保养新风过滤器']};
+ const stem='巡检人员需要检修';
+ for(const [part,tail] of [['新','风过滤器'],['新风','过滤器'],['新风过','滤器'],['新风过滤','器']])
+  assert.equal(predict(stem+part,recent)[0],tail);
+ assert.deepEqual(predict(stem+'新风过滤器',recent),[]);
+});
+test('long leads accept checked pairs, title nouns and phrases without splitting a full object',()=>{
+ assert.equal(predict('策划人员正在校对引')[0],'用条款');
+ assert.equal(predict('策划人员正在校对引用条')[0],'款');
+ assert.deepEqual(predict('策划人员正在校对引用条款'),[]);
+ assert.ok(predict('工作坊筹备期间请审阅并').includes('提出意见'));
+ assert.equal(predict('关于公共走道内冷却塔补',{title:true})[0],'水管');
+ assert.deepEqual(predict('编辑小组计划起草工作',{room:2}),[]);
+ assert.deepEqual(predict('编辑小组计划起草工作',{room:3}),['联系函']);
+});
+test('the inner-word pass respects topic changes, withdrawal and protected fields',()=>{
+ const history=['保养新风过滤器'];
+ assert.equal(predict('设备复核涉及新',{history})[0],'风过滤器');
+ assert.deepEqual(predict('设备复核涉及新',{history:[...history,'转入新议题']}),[]);
+ assert.deepEqual(predict('下一项设备复核涉及新',{history}),[]);
+ assert.equal(predict('主题改为冷却塔补',{history})[0],'水管');
+ const changed='下一项设备更换冷';
+ assert.deepEqual(predict(changed,{heading:'冷冻水循环泵维护'}),predict(changed));
+ for(const lead of ['原安排撤回','暂缓','验收通过后','验收结果为','金额为壹佰元','交付日期','报修人姓名'])
+  assert.deepEqual(predict(lead+'更换冷'),[],lead);
 });
