@@ -93,3 +93,16 @@ test('only an exact ordering survives, never text, tool fields or unrelated code
   assert.deepEqual(x.calls.map(m=>m.op),['review']);
  }
 });
+
+test('marking an incident cancels a pending review and rejects a valid late order',async()=>{
+ const x=fixture();x.log.add('WRITE');x.log.add('JS');
+ let finish;x.connect(new Promise(resolve=>{finish=resolve}));
+ x.open();x.toggle(true);await drain();
+ assert.deepEqual(x.calls.map(m=>m.op),['review']);
+ x.get('logMark').onclick();
+ assert(x.log.incident().some(e=>e.code==='MARK'));
+ finish({ok:true,order:['JS','WRITE']});await drain();x.open();await drain();
+ assert.doesNotMatch(x.body(),/JS → WRITE/);
+ assert.deepEqual(x.calls.map(m=>m.op),['review','cancel']);
+ assert.match(x.body(),/草稿保存失败/);
+});
