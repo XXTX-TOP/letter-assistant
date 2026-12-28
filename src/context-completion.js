@@ -878,8 +878,12 @@ const letterContextCompletion=(()=>{
     const tail=windowText.slice(edge+1);
     if(!tail.endsWith(clause))return null;
     const fragment=compact(windowText.slice(0,edge));
-    if(privateLine(fragment)||safety.test(fragment)||denied(fragment)||
-       finished.test(fragment)||stop.test(fragment)||afterWithdrawal(windowText)==='')return null;
+    // A partial row remains relevant on this line or as the nearest
+    // statement. An older discarded row must not disable a later task.
+    const detached=windowText.slice(edge).includes('\n')&&/[。！？；\n]/u.test(tail.trimStart());
+    if(afterWithdrawal(windowText)==='')return null;
+    if(!detached&&(privateLine(fragment)||safety.test(fragment)||denied(fragment)||
+       finished.test(fragment)||stop.test(fragment)))return null;
     // Only keep complete clauses which already passed all context checks.
     // Do not reintroduce a topic removed by a revocation or subject change.
     const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
@@ -887,7 +891,7 @@ const letterContextCompletion=(()=>{
     let count=0;
     while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
     history=recent.slice(recent.length-count);
-    if(withdrawnHeading(fragment)||currentTopic(windowText)!==windowText)subject='';
+    if(withdrawnHeading(fragment)||currentTopic(windowText)!==windowText||afterWithdrawal(fragment)!==undefined)subject='';
    }
    const options=macPredictiveExperiment.suggest({clause,history,heading:subject,kind,title,room});
    const result=ranked(options,room);

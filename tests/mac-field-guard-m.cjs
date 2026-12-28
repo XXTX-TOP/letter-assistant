@@ -459,8 +459,7 @@ test('experimental opt-out retires a queued offer before its first turn',async()
   if(ime)assert.ok(invalid.length===1&&invalid[0].session===open.session&&!f.bridge.owns(field),'missing IME invalidation');
   else assert.ok(!invalid.length&&f.bridge.owns(field),'lost editor');
   if(final.length)assert.ok(f.messages.filter(m=>m.op==='suggest').length===1,'offer withdrawn');
-  const observed=final[0]||null;
-  return observed;
+  return final[0]||null;
  }
  function active(o,scope){
   assert.ok(!!o&&o.menu.length>=2&&o.preview&&o.primary==='','no unselected live menu at '+scope);
@@ -468,7 +467,7 @@ test('experimental opt-out retires a queued offer before its first turn',async()
  }
  function equivalent(a,b,scope){
   active(a,'matched short control');active(b,scope);
-  assert.ok(JSON.stringify(a)===JSON.stringify(b),'unmatched continuation at '+scope);
+  assert.deepEqual(a,b,'unmatched continuation at '+scope);
  }
  async function silent(left,options,label){
   const o=await edit(left,options);
@@ -496,6 +495,14 @@ test('experimental opt-out retires a queued offer before its first turn',async()
   async unbounded(){
    // A comma alone in a truncated sentence must never create trusted history.
    await silent('拟'.repeat(777)+'，请起草',{},'clipped sentence');
+  },
+  async detached(){
+   const tail='。下一项议题为图书编排。\n请起草',rows='夜间照明巡查。\n'.repeat(100);
+   const draft=first=>'前'+first+rows.slice(0,640-first.length-tail.length)+tail;
+   const clean=draft('适用说明。'),marked=draft('电话占位。');
+   assert.equal(clean.length,641);
+   equivalent(await edit(clean),await edit(marked),'unrelated discarded heading');
+   await silent('拟'.repeat(640)+'座机电话零零零零零零零零。请起草',{},'same row with telephone');
   },
   async phone(){
    const row='座机电话零零零零零零零零，请起草';
