@@ -912,9 +912,25 @@ struct LocalFunctionRequest: Sendable {
         // A recommendation elsewhere in the command never overrides that refusal.
         let modelTerm = compact.range(of: "模型|人工智能|智能助手|(?<![a-z])ai(?![a-z])|qwen|deepseek|kimi|千问|通义|元宝", options: .regularExpression) != nil
         let denied = ["不","勿","别","无需","无须","禁止","禁用","停用","拒绝","关闭","避免"].contains(where: compact.contains)
+        // Strip 别 only in an explicit classification phrase, not in “请上级别检查”.
+        // Keep compact unmodified for provider refusal and all routing checks.
+        let directive=compact.replacingOccurrences(of:"(按(?:照)?[类级])别",with:"$1",options:.regularExpression)
+        // Keep the extra object-before-verb check within its own clause.
+        // A pause right after “先别” or “先别对当前公文” is not a new task.
+        let action="(?:检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|文种|模板|格式问题|排版问题)"
+        let clause="[^，,。.!！?？；;：:、]*"
+        let object="(?:对|为|给|替|帮)?(?:这份|当前|本份|手头|目前)?(?:公文|文稿|函件|文书|我)"
+        let withheld="(?:无须|无需|不必|不用|不需要|暂不|不应|不准|不得|不建议|拒绝|避免|(?<![分区识特])别(?!的)|勿)" +
+            "(?:(?:"+object+")?[，,：:])?"+clause+action
+        // “不需要批复” and “为避免故障请检查…” describe the purpose.
+        // Only the extra check sees these boundaries, never the provider.
+        let instruction=directive
+            .replacingOccurrences(of:"(?:不需要|无需|无须|不必|不用|不要求)批复",with:"",options:.regularExpression)
+            .replacingOccurrences(of:"(为避免"+clause+")(?=请"+action+")",with:"$1，",options:.regularExpression)
         guard !(modelTerm && denied),
+              instruction.range(of:withheld,options:.regularExpression)==nil,
               !forbidden.contains(where: compact.contains),
-              compact.range(of: refusal, options: .regularExpression) == nil
+              directive.range(of: refusal, options: .regularExpression) == nil
         else { return nil }
         let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
         let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
@@ -953,7 +969,7 @@ struct LocalFunctionRequest: Sendable {
             route=candidates[0].1;direct=candidates[0].2
         } else {
             // Individually neutral words can together narrow the scope to one record.
-            guard compact.range(of: "当前的?(函件|联系函|记录)", options: .regularExpression) == nil,
+            guard compact.range(of: "(当前|现在|目前)的?(函件|联系函|记录)", options: .regularExpression) == nil,
                   let selected = Self.archiveMetric(guarded) else { return nil }
             route=selected;direct=true
         }

@@ -465,6 +465,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private var buffer=Data()
     private var epoch=UUID()
     private var session=SemanticSessionLifecycle()
+    private var editorID:String?
+    private enum EditorCheck {case registration,expansion,grant}
+    private var checking:(ticket:UUID,kind:EditorCheck)?
     private var pausedChild:Process?
     private var drainingWorker:Process?
     private var enabled:Bool {session.phase == .starting || session.phase == .ready}
@@ -472,7 +475,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     var isPaused:Bool {session.phase == .paused}
     // Diagnostic experiments are refused during any active/paused session.
     var isAuthorized:Bool {session.authorized}
-    var isBusyForDiagnostic:Bool {session.authorized || child?.isRunning == true || pausedChild?.isRunning == true || drainingWorker?.isRunning == true}
+    var isBusyForDiagnostic:Bool {checking != nil || session.authorized || child?.isRunning == true || pausedChild?.isRunning == true || drainingWorker?.isRunning == true}
     private var pending:Pending?
 
     init(page:URL){trustedPage=page}
@@ -483,13 +486,63 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     func bind(web:WKWebView,item:NSMenuItem,expansion:NSMenuItem){
         self.web=web;menuItem=item;expansionItem=expansion;updateMenu()
     }
+    // This handshake runs only on menu opt-in, tool resume and worker
+    // readiness. No text, document identifier or model request crosses it.
+    private func withEditor(_ window:NSWindow?,_ kind:EditorCheck = .registration,
+                            _ accept:@escaping @MainActor (String)->Void) {
+        guard checking==nil,let window,let web,web.window===window,window.isVisible,
+              window.attachedSheet==nil,trusted(web),!web.isLoading else{stop();return}
+        let command:String
+        if kind == .grant {
+            guard let editorID else{stop();return}
+            command="window.letterSemanticCompletion?.setReady?.(true,'\(editorID)')"
+        } else {
+            command="window.letterSemanticCompletion?.registration?.()"
+        }
+        let ticket=UUID()
+        checking=(ticket,kind)
+        DispatchQueue.main.asyncAfter(deadline:.now()+3){[weak self] in
+            guard let self,self.checking?.ticket==ticket else{return}
+            self.stop()
+        }
+        web.evaluateJavaScript(command){[weak self,weak web,weak window] value,error in
+            guard let self,self.checking?.ticket==ticket else{return}
+            self.checking=nil
+            guard let web,web===self.web,let window,web.window===window,window.isVisible,
+                  window.attachedSheet==nil,self.trusted(web),!web.isLoading else{self.stop();return}
+            guard error==nil,let id=value as? String,SemanticCompletionPolicy.validID(id),
+                  self.editorID==nil || self.editorID==id else{
+                self.stop()
+                let alert=NSAlert()
+                alert.messageText="当前编辑器未接入本机 AI 行内补全"
+                alert.informativeText="可继续编辑，重新打开文稿后再手动启用。"
+                alert.addButton(withTitle:"知道了")
+                alert.beginSheetModal(for:window,completionHandler:nil)
+                return
+            }
+            accept(id)
+        }
+    }
     func toggleExpansion(){
+        // A second click withdraws only this pending expansion request.
+        if checking?.kind == .expansion {checking=nil;return}
+        if expansionEnabled {changeExpansion();return}
+        guard checking==nil,!isPaused,session.phase != .starting else{return}
+        withEditor(web?.window,.expansion){[weak self] _ in
+            guard let self,!self.expansionEnabled else{return}
+            self.changeExpansion()
+        }
+    }
+    private func changeExpansion(){
         UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
         if !expansionEnabled {
             if let next=waiting?.job,next.needsExpansion {cancel(next.id)}
             if let current=pending,current.needsExpansion {cancel(current.id)}
         }
         updateMenu()
+        if ready,trusted(web){
+            web?.evaluateJavaScript("window.letterSemanticCompletion?.notify?.()",completionHandler:nil)
+        }
     }
     private func updateMenu(){
         switch session.phase {
@@ -501,14 +554,22 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         menuItem?.state=session.authorized ? .on:.off
         expansionItem?.title="允许无确定候选时生成短续写（实验）"
         expansionItem?.state=expansionEnabled ? .on:.off
-        if trusted(web){
-            web?.evaluateJavaScript(ready ? "window.letterSemanticCompletion?.setReady(true)" : "window.letterSemanticCompletion?.setReady(false)",completionHandler:nil)
+        if !enabled,trusted(web){
+            // A pause preserves the binding only. Stop invalidates it.
+            let pin=editorID.map{",'\($0)'"} ?? ""
+            web?.evaluateJavaScript("window.letterSemanticCompletion?.setReady?.(false\(pin))",completionHandler:nil)
         }
     }
     // Never starts at app launch or on keystrokes; only explicit menu consent.
     // Existing model/runtime must be present. No install or alternate model.
     func toggle(window:NSWindow){
-        if session.authorized{stop();return}
+        if session.authorized || checking != nil {stop();return}
+        withEditor(window){[weak self,weak window] id in
+            guard let self,let window,!self.session.authorized else{return}
+            self.enable(window,editor:id)
+        }
+    }
+    private func enable(_ window:NSWindow,editor:String){
         guard window.attachedSheet==nil,trusted(web),drainingWorker?.isRunning != true else{return}
         drainingWorker=nil
         guard let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
@@ -519,6 +580,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             alert.addButton(withTitle:"知道了");alert.beginSheetModal(for:window,completionHandler:nil);return
         }
         guard session.authorize(identity(config)) else{return}
+        editorID=editor
         start(config,policy:loaded)
     }
     private func identity(_ config:QwenConfiguration)->SemanticSessionLifecycle.ModelIdentity {
@@ -528,6 +590,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     // Suspending releases the worker's memory and cancels any in-flight
     // suggestion. A not-yet-verified start or failure is not restart consent.
     func pauseForLocalTool(_ reason:SemanticSessionLifecycle.Reason)->SemanticSessionLifecycle.Pause? {
+        checking=nil // A pending opt-in is never permission to resume.
         if session.phase == .starting || (session.phase == .ready && child?.isRunning != true) {stop();return nil}
         guard let token=session.suspend(reason) else{return nil}
         pausedChild=child
@@ -538,8 +601,14 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     func resumeAfterLocalTool(_ token:SemanticSessionLifecycle.Pause,window:NSWindow) {
         // Check the token before touching configuration. Close callbacks from
         // an old or explicitly disabled authorization are ignored.
-        guard session.pause==token,session.phase == .paused else{return}
-        guard window.attachedSheet==nil,trusted(web),pausedChild?.isRunning != true,
+        guard session.pause==token,session.phase == .paused,checking==nil else{return}
+        withEditor(window){[weak self] _ in
+            guard let self,self.session.pause==token else{return}
+            self.resumeVerifiedEditor(token)
+        }
+    }
+    private func resumeVerifiedEditor(_ token:SemanticSessionLifecycle.Pause){
+        guard editorID != nil,pausedChild?.isRunning != true,
               let config=LocalQwen.configuration(.qwen3),
               let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
               session.resume(token,with:identity(config)) else{stop();return}
@@ -695,8 +764,13 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             guard line.count<=2048,let item=try? JSONSerialization.jsonObject(with:line) as? [String:Any] else{stop();return}
             if !ready,Set(item.keys)==Set(["ready"]),let flag=item["ready"] as? NSNumber,
                CFGetTypeID(flag)==CFBooleanGetTypeID(),flag.boolValue {
-                guard session.verified() else{stop();return}
-                updateMenu();continue
+                guard session.phase == .starting,checking==nil else{stop();return}
+                withEditor(web?.window,.grant){[weak self] _ in
+                    guard let self else{return}
+                    guard self.child?.isRunning==true,self.session.verified() else{self.stop();return}
+                    self.updateMenu()
+                }
+                continue
             }
             guard ready,Set(item.keys)==Set(["id","suffix"]),let id=item["id"] as? String,
                   let current=pending,current.id==id else {stop();return}
@@ -717,6 +791,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         }
     }
     func stop(){
+        checking=nil;editorID=nil
         session.revoke()
         if let pausedChild,pausedChild.isRunning{drainingWorker=pausedChild}
         pausedChild=nil
