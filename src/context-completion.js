@@ -810,7 +810,7 @@ const letterContextCompletion=(()=>{
    start=match.index+match[0].length;
   return start?value.slice(start):value;
  }
- function resolve({left,heading='',kind,title=false,room=64,truncated=false}){
+ function resolve({left,heading='',kind,title=false,room=64,truncated=false,experimental=false}){
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
@@ -863,6 +863,17 @@ const letterContextCompletion=(()=>{
   const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
    letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
+  // Only enter from ordinary no-match paths, never a rejection or a completed
+  // reference. The native controller still gives the stable lexicon priority.
+  function explore(){
+   if(experimental!==true||blocked||truncated||!clause||!value.endsWith(clause)||
+      typeof macPredictiveExperiment==='undefined')return null;
+   const options=macPredictiveExperiment.suggest({clause,history:recent,heading:safeHeading,kind,title,room});
+   const result=ranked(options,room);
+   if(!result)return null;
+   if(result.alternatives)return {suffix:'',alternatives:result.alternatives,exploratory:true};
+   return {...result,exploratory:true};
+  }
   let activity;
   const association=()=>activity??=(clause&&!blocked&&value.endsWith(clause)&&!clause.endsWith('施工')?
    letterCollocations.resolve({clause,history:recent,heading:safeHeading,title,room}):{terms:[]});
@@ -908,7 +919,7 @@ const letterContextCompletion=(()=>{
        forms[0].startsWith('的'))return options[0].length===1?lexical:ranked([...options,...forms],room);
     return ranked([...forms,...options],room);
    }
-   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words();
+   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words()||explore();
    if(notice.test(kind))return ranked(['通知'],room);
    if(kind.endsWith('函'))return ranked(['函','工作联系函'],room);
    if(kind.includes('请示'))return ranked(['请示'],room);
@@ -1060,6 +1071,12 @@ const letterContextCompletion=(()=>{
    const next=match||connected.length?predict(true):[];
    if(next.length)return extend(next);
    const known=words();
+   // Preserve the stable primary. If the user continued a topic-specific
+   // object, keep it in view as the two-character noun lookup takes over.
+   if(known?.ranked&&experimental===true&&/(?:核对|核查|复核|核实)[\u3400-\u9fff]+$/u.test(clause)){
+    const extra=explore();
+    if(extra)return {...known,...ranked([known.suffix,...(extra.alternatives||[extra.suffix]),...known.alternatives],room)};
+   }
    if(known||blocked||truncated)return known;
    // Expand only from the immediately preceding clause. Keep the short
    // endings available, including when a longer choice would not fit.
@@ -1069,7 +1086,7 @@ const letterContextCompletion=(()=>{
      !/(?:业主|住户|居民|另请|另外|转而|另行)/u.test(clause);
     return ranked((specific?long+' '+short:short).split(' '),room);
    }
-   return null;
+   return explore();
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
