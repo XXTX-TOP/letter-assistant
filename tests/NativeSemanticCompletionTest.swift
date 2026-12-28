@@ -4,6 +4,24 @@ import Foundation
     @MainActor static func main() async {
         // Independent native checks, including joins at the input boundary.
         precondition(!NativeSemanticCompletion.supportsPrediction)
+        for text in ["請核對門禁密碼", "銀行帳戶", "驗收結論", "負責人：甲某",
+                     "手 機　號碼", "稅號", "請聯繫趙某"] {
+            precondition(!ContinuationPolicy.allowed(text))
+        }
+        for text in ["請張貼安全提醒","請核對電梯維修紀錄"] {
+            precondition(ContinuationPolicy.allowed(text))
+        }
+        for (left,right) in [("設備已恢","復"), ("设备未恢","復"), ("供電恢","复"),
+                             ("工程驗收通","過"), ("資料仍","不齊全"), ("已確認","無誤"),
+                             ("請核對銀行帳","戶"), ("聯絡","人"), ("會議紀錄","紀錄"),
+                             ("請檢查記錄","记录")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("請檢查","是否存在問題"), ("請核對","附件資料"),
+                             ("如設備仍","無法啟動"), ("請進","一步核實"), ("請統","一安排"),
+                             ("整理圖紙","與維護紀錄")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
         for input in ["门禁口令", "电话", "项目负责人", "值班长王某", "请联系赵某", "确认金额"] {
             precondition(!ContinuationPolicy.allowed(input))
         }

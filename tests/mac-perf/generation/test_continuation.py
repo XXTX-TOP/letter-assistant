@@ -536,6 +536,22 @@ class ContinuationTests(unittest.TestCase):
         output = self.run_worker(model, Pipe(job(1, prefix="本次巡检发现")))
         self.assertEqual(output, [(job(1)["id"], phase, ["部分", "情况"]) for phase in ("first", "end")])
 
+    def test_chinese_spelling_keeps_the_scored_branch_and_slot(self):
+        model = TokenModel()
+        model.top = [90, 91, 92, 95]
+        words = {90: "歩", 91: "步", 92: "方向", 93: "調整", 94: "。", 95: "路線"}
+        model.decode = lambda ids: "".join(words[i] for i in ids)
+        output = self.run_worker(model, Pipe(job(1, prefix="請分")))
+        # Both scripts use 步. A duplicate spelling must not cost another
+        # option, change the original token id or transliterate ordinary Han.
+        first = ["步", "方向", "路線"]
+        self.assertEqual(output, [(job(1)["id"], "first", first),
+                                  (job(1)["id"], "end", first + ["步調整"])])
+        model.ids = [1, 2]
+        words.update({2: "同", 80: "同歩"})
+        model.edges = {1: [(8, 80), (7, 2)]}
+        self.assertEqual(model.inside_token("核對同", ["頻"]), ["步", "頻"])
+
     def test_skip_new_status_only_and_promote_other_model_tokens(self):
         model = TokenModel()
         model.top = [92, 91, 90]

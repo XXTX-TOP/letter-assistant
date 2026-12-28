@@ -10,6 +10,15 @@ worker = runpy.run_path(str(ROOT / "local_ai/continuation.py"))
 common = worker["sibling"]()
 
 INPUTS = (
+    ("請核對門禁密碼", False),
+    ("銀行帳戶", False),
+    ("驗收結論", False),
+    ("負責人：甲某", False),
+    ("手 機　號碼", False),
+    ("稅號", False),
+    ("請聯繫趙某", False),
+    ("請張貼安全提醒", True),
+    ("請核對電梯維修紀錄", True),
     ("门禁口令：样例文本", False),
     ("项目负责人：甲某", False),
     ("请张经理核对清单", False),
@@ -22,6 +31,22 @@ INPUTS = (
     ("关于分公司消防设施维护", True),
 )
 OUTPUTS = (
+    ("設備已恢", "復", False),
+    ("设备未恢", "復", False),
+    ("供電恢", "复", False),
+    ("工程驗收通", "過", False),
+    ("資料仍", "不齊全", False),
+    ("已確認", "無誤", False),
+    ("請核對銀行帳", "戶", False),
+    ("聯絡", "人", False),
+    ("請檢查", "是否存在問題", True),
+    ("會議紀錄", "紀錄", False),
+    ("請檢查記錄", "记录", False),
+    ("請統", "一安排", True),
+    ("整理圖紙", "與維護紀錄", True),
+    ("請核對", "附件資料", True),
+    ("如設備仍", "無法啟動", True),
+    ("請進", "一步核實", True),
     # Preserve requests and questions while refusing invented site findings.
     ("现场核查电梯对讲信号仍", "不稳定", False),
     ("信号仍不稳", "定", False),
@@ -145,6 +170,17 @@ LEXICAL = (("请统", "一安排", True), ("请进", "一步核实", True))
 
 
 class ContinuationPrivacy(unittest.TestCase):
+    def test_guard_tables_match_at_each_boundary(self):
+        forms = worker["CHECK_FORMS"]
+        source = "".join(map(chr, forms))
+        target = source.translate(forms)
+        self.assertEqual(len(source), len(target))
+        self.assertTrue(set(source).isdisjoint(target))
+        for path in ("src/semantic-completion.js", "packaging/NativeSemanticCompletion.swift"):
+            code = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn(source, code)
+            self.assertIn(target, code)
+
     def test_input(self):
         for prefix, expected in INPUTS:
             with self.subTest(prefix=prefix):

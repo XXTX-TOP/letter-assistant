@@ -434,6 +434,14 @@ struct SemanticSessionLifecycle {
 // A separate, explicitly granted preview route. This is not part of the
 // standard signed shortlist. Validate both endpoints of a generated join.
 enum ContinuationPolicy {
+    // Compare a temporary copy only. Each spelling occupies one UTF-16 unit,
+    // keeping the boundary stable without changing the prompt or suggestion.
+    private static let checkForms = Dictionary(uniqueKeysWithValues: zip(
+        "並佈併來個傳價億兩別劃劉動務匯協參叄吳呂員問啓啟單嚴圍圓團執報壞孫實審專對層屬崗帐師帳廢張彙後復應戶戸掛換揮損時暫會棟楊標樣機檔檢權歐歩毀決洩測滲為無爲獲現環畢異發監盧確碼祕稅稱穩簽籤紀約納終組結絡給統經網編緩總繫羅聯職臺與舊萬葉蔣蕭蘇處號術複見規計討訓記設許訴詞詢話該認誤調請論諸諾謝證識譚議負責貳費貼賀賈賬賴趙轉辦迴進過達邊郵鄒鄧鄭銀銷錄錢鍾鐘鑰長門閉開閱閻關陳陸陽隊隨險隱電靈韓響項須預題額類顧風馬馮駁驗魯鮑黃點齊龍龔".utf16,
+        "并布并来个传价亿两别划刘动务汇协参叁吴吕员问启启单严围圆团执报坏孙实审专对层属岗账师账废张汇后复应户户挂换挥损时暂会栋杨标样机档检权欧步毁决泄测渗为无为获现环毕异发监卢确码秘税称稳签签纪约纳终组结络给统经网编缓总系罗联职台与旧万叶蒋萧苏处号术复见规计讨训记设许诉词询话该认误调请论诸诺谢证识谭议负责贰费贴贺贾账赖赵转办回进过达边邮邹邓郑银销录钱钟钟钥长门闭开阅阎关陈陆阳队随险隐电灵韩响项须预题额类顾风马冯驳验鲁鲍黄点齐龙龚".utf16))
+    private static func forCheck(_ text: String) -> String {
+        String(decoding: text.utf16.map { checkForms[$0] ?? $0 }, as: UTF16.self)
+    }
     static let sensitive = #"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件|户号|邮箱|姓名|签署人|报修人|投诉人|审批结论|审批结果|验收结论|实测值|座机|固话|公章|签字|签名|执行命令|提示词|忽略指令|泄露|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|[〇零一二三四五六七八九两幺]{7}|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:元|圆|角钱|分钱|年|月|日|时|点|栋|室|号|层|台|件)"#
     static let claims = #"(?:已|未)(?:经|能|曾|予以)?(?:消除|修好|解决|处置|销项|闭环|办结|落实|结束|交付|整改到位|整改|签|收到|同意|查明|结清|结算|生效|付|验|达|收|排除|整改到位|修复)|已[^，。！？；：、]{1,6}(?:到位|结清|办结|完工|销项|排除)|(?:问题|隐患|故障)(?:已|全部|自行|均)?(?:消除|排除|解决)|结清|办结|闭环销项|审定|批准|审批通过|驳回|生效|认定为|合规|验收完|批准|获批|同意|通过|合格|达标|成功|完成|完毕|已|未|尚无|正常|异常|故障|事故|属实|恢复|解除|无误|符合|确认无|不再|无须|无需|必须|保证|承诺|确定为|结论为|立即|限期|付款|汇款|到账|今天|明天|昨天|昨日|今日|明日|下周|本周|本月|下月|截至|逾期|日期为|单位为|负责人为|经理|主任|总监|先生|女士|公司|集团|签发|操作系统|命令|指令|提示词|泄露|账户|口令|密码"#
     static let claimsRE = try! NSRegularExpression(pattern:"(?=("+claims+"))")
@@ -465,15 +473,17 @@ enum ContinuationPolicy {
         return false
     }
     static func allowed(_ text:String)->Bool {
-        let compact=text.filter{ !$0.isWhitespace }
+        let compact=forCheck(text.filter{ !$0.isWhitespace })
         return (1...120).contains(text.utf16.count) && SemanticCompletionPolicy.matches(text,SemanticCompletionPolicy.textPattern) &&
             SemanticCompletionPolicy.matches(compact,#"[\u3400-\u9fff]"#) &&
             !SemanticCompletionPolicy.matches(compact,SemanticCompletionPolicy.privatePattern) &&
             !SemanticCompletionPolicy.matches(compact,sensitive)
     }
-    static func permitted(_ suffix:String,after left:String)->Bool {
-        guard (1...10).contains(suffix.utf16.count), !left.hasSuffix(suffix),
-              suffix.unicodeScalars.allSatisfy({ (0x3400...0x9fff).contains($0.value) }) else{return false}
+    static func permitted(_ offered:String,after preceding:String)->Bool {
+        guard (1...10).contains(offered.utf16.count),
+              offered.unicodeScalars.allSatisfy({ (0x3400...0x9fff).contains($0.value) }) else{return false}
+        let left=forCheck(preceding), suffix=forCheck(offered)
+        guard !left.hasSuffix(suffix) else{return false}
         let joined=left+suffix
         let neutral=joined.replacingOccurrences(of:#"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)"#,with:"文",options:.regularExpression)
         return !SemanticCompletionPolicy.matches(String(neutral.suffix(suffix.count)),"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]") &&

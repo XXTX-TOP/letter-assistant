@@ -37,6 +37,33 @@ test('ordinary title and equipment text still get committed predictions',()=>{
  assert.deepEqual(observe(b,body),[body]);
  assert.deepEqual(observe(b,'门禁密码：仅为样例'),[]);
 });
+test('check variant spellings across the privacy window without transforming the request',()=>{
+ for(const id of ['subject','body']){
+  const {f}=granted(id);
+  for(const text of ['請核對門禁密碼','銀行帳戶','驗收結論','負責人：甲某','手 機　號碼',
+                     '稅號','請聯繫趙某']){
+   assert.deepEqual(observe(f,text),[],text);
+  }
+  for(const text of ['請張貼安全提醒','請核對電梯維修紀錄']){
+   assert.deepEqual(observe(f,text),[text]);
+  }
+ }
+});
+test('respect a withdrawn task and preserve the original spelling of a new task',()=>{
+ const {a,grant}=granted(),predict=a.predictor();
+ const query=text=>predict('工作联系函','body',text,text.length);
+ for(const p of ['原通知已作廢。請核對','請勿轉發通告','暫緩發佈通知','原定會議已經取消。\n請確認']){
+  assert.equal(query(p),null,p);
+ }
+ const fresh='現改為查驗屋面防水層的細部';
+ for(const p of ['原通知已撤銷。','原通知已作廢。\n','原停水通知已撤回。']){
+  const result=query(p+fresh);
+  assert.equal(result?.prefix,fresh,p);
+  assert.equal(result.grant,grant);
+ }
+ assert.equal(query('聯絡人姓名已撤銷。'+fresh),null);
+ assert.equal(query('請先調取消防水泵')?.prefix,'請先調取消防水泵');
+});
 test('revocation and resume discard a queued edit, even when reusing the editor receipt',()=>{
  const {f,a,grant}=granted(),armed=a.predictor();
  f.edit('请核对图样',{nativeFocused:true});
@@ -51,6 +78,9 @@ for(const [label,tail,secret] of [
  ['门禁口令：','样例文本',true],
  ['项目负责人：','甲某',true],
  ['门禁密码：','演示文字',true],
+ ['門禁密碼：','演示文字',true],
+ ['驗收結論：','請核對附件',true],
+ ['主要任務：','核對圖紙',false],
  ['主要任务：','复核图纸',false]
 ]){
  test('privacy is checked before isolating the current line after '+label,()=>{
