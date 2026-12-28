@@ -109,10 +109,10 @@ async function openCurrent(side=false){
  if(active||dispatchHub.active||letterGuide.active||filing.printing||
     document.querySelector('dialog[open],.tplBox[open]'))return false;
  if(!editing(field,other)||!field.getClientRects().length){
-  notify('请在支持纯文本正文的可编辑文稿中打开原生编辑。');return false;
+  notify('请先打开含纯文本正文的可编辑文稿。');return false;
  }
  if(side&&(!sideButton||innerWidth<=760||document.documentElement.classList.contains('macPaperOnly'))){
-  notify('当前显示区域不适合分栏，请使用原生编辑窗口。');return false;
+  notify('当前窗口无法分栏，请改用“独立编辑”。');return false;
  }
  if(!ready(true))return false;
  if(activeSaves||globalThis.letterVault?.busy){notify('请等当前保存或恢复完成后再编辑。');return false}
@@ -144,7 +144,7 @@ async function openCurrent(side=false){
   return active===s;
  }catch(_){
   if(active!==s)return false;
-  release(s);notify('原生编辑窗口未打开，仍可在原输入框编辑。');return false;
+  release(s);notify('未能打开正文窗口，仍可在原输入框编辑。');return false;
  }
 }
 function apply(d){
@@ -260,8 +260,8 @@ for(const other of [false,true]){
  button.type='button';
  button.className='link';
  button.id=other?'nativeDocBodyOpen':'nativeBodyOpen';
- button.textContent='原生编辑（试用）';
- button.title='在 Mac 原生输入框中编辑纯文本正文（⌥⌘E），预览和草稿随确认的文字更新';
+ button.textContent='独立编辑';
+ button.title='在独立窗口编辑纯文本正文（⌥⌘E），预览和草稿同步更新';
  button.setAttribute('aria-keyshortcuts','Alt+Meta+E');
  button.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
  button.addEventListener('click',()=>projectUI.active===other&&openCurrent());

@@ -132,7 +132,7 @@ import WebKit
         }
         if operation == "menu" || operation == "menu-side" {
             guard menu.items.count == 2, let entry = menu.items.first, let split = menu.items.last,
-                  entry.title == "原生编辑正文（试用）…", entry.target === bridge,
+                  entry.title == "独立编辑正文…", entry.target === bridge,
                   entry.keyEquivalent == "e", entry.keyEquivalentModifierMask == [.command, .option],
                   split.title == "分栏编辑正文…", split.target === bridge,
                   split.keyEquivalent == "e", split.keyEquivalentModifierMask == [.command, .option, .shift],

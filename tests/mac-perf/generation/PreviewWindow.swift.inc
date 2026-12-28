@@ -96,7 +96,7 @@
         window=host.window
         focusRole=name=="title" ? "subject":"body"
         if name=="sheet" || name=="split" {
-            try action(name=="split" ? "分栏编辑正文":"原生编辑正文")
+            try action(name=="split" ? "分栏编辑正文":"独立编辑正文")
             try await wait("body panel") { self.host.window.attachedSheet?.firstResponder is NativeBodyInput }
             window=host.window.attachedSheet
             editor=window.firstResponder as? NSTextView
@@ -338,6 +338,41 @@
         log("PASS \(mode) Tab AI only + one undo + draft and preview")
     }
 
+    // Native committed edits on the model-off route. Keep these separate
+    // from both system Pinyin samples and the measured model response times.
+    private func committedCompounds() async throws {
+        try require(!host.semanticCompletion.isAuthorized,"unexpected model authorization")
+        for (id,base,expected) in [
+            ("compare","针对各方意见仍不一致","的事项"),
+            ("contact","测试前请通知消防","控制室"),
+            ("document","请将备案材料","一并提交")
+        ] {
+            try await commitText(base,replace:true)
+            try await wait("local offer "+id) {
+                self.visible?.prefix==expected && self.visible?.generated.isEmpty==true
+            }
+            try await verify(base,stable:true)
+            if id=="contact" {
+                try snapshot("contact-"+mode)
+                try await key("\u{1b}",53)
+                try await wait("Esc "+id){self.tail==nil}
+                try await verify(base,stable:true)
+                try await commitText("控",replace:false)
+                try await wait("narrowed "+id){self.visible?.prefix=="制室"}
+                try await verify(base+"控")
+            }
+            let before=id=="contact" ? base+"控":base
+            try await key("\t",48)
+            try await wait("Tab "+id){self.editor.string==base+expected}
+            try await verify(base+expected,stable:true)
+            try await key("z",6,command:true)
+            try await wait("undo "+id){self.editor.string==before}
+            try await verify(before,stable:true)
+            log("PASS "+id+" painted rule, confirmed only, one undo, preview and draft")
+        }
+        try require(request==0 && terminal==0,"unexpected model request")
+    }
+
     private func start() async throws {
         try await wait("application launch",seconds:20) {
             self.host.window != nil && self.host.web != nil && self.web.url==self.host.page && !self.web.isLoading
@@ -352,8 +387,13 @@
             self.times=v
             self.log("STAGE \(self.mode) terminal=\(end) tokens=\(v[0]) kept=\(v[1]) firstUs=\(v[2]) elapsedUs=\(v[3]) metal=\(v[4]) maxrss=\(v[5])")
         }
-        try await grant()
         let name=CommandLine.arguments[1]
+        if name.hasPrefix("phrases-") {
+            try await open(String(name.dropFirst("phrases-".count)))
+            try await committedCompounds()
+            return
+        }
+        try await grant()
         try await open(name)
         try await pinyinTest()
     }

@@ -569,6 +569,67 @@ const letterContextCompletion=(()=>{
   }
   return list;
  }
+ // A completed office phrase can also be the prefix of a much less
+ // likely technical term. Use the governing noun/verb before consulting
+ // the tail dictionary. Only trim fixed strings, never echo user text.
+ function compoundAtCaret(clause,recent,heading,kind,room){
+  const discrepancy=/^([\u3400-\u9fff]{2,})不一(致?)([\u3400-\u9fff]{0,4})$/u.exec(clause);
+  if(discrepancy){
+   const [,subject,full,typed]=discrepancy;
+   const comparing=/(?:意见|看法|建议|表述|口径|数据|记录|台账|报表|清单|内容|报价|数量|范围|标准|版本|描述|明细|实物|现场|原件|要求|信息|图纸|之间|前后|彼此|相互)(?:仍然|仍|存在|并|可能|完全)?$/u.test(subject);
+   if(!full&&!typed&&comparing)return ranked(['致','样'],room);
+   // Keep the existing heating term for a technical discussion. Once the
+   // writer types 热, ordinary prefix lookup takes over on every document.
+   if(full&&(comparing||![subject,...recent,heading].some(x=>/热力|供热|供暖|采暖|暖通|水力|热网|散热器|地暖/u.test(x)))){
+    const endings=/^(?:若|如|当|倘|一旦|凡)/u.test(subject)?['时','的情况']:
+     /^(?:对|针对|关于|就)/u.test(subject)?['的事项','的部分','的情况']:['的情况','时','的部分'];
+    return ranked(follow(typed,endings),room);
+   }
+  }
+  // Distinguish the person being notified from the equipment being checked.
+  const receiver=/(?:^|请|需要|提前|及时|立即|尽快|协助|负责|建议|拟|同时)(?:通知|告知|提醒|联系|邀请)(消防|电梯|物业|安保)([\u3400-\u9fff]{0,7})$/u.exec(clause);
+  if(receiver){
+   const people={消防:['控制室','值班人员','维保单位','控制室值班人员','部门'],
+    电梯:['维保单位','维保人员','维保负责人'],物业:['服务中心','管理人员','值班人员'],
+    安保:['人员','负责人','值班人员']};
+   const list=follow(receiver[2],people[receiver[1]]);
+   if(list.length)return ranked(list,room);
+  }
+  const packet=/(申报|申请|备案|报销|审核|投标|证明|佐证|报审|汇报|会议|归档|补充|报送|纸质|书面|电子|确认|核对|核实|整理|提供|提交|递交)(材料?)([\u3400-\u9fff]{0,6})$/u.exec(clause);
+  if(packet){
+   const source=packet[1],head=clause.slice(0,packet.index);
+   // Physical samples still matter in a procurement or site inspection.
+   const generic=/^(?:确认|核对|核实|提供|整理|提交|递交|补充)$/u.test(source);
+   if(generic&&[head,...recent,heading].some(x=>/封样|选样|样板|样品|送样|建材|进场|来料|施工|装修|采购|供货|规格|材质|质检/u.test(x)))return null;
+   if(packet[2]==='材'&&!packet[3])return ranked(['料'],room);
+   if(packet[2]==='材料'){
+    const endings=/(?:将|把)(?:本次|相关|所需|上述|有关|全部|其余|所附)*$/u.test(head)?
+     ['一并提交','整理归档','按要求报送']:['清单','提交要求','原件','电子版'];
+    return ranked(follow(packet[3],endings),room);
+   }
+  }
+  // Finish the verb first. A qualified request or a topic already present
+  // in the draft keeps its normal topic-specific options.
+  if(!recent.length&&!heading){
+   const request=/^(?:烦|恳|敬|还|现|特)?请(?:贵单位|各部门)?协助确(认?)([\u3400-\u9fff]{0,3})$/u.exec(clause);
+   if(request){
+    const [,verb,typed]=request;
+    if(!verb)return typed?null:ranked(['认'],room);
+    const choices=follow(typed,['以下事项','具体安排','相关要求']);
+    // A document-specific phrase may narrow to a different continuation
+    // after 具. Retain it alongside the completions already on screen.
+    if(typed&&choices.length&&typeof letterCompletionPolicy!=='undefined'){
+     const known=letterCompletionPolicy.resolveInline(kind,clause);
+     if(known?.type==='unique'&&known.source==='dictionary'){
+      if(choices.some(x=>known.suffix.startsWith(x)))choices.push(known.suffix);
+      else choices.unshift(known.suffix);
+     }
+    }
+    return ranked(choices,room);
+   }
+  }
+  return null;
+ }
  const actionLeads=/^(?:针对(?:上述|以上|该|此)(?:情况|事项|问题)|就(?:上述|以上)(?:情况|事项|问题)|为此|下一步|后续|为避免类似问题再次发生|为确保安全|为保障安全|为消除安全隐患|为尽快解决上述问题|在此基础上)$/u;
  const assignee=/(?:安排|组织|协调|督促|指派|派遣)(?:相关|专业|技术|维修|维保|工作)?(?:人员|专人|工程师|负责人)([\u3400-\u9fff]{0,24})$/u;
  function assignedTasks(row){
@@ -1051,6 +1112,8 @@ const letterContextCompletion=(()=>{
    }
    return ranked(terms,room);
   }
+  const compound=!blocked&&clause&&value.endsWith(clause)&&compoundAtCaret(clause,recent,safeHeading,kind,room);
+  if(compound)return compound;
   if(explicit)return explicit;
   // Specific evidence, e.g. settlement documents, still outranks an
   // ordinary activity such as groundskeeping. Generic prose comes later.
