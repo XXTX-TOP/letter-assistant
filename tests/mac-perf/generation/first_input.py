@@ -18,6 +18,12 @@ import time
 
 def check_boundaries(worker, common, model):
     """Compare both emissions while growing, editing, and shrinking KV blocks."""
+    # This script is copied verbatim to the reference checkout. That worker
+    # predates EDGE_ROWS and retains just the last two score rows. Choose
+    # the invariant from the implementation, never from observed results.
+    expected_rows = 3 if hasattr(worker, "EDGE_ROWS") else 2
+    if getattr(worker, "EDGE_ROWS", 2) != expected_rows:
+        raise RuntimeError("unexpected score window")
     # Synthetic only. Exercise fresh keys, multi-character commits, a deletion
     # that changes the tokenization, and movement across several 16-token blocks.
     words = "请逐项核实屋面排水管道检修记录及机房设备巡检情况并向物业服务中心提供更换部件的维护建议及现场核查记录"
@@ -36,9 +42,9 @@ def check_boundaries(worker, common, model):
             raise RuntimeError("unsafe or incomplete output")
         if any(layer.offset != timing[0] for layer in model.cache):
             raise RuntimeError("untrimmed speculative KV")
-        # The real MLX path must retain the current edge and just two
-        # predecessors. No score row from a discarded suffix may remain.
-        if sorted(model.edges) != list(range(max(1, timing[0]-2), timing[0]+1)):
+        # No score row from a discarded suffix may remain.
+        start = max(1, timing[0] - expected_rows + 1)
+        if sorted(model.edges) != list(range(start, timing[0]+1)):
             raise RuntimeError("wrong prediction boundaries")
         if any(len(row) != 256 for row in model.edges.values()):
             raise RuntimeError("unexpected score window")
@@ -57,7 +63,7 @@ def check_boundaries(worker, common, model):
             cold, timing = sample(text, scope)
             if timing[1] or growing[i][0] != cold:
                 raise RuntimeError(f"order changed in {field} at {i}")
-        rows.append(dict(field=field, tokens=lengths, equal=len(growing),
+        rows.append(dict(field=field, tokens=lengths, equal=len(growing), scoreRows=expected_rows,
                          reused=[t[1] for _, t in growing]))
     model.clear()
     return rows

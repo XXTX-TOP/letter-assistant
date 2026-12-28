@@ -386,6 +386,41 @@ class ContinuationTests(unittest.TestCase):
                 self.assertNotIn("管网", words)
         self.assertEqual(ask(m, "请查供水", ("b"*32, KIND, "body"))[2], 0)
 
+    def test_first_input_probe_checks_each_revision_window(self):
+        # The reference and the candidate use exactly the same measuring script.
+        spec = importlib.util.spec_from_file_location("first_input", Path(__file__).with_name("first_input.py"))
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+
+        class Fixture:
+            def __init__(self, rows, width=256, offset=0):
+                self.rows, self.width, self.offset = rows, width, offset
+
+            def prime(self):
+                self.clear()
+
+            def clear(self):
+                self.edges = {}
+
+            def generate(self, text, *_):
+                size = len(text) + 4
+                self.cache = [SimpleNamespace(offset=size)]
+                self.edges = {d+self.offset: [None]*self.width for d in range(size-self.rows+1, size+1)}
+                return [], [size, 0, 1, 2]
+
+        reference = SimpleNamespace(eligible=worker.eligible, LIFETIME=worker.LIFETIME)
+        self.assertEqual(worker.EDGE_ROWS, 3)
+        for version, rows in ((reference, 2), (worker, 3)):
+            with self.subTest(rows=rows):
+                valid = probe.check_boundaries(version, common, Fixture(rows))
+                self.assertEqual([row["equal"] for row in valid], [14, 14])
+                self.assertEqual([row["scoreRows"] for row in valid], [rows, rows])
+                for bad in (Fixture(5-rows), Fixture(rows, 255), Fixture(rows, offset=-1)):
+                    with self.assertRaisesRegex(RuntimeError, "prediction boundaries|score window"):
+                        probe.check_boundaries(version, common, bad)
+        with self.assertRaisesRegex(RuntimeError, "score window"):
+            probe.check_boundaries(SimpleNamespace(EDGE_ROWS=2), common, Fixture(2))
+
     def test_reset_on_inconsistent_cache_layer(self):
         model = TokenModel()
         model.generate("请核对", SCOPE, threading.Event(), float("inf"), lambda *_: None)
