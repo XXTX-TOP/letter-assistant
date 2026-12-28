@@ -389,6 +389,22 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(self.run_worker(model, Pipe(job(1, prefix="请核对开户行")), status=1), [])
         self.assertEqual(model.prompts, [])
 
+    def test_skip_unfounded_finding_but_keep_other_suggestions(self):
+        model = TokenModel()
+        # A blocked top token must not eclipse a useful second choice.
+        model.top = [92, 91, 90]
+        lexicon = {92: "存在安全隐患", 91: "部分", 90: "情况", 93: "区域存在", 94: "安全隐患"}
+        model.decode = lambda ids: "".join(lexicon[t] for t in ids)
+        original = model.step
+
+        def step(incoming, width):
+            out = original(incoming, width)
+            return [93] if width == 1 and incoming[-1] == 91 else out
+
+        model.step = step
+        output = self.run_worker(model, Pipe(job(1, prefix="本次巡检发现")))
+        self.assertEqual(output, [(job(1)["id"], phase, ["部分", "情况"]) for phase in ("first", "end")])
+
     def test_no_private_label_or_decision_created_at_join(self):
         for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),
                             ("烦请核对开户", "行"), ("请复核相关", "收款银行")]:
