@@ -1,0 +1,130 @@
+name: Semantic session lifecycle
+on:
+  push:
+    branches: ['codex/integrate-105-112-1226']
+    paths:
+      - 'src/diagnostics.js'
+      - 'src/log-ui.js'
+      - 'tests/diagnostic-privacy.cjs'
+      - 'tests/mac-perf/native-review-state.cjs'
+      - 'src/semantic-completion.js'
+      - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'src/mac-native-body.js'
+      - 'src/mac-form-fields.js'
+      - 'tests/mac-perf/form-fields.cjs'
+      - 'packaging/NativeForm*.swift'
+      - 'tests/mac-perf/NativeFormControlTest.swift'
+      - 'src/preview.js'
+      - 'src/marks-ui.js'
+      - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/mac-perf/native-body-guide.html'
+      - 'tests/short-completion*.cjs'
+      - 'tests/semantic-*.cjs'
+      - 'packaging/*.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/mac-build-inputs.py'
+      - 'tests/mac-installer-boundaries.py'
+      - 'packaging/mac_bundle_assets.py'
+      - 'tests/native.sh'
+      - 'build.py'
+      - '.github/workflows/semantic-session.yml'
+  pull_request:
+    paths:
+      - 'src/diagnostics.js'
+      - 'src/log-ui.js'
+      - 'tests/diagnostic-privacy.cjs'
+      - 'tests/mac-perf/native-review-state.cjs'
+      - 'packaging/MacWorkspace.swift'
+      - 'packaging/NativeSemanticCompletion.swift'
+      - 'packaging/NativeAI.swift'
+      - 'packaging/NativeModelManager.swift'
+      - 'packaging/main.swift'
+      - 'packaging/swift_build.py'
+      - 'tests/mac-build-inputs.py'
+      - 'tests/mac-installer-boundaries.py'
+      - 'packaging/mac_bundle_assets.py'
+      - 'tests/native.sh'
+      - 'tests/desktop.sh'
+      - 'tests/layout/mac-probe.py'
+      - 'src/semantic-completion.js'
+      - 'tests/NativeSemanticCompletionTest.swift'
+      - 'tests/semantic-completion.cjs'
+      - 'tests/semantic-session-browser.cjs'
+      - 'tests/semantic-completion-integration.cjs'
+      - 'src/inline-completion.js'
+      - 'src/completion-policy.js'
+      - 'src/mac-native-body.js'
+      - 'src/mac-form-fields.js'
+      - 'tests/mac-perf/form-fields.cjs'
+      - 'packaging/NativeForm*.swift'
+      - 'tests/mac-perf/NativeFormControlTest.swift'
+      - 'src/preview.js'
+      - 'src/marks-ui.js'
+      - 'tests/mac-perf/native-body-*.cjs'
+      - 'tests/mac-perf/native-body-guide.html'
+      - 'tests/short-completion*.cjs'
+      - 'build.py'
+      - '.github/workflows/semantic-session.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  offline-bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check combined Mac source lists, link flags and bridge cleanup without Swift
+        run: |
+          python3 -B tests/mac-build-inputs.py
+          python3 -B tests/mac-installer-boundaries.py
+      - name: Reject stale review choices, withdrawn consent and private diagnostic fields
+        run: |
+          node tests/mac-perf/form-fields.cjs
+          node tests/mac-perf/native-review-state.cjs
+          node --test tests/diagnostic-privacy.cjs
+      - uses: ./.github/actions/npm-test-cache
+      - name: Verify actual production provider with synthetic browser messages
+        run: |
+          node tests/semantic-completion.cjs
+          node tests/semantic-session-browser.cjs chrome
+      - name: Verify integrated editor slot ownership, readiness and old cancellation behavior
+        run: |
+          python3 -B build.py
+          node tests/semantic-completion-integration.cjs dist/LetterAssistant.html chrome
+      - name: Check offline diagnostic controls in the integrated editor
+        if: github.event_name == 'push'
+        run: |
+          node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
+          node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
+      - name: Exercise ordinary Mac build and web fallback with offline synthetic drafts
+        run: |
+          node tests/short-completion.cjs
+          node tests/short-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/mac-perf/native-body-bridge.cjs
+          python3 -B build.py --macos
+          node tests/mac-perf/native-body-editor.cjs chrome
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: fonts-noto-cjk fontconfig
+      - name: Verify native entry and guard every template on the offline page
+        run: node tests/mac-perf/native-body-catalog.cjs chrome "$RUNNER_TEMP/mac-body-catalog.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-body-catalog-${{ github.sha }}
+          path: |
+            ${{ runner.temp }}/mac-body-catalog.json
+            ${{ runner.temp }}/mac-body-catalog.html
+            ${{ runner.temp }}/mac-body-catalog-desktop.png
+            ${{ runner.temp }}/mac-body-catalog-mobile.png
+          if-no-files-found: error
+          retention-days: 10
+      - name: Check read-only local commands alongside exact filing search (synthetic bridges)
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        run: |
+          node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
+          node tests/filing-sqlite.cjs
+          node tests/filing-sqlite-ui.cjs dist/LetterAssistant.html

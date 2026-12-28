@@ -7,6 +7,19 @@ const wordArchive=(()=>{
  const ensure=(ok,reason=bad)=>{if(!ok)throw new Error(reason)};
  const decode=new TextDecoder('utf-8',{fatal:true});
  const crc=bytes=>~documentCRC(bytes)>>>0;
+ function literalPart(base,target){
+  // OPC relative targets may contain dot segments. Resolve only literal,
+  // unambiguous paths within the package; never decode escapes or use URL I/O.
+  if(!target||/[\\:%?#\u0000-\u0020\u007f]/.test(target)||target.startsWith('//'))return '';
+  const result=target.startsWith('/')?[]:base.split('/').slice(0,-1);
+  for(const segment of target.replace(/^\//,'').split('/')){
+   if(!segment)return '';
+   if(segment==='.')continue;
+   if(segment==='..'){if(!result.length)return '';result.pop();continue}
+   result.push(segment);
+  }
+  return result.join('/');
+ }
  function parseXML(text){
   ensure(!/<!\s*(?:DOCTYPE|ENTITY)\b/i.test(text),'此文档包含不支持的 XML 声明。');
   const doc=new DOMParser().parseFromString(text,'application/xml');
@@ -258,10 +271,11 @@ const wordArchive=(()=>{
     }
     countReference(target);
     if(path==='_rels/.rels'&&kind.endsWith('/officeDocument')){
-     ensure(!main&&target.replace(/^\//,'')===part);main=true;
+     ensure(!main&&(target.replace(/^\//,'')===part||literalPart('',target)===part));main=true;
     }
     if(path==='word/_rels/document.xml.rels'&&(kind.endsWith('/image')||kind.endsWith('/header')||kind.endsWith('/footer'))){
-     const resolved=target.startsWith('/')?target.slice(1):'word/'+target.replace(/^\.\//,'');
+     let resolved=target.startsWith('/')?target.slice(1):'word/'+target.replace(/^\.\//,'');
+     if(!members.has(resolved))resolved=literalPart(part,target);
      if(!members.has(resolved))continue;
      if(kind.endsWith('/header')){
       if(/^word\/header\d*\.xml$/.test(resolved))headers.set(rel.getAttribute('Id'),resolved);

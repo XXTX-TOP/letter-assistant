@@ -33,6 +33,10 @@ for part in ('layout','font-library','marks','letter','rectification','maintenan
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
              'project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
+for part in ('phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'):
+    source+=read(src/(part+'.js'))+'\n'
+from completion_catalog import embed_completion
+source=embed_completion(source,root)
 source+=read(here/'peer.js')+'\n'+read(here/'model.js')
 source=source.replace("'%%PRINT_RULES%%'",json.dumps(json.loads(read(src/'print-rules.json')),ensure_ascii=False,separators=(',',':')))
 for key,value in {
@@ -72,6 +76,8 @@ notes=['项目文书助手 · Windows 原生版 '+version,'作者 熊世洁   �
 notes += ["Letter Assistant",read(root/"LICENSE")]
 for f in LICENSES:
     notes += [f,read(root/'fonts'/f)]
+for notice in sorted((root/'data'/'general-office-lexicon').glob('LICENSE-*.txt')):
+    notes += [notice.name,read(notice)]
 for folder in ('qjs','miniz'):
     path=out/folder/'LICENSE'
     if path.exists():notes += [folder,read(path)]

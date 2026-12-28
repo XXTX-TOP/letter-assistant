@@ -32,5 +32,5 @@ self.onmessage=async({data})=>{
   originalFang=data.originalFang;
   const file=await writer(data.model,systemSong);
   postMessage({job:activeJob,file});
- }catch(error){postMessage({job:activeJob,error:error.message||'无法生成 Word。'})}
+ }catch(error){postMessage({job:activeJob,error:error.message||'无法生成 Word。',retryPhotos:error.name==='PhotoBlobReadError'})}
 };

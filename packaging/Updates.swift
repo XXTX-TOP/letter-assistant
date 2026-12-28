@@ -1,22 +1,24 @@
 import Cocoa
 import CryptoKit
 import Darwin
+import MachO
 
 // Both public HTTPS and the optional private-repository CLI use the same signed
 // metadata. No document or release manifest can supply an arbitrary download URL.
 struct MacRelease {
     static let bundleID = "com.xxtx.letter-assistant"
     static let name = "工作联系函助手.app"
-    static let manifest = "LetterAssistant-Updates.json"
+    static let manifest = "LetterAssistant-Mac26-Updates.json"
+    private static let historicalManifest = "LetterAssistant-Updates.json"
+    static let minimumSystemVersion = "26.0"
     static let manifestLimit = 8192
     static let repository = "github.com/XXTX-TOP/letter-assistant"
-    #if arch(arm64)
+    #if !arch(arm64)
+    #error("Mac releases require Apple Silicon")
+    #endif
     static let cpu = "arm64"
     static let machine: Int32 = CPU_TYPE_ARM64
-    #else
-    static let cpu = "x86_64"
-    static let machine: Int32 = CPU_TYPE_X86_64
-    #endif
+    static let firstARMOnly = [1, 6, 19]
 
     enum Problem: String, LocalizedError {
         case download = "未能从 GitHub 下载正式版。请检查网络连接，或稍后从发布页下载。当前版本仍可离线使用。"
@@ -35,13 +37,14 @@ struct MacRelease {
         }
     }
     struct Envelope: Decodable { let payload: Data; let signature: Data }
-    struct Asset: Decodable { let bytes: Int; let sha256: String }
-    struct Index: Decodable {
+    struct Asset: Codable { let bytes: Int; let sha256: String }
+    struct Index: Codable {
         let app: String
         let schema: Int
         let version: String
         let files: [String: Asset]
-        var package: String { "LetterAssistant-\(version)-macOS-\(MacRelease.cpu).pkg" }
+        let minimumSystemVersion: String?
+        var package: String { "LetterAssistant-\(version)-macOS-arm64-Setup.pkg" }
     }
     let installed: URL
     let current: String
@@ -63,24 +66,56 @@ struct MacRelease {
         guard bytes.count == n else { throw Problem.signature }
         return bytes
     }
-    func check(_ bytes: Data) throws -> Index? {
+    static func requireSupportedSystem(_ system: OperatingSystemVersion) throws {
+        guard system.majorVersion >= 26 else { throw Problem.package }
+    }
+    private func authenticated(_ bytes: Data) throws -> Index {
+        guard bytes.count <= Self.manifestLimit else { throw Problem.signature }
         let decoder = JSONDecoder()
         let envelope = try decoder.decode(Envelope.self, from: bytes)
         let key = try Curve25519.Signing.PublicKey(rawRepresentation: publicKey)
         guard key.isValidSignature(envelope.signature, for: envelope.payload) else { throw Problem.signature }
         let index = try decoder.decode(Index.self, from: envelope.payload)
-        guard index.app == Self.bundleID, index.schema == 1, let asset = index.files[Self.cpu],
-              (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.utf8.count == 64,
-              asset.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw Problem.signature }
-        return try Self.version(current).lexicographicallyPrecedes(Self.version(index.version)) ? index : nil
+        guard index.app == Self.bundleID else { throw Problem.signature }
+        for asset in index.files.values {
+            guard (1_000_000...100_000_000).contains(asset.bytes), asset.sha256.utf8.count == 64,
+                  asset.sha256.utf8.allSatisfy({ (48...57).contains($0) || (97...102).contains($0) }) else { throw Problem.signature }
+        }
+        // Match the signer's compact, sorted JSON. Reject ignored fields, duplicate
+        // keys and integer-valued floats even when JSONDecoder accepts them.
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        guard try encoder.encode(index) == envelope.payload else { throw Problem.signature }
+        return index
+    }
+    func check(_ bytes: Data) throws -> Index? {
+        try Self.requireSupportedSystem(ProcessInfo.processInfo.operatingSystemVersion)
+        let index = try authenticated(bytes)
+        let target = try Self.version(index.version)
+        guard !target.lexicographicallyPrecedes(Self.firstARMOnly),
+              index.schema == 2, index.minimumSystemVersion == Self.minimumSystemVersion,
+              Set(index.files.keys) == [Self.cpu] else { throw Problem.signature }
+        return try Self.version(current).lexicographicallyPrecedes(target) ? index : nil
+    }
+    // Local archive audit only. Never returns an installable index or selects a transport.
+    func verifyHistoricalArchive(_ folder: URL) throws {
+        let index = try authenticated(Self.data(folder.appendingPathComponent(Self.historicalManifest),
+                                                maximum: Self.manifestLimit))
+        guard index.schema == 1, index.version == "1.6.18", index.minimumSystemVersion == nil,
+              Set(index.files.keys) == ["arm64", "x86_64"], let asset = index.files[Self.cpu]
+              else { throw Problem.signature }
+        try Self.verifyAsset(folder.appendingPathComponent("LetterAssistant-1.6.18-macOS-arm64.pkg"), asset)
     }
     func verified(_ folder: URL) throws -> Index {
         guard let index = try check(Self.data(folder.appendingPathComponent(Self.manifest), maximum: Self.manifestLimit)),
               let asset = index.files[Self.cpu] else { throw Problem.signature }
-        let bytes = try Self.data(folder.appendingPathComponent(index.package), maximum: asset.bytes)
+        try Self.verifyAsset(folder.appendingPathComponent(index.package), asset)
+        return index
+    }
+    private static func verifyAsset(_ file: URL, _ asset: Asset) throws {
+        let bytes = try Self.data(file, maximum: asset.bytes)
         guard bytes.count == asset.bytes,
               SHA256.hash(data: bytes).map({String(format:"%02x",$0)}).joined() == asset.sha256 else { throw Problem.signature }
-        return index
     }
     static func run(_ path: String, _ args: [String], timeout: TimeInterval = 60, error: Problem = .package) throws {
         let process = Process()
@@ -171,6 +206,7 @@ struct MacRelease {
     func fetch(download: (URL, Int, TimeInterval) throws -> Data = PublicDownload.get,
                fallback: (URL, String?, TimeInterval) throws -> Void = MacRelease.privateDownload) throws -> (URL, String)? {
         let fs = FileManager.default
+        try Self.requireSupportedSystem(ProcessInfo.processInfo.operatingSystemVersion)
         let folder = fs.temporaryDirectory.appendingPathComponent("letter-update-"+UUID().uuidString)
         try fs.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions:0o700])
         var keep = false
@@ -201,18 +237,117 @@ struct MacRelease {
         keep = true
         return (folder,index.version)
     }
-    static func metadata(_ bundle: URL) throws -> String {
+    // pkgutil expands the wrapper without applying Installer's Distribution rules.
+    // Bind the one selected payload to the same identity and volume policy as Setup.
+    private static func checkSetupMetadata(_ expanded: URL, _ component: String, _ version: String) throws {
+        func root(_ path: String, _ name: String) throws -> XMLElement {
+            let bytes = try data(expanded.appendingPathComponent(path), maximum: 65536)
+            guard let xml = String(data: bytes, encoding: .utf8), !xml.contains("<!DOCTYPE"),
+                  let node = try XMLDocument(xmlString: xml, options: .nodeLoadExternalEntitiesNever).rootElement(),
+                  node.name == name else { throw Problem.package }
+            return node
+        }
+        func one(_ parent: XMLElement, _ name: String) throws -> XMLElement {
+            let nodes = parent.elements(forName: name)
+            guard nodes.count == 1 else { throw Problem.package }
+            return nodes[0]
+        }
+        let info = try root(component + "/PackageInfo", "pkg-info")
+        let dist = try root("Distribution", "installer-gui-script")
+        let options = try one(dist, "options")
+        let check = try one(dist, "volume-check")
+        let allowed = try one(check, "allowed-os-versions")
+        let os = try one(allowed, "os-version")
+        let refs = dist.elements(forName: "pkg-ref").filter {
+            !($0.stringValue ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        guard info.attribute(forName: "identifier")?.stringValue == bundleID,
+              info.attribute(forName: "version")?.stringValue == version,
+              info.attribute(forName: "install-location")?.stringValue == "/Applications",
+              refs.count == 1, refs[0].attribute(forName: "id")?.stringValue == bundleID,
+              refs[0].attribute(forName: "version")?.stringValue == version,
+              refs[0].stringValue == "#" + component,
+              options.attribute(forName: "hostArchitectures")?.stringValue == cpu,
+              (check.attributes ?? []).isEmpty, check.childCount == 1,
+              (allowed.attributes ?? []).isEmpty, allowed.childCount == 1,
+              os.childCount == 0, os.attributes?.count == 1,
+              os.attribute(forName: "min")?.stringValue == minimumSystemVersion else { throw Problem.package }
+    }
+    // Resolve exactly the contracted Setup layout. Never scan for a plausible
+    // .app or accept a flat package, a second component, scripts or a linked path.
+    static func setupApp(_ expanded: URL, version: String) throws -> URL {
+        _ = try Self.version(version)
+        let component = "LetterAssistant-\(version)-macOS-arm64.pkg"
+        func check(_ url: URL, _ type: mode_t) throws {
+            var info = stat()
+            guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == type else { throw Problem.package }
+        }
+        func directory(_ url: URL, containing names: Set<String>) throws {
+            try check(url, S_IFDIR)
+            guard Set(try FileManager.default.contentsOfDirectory(atPath: url.path)) == names
+                else { throw Problem.package }
+        }
+        try directory(expanded, containing: ["Distribution", "Resources", component])
+        try check(expanded.appendingPathComponent("Distribution"), S_IFREG)
+        try check(expanded.appendingPathComponent("Resources"), S_IFDIR)
+        let core = expanded.appendingPathComponent(component)
+        try directory(core, containing: ["PackageInfo", "Bom", "Payload"])
+        for part in ["PackageInfo", "Bom"] { try check(core.appendingPathComponent(part), S_IFREG) }
+        try checkSetupMetadata(expanded, component, version)
+        let payload = core.appendingPathComponent("Payload")
+        try directory(payload, containing: [name])
+        let app = payload.appendingPathComponent(name)
+        try check(app, S_IFDIR)
+        return app
+    }
+    static func metadata(_ bundle: URL, requireMac26: Bool = false) throws -> String {
         let info = try data(bundle.appendingPathComponent("Contents/Info.plist"), maximum: 65536)
         guard let value = try PropertyListSerialization.propertyList(from: info, format: nil) as? [String: Any],
               value["CFBundleIdentifier"] as? String == bundleID,
               value["CFBundleExecutable"] as? String == "LetterAssistant",
               let version = value["CFBundleShortVersionString"] as? String else { throw Problem.package }
+        if requireMac26 {
+            guard value["LSMinimumSystemVersion"] as? String == minimumSystemVersion,
+                  value["LSMinimumSystemVersionByArchitecture"] == nil,
+                  value["CFBundleSupportedPlatforms"] as? [String] == ["MacOSX"] else { throw Problem.package }
+        }
         return version
     }
+    // Bundle.executableArchitectures covers only CFBundleExecutable. Read both
+    // thin Mach-O headers through Darwin without loading code or following links.
+    static func checkExecutables(_ bundle: URL) throws {
+        let flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK
+        let root = open(bundle.path, flags | O_DIRECTORY)
+        guard root >= 0 else { throw Problem.package }
+        defer { close(root) }
+        let contents = openat(root, "Contents", flags | O_DIRECTORY)
+        guard contents >= 0 else { throw Problem.package }
+        defer { close(contents) }
+        let bin = openat(contents, "MacOS", flags | O_DIRECTORY)
+        guard bin >= 0 else { throw Problem.package }
+        defer { close(bin) }
+        for name in ["LetterAssistant", "LetterPeer"] {
+            let fd = openat(bin, name, flags)
+            guard fd >= 0 else { throw Problem.package }
+            defer { close(fd) }
+            var info = stat()
+            var header = mach_header_64()
+            let size = MemoryLayout<mach_header_64>.size
+            guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_mode & 0o111 != 0,
+                  Darwin.read(fd, &header, size) == size,
+                  header.magic == MH_MAGIC_64, header.cputype == machine, header.filetype == MH_EXECUTE,
+                  header.cpusubtype == CPU_SUBTYPE_ARM64_ALL,
+                  header.ncmds > 0, header.sizeofcmds >= MemoryLayout<load_command>.size,
+                  info.st_size >= off_t(size) + off_t(header.sizeofcmds) else { throw Problem.package }
+        }
+    }
     static func inspect(_ bundle: URL, version: String) throws {
+        try checkExecutables(bundle)
         guard bundle.standardizedFileURL.path == bundle.resolvingSymlinksInPath().path,
-              try metadata(bundle) == version,
-              Bundle(url:bundle)?.executableArchitectures?.contains(where: { $0.int32Value == machine }) == true else { throw Problem.package }
+              try metadata(bundle, requireMac26: true) == version,
+              let architectures = Bundle(url:bundle)?.executableArchitectures,
+              architectures.contains(where: { $0.int32Value == machine }) else { throw Problem.package }
+        guard architectures.count == 1 else { throw Problem.package }
         for file in ["LetterAssistant.html","LetterFang.ttf","Song.ttf","update-ed25519.pub"] {
             guard FileManager.default.isReadableFile(atPath: bundle.appendingPathComponent("Contents/Resources/"+file).path) else { throw Problem.package }
         }
@@ -246,7 +381,7 @@ struct MacRelease {
         guard try verified(work).version==index.version else {throw Problem.signature}
         let expanded = work.appendingPathComponent("expanded")
         try Self.run("/usr/sbin/pkgutil",["--expand-full",work.appendingPathComponent(index.package).path,expanded.path])
-        let unpacked=expanded.appendingPathComponent("Payload/"+Self.name)
+        let unpacked = try Self.setupApp(expanded, version: index.version)
         try Self.inspect(unpacked,version:index.version)
         // A .pkg installed by Finder may belong to root. Exchanging bundles
         // across parent directories then requires changing its ".." link.
@@ -268,7 +403,8 @@ struct MacRelease {
         guard renamex_np(next.path,installed.path,UInt32(RENAME_SWAP))==0 else {throw InstallFailure("交换应用版本",errno)}
         do {
             guard matches(installed,fresh),matches(next,liveInfo),
-                  try Self.metadata(installed)==index.version else {throw Problem.package}
+                  try Self.metadata(installed, requireMac26: true)==index.version else {throw Problem.package}
+            try Self.checkExecutables(installed)
             try Self.run("/usr/bin/codesign",["--verify","--deep","--strict",installed.path])
         } catch {
             guard matches(installed,fresh),matches(next,liveInfo),

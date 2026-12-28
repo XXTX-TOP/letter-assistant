@@ -2,7 +2,7 @@
 
 ## 版本与证据
 
-本页按 [1.6.17 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
+本页按 [1.6.18 源码版本](.codex-plugin/plugin.json)说明构建与验证范围。下载以[实际发布记录](https://github.com/XXTX-TOP/letter-assistant/releases)为准，验收请核对对应提交的[托管运行记录](https://github.com/XXTX-TOP/letter-assistant/actions)。下列历史结果只对应各自的版本。
 
 - 1.6.16 的预览改动来自 [623a1ab](https://github.com/XXTX-TOP/letter-assistant/commit/623a1ab0ce8c73ed80dac918b0354dddba460cf3)。[托管 Mac 三轮对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50952532965)中，百页合成联系函第 2 页和第 80 页插字后，收到输入至预览帧回调的 P95 中位数分别从 39、32 毫秒降至 23、22 毫秒。24 组中 15 组降低、3 组持平、6 组升高。短文组词确认及带图长文仍需跟踪。该记录仅适用于开发样本，正式发布另核同一提交的托管结果。
 - Mac 预览优化分支 [ffac8f8](https://github.com/XXTX-TOP/letter-assistant/commit/ffac8f85559988b83a5911bf19da8e87281468b5) 与 v1.6.14 的[输入与分页对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50637099486)和[启动分段记录](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50636847685)使用 GitHub 托管的 Apple Silicon 环境。计时终点为预览更新后的下一帧回调，设备实际显示时间需另测。详见[测试口径](docs/mac-preview-performance.md)。正式版的托管记录按发布提交号单独核对。
@@ -26,7 +26,7 @@
 | --- | --- | --- |
 | 完整编辑器和独立日报 | `python3 build.py --daily` | `dist/LetterAssistant.html`、`dist/DailyReport.html`，使用 Python 3.11 或更新版本 |
 | 直接打开考核单 | `python3 build.py --forms` | `dist/Assessment.html` 和 `dist/Warning.html`，分别从考核单和警告通知书进入 |
-| macOS | `bash packaging/macos.sh arm64` 或 `bash packaging/macos.sh x86_64` | 在 Mac 上使用 Xcode 命令行工具，生成对应芯片的 PKG |
+| macOS | `bash packaging/macos.sh arm64` | 在 Apple 芯片 Mac 的原生会话中使用 Xcode 命令行工具，生成 arm64 PKG |
 | Windows 完整编辑器 | `bash packaging/windows.sh` | 使用 NSIS 的 `makensis`，生成两种安装包 |
 | Windows ARM64 完整编辑器 | `packaging\windows-arm64.cmd` | 在 Windows 构建 ARM64 启动器和 MSI |
 | Windows 原生程序 | `windows-native\build.cmd x64` | 在 Windows 使用 Visual Studio C++ 工具链，目标也可选 `arm64` 或 `x86`。安装包流程见 [win-native.yml](.github/workflows/win-native.yml) |
@@ -36,7 +36,7 @@
 
 ## 发行清单与 Mac 更新
 
-[发行白名单](packaging/release_assets.py)为 1.6.17 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
+[发行白名单](packaging/release_assets.py)为 1.6.18 生成 16 个文件名，另加 `SHA256SUMS.txt`，共 17 件。包括 2 个带字体说明的 Mac Setup PKG、2 个基础 Mac PKG、1 个 LayoutLab ZIP、3 个 Windows 原生安装包、2 个 Windows 完整编辑器安装包、3 个独立 HTML、1 个 Dot ZIP、`LetterAssistant-Updates.json`、`LICENSE.txt` 和校验表。仅上传清单内的文件，勿将整个构建目录作为发行附件。
 
 1. 发布 1 在受控设备用固定版本的[发布单程序](script/release_order.py)提交版本和完整提交号。GitHub 托管运行器负责预检、构建、回归、长测、组装和验签。本机只签署同一发布单和 Mac 更新清单。
 2. 仅在[连续发布流程](docs/stable-release.md)的签发件与发布前核验全部通过后，程序才按发布 1 的身份快进主线并公开指定草稿。发布后托管任务回下载 17 件并复核现有渠道。任何异常先停下核对。
@@ -55,9 +55,9 @@
 | 导出 Word | [通用 DOCX](src/docx.js)、[项目文种](src/project-docx.js)、[离线引擎](src/engine.cjs) | 解包后核对关系、部件、文本、页脚域及确切字体。相同输入在不同端解包后逐部件比较。 |
 | 修改原稿 | [ZIP 读取](src/word-archive.js)、[原稿编辑](src/word-editor.js) | 另存后重开，核对只读部件、图片、原文件未改写及异常退出恢复。 |
 | 本机台账 | [规则](src/register.js)、[存档](src/filing.js)、[列表](src/register-ui.js) | 保存与发出分离，撤回、重复号、逾期、复查、销项、复发、失败重试。 |
-| Mac | [窗口](packaging/main.swift)、[原生工作区](packaging/MacWorkspace.swift)、[更新](packaging/Updates.swift) | Intel 和 arm64 分开验证。预览版隔离、关闭时写入、签名、更新中断和回退。 |
+| Mac | [窗口](packaging/main.swift)、[原生工作区](packaging/MacWorkspace.swift)、[更新](packaging/Updates.swift) | 后续只验 Apple Silicon，1.6.18 及以前的双架构清单保留只读复核。预览版隔离、关闭时写入、签名、更新中断和回退。 |
 | Windows | [表单桥接](windows-native/model.js)、[引擎](windows-native/Engine.hpp)、[分页](windows-native/Layout.hpp)、[PDF](windows-native/Pdf.hpp)、[存档](windows-native/Data.hpp) | x86、x64、ARM64。草稿保存再开、中文输入、分页、PDF 字形和解包后 Word 对齐。 |
-| Office 技能 | [对话入口](skills/work-contact-letter/SKILL.md)、[云端打包](build_cloud.py) | 与桌面复用引擎，验证包内白名单、独立解压与空目录生成。平台账号安装另验。 |
+| Office 技能 | [对话入口](skills/work-contact-letter/SKILL.md)、[云端打包](build_cloud.py) | Dot 与桌面共用版本及引擎。[托管检查](tests/cloud.py)核对包名、插件清单和跟办脚本，再从解压目录验证出文及待办。平台账号安装另验。 |
 
 ## 桌面协作、备份与帮助
 

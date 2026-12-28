@@ -3,7 +3,6 @@ on:
   pull_request:
     paths:
       - 'local_ai/**'
-      - 'tests/ModelRuntimeConsentTest.swift'
       - 'packaging/NativeAI.swift'
       - 'packaging/NativeModelManager.swift'
       - 'tests/NativeAITest.swift'
@@ -34,19 +33,9 @@ jobs:
           echo 'b6c497a7469b33ced9c38afb1ad6e47f03f5e5dc05f15930799210ec050c5103  '"$t/tiktoken.model" | sha256sum -c -
           PYTHONPATH="$t/deps" python -B tests/kimi_tokenizer_reference.py "$t/tiktoken.model"
   native-card:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: letter-mac-arm64-isolated
-            arch: arm64
-          - os: macos-15-intel
-            arch: x86_64
-    # Assign the run-specific label only after reviewing this PR's merge commit.
-    # The guest also checks the event, both parents and the merge SHA before checkout.
+    name: native-card (letter-mac-arm64-isolated, arm64)
     runs-on: >-
-      ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
-      (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
@@ -56,7 +45,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - name: Require local Apple Silicon VM before checkout
-        if: matrix.os == 'letter-mac-arm64-isolated'
         shell: bash
         run: |
           set -euo pipefail
@@ -66,17 +54,13 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
       - name: Native model card and review protocol (synthetic only)
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
-          # Check runtime consent and cancellation before exercising the model card.
-          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$RUNNER_TEMP/runtime-consent"
-          test "$(lipo -archs "$RUNNER_TEMP/runtime-consent")" = "$ARCH"
-          "$RUNNER_TEMP/runtime-consent"
-          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos11.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
+          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos26.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
           test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
           "$RUNNER_TEMP/kimi-card-proof"

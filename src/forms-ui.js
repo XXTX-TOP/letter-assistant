@@ -357,7 +357,7 @@ function makeSheetFields({input,changedDoc,choose}){
  }
  function write(d){
   root.replaceChildren();q=d.sheet||null;def=api.records.get(d.kind)||null;
-  releasePhotos(q?.photos||[]);
+  releasePhotos(d.dispatch?d.blocks?.map(b=>b.pics[0])||[]:q?.photos||[]);
   if(!q)return;
   root.classList.toggle('noticeForm',!!def.resident);
   root.innerHTML=(def.assessment?'<label class="field"><span>员工考核</span><select id="wfAssessment"></select></label>':def.resident?'<label class="field"><span>业主通知与提示</span><select id="residentKind"></select></label>':def.id>=45?'<label class="field"><span>工程管理表单</span><select id="sheetChoose"></select></label>':'')+

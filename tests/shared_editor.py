@@ -23,6 +23,12 @@ def reject(root, expected, label):
 
 
 def main():
+    with tempfile.TemporaryDirectory() as temp:
+        sample = Path(temp) / "digest-sample"
+        for size in (0, 1, 1024 * 1024, 1024 * 1024 + 37):
+            payload = (bytes(range(256)) * ((size + 255) // 256))[:size]
+            sample.write_bytes(payload)
+            assert digest(sample) == hashlib.sha256(payload).hexdigest(), size
     artifact = Path(os.environ['LETTER_SHARED_EDITOR_DIR'])
     expected = os.environ['LETTER_SHARED_EDITOR_MANIFEST_SHA']
     data = inspect(artifact, expected)

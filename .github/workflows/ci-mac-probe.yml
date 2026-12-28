@@ -1,0 +1,77 @@
+name: Trusted macOS runner routing probe
+on:
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: ci-mac-fixed-probe
+  cancel-in-progress: false
+jobs:
+  route:
+    if: github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && github.repository == 'XXTX-TOP/letter-assistant' && github.actor_id == '69441812' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      runner: ${{ steps.choose.outputs.runner }}
+    steps:
+      - id: choose
+        env:
+          ENABLED: ${{ vars.CI_EPHEMERAL_MAC_ENABLED }}
+          RUNNER_READ_TOKEN: ${{ secrets.CI_RUNNER_READ_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          selected = None
+          if os.environ.get('ENABLED') == 'true':
+              if not os.environ.get('RUNNER_READ_TOKEN'):
+                  raise SystemExit("Missing inventory access. No route was selected.")
+              try:
+                  url = os.environ['GITHUB_API_URL'] + '/repos/' + os.environ['GITHUB_REPOSITORY'] + '/actions/runners?per_page=100'
+                  req = urllib.request.Request(url, headers={'Authorization': 'Bearer ' + os.environ['RUNNER_READ_TOKEN'], 'Accept': 'application/vnd.github+json'})
+                  with urllib.request.urlopen(req, timeout=10) as response:
+                      payload = json.load(response)
+                  runners = payload['runners']
+                  if (not isinstance(runners, list) or type(payload['total_count']) is not int
+                          or len(runners) != payload['total_count'] or
+                          len({r['id'] for r in runners}) != len(runners)):
+                      raise ValueError()
+                  required = {'self-hosted', 'macOS', 'ARM64', 'letter-mac-arm64-isolated'}
+                  for r in runners:
+                      labels = {item['name'].lower() for item in r['labels']}
+                      if r['status'] not in ('online', 'offline') or type(r['busy']) is not bool:
+                          raise ValueError()
+                      if r['status'] == 'online' and {s.lower() for s in required} <= labels:
+                          selected = sorted(required)
+              except Exception:
+                  raise SystemExit('Runner inventory unavailable. Do not infer an outage.')
+          if not selected:
+              raise SystemExit('HOLD: local Apple Silicon VM is disabled or offline. No hosted fallback.')
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write('runner=' + json.dumps(selected) + '\n')
+          PY
+  smoke:
+    needs: route
+    runs-on: ${{ fromJSON(needs.route.outputs.runner) }}
+    timeout-minutes: 5
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - name: Fixed synthetic Swift probe (no candidate checkout or secrets)
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$(uname -m)" = arm64
+          xcrun swiftc --version
+          tmp="$(mktemp -d "${RUNNER_TEMP}/letter-ci-smoke.XXXXXX")"
+          trap 'rm -rf -- "$tmp"' EXIT
+          printf '%s\n' 'print("LETTER_ARM64_SWIFT_SMOKE_OK")' > "$tmp/main.swift"
+          xcrun swiftc "$tmp/main.swift" -o "$tmp/smoke"
+          test "$("$tmp/smoke")" = LETTER_ARM64_SWIFT_SMOKE_OK

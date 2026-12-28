@@ -123,12 +123,30 @@ const documentCheck=(()=>{
   }else if(d.rect){
    if(/_{3,}|待填/.test(d.body+'\n'+d.rect.due))add('现场情况或整改期限仍有待填项。',d.rect.due.includes('_')?'[data-rect=due]':'#docBody');
   }
+  // Only the editable plain body is reviewed, never imported Word,
+  // specialized multi-field forms, image blocks, or history.
+  const simple=!d.sheet&&!d.handover&&!d.daily&&!d.rect&&!d.request&&!d.job&&!d.contract&&
+      !(d.rows?.length)&&!(d.blocks?.length);
+  const control=d.kind?'#docBody':'#body',body=document.querySelector(control);
+  if(simple&&typeof d.body==='string'&&body?.value===d.body&&typeof body.setSelectionRange==='function'){
+   const names=typeof d.attachments==='string'?d.attachments:typeof d.attachment==='string'?d.attachment:null;
+   const attachments=names===null?null:names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+   for(const row of professionalReview.review({kind:d.kind||'工作联系函',body:d.body,attachments})){
+    issues.push({label:row.label,control,advisory:true,evidence:row.evidence});
+   }
+  }
   return issues;
  }
- function locate(selector){
+ function locate(selector,evidence=null,source=null){
   const el=document.querySelector(selector);if(!el)return;
   for(let parent=el.parentElement;parent;parent=parent.parentElement)if(parent.tagName==='DETAILS')parent.open=true;
   el.scrollIntoView({block:'center'});el.focus({preventScroll:true});
+  if(evidence){
+   if(el.value!==source||el.value.slice(evidence.start,evidence.end)!==evidence.quote){
+    $('report').textContent='正文已变动，请重新检查文稿后定位原文。';return;
+   }
+   el.setSelectionRange(evidence.start,evidence.end);
+  }
  }
  function inspect(d,m,output=false){
   const rows=review(d,m),box=$('report');
@@ -136,16 +154,68 @@ const documentCheck=(()=>{
   if(!m){box.replaceChildren();box.hidden=true}
   if(!rows.length)return true;
   const pages=m?box.textContent.replace(/^(预览)?检查通过[ ·]*/,''):'';
-  box.textContent=(m?'排版通过，':'')+'有 '+rows.length+' 项内容待核对。'+pages;
+  const required=rows.filter(r=>!r.advisory),advice=rows.filter(r=>r.advisory);
+  box.textContent=(m?'排版通过，':'')+
+   (required.length?'有 '+required.length+' 项内容待核对。':'')+
+   (advice.length?'有 '+advice.length+' 项公文推敲建议（仅供人工核对，不影响导出）。':'')+pages;
   box.hidden=false;
-  for(const {label,control} of rows){
-   const b=document.createElement('button');b.type='button';b.className='reviewLink';b.textContent=label;
-   b.onclick=()=>locate(control);box.append(b);
+  for(const {label,control,advisory,evidence} of rows){
+   const b=document.createElement('button');b.type='button';b.className='reviewLink';
+   b.textContent=advisory?'推敲建议：'+label+(evidence.length>1?'（依次定位原文）':'（定位原文）'):label;
+   if(advisory){
+    const source=d.body;let at=0;
+    b.onclick=()=>{locate(control,evidence[at],source);at=(at+1)%evidence.length};
+   }else b.onclick=()=>locate(control);
+   box.append(b);
   }
-  if(!output)return true;
-  const text=rows.slice(0,4).map(({label})=>'· '+label).join('\n');
-  if(confirm('发文前请核对（'+rows.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
-  locate(rows[0].control);return false;
+  // Suggestions are not new export gates. Only the original checks keep
+  // their existing confirmation/locator behavior.
+  if(!output||!required.length)return true;
+  const text=required.slice(0,4).map(({label})=>'· '+label).join('\n');
+  if(confirm('发文前请核对（'+required.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
+  locate(required[0].control);return false;
  }
  return {inspect,review,record};
+})();
+
+// Native local command routing. Nothing provided by the model becomes code,
+// a selector, a query string, or an arbitrary argument to an editor function.
+// These are actual existing operations; model results never receive their data.
+const localFunctionDispatch=(()=>{
+ const reject=()=>({message:'未执行：不支持该功能或参数。'});
+ const kinds=new Set(['请示','报告','通知','函']);
+ const metrics={waiting:'待跟进',past:'逾期',sent:'有效发出'};
+ function exact(route,keys){
+  return route&&typeof route==='object'&&!Array.isArray(route)&&
+   Object.keys(route).length===keys.length&&keys.every(k=>Object.prototype.hasOwnProperty.call(route,k)&&typeof route[k]==='string');
+ }
+ async function execute(route){
+  if(!route||typeof route.action!=='string'||document.body.classList.contains('pdfCapture'))return reject();
+  if(route.action==='check_current'&&exact(route,['action'])){
+   if(dispatchHub.active||filing.printing)return {message:'请先关闭台账或结束当前导出，再检查公文。'};
+   const check=$('review');
+   if(!check||check.disabled||typeof check.onclick!=='function')return reject();
+   // The same existing layout/content check as the user's button. Its
+   // report and locators remain in the editor; do not rewrite or export.
+   await check.onclick();
+   return {message:'已调用现有排版与内容检查。关闭此窗口后查看编辑器的检查结果；不等同于审批或签发。'};
+  }
+  if(route.action==='recommend_template'&&exact(route,['action','kind'])&&kinds.has(route.kind)){
+   const entry=documentCatalog.items.get(route.kind);
+   if(!entry)return reject();
+   return {message:'建议文种：'+entry.name+'。现有模板结构：'+entry.guide+'。请在模板中心人工确认选择；当前文稿未改变。'};
+  }
+  if(route.action==='archive_stat'&&exact(route,['action','metric'])&&Object.prototype.hasOwnProperty.call(metrics,route.metric)){
+   // Never flush the pending write queue or invoke the archive UI (which
+   // waits for pending writes). Use the existing readonly summary and stats.
+   if(filing.pending||filing.printing)return {message:'台账存在尚未完成的本机操作，请稍后再查询。'};
+   const rows=await filing.summary();
+   if(!Array.isArray(rows)||rows.length>10000)return {message:'台账记录过多或不可用，请打开台账进行筛选。'};
+   const result=dispatchRules.stats(rows,dispatchRules.local().slice(0,10))[route.metric];
+   if(!Number.isSafeInteger(result)||result<0)return reject();
+   return {message:'本机台账 · '+metrics[route.metric]+'：'+result+' 份（按台账现有登记口径）。未读取文件正文、未登记或发送。'};
+  }
+  return reject();
+ }
+ return {execute};
 })();

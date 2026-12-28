@@ -18,7 +18,11 @@ FILES = {
 
 def digest(path):
     with path.open('rb') as stream:
-        return hashlib.file_digest(stream, 'sha256').hexdigest()
+        # macOS system Python before 3.11 lacks hashlib.file_digest.
+        value = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b''):
+            value.update(chunk)
+        return value.hexdigest()
 
 
 def identity():

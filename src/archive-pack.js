@@ -93,9 +93,12 @@ const archivePack=(()=>{
    if(ids)pick([...new Set(ids)].sort());else next(rows.getAllKeys(),pick);
   });
  }
- async function build(ids,report=()=>{},manifestOnly=false){
+ async function build(ids,report=()=>{},manifestOnly=false,snapshot=null){
   await A.flush();
   const {histories,summaries}=await collect(ids);
+  // The rows and their histories come from one transaction. A notification
+  // alone cannot exclude a newer correction committed by an older window.
+  if(snapshot)for(const row of summaries)ensure(sameRow(snapshot.get(row.id),row),'台账已变动，请刷新并重新核对筛选范围后再备份。');
   // Replay each log once, then compare against the same transaction's rows.
   const {refs,records}=references(histories);
   for(const row of summaries)ensure(same(records.get(row.id)?.row,row),'登记历史和本机摘要不符，请先核对。');
@@ -162,8 +165,13 @@ const archivePack=(()=>{
   }
   return new Blob(parts);
  }
- async function pack(ids,password='',report=()=>{}){
-  const out=await build(ids,(i,n)=>report('检查源文件',i,n));
+ function sameRow(expected,actual){
+  if(!expected||!actual)return false;
+  const {imported:before,...a}=expected,{imported:after,...b}=actual;
+  return same(a,b);
+ }
+ async function pack(ids,password='',report=()=>{},snapshot=null){
+  const out=await build(ids,(i,n)=>report('检查源文件',i,n),false,snapshot);
   if(password)out.file=await crypt(out.file,password,false,(i,n)=>report('加密',i,n));
   return out;
  }
@@ -370,5 +378,5 @@ const archivePack=(()=>{
   await validateDrafts(records,payload);
   return inspect(records,payload,'Windows 迁入');
  }
- return {pack,parse,windows,fileName,manifest:id=>build([id],undefined,true)};
+ return {pack,parse,windows,fileName,sameRow,manifest:id=>build([id],undefined,true)};
 })();

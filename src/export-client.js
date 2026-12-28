@@ -1,11 +1,29 @@
 // Allocate on demand and keep at most one export in flight. A warm worker
 // can reuse the already-obfuscated, compressed base faces for a short batch.
 const exportThread=(()=>{
- let thread=null,job=null,counter=0,idle=0,priorSong=null;
+ let thread=null,job=null,counter=0,idle=0,priorSong=null,useBlobs=true;
  const sentArt=new Set();
- const direct=m=>writeLetter(m,nativeSong);
+ // A fallback writer may keep computing after Cancel. Only its own live
+ // job may publish a result or release the slot for the next export.
+ let writing=false;
+ async function direct(active){
+  // A cancelled writer cannot be interrupted. Keep only the current job
+  // waiting for it. A healthy worker can still start immediately.
+  active.fallback=true;
+  if(writing)return;
+  writing=true;
+  try{
+   const file=await writeLetter(active.model,nativeSong);
+   if(job===active){job=null;active.resolve(file)}
+  }catch(error){
+   if(job===active){job=null;active.reject(error)}
+  }finally{
+   writing=false;
+   if(job?.fallback&&job!==active)direct(job);
+  }
+ }
  function stop(){
-  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;sentArt.clear();
+  clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;useBlobs=true;sentArt.clear();
  }
  function cancel(){
   if(!job)return;
@@ -14,8 +32,8 @@ const exportThread=(()=>{
  }
  function failed(){
   globalThis.letterLog?.add("WORKER");
-  const active=job;job=null;stop();
-  if(active)direct(active.model).then(active.resolve,active.reject);
+  stop();
+  if(job)direct(job);
  }
  async function receive({target,data}){
   if(!job||target!==thread||data.job!==job.id)return;
@@ -27,7 +45,15 @@ const exportThread=(()=>{
     // may refer to the current preview and must not be detached.
     if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,bytes},
      data.type==='bundled'&&bytes instanceof Uint8Array?[bytes.buffer]:[]);
-   }catch(e){if(target===thread)target.postMessage({token:data.token,error:true})}
+   }catch(e){if(target===thread&&job?.id===data.job)target.postMessage({token:data.token,error:true})}
+   return;
+  }
+  if(data.error&&data.retryPhotos===true&&job.usedBlobs){
+   // Keep the immutable editor model and loaded worker resources. No save
+   // has begun yet. Retire the failed id before accepting a single replay.
+   useBlobs=false;job.usedBlobs=false;job.id=++counter;
+   try{target.postMessage({job:job.id,model:job.model,originalFang:job.originalFang})}
+   catch(_){failed()}
    return;
   }
   const current=job;job=null;clearTimeout(idle);
@@ -37,11 +63,12 @@ const exportThread=(()=>{
  }
  // Replace just the photo leaves for structured clone. Do not walk or copy
  // the body, marks or other immutable model data on the editor thread.
- function binaryPhotos(m){
-  if(!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
+ function binaryPhotos(m,active){
+  if(!useBlobs||!photoSources.size||typeof Blob.prototype.arrayBuffer!=='function')return m;
   const asBinary=pic=>{
    const blob=photoSources.get(pic.url)?.source;
-   return blob?{...pic,url:blob}:pic;
+   if(!blob)return pic;
+   active.usedBlobs=true;return {...pic,url:blob};
   };
   if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
   const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
@@ -50,11 +77,13 @@ const exportThread=(()=>{
  }
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
-  if(typeof Worker==='undefined')return direct(model);
-  const id=++counter,task={job:id,model:binaryPhotos(model),originalFang:personalFonts.hasOriginalFang()};
+  const id=++counter;
   return new Promise((resolve,reject)=>{
    job={id,model,resolve,reject};clearTimeout(idle);
+   if(typeof Worker==='undefined'){direct(job);return}
    try{
+    job.originalFang=personalFonts.hasOriginalFang();
+    const task={job:id,model:binaryPhotos(model,job),originalFang:job.originalFang};
     if(!thread){
      const code=$('exportWorkerSource').textContent;
      const url=URL.createObjectURL(new Blob([code],{type:'text/javascript'}));

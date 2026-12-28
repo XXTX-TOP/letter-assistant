@@ -1,0 +1,1758 @@
+[
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟重新核对，设备保养周",
+    "mode": "exact",
+    "expected": [
+      "期"
+    ],
+    "source": "设备运维",
+    "term": "设备保养周期"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "建议统一规范，设备台账编",
+    "mode": "exact",
+    "expected": [
+      "码"
+    ],
+    "source": "设备运维",
+    "term": "设备台账编码"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "现场核查发现，设备润滑记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备运维",
+    "term": "设备润滑记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "建议纳入，设备振动监",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "设备运维",
+    "term": "设备振动监测"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "拟汇总核对，设备运行参",
+    "mode": "exact",
+    "expected": [
+      "数"
+    ],
+    "source": "设备运维",
+    "term": "设备运行参数"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "下一步拟开展，设备故障复",
+    "mode": "exact",
+    "expected": [
+      "盘"
+    ],
+    "source": "设备运维",
+    "term": "设备故障复盘"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助提供，设备检修计",
+    "mode": "exact",
+    "expected": [
+      "划"
+    ],
+    "source": "设备运维",
+    "term": "设备检修计划"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "本次重点核对，易损件更换记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "设备运维",
+    "term": "易损件更换记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "建议定期盘点，备品备件库",
+    "mode": "exact",
+    "expected": [
+      "存"
+    ],
+    "source": "设备运维",
+    "term": "备品备件库存"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "经核实拟开展，设备铭牌核",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ],
+    "source": "设备运维",
+    "term": "设备铭牌核验"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "现场拟复测，轴承温度监",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "设备运维",
+    "term": "轴承温度监测"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议同步开展，维修质量抽",
+    "mode": "exact",
+    "expected": [
+      "检"
+    ],
+    "source": "设备运维",
+    "term": "维修质量抽检"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "请协助完善，设备巡检",
+    "mode": "exact",
+    "expected": [
+      "卡"
+    ],
+    "source": "设备运维",
+    "term": "设备巡检卡"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "需进一步核对，设备保修期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "设备运维",
+    "term": "设备保修期限"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟开展，设备停机检",
+    "mode": "exact",
+    "expected": [
+      "修"
+    ],
+    "source": "设备运维",
+    "term": "设备停机检修"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "拟开展，火灾探测器测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "消防",
+    "term": "火灾探测器测试"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "现场核查，手动报警按",
+    "mode": "exact",
+    "expected": [
+      "钮"
+    ],
+    "source": "消防",
+    "term": "手动报警按钮"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "建议复核，消防广播音",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ],
+    "source": "消防",
+    "term": "消防广播音量"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "现场核查，消防电话分",
+    "mode": "exact",
+    "expected": [
+      "机"
+    ],
+    "source": "消防",
+    "term": "消防电话分机"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟核对，消防控制室值",
+    "mode": "exact",
+    "expected": [
+      "守"
+    ],
+    "source": "消防",
+    "term": "消防控制室值守"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议复查，消防主机故障",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "消防",
+    "term": "消防主机故障点"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "本次拟核查，消防泵巡检",
+    "mode": "exact",
+    "expected": [
+      "柜"
+    ],
+    "source": "消防",
+    "term": "消防泵巡检柜"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "现场发现，消防水泵接合",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "消防",
+    "term": "消防水泵接合器"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "建议复核，消防水池补",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ],
+    "source": "消防",
+    "term": "消防水池补水"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟核查，消防管网泄",
+    "mode": "exact",
+    "expected": [
+      "压"
+    ],
+    "source": "消防",
+    "term": "消防管网泄压"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议提供，喷淋管网试",
+    "mode": "exact",
+    "expected": [
+      "压"
+    ],
+    "source": "消防",
+    "term": "喷淋管网试压"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "本次核查，消火栓箱标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "消防",
+    "term": "消火栓箱标识"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助安排，防火门启闭测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "消防",
+    "term": "防火门启闭测试"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "建议复测，疏散通道净",
+    "mode": "exact",
+    "expected": [
+      "宽"
+    ],
+    "source": "消防",
+    "term": "疏散通道净宽"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "现场核查，应急照明蓄电",
+    "mode": "exact",
+    "expected": [
+      "池"
+    ],
+    "source": "消防",
+    "term": "应急照明蓄电池"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "建议现场核验，双电源自动切",
+    "mode": "exact",
+    "expected": [
+      "换"
+    ],
+    "source": "供配电",
+    "term": "双电源自动切换"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟复查，低压母线测",
+    "mode": "exact",
+    "expected": [
+      "温"
+    ],
+    "source": "供配电",
+    "term": "低压母线测温"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "本次重点核查，高压柜机械闭",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ],
+    "source": "供配电",
+    "term": "高压柜机械闭锁"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "现场核查，电缆沟盖",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "供配电",
+    "term": "电缆沟盖板"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议处理，电气竖井封",
+    "mode": "exact",
+    "expected": [
+      "堵"
+    ],
+    "source": "供配电",
+    "term": "电气竖井封堵"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "现场核查，母线槽连接",
+    "mode": "exact",
+    "expected": [
+      "处"
+    ],
+    "source": "供配电",
+    "term": "母线槽连接处"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "经确认拟核对，零线接地",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "供配电",
+    "term": "零线接地排"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "建议复核，配电柜缺相保",
+    "mode": "exact",
+    "expected": [
+      "护"
+    ],
+    "source": "供配电",
+    "term": "配电柜缺相保护"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "请协助安排，绝缘电阻测",
+    "mode": "exact",
+    "expected": [
+      "试"
+    ],
+    "source": "供配电",
+    "term": "绝缘电阻测试"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "现场核查，漏电保护装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "供配电",
+    "term": "漏电保护装置"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟进一步确认，电气设备接",
+    "mode": "exact",
+    "expected": [
+      "地"
+    ],
+    "source": "供配电",
+    "term": "电气设备接地"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "现场发现，接地干线标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "供配电",
+    "term": "接地干线标识"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "建议补充，电压波动记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "供配电",
+    "term": "电压波动记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "拟复核，变压器散热条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "供配电",
+    "term": "变压器散热条件"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "现场核查，配电室通",
+    "mode": "exact",
+    "expected": [
+      "风"
+    ],
+    "source": "供配电",
+    "term": "配电室通风"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟检查，监控存储容",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ],
+    "source": "弱电",
+    "term": "监控存储容量"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议核对，监控录像留",
+    "mode": "exact",
+    "expected": [
+      "存"
+    ],
+    "source": "弱电",
+    "term": "监控录像留存"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟复测，视频传输链",
+    "mode": "exact",
+    "expected": [
+      "路"
+    ],
+    "source": "弱电",
+    "term": "视频传输链路"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "现场核查，网络交换机端",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ],
+    "source": "弱电",
+    "term": "网络交换机端口"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟复查，光纤熔接",
+    "mode": "exact",
+    "expected": [
+      "点"
+    ],
+    "source": "弱电",
+    "term": "光纤熔接点"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "请协助测试，门禁消防解",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ],
+    "source": "弱电",
+    "term": "门禁消防解锁"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "现场发现，门禁电源",
+    "mode": "exact",
+    "expected": [
+      "箱"
+    ],
+    "source": "弱电",
+    "term": "门禁电源箱"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟核对，楼宇对讲分",
+    "mode": "exact",
+    "expected": [
+      "机"
+    ],
+    "source": "弱电",
+    "term": "楼宇对讲分机"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议开展测试，停车系统识",
+    "mode": "exact",
+    "expected": [
+      "别"
+    ],
+    "source": "弱电",
+    "term": "停车系统识别"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "本次拟复核，车辆识别记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "弱电",
+    "term": "车辆识别记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议整改，弱电机柜理",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ],
+    "source": "弱电",
+    "term": "弱电机柜理线"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "现场拟复测，电梯信号覆",
+    "mode": "exact",
+    "expected": [
+      "盖"
+    ],
+    "source": "弱电",
+    "term": "电梯信号覆盖"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "请协助排查，无线信号盲",
+    "mode": "exact",
+    "expected": [
+      "区"
+    ],
+    "source": "弱电",
+    "term": "无线信号盲区"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "拟核对，访客通行记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "弱电",
+    "term": "访客通行记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "现场发现，监控画面遮",
+    "mode": "exact",
+    "expected": [
+      "挡"
+    ],
+    "source": "弱电",
+    "term": "监控画面遮挡"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "现场拟复查，瓷砖空鼓范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "装饰整改",
+    "term": "瓷砖空鼓范围"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "本次拟复测，墙面垂直",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "装饰整改",
+    "term": "墙面垂直度"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "现场发现，窗框密封",
+    "mode": "exact",
+    "expected": [
+      "胶"
+    ],
+    "source": "装饰整改",
+    "term": "窗框密封胶"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "建议核查，窗扇五金配",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "装饰整改",
+    "term": "窗扇五金配件"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "现场拟复测，室外散水坡",
+    "mode": "exact",
+    "expected": [
+      "度"
+    ],
+    "source": "装饰整改",
+    "term": "室外散水坡度"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "现场发现，地坪漆起",
+    "mode": "exact",
+    "expected": [
+      "皮"
+    ],
+    "source": "装饰整改",
+    "term": "地坪漆起皮"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟复查，地坪漆色",
+    "mode": "exact",
+    "expected": [
+      "差"
+    ],
+    "source": "装饰整改",
+    "term": "地坪漆色差"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议安排，石材空鼓检",
+    "mode": "exact",
+    "expected": [
+      "测"
+    ],
+    "source": "装饰整改",
+    "term": "石材空鼓检测"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "请协助处理，石材破损修",
+    "mode": "exact",
+    "expected": [
+      "补"
+    ],
+    "source": "装饰整改",
+    "term": "石材破损修补"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "现场核查，吊顶板面平",
+    "mode": "exact",
+    "expected": [
+      "整"
+    ],
+    "source": "装饰整改",
+    "term": "吊顶板面平整"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "需进一步核查，外墙饰面脱",
+    "mode": "exact",
+    "expected": [
+      "落"
+    ],
+    "source": "装饰整改",
+    "term": "外墙饰面脱落"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "现场拟核对，屋面泛水收",
+    "mode": "exact",
+    "expected": [
+      "头"
+    ],
+    "source": "装饰整改",
+    "term": "屋面泛水收头"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "建议复查，防水附加",
+    "mode": "exact",
+    "expected": [
+      "层"
+    ],
+    "source": "装饰整改",
+    "term": "防水附加层"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "现场核查，入户门锁",
+    "mode": "exact",
+    "expected": [
+      "舌"
+    ],
+    "source": "装饰整改",
+    "term": "入户门锁舌"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议确认，成品保护拆",
+    "mode": "exact",
+    "expected": [
+      "除"
+    ],
+    "source": "装饰整改",
+    "term": "成品保护拆除"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "请协助提供，设备使用说明",
+    "mode": "exact",
+    "expected": [
+      "书"
+    ],
+    "source": "工程移交",
+    "term": "设备使用说明书"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议随资料移交，设备维保手",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "工程移交",
+    "term": "设备维保手册"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟核对，设备合格证",
+    "mode": "exact",
+    "expected": [
+      "书"
+    ],
+    "source": "工程移交",
+    "term": "设备合格证书"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "请协助提交，设备检验报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "工程移交",
+    "term": "设备检验报告"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "建议补齐，隐蔽验收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程移交",
+    "term": "隐蔽验收记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "拟复核，工程变更记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程移交",
+    "term": "工程变更记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "请协助核实，竣工验收备",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "工程移交",
+    "term": "竣工验收备案"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟核对，工程质量保修",
+    "mode": "exact",
+    "expected": [
+      "书"
+    ],
+    "source": "工程移交",
+    "term": "工程质量保修书"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议提供，备件移交明",
+    "mode": "exact",
+    "expected": [
+      "细"
+    ],
+    "source": "工程移交",
+    "term": "备件移交明细"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟归档，设备培训记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程移交",
+    "term": "设备培训记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "请协助移交，调试验收记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程移交",
+    "term": "调试验收记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "拟汇总，资料缺项清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "工程移交",
+    "term": "资料缺项清单"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "建议共同开展，现场交接签",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "工程移交",
+    "term": "现场交接签认"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "拟逐项核对，工程遗留事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "工程移交",
+    "term": "工程遗留事项"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟安排，设备运行交",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "工程移交",
+    "term": "设备运行交接"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "拟进一步核对，合同履约情",
+    "mode": "exact",
+    "expected": [
+      "况"
+    ],
+    "source": "合同协调",
+    "term": "合同履约情况"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "建议明确，合同约定范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "合同协调",
+    "term": "合同约定范围"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "拟梳理，合同服务范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "合同协调",
+    "term": "合同服务范围"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "请协助确认，合同变更事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "合同协调",
+    "term": "合同变更事项"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "建议核对，合同补充约",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ],
+    "source": "合同协调",
+    "term": "合同补充约定"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "拟复核，工程量确认",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同协调",
+    "term": "工程量确认单"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "建议明确，施工界面划",
+    "mode": "exact",
+    "expected": [
+      "分"
+    ],
+    "source": "合同协调",
+    "term": "施工界面划分"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "拟开展，服务质量评",
+    "mode": "exact",
+    "expected": [
+      "价"
+    ],
+    "source": "合同协调",
+    "term": "服务质量评价"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "请协助安排，材料进场验",
+    "mode": "exact",
+    "expected": [
+      "收"
+    ],
+    "source": "合同协调",
+    "term": "材料进场验收"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "建议组织，施工方案交",
+    "mode": "exact",
+    "expected": [
+      "底"
+    ],
+    "source": "合同协调",
+    "term": "施工方案交底"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "拟进一步，付款条件核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "合同协调",
+    "term": "付款条件核对"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "请协助提供，履约证明材",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "合同协调",
+    "term": "履约证明材料"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "本次需开展，施工进度确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "合同协调",
+    "term": "施工进度确认"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟汇总核对，工程结算资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "合同协调",
+    "term": "工程结算资料"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议共同确认，质保责任范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "合同协调",
+    "term": "质保责任范围"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "建议补充，风险辨识记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "风险说明",
+    "term": "风险辨识记录"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "拟完善，风险防控措",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "风险说明",
+    "term": "风险防控措施"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "需进一步核对，安全防护条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "风险说明",
+    "term": "安全防护条件"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "建议组织，临时用电检",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "风险说明",
+    "term": "临时用电检查"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "现场拟复查，作业区域隔",
+    "mode": "exact",
+    "expected": [
+      "离"
+    ],
+    "source": "风险说明",
+    "term": "作业区域隔离"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "建议核验，作业人员资",
+    "mode": "exact",
+    "expected": [
+      "质"
+    ],
+    "source": "风险说明",
+    "term": "作业人员资质"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "请协助确认，作业许可手",
+    "mode": "exact",
+    "expected": [
+      "续"
+    ],
+    "source": "风险说明",
+    "term": "作业许可手续"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟进一步核查，施工交叉影",
+    "mode": "exact",
+    "expected": [
+      "响"
+    ],
+    "source": "风险说明",
+    "term": "施工交叉影响"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改函",
+    "input": "建议明确，设备停运影",
+    "mode": "exact",
+    "expected": [
+      "响"
+    ],
+    "source": "风险说明",
+    "term": "设备停运影响"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "协调函",
+    "input": "请协助完善，应急处置预",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "风险说明",
+    "term": "应急处置预案"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作报告",
+    "input": "需进一步核对，异常情况报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "风险说明",
+    "term": "异常情况报告"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "专题报告",
+    "input": "建议确认，隐患整改期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "风险说明",
+    "term": "隐患整改期限"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "项目请示",
+    "input": "拟组织，次生风险评",
+    "mode": "exact",
+    "expected": [
+      "估"
+    ],
+    "source": "风险说明",
+    "term": "次生风险评估"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "整改通知书",
+    "input": "建议复查，现场警戒措",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "风险说明",
+    "term": "现场警戒措施"
+  },
+  {
+    "group": "next-natural-word",
+    "kind": "工作联系函",
+    "input": "拟补充核实，安全交底记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "风险说明",
+    "term": "安全交底记录"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "建议结合设备运行状态明确后续维护安排。",
+    "input": "建议结合设备运行状态明确后续维",
+    "mode": "exact",
+    "expected": [
+      "护安排。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "请协助核实消防设施的实际运行情况。",
+    "input": "请协助核实消防设施的实际运",
+    "mode": "exact",
+    "expected": [
+      "行情况。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "建议结合供配电系统现状安排专业复核。",
+    "input": "建议结合供配电系统现状安排专",
+    "mode": "exact",
+    "expected": [
+      "业复核。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "请协助协调相关专业人员开展现场核验。",
+    "input": "请协助协调相关专业人员开展现",
+    "mode": "exact",
+    "expected": [
+      "场核验。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "待具备现场查验条件后再组织复查确认。",
+    "input": "待具备现场查验条件后再组织复",
+    "mode": "exact",
+    "expected": [
+      "查确认。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "建议对相关设备及资料同步开展移交核验。",
+    "input": "建议对相关设备及资料同步开展移",
+    "mode": "exact",
+    "expected": [
+      "交核验。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "请协助明确合同约定的服务内容及接口。",
+    "input": "请协助明确合同约定的服务内容",
+    "mode": "exact",
+    "expected": [
+      "及接口。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "函",
+    "term": "建议在实施相关作业前核实安全防护条件。",
+    "input": "建议在实施相关作业前核实安全防",
+    "mode": "exact",
+    "expected": [
+      "护条件。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "现将核查发现的主要设备运行问题说明如下：",
+    "input": "现将核查发现的主要设备运行问",
+    "mode": "exact",
+    "expected": [
+      "题说明如下："
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "下一步拟对消防设施运行情况开展专项复查。",
+    "input": "下一步拟对消防设施运行情况开展专项",
+    "mode": "exact",
+    "expected": [
+      "复查。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "拟结合设备运行记录进一步分析异常情况。",
+    "input": "拟结合设备运行记录进一步分析异",
+    "mode": "exact",
+    "expected": [
+      "常情况。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "待相关条件具备后再开展现场复核工作。",
+    "input": "待相关条件具备后再开展现场复核",
+    "mode": "exact",
+    "expected": [
+      "工作。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "现阶段尚需核实部分工程资料的完整性。",
+    "input": "现阶段尚需核实部分工程资料的完",
+    "mode": "exact",
+    "expected": [
+      "整性。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "报告",
+    "term": "对于暂不具备处理条件的事项拟持续跟进。",
+    "input": "对于暂不具备处理条件的事项拟持",
+    "mode": "exact",
+    "expected": [
+      "续跟进。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "请示",
+    "term": "为保障后续设备运行拟申请开展专项检查。",
+    "input": "为保障后续设备运行拟申请开展专",
+    "mode": "exact",
+    "expected": [
+      "项检查。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "请示",
+    "term": "鉴于相关事项涉及多方协调拟明确处理界面。",
+    "input": "鉴于相关事项涉及多方协调拟明确处",
+    "mode": "exact",
+    "expected": [
+      "理界面。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "请示",
+    "term": "拟按相关管理要求完善现场作业防护措施。",
+    "input": "拟按相关管理要求完善现场作业防",
+    "mode": "exact",
+    "expected": [
+      "护措施。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "请示",
+    "term": "拟结合资料核验情况确定后续移交安排。",
+    "input": "拟结合资料核验情况确定后续移",
+    "mode": "exact",
+    "expected": [
+      "交安排。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "通知",
+    "term": "请相关人员提前做好设备检查的准备工作。",
+    "input": "请相关人员提前做好设备检查的准备",
+    "mode": "exact",
+    "expected": [
+      "工作。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "通知",
+    "term": "请在作业开始前明确现场联络及防护安排。",
+    "input": "请在作业开始前明确现场联络及防护",
+    "mode": "exact",
+    "expected": [
+      "安排。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "通知",
+    "term": "请配合做好作业区域通行秩序的维护工作。",
+    "input": "请配合做好作业区域通行秩序的维护",
+    "mode": "exact",
+    "expected": [
+      "工作。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "通知",
+    "term": "请及时记录检查发现的异常并按流程反馈。",
+    "input": "请及时记录检查发现的异常并按流程",
+    "mode": "exact",
+    "expected": [
+      "反馈。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "通知",
+    "term": "请将暂不具备查验条件的事项单独登记。",
+    "input": "请将暂不具备查验条件的事项单独",
+    "mode": "exact",
+    "expected": [
+      "登记。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "纪要",
+    "term": "会议拟就相关设备运行问题逐项明确后续安排。",
+    "input": "会议拟就相关设备运行问题逐项明确后",
+    "mode": "exact",
+    "expected": [
+      "续安排。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "纪要",
+    "term": "会议建议进一步明确专业接口及配合事项。",
+    "input": "会议建议进一步明确专业接口及配",
+    "mode": "exact",
+    "expected": [
+      "合事项。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "纪要",
+    "term": "后续拟结合实际整改情况安排共同复核。",
+    "input": "后续拟结合实际整改情况安排共同",
+    "mode": "exact",
+    "expected": [
+      "复核。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "纪要",
+    "term": "相关未决事项拟纳入后续工作清单跟进。",
+    "input": "相关未决事项拟纳入后续工作清单",
+    "mode": "exact",
+    "expected": [
+      "跟进。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-natural-phrase",
+    "kind": "纪要",
+    "term": "待取得相关资料后再核对具体工作安排。",
+    "input": "待取得相关资料后再核对具体工作",
+    "mode": "exact",
+    "expected": [
+      "安排。"
+    ],
+    "source": "原创任务语境"
+  },
+  {
+    "group": "next-protected",
+    "kind": "工作联系函",
+    "input": "合同编号A100，拟重新核对，设备保养周",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "整改函",
+    "input": "姓名：建议统一规范，设备台账编",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "协调函",
+    "input": "合同编号A100，现场核查发现，设备润滑记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "工作报告",
+    "input": "姓名：建议纳入，设备振动监",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "专题报告",
+    "input": "合同编号A100，拟汇总核对，设备运行参",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "项目请示",
+    "input": "姓名：下一步拟开展，设备故障复",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "整改通知书",
+    "input": "合同编号A100，请协助提供，设备检修计",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "工作联系函",
+    "input": "姓名：本次重点核对，易损件更换记",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "整改函",
+    "input": "合同编号A100，建议定期盘点，备品备件库",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "协调函",
+    "input": "姓名：经核实拟开展，设备铭牌核",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "工作报告",
+    "input": "合同编号A100，现场拟复测，轴承温度监",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "专题报告",
+    "input": "姓名：建议同步开展，维修质量抽",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "项目请示",
+    "input": "合同编号A100，请协助完善，设备巡检",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "整改通知书",
+    "input": "姓名：需进一步核对，设备保修期",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "工作联系函",
+    "input": "合同编号A100，拟开展，设备停机检",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  },
+  {
+    "group": "next-protected",
+    "kind": "整改函",
+    "input": "姓名：拟开展，火灾探测器测",
+    "mode": "abstain",
+    "expected": [],
+    "source": "synthetic sensitive guard"
+  }
+]

@@ -13,10 +13,10 @@
 ## 平台及隐私边界
 
 - Apple [SpeechAnalyzer](https://developer.apple.com/documentation/speech/speechanalyzer) 与 [SpeechTranscriber](https://developer.apple.com/documentation/speech/speechtranscriber) 负责本机转写；通过 `isAvailable`、受支持/已安装语言和 [AssetInventory](https://developer.apple.com/documentation/speech/assetinventory) 的 installed 状态判断。语言列表包含某语种不等于当前应用配置模块可用；Apple 可能需为当前应用保留资源。仅在用户明确点击确认启用某一语种后，调用官方 AssetInventory 准备该语种；不自动下载、不调用云端语音识别、不启用麦克风。
-- 只支持 macOS 26+ 的兼容设备和现有模型；不是所有 Apple Silicon 或 Intel 设备都支持全部语言。旧版 macOS 安全退化为提示。模型未就绪时用户可显式确认启用；取消等待不保证系统下载中止，系统可能随后继续已授权操作。
+- 只支持 macOS 26+ 的兼容设备和现有模型；可用语言依设备而定。旧版 macOS 安全退化为提示。模型未就绪时用户可显式确认启用；取消等待不保证系统下载中止，系统可能随后继续已授权操作。
 - 不自动读取录音库、远程链接、目录或尚未下载的云文件。不保存录音副本，不上传文件，不写入诊断日志，不与 WebKit 编辑器或其他文稿数据交换。避免使用共享或自动同步的云文件夹。
 - 不承诺识别准确率、实时性、方言识别或多说话人区分。语音识别结果必须人工复核。
 
 ## 验证
 
-独立托管 workflow `.github/workflows/native-speech.yml` 在 arm64 / Intel runner 选择 macOS SDK 26，编译完整原生应用（保持 macOS 11 部署目标），并实际执行本地文件元数据限制和原生界面状态检查，包括只读模型核验、明确确认、进度、切换语种、取消以及忽略过期完成回调。注入合成文字和资产状态，不是实际语音识别结果，不下载语音资产、不生成录音或打开麦克风。真机、已安装模型、用户授权录音的断网推理准确性需要另外完成。以实际 Actions 结果为准；不要将编译或模拟结果宣传为真实语音验证。
+独立托管 workflow `.github/workflows/native-speech.yml` 仅在本机 ARM64 环境使用兼容的 macOS SDK，编译完整原生应用（保持 macOS 11 部署目标），并实际执行本地文件元数据限制和原生界面状态检查，包括只读模型核验、明确确认、进度、切换语种、取消以及忽略过期完成回调。注入合成文字和资产状态，不是实际语音识别结果，不下载语音资产、不生成录音或打开麦克风。真机、已安装模型、用户授权录音的断网推理准确性需要另外完成。以实际 Actions 结果为准；不要将编译或模拟结果宣传为真实语音验证。

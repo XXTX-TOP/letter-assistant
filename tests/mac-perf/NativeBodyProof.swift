@@ -1,0 +1,353 @@
+#if LETTER_BODY_PROOF && LETTER_TEST_FIXTURES && PREVIEW_TEXTKIT
+import AppKit
+import WebKit
+
+/// Strictly synthetic UI driver. No pasteboard, HID, accessibility or system events.
+@MainActor final class NativeBodyProof: NSObject, WKScriptMessageHandlerWithReply {
+    let menu = NSMenu(title: "编辑")
+    private let review = NativeReviewProof()
+    let bridge: NativeBodyBridge
+    private let edit = NSMenu(title: "编辑")
+    init(_ bridge: NativeBodyBridge) {
+        self.bridge = bridge
+        super.init()
+        #if !LETTER_BODY_PROFILE
+        // Match main.swift. Neither menu command gets a hard-coded target.
+        let main = NSMenu(), first = NSMenuItem(), entry = NSMenuItem()
+        main.addItem(first)
+        first.submenu = NSMenu(title: "Probe")
+        main.addItem(entry)
+        entry.submenu = edit
+        edit.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        NSApp.mainMenu = main
+        #endif
+    }
+
+    // Local AppKit events only. Never post to the system or call the
+    // history object as a fallback when the responder chain is broken.
+    private func replay(_ input: NativeBodyInput, redo: Bool, keyboard: Bool) -> Bool {
+        let index = redo ? 1 : 0
+        guard let panel = input.window, panel.isKeyWindow, panel.firstResponder === input,
+              let item = edit.item(at: index), let action = item.action, item.target == nil,
+              NSApp.target(forAction: action, to: nil, from: item) as? NativeBodyInput === input,
+              input.validateMenuItem(item) else { return false }
+        if keyboard {
+            let key = redo ? "Z" : "z"
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                guard panel.isKeyWindow, panel.firstResponder === input,
+                      let event = NSEvent.keyEvent(with: type, location: .zero,
+                          modifierFlags: redo ? [.command, .shift] : .command,
+                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                          context: nil, characters: key, charactersIgnoringModifiers: key,
+                          isARepeat: false, keyCode: 6) else { return false }
+                NSApp.sendEvent(event)
+            }
+        } else {
+            edit.update()
+            guard item.isEnabled else { return false }
+            edit.performActionForItem(at: index)
+        }
+        return panel.isKeyWindow && panel.firstResponder === input
+    }
+
+    private func snapshot(_ view: NSView, _ name: String) -> Bool {
+        view.layoutSubtreeIfNeeded()
+        view.displayIfNeeded()
+        guard let rep = view.bitmapImageRepForCachingDisplay(in: view.bounds) else { return false }
+        view.cacheDisplay(in: view.bounds, to: rep)
+        guard let png = rep.representation(using: .png, properties: [:]), png.count > 1400 else { return false }
+        let dest = URL(fileURLWithPath: CommandLine.arguments[3]).deletingLastPathComponent()
+        do { try png.write(to: dest.appendingPathComponent(name + ".png"), options: .atomic); return true }
+        catch { return false }
+    }
+
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage,
+                               replyHandler: @escaping @MainActor @Sendable (Any?, String?) -> Void) {
+        guard message.frameInfo.isMainFrame, let web = message.webView, let parent = web.window, parent.isVisible,
+              let operation = message.body as? String else { replyHandler(nil, "test source"); return }
+        if operation.hasPrefix("review-") {
+            if operation == "review-snapshot", let root = parent.attachedSheet?.contentView {
+                replyHandler(snapshot(root,"review-center"),nil)
+            } else {
+                replyHandler(review.exercise(operation, web:web, owner:parent),nil)
+            }
+            return
+        }
+        if operation == "menu" || operation == "menu-side" {
+            guard menu.items.count == 2, let entry = menu.items.first, let split = menu.items.last,
+                  entry.title == "原生编辑正文（试用）…", entry.target === bridge,
+                  entry.keyEquivalent == "e", entry.keyEquivalentModifierMask == [.command, .option],
+                  split.title == "分栏编辑正文…", split.target === bridge,
+                  split.keyEquivalent == "e", split.keyEquivalentModifierMask == [.command, .option, .shift],
+                  bridge.validateMenuItem(entry), bridge.validateMenuItem(split) else { replyHandler(false, nil); return }
+            menu.performActionForItem(at: operation == "menu" ? 0 : 1)
+            replyHandler(true, nil)
+            return
+        }
+        if operation == "side-size" {
+            guard !bridge.presented else { replyHandler(false, nil); return }
+            parent.setContentSize(NSSize(width: 840, height: 630))
+            replyHandler(true, nil)
+            return
+        }
+        if operation == "closed" {
+            replyHandler(!bridge.presented && parent.attachedSheet == nil, nil)
+            return
+        }
+        if operation == "hint-ready", !bridge.presented { replyHandler(false, nil); return }
+        guard let input = bridge.fixtureView, let panel = bridge.fixtureSheet, panel.sheetParent === parent,
+              let find = bridge.fixtureFinder,
+              let history = input.undoManager, input.textLayoutManager != nil else {
+            replyHandler(nil, "missing TextKit sheet")
+            return
+        }
+        let current = NSRange(location: NSNotFound, length: 0)
+        let selected = NSRange(location: 3, length: 2)
+        let original = "甲𠮷旧稿乙"
+        let committed = "甲𠮷新乙"
+        func mark() {
+            input.setMarkedText("xin", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+        }
+        func insert(_ text: String) {
+            input.breakUndoCoalescing()
+            input.insertText(text, replacementRange: current)
+            input.breakUndoCoalescing()
+        }
+        // Measure the real controls, not a fixed raster crop. Status length
+        // must not move the primary button, even at the minimum sheet width.
+        func trailing(_ button: NSButton) -> Bool {
+            guard let content = panel.contentView else { return false }
+            content.layoutSubtreeIfNeeded()
+            let rect = button.convert(button.bounds, to: content)
+            let gap = content.bounds.maxX - rect.maxX
+            return button.window === panel && !button.isHiddenOrHasHiddenAncestor &&
+                (8...25).contains(gap) && rect.width > 30 && rect.width < 130 && content.bounds.contains(rect)
+        }
+        let ok: Bool
+        switch operation {
+        #if LETTER_BODY_PROFILE
+        case "focused":
+            replyHandler(panel.isVisible && panel.firstResponder === input && input.canLeave, nil)
+            return
+        case "compose-bench":
+            input.setMarkedText("jia", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+            ok = input.hasMarkedText() && !input.canLeave
+        case "plain-bench", "commit-bench":
+            let confirm = operation == "commit-bench"
+            guard input.hasMarkedText() == confirm else { replyHandler(nil, "wrong marked state"); return }
+            let start = ProcessInfo.processInfo.systemUptime
+            input.insertText(confirm ? "家" : "甲", replacementRange: current)
+            let duration = (ProcessInfo.processInfo.systemUptime - start) * 1000
+            replyHandler(["ms": duration, "exact": input.failure == nil && !input.hasMarkedText()], nil)
+            return
+        #endif
+        case "side-frame":
+            let viewport = parent.convertToScreen(web.convert(web.bounds, to: nil))
+            let left = panel.frame.minX - viewport.minX
+            let right = panel.frame.maxX - viewport.minX
+            replyHandler(["left": left, "right": right, "width": viewport.width,
+                          "height": panel.frame.height, "bottom": panel.frame.minY - viewport.minY,
+                          "input": panel.firstResponder === input,
+                          "controls": trailing(find.show) && trailing(bridge.fixtureDoneButton)], nil)
+            return
+        case "hint-ready":
+            let parser = NativeBodyBridge.receipt
+            let damaged: [Any] = [true, "malformed offer"]
+            replyHandler(panel.isKeyWindow && panel.firstResponder === input && input.canLeave &&
+                         parser(true, true).ok && parser(true, false).ok &&
+                         parser(damaged, true).ok && parser(damaged, true).hint == nil &&
+                         !parser(damaged, false).ok && !parser([false, [:]], true).ok &&
+                         !parser([1, [:]], true).ok && !parser(1, true).ok &&
+                         input.string.hasSuffix("请先调取") && !history.canUndo, nil)
+            return
+        case "hint-late":
+            insert("消")
+            input.setMarkedText("fang", selectedRange: NSRange(location: 4, length: 0), replacementRange: current)
+            ok = input.hasMarkedText() && input.hintToken == nil && input.fixtureHint == nil
+        case "hint-cancel-late":
+            guard input.hasMarkedText(), bridge.fixtureRevision == 1 else { replyHandler(false, nil); return }
+            // A stale enabled item must not consume an undo group during composition.
+            let before = input.string, marked = input.markedRange()
+            guard history.canUndo, let undo = edit.items.first, let action = undo.action,
+                  !input.validateMenuItem(undo), NSApp.sendAction(action, to: input, from: undo)
+            else { replyHandler(false, nil); return }
+            guard input.hasMarkedText(), input.string == before, input.markedRange() == marked,
+                  history.canUndo, !history.canRedo else { replyHandler(false, nil); return }
+            input.cancelOperation(nil)
+            ok = input.canLeave && input.string.hasSuffix("请先调取消") && input.fixtureHint == nil && input.hintToken == nil
+        case "hint-start":
+            guard history.canUndo else { replyHandler(false, nil); return }
+            history.undo()
+            ok = input.string.hasSuffix("请先调取") && input.hintToken == nil
+        case "hint-commit":
+            input.setMarkedText("xiao", selectedRange: NSRange(location: 4, length: 0), replacementRange: current)
+            guard input.hasMarkedText(), input.fixtureHint == nil else { replyHandler(false, nil); return }
+            input.insertText("消", replacementRange: current)
+            ok = !input.hasMarkedText() && input.string.hasSuffix("请先调取消")
+        case "hint-visible":
+            replyHandler(input.fixtureHint ?? "", nil)
+            return
+        case "hint-sheet-picture", "hint-split-picture":
+            let split = operation == "hint-split-picture"
+            guard let content = panel.contentView, split == bridge.fixtureSplit,
+                  input.fixtureHint == "运行记录", input.string.hasSuffix("请先调取消防水泵")
+            else { replyHandler(false, nil); return }
+            ok = snapshot(content, split ? "suggestion-split" : "suggestion-sheet")
+        case "hint-escape":
+            guard input.fixtureHint == "防水泵运行记录" else { replyHandler(false, nil); return }
+            input.cancelOperation(nil)
+            ok = input.fixtureHint == nil && input.string.hasSuffix("请先调取消") && bridge.fixtureRevision == 3
+        case "hint-next":
+            input.insertText("防", replacementRange: current)
+            ok = input.string.hasSuffix("请先调取消防")
+        case "hint-scroll":
+            guard input.fixtureHint == "水泵运行记录", let scroll = input.enclosingScrollView,
+                  input.visibleRect.minY > 0 else { replyHandler(false, nil); return }
+            let oldY = input.visibleRect.minY
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let cleared = input.visibleRect.minY < oldY && input.hintToken == nil && input.fixtureHint == nil
+            input.scrollRangeToVisible(input.selectedRange())
+            ok = cleared && input.fixtureHint == nil && input.string.hasSuffix("请先调取消防")
+        case "hint-final":
+            // Intentionally no breakUndoCoalescing helper here. Acceptance
+            // must separate itself from the preceding confirmed text.
+            input.insertText("水泵", replacementRange: current)
+            ok = input.string.hasSuffix("请先调取消防水泵")
+        case "hint-tab":
+            guard input.fixtureHint == "运行记录" else { replyHandler(false, nil); return }
+            input.insertTab(nil)
+            ok = input.string.hasSuffix("请先调取消防水泵运行记录") && input.fixtureHint == nil
+        case "hint-undo", "hint-menu-undo":
+            ok = history.canUndo && replay(input, redo: false, keyboard: operation == "hint-undo") &&
+                 history.canRedo && input.string.hasSuffix("请先调取消防水泵") &&
+                 input.hintToken == nil && input.fixtureHint == nil
+        case "hint-inactive":
+            // A queued action from a previously active text view must be
+            // revalidated even if the view is still mounted with a redo group.
+            let before = input.string
+            find.show.performClick(nil)
+            guard let field = find.query.currentEditor() as? NSTextView,
+                  panel.firstResponder === field, history.canRedo,
+                  let redo = edit.items.last, let action = redo.action,
+                  NSApp.target(forAction: action, to: nil, from: redo) as? NativeBodyInput !== input,
+                  !input.validateMenuItem(redo), NSApp.sendAction(action, to: input, from: redo),
+                  input.string == before, history.canRedo, input.canLeave
+            else { replyHandler(false, nil); return }
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            ok = find.query.isHidden && panel.firstResponder === input && history.canRedo
+        case "hint-redo":
+            ok = history.canRedo && replay(input, redo: true, keyboard: true) &&
+                 history.canUndo && !history.canRedo && input.string.hasSuffix("请先调取消防水泵运行记录") &&
+                 input.hintToken == nil && input.fixtureHint == nil
+        case "ready":
+            ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
+                 input.selectedRange() == selected && input.canLeave && !history.canUndo &&
+                 find.query.isHidden && find.query.stringValue.isEmpty && trailing(find.show) && trailing(bridge.fixtureDoneButton)
+        case "narrow":
+            panel.setContentSize(NSSize(width: panel.contentMinSize.width, height: 325))
+            ok = trailing(find.show) && trailing(bridge.fixtureDoneButton) &&
+                input.selectedRange() == selected && history.canUndo == false
+        case "find-marked":
+            let marked = input.markedRange()
+            find.show.performClick(nil)
+            ok = input.hasMarkedText() && marked == input.markedRange() && panel.firstResponder === input &&
+                 find.query.isHidden && bridge.fixtureRevision == 0
+        case "find":
+            let initial = bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: panel.contentView)
+            guard find.show.keyEquivalent == "f", find.show.keyEquivalentModifierMask == .command,
+                  find.previous.keyEquivalent == "g", find.previous.keyEquivalentModifierMask == [.command, .shift],
+                  find.next.keyEquivalent == "g", find.next.keyEquivalentModifierMask == .command else {
+                replyHandler(nil, "find keys"); return
+            }
+            find.show.performClick(nil)
+            guard let field = find.query.currentEditor() as? NSTextView, panel.firstResponder === field,
+                  find.query.stringValue.isEmpty, find.query.bounds.width > 40, !find.query.isHidden else {
+                replyHandler(nil, "find focus"); return
+            }
+            field.setMarkedText("jiu", selectedRange: NSRange(location: 3, length: 0), replacementRange: current)
+            guard find.composing else { replyHandler(nil, "query composition"); return }
+            find.next.performClick(nil)
+            bridge.fixtureDone()
+            guard bridge.presented, find.composing, input.selectedRange() == selected, input.isEditable else {
+                replyHandler(nil, "query preedit escaped"); return
+            }
+            field.insertText("𠮷", replacementRange: current)
+            find.previous.performClick(nil)
+            let found = NSRange(location: 1, length: 2)
+            guard input.selectedRange() == found, let content = panel.contentView,
+                  trailing(find.done), trailing(bridge.fixtureDoneButton),
+                  initial == bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: content),
+                  snapshot(content, content.bounds.width < 390 ? "finding-narrow" : "finding") else {
+                replyHandler(nil, "previous scalar or shifted controls"); return
+            }
+            func setQuery(_ text: String) {
+                field.insertText(text, replacementRange: NSRange(location: 0, length: field.string.utf16.count))
+            }
+            setQuery("无此词")
+            find.next.performClick(nil)
+            guard input.selectedRange() == found else { replyHandler(nil, "missing changed caret"); return }
+            setQuery("旧稿")
+            field.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+            guard input.selectedRange() == selected else { replyHandler(nil, "return to match"); return }
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            ok = trailing(find.show) && trailing(bridge.fixtureDoneButton) &&
+                 initial == bridge.fixtureDoneButton.convert(bridge.fixtureDoneButton.bounds, to: content) &&
+                 input.canLeave && panel.firstResponder === input && find.query.isHidden && input.string == original &&
+                 input.selectedRange() == selected && !history.canUndo && bridge.fixtureRevision == 0
+        case "mark":
+            mark()
+            ok = input.hasMarkedText() && input.markedRange() == NSRange(location: 3, length: 3) &&
+                 !input.canLeave && bridge.fixtureRevision == 0
+        case "cancel":
+            input.cancelOperation(nil)
+            ok = input.canLeave && input.string == original && input.selectedRange() == selected &&
+                 !history.canUndo && bridge.fixtureRevision == 0
+        case "commit":
+            guard input.hasMarkedText() else { replyHandler(false, nil); return }
+            insert("新")
+            ok = input.string == committed && input.selectedRange() == NSRange(location: 4, length: 0)
+        case "snap":
+            guard let content = panel.contentView, input.string == committed, input.canLeave else {
+                replyHandler(false, nil); return
+            }
+            ok = trailing(bridge.fixtureDoneButton) && snapshot(content, "committed")
+        case "undo":
+            guard history.canUndo else { replyHandler(false, nil); return }
+            history.undo()
+            ok = input.string == original
+        case "redo":
+            ok = history.canRedo && replay(input, redo: true, keyboard: false) && input.string == committed
+        case "double":
+            insert("一")
+            insert("二")
+            ok = input.string == "甲𠮷新一二乙" && !input.canLeave
+        case "done":
+            bridge.fixtureDone()
+            ok = true
+        case "stale":
+            insert("错")
+            ok = !input.canLeave
+        case "blocked":
+            ok = bridge.fixtureBlocked && !input.isEditable && input.string.contains("错")
+        case "navigation":
+            let old = input.string
+            bridge.pageLost()
+            ok = !input.isEditable && !find.show.isEnabled && !find.query.isEnabled &&
+                 bridge.fixtureBlocked && input.string == old && bridge.presented
+        case "discard":
+            bridge.fixtureRelease()
+            ok = true
+        case "sync":
+            replyHandler(["settled": input.canLeave, "n": bridge.fixtureRevision,
+                          "blocked": bridge.fixtureBlocked], nil)
+            return
+        default: replyHandler(nil, "unsupported fixture"); return
+        }
+        if !ok { print("NativeBodyProof", operation, input.bindState, "seq", bridge.fixtureRevision,
+                       "focused", panel.firstResponder === input, "undo", history.canUndo, "visible", panel.isVisible) }
+        replyHandler(ok, nil)
+    }
+}
+#endif
