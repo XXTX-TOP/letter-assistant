@@ -5,6 +5,7 @@ on:
       - 'local_ai/**'
       - 'packaging/NativeAI.swift'
       - 'packaging/NativeModelManager.swift'
+      - 'tests/ModelRuntimeConsentTest.swift'
       - 'tests/NativeAITest.swift'
       - 'tests/kimi_tokenizer_reference.py'
       - '.github/workflows/kimi-local-adapter.yml'
@@ -57,10 +58,13 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
-      - name: Native model card and review protocol (synthetic only)
+      - name: Runtime consent, cancellation and native model card (synthetic only)
         env:
           ARCH: arm64
         run: |
+          swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos26.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$RUNNER_TEMP/runtime-consent"
+          test "$(lipo -archs "$RUNNER_TEMP/runtime-consent")" = "$ARCH"
+          "$RUNNER_TEMP/runtime-consent"
           swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$ARCH-apple-macos26.0" -framework Cocoa -framework WebKit packaging/NativeAI.swift packaging/NativeModelManager.swift tests/NativeAITest.swift -o "$RUNNER_TEMP/kimi-card-proof"
           test "$(lipo -archs "$RUNNER_TEMP/kimi-card-proof")" = "$ARCH"
           "$RUNNER_TEMP/kimi-card-proof"
