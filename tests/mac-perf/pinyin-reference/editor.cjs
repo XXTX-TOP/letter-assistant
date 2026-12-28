@@ -21,10 +21,11 @@ function sample(left,id='body'){
   p.edit(left);
   const seq=p.events.length;
   const idle=p.c.letterCompletion.localDelay;
-  assert(Number.isSafeInteger(idle)&&idle>0);
+  assert(Number.isSafeInteger(idle)&&idle>=0);
   atMs??=idle;assert.equal(idle,atMs);
-  p.advance(idle-1);assert.equal(p.hints().length,0);
-  p.advance(1);
+  if(idle)p.advance(idle-1);
+  assert.equal(p.hints().length,0);
+  p.advance(idle?1:0);
   const hint=p.hints().at(-1);
   p.advance(600);
   assert.equal(p.el.value,left);

@@ -147,14 +147,14 @@ test('context route observes the same written amount veto as the word policy',as
 });
 
 // Simulate a role transition on the same DOM element, including between
-// the deterministic and semantic timers. No explicit blur or change event.
+// the committed edit and the next task. No explicit blur or change event.
 test('numeric transition before nativeOptions is not a dictionary invitation',async()=>{
  const f=fixture('会议通知');f.open();f.edit('施工单');f.body.inputMode='numeric';
  assert.equal(f.bridge.contextFor(f.body),null);await f.advance(80);
  assert.deepEqual(f.offers(),[]);
 });
 test('numeric transition while nativeFallback is armed must stop the request',async()=>{
- const f=fixture();f.semantic.setReady(true);f.open();f.edit(prose);await f.advance(80);
+ const f=fixture();f.semantic.setReady(true);f.open();f.edit(prose);
  assert.equal(f.pending.length,0);
  f.body.inputMode='decimal';assert.equal(f.bridge.contextFor(f.body),null);await f.advance(521);
  assert.deepEqual(f.payloads(),[]);

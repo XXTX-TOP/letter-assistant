@@ -54,13 +54,13 @@ function page({local=false,id='body',enabled=true,foreign=false,kind,limit=50000
  async function reply(value=answer){assert.ok(replies.length);replies.shift()(value);await new Promise(done=>setImmediate(done))}
  return {...t,c,el,edit,advance,requests,reply,hints,foreignCalls:()=>foreignCalls};
 }
-test('opt-in body only, bounded left context, minimum idle, display only',async()=>{
+test('opt-in body only, bounded left context, next event turn, display only',async()=>{
  for(const id of ['body','docBody']){
   const right='\n右文不发送',p=page({id,initial:right});
   const value='前段核对。\n'+text;
   p.element(id==='body'?'subject':'docTitle','标题不发送',{isConnected:true,form:p.el.form});
-  p.edit(value+right,{start:value.length});p.advance(599);assert.equal(p.requests.length,0);
-  p.advance(1);assert.equal(p.requests.length,1);
+  p.edit(value+right,{start:value.length});assert.equal(p.requests.length,0);
+  p.advance(0);assert.equal(p.requests.length,1);
   const req=p.requests[0];
   assert.match(req.id,/^[0-9a-f]{32}$/);
   assert.deepEqual(req,{action:'suggest',id:req.id,kind:id==='body'?'工作联系函':'对外通知',prefix:text,recent:'前段核对。'});
@@ -106,9 +106,9 @@ test('pending and in-flight requests close on cancellation; late replies stay in
   p=>p.c.letterFormFields.release(p.messages[0].session),p=>p.edit(text,{action:'done'}),
   p=>p.edit(text,{start:1}),p=>p.edit(text,{action:'cancel'})
  ]){
-  for(const wait of [30,599,600]){
-   const p=page();p.edit();p.advance(wait);stop(p);p.advance(601);
-   if(wait===600){
+  for(const wait of [null,0,30,599,600]){
+   const p=page();p.edit();if(wait!==null)p.advance(wait);stop(p);p.advance(601);
+   if(wait!==null){
     assert.equal(p.requests[0].action,'suggest');
     assert.deepEqual(p.requests[1],{action:'cancel',id:p.requests[0].id});
     await p.reply();
@@ -125,13 +125,13 @@ test('revalidate context both before request and after reply',async()=>{
   p=>p.el.marked=true,p=>p.el.selectionStart=1,p=>p.el.value+='甲',p=>p.c.styles=true,
   p=>p.c.conflict=true,p=>p.c.hit=null,p=>p.c.modal=true,p=>p.c.previewSync.imePending=true
  ])for(const after of [false,true]){
-  const p=page();p.edit();p.advance(after?600:599);change(p);
+  const p=page();p.edit();if(after)p.advance(0);change(p);
   if(after)await p.reply();else{p.advance(1);assert.equal(p.requests.length,0)}
   assert.equal(p.hints().length,0);
  }
 });
 test('new edit invalidates old result, no over-limit or malformed suffix',async()=>{
- const p=page();p.edit();p.advance(600);p.edit(text+'。');p.advance(600);
+ const p=page();p.edit();p.advance(0);p.edit(text+'。');p.advance(0);await new Promise(done=>setImmediate(done));
  assert.deepEqual(p.requests.map(x=>x.action),['suggest','cancel','suggest']);
  await p.reply('旧结果');assert.equal(p.hints().length,0);
  await p.reply();assert.equal(p.hints().at(-1).seq,2);

@@ -27,7 +27,7 @@ function nativeEdit(focused=true){
  t.ctx.projectUI=w.ctx.projectUI;
  // Bind the form's element to the letter seen by the real chooser.
  const lookup=w.ctx.$;
- t.ctx.letterCompletion={nativeOptions:()=>null,nativeContinuation:options,localDelay:75};
+ t.ctx.letterCompletion={nativeOptions:()=>null,nativeContinuation:options,localDelay:0};
  const el=t.element('body','',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:0,selectionEnd:0});
  w.ctx.$=id=>id==='body'?el:lookup(id);
  // The fixture dispatches click without the browser's preceding focus.
@@ -178,7 +178,7 @@ test('preview toggle and vetoed template switch leave the same draft untouched',
  assert.equal(x.el.value,body);assert.deepEqual(x.writes,[]);
 });
 test('a new committed input supersedes even an uncancellable old provider',async()=>{
- const x=edit(true);x.step();x.step();const pending=x.step();
+ const x=edit(true);const pending=x.step();
  await roundTrip(x.w);
  const text=body+'新', fresh='请复核新项。';
  x.c.letterContextCompletion.suggest=()=>({suffix:fresh,alternatives:[fresh]});
@@ -211,7 +211,7 @@ test('template round trip after display cannot consume Tab for a stale suggestio
  x.tab();assert.deepEqual(x.writes,[]);
 });
 test('late asynchronous reply after template round trip must not reappear',async()=>{
- const x=edit(true);x.step();x.step();const pending=x.step();
+ const x=edit(true);const pending=x.step();
  await roundTrip(x.w);x.reply();await pending;
  assert.equal(x.el.value,body);assert.equal(x.visible(),false);
 });

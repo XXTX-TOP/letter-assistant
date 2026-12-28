@@ -186,10 +186,20 @@ const assert=require('node:assert/strict');
    window.completionCalls=[];window.completionEnabled=true;
    letterCompletion.registerProvider({enabled:()=>completionEnabled,suggest:(ctx,signal)=>
      new Promise(resolve=>completionCalls.push({ctx,signal,resolve}))});
+   // This listener runs after the editor handled the same committed input.
+   // Inspect the next timer turn, independent of wall time on the runner.
+   window.firstCommitTurn=null;
+   function onInput(event){
+    if(event.target!==$('docBody')||event.target.value!=='这是虚构的其他表达')return;
+    window.removeEventListener('input',onInput);
+    setTimeout(()=>{window.firstCommitTurn=completionCalls.length},0);
+   }
+   window.addEventListener('input',onInput);
   });
   await type(body,'这是虚构的其他表达');
-  await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>completionCalls.length),0);
-  await page.waitForFunction(()=>completionCalls.length===1);
+  await page.waitForFunction(()=>firstCommitTurn!==null);
+  assert.equal(await page.evaluate(()=>firstCommitTurn),1);
+  assert.equal(await page.evaluate(()=>completionCalls.length),1);
   assert.deepEqual(Object.keys(await page.evaluate(()=>completionCalls[0].ctx)).sort(),['kind','prefix']);
   await page.keyboard.insertText('继续');assert(await page.evaluate(()=>completionCalls[0].signal.aborted));
   await page.evaluate(()=>completionCalls[0].resolve('旧建议。'));

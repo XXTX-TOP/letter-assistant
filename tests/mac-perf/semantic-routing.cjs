@@ -48,13 +48,18 @@ test('only explicit readiness may rebind a new host; no replies from the displac
   received.push({...m});return new Promise(()=>{});
  }}};
  install();p.c.letterSemanticCompletion.setReady(true);
- p.edit(line);p.advance(600);assert.equal(received.length,1);
+ p.edit(line);p.advance(0);assert.equal(received.length,1);
  install();p.c.letterSemanticCompletion.setReady(true);
  assert.deepEqual(received.map(m=>m.action),['suggest','cancel']);
- p.edit('请安排现场查看。');p.advance(600);
+ assert.equal(received[1].id,received[0].id);
+ p.edit('请安排现场查看。');p.advance(0);
+ // Let the cancelled provider settle and hand off the slot, without moving the virtual clock.
+ await new Promise(done=>setImmediate(done));
  assert.deepEqual(received.map(m=>m.action),['suggest','cancel','suggest']);
+ assert.equal(received[2].prefix,'请安排现场查看。');
  p.c.letterSemanticCompletion.setReady(false);
  assert.deepEqual(received.map(m=>m.action),['suggest','cancel','suggest','cancel']);
+ assert.equal(received[3].id,received[2].id);
 });
 test('replacing postMessage in place does not inherit the original grant',()=>{
  const p=page({local:true});let redirected=0;

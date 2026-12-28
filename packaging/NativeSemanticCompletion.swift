@@ -440,7 +440,18 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let composeGroup:SemanticCompositionGrammar.Group?
         let contextual:SemanticCompositionGrammar.Context?
         var reply:Reply?
+        let ticket=UUID()
+        let deadline:DispatchTime = .now()+1.5
+        var needsExpansion:Bool{composeGroup != nil || contextual != nil}
     }
+    // The worker accepts exactly one request. Keep at most the latest
+    // validated payload while a cancelled worker call drains. Never retain
+    // the incoming JS dictionary (which can also contain raw prior text).
+    private struct Waiting {
+        let job:Pending
+        let payload:[String:Any]
+    }
+    private var waiting:Waiting?
     private let trustedPage:URL
     private weak var web:WKWebView?
     private weak var menuItem:NSMenuItem?
@@ -474,7 +485,10 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     func toggleExpansion(){
         UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
-        if !expansionEnabled,let current=pending,(current.composeGroup != nil || current.contextual != nil) {cancel(current.id)}
+        if !expansionEnabled {
+            if let next=waiting?.job,next.needsExpansion {cancel(next.id)}
+            if let current=pending,current.needsExpansion {cancel(current.id)}
+        }
         updateMenu()
     }
     private func updateMenu(){
@@ -579,13 +593,18 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
         guard message.name=="letterSemantic",message.frameInfo.isMainFrame,
               message.webView===web,trusted(message.webView),
-              let item=message.body as? [String:Any],let action=item["action"] as? String,
-              let id=item["id"] as? String,SemanticCompletionPolicy.validID(id)
+              let item=message.body as? [String:Any] else {replyHandler(NSNull(),nil);return}
+        handle(item,replyHandler:replyHandler)
+    }
+    private func handle(_ item:[String:Any],replyHandler:@escaping Reply){
+        guard let action=item["action"] as? String,let id=item["id"] as? String,SemanticCompletionPolicy.validID(id)
         else {replyHandler(NSNull(),nil);return}
         if action=="cancel",Set(item.keys)==Set(["action","id"]){
             cancel(id);replyHandler(true,nil);return
         }
-        guard enabled,ready,pending?.reply==nil,action=="suggest",
+        // An unrelated concurrent request cannot supersede a live owner.
+        // The page must explicitly cancel the previous id before replacing it.
+        guard enabled,ready,pending?.reply==nil,pending?.id != id,waiting==nil,action=="suggest",
               (Set(item.keys)==Set(["action","id","kind","prefix"]) || Set(item.keys)==Set(["action","id","kind","prefix","recent"])),
               let kind=item["kind"] as? String,let prefix=item["prefix"] as? String,let policy
         else {replyHandler(NSNull(),nil);return}
@@ -615,24 +634,29 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             // an explicitly bounded fallback when no deterministic result exists.
             guard expansionEnabled,!grammar.contextualFallbackOptions(context).isEmpty else{replyHandler(NSNull(),nil);return}
         }
-        // A cancelled request retains the sole worker slot until its receipt.
-        // Only a synchronous, verified shortlist above may bypass that wait.
-        guard pending==nil else{replyHandler(NSNull(),nil);return}
-        pending=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
+        let job=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
         if let context {request["mode"]="context-fallback";request["hints"]=context.hints;request["used"]=context.used}
-        guard send(request) else{stop();return}
-        let token=epoch
-        // Do not block the editor, and do not reload on every cancelled
-        // suggestion. A late answer releases the single active worker slot.
-        DispatchQueue.main.asyncAfter(deadline:.now()+1.5){[weak self] in
-            guard let self,self.epoch==token,self.pending?.id==id else{return};self.cancel(id)
+        // Count any wait against the same end-to-end reply budget. Timers
+        // hold only opaque identifiers, never text, choices or callbacks.
+        let ticket=job.ticket
+        DispatchQueue.main.asyncAfter(deadline:job.deadline){[weak self] in
+            guard let self,self.pending?.ticket==ticket || self.waiting?.job.ticket==ticket else{return}
+            self.cancel(id)
         }
+        let next=Waiting(job:job,payload:request)
+        if pending != nil {waiting=next;return}
+        launch(next)
+    }
+    private func launch(_ next:Waiting){
+        let ticket=next.job.ticket
+        pending=next.job
+        guard send(next.payload) else{stop();return}
         // A single stuck token/kernel is a session failure, not an excuse to
         // spawn another model. Explicit opt-in is needed again.
         DispatchQueue.main.asyncAfter(deadline:.now()+5){[weak self] in
-            guard let self,self.epoch==token,self.pending?.id==id else{return};self.stop()
+            guard let self,self.pending?.ticket==ticket else{return};self.stop()
         }
     }
     private func send(_ value:[String:Any])->Bool{
@@ -641,12 +665,29 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         catch{return false}
     }
     private func cancel(_ id:String){
+        if let next=waiting,next.job.id==id {
+            waiting=nil
+            next.job.reply?(NSNull(),nil)
+            return // This id never reached the worker.
+        }
         guard var current=pending,current.id==id,current.reply != nil else{return}
         let reply=current.reply;current.reply=nil;pending=current
         reply?(NSNull(),nil)
         if !send(["cancel":id]){stop()}
     }
     private func receive(_ data:Data){
+        consume(data)
+        if pending==nil,waiting != nil {resumeWaiting(pageTrusted:trusted(web))}
+    }
+    private func resumeWaiting(pageTrusted:Bool,now:DispatchTime = .now()){
+        guard pending==nil,let next=waiting else{return}
+        waiting=nil
+        guard buffer.isEmpty else{next.job.reply?(NSNull(),nil);stop();return}
+        guard pageTrusted,ready,now<next.job.deadline,!next.job.needsExpansion || expansionEnabled
+        else{next.job.reply?(NSNull(),nil);return}
+        launch(next)
+    }
+    private func consume(_ data:Data){
         guard enabled,buffer.count+data.count<=4096 else{stop();return}
         buffer.append(data)
         while let newline=buffer.firstIndex(of:10){
@@ -669,7 +710,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             guard permitted else{current.reply?(NSNull(),nil);stop();return}
             // Revoking expansion can cross an already-written, valid reply.
             // Still validate it, but do not revoke the independent base session.
-            if (current.contextual != nil || current.composeGroup != nil) && !expansionEnabled {
+            if (current.needsExpansion && !expansionEnabled) || DispatchTime.now()>=current.deadline {
                 current.reply?(NSNull(),nil);continue
             }
             current.reply?(suffix,nil)
@@ -684,7 +725,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     private func tearDownWorker(){
         epoch=UUID()
-        let reply=pending?.reply;pending=nil;reply?(NSNull(),nil)
+        let reply=pending?.reply,next=waiting?.job.reply
+        pending=nil;waiting=nil
+        reply?(NSNull(),nil);next?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil
         if let child,child.isRunning{drainingWorker=child;_ = Darwin.kill(child.processIdentifier,SIGKILL)}
