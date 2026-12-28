@@ -278,8 +278,15 @@
             if mode=="sequence" {
                 try await consecutive()
             } else {
+            // A two-Han first commit cannot use the one-character lookahead.
+            // Send only physical Pinyin keys and verify what the IME committed.
+            let opening = mode=="opening"
+            let target = opening ? "关于":"我"
+            let spelling:[(String,UInt16)] = opening
+                ? [("g",5),("u",32),("a",0),("n",45),("y",16),("u",32)]
+                : [("w",13),("o",31)]
             for cancel in [true,false] {
-                for (keyChar,k) in [("w",UInt16(13)),("o",31)] {
+                for (keyChar,k) in spelling {
                     try await key(keyChar,k,ime:true)
                     try await Task.sleep(nanoseconds:55_000_000)
                     try require(self.marked && self.request==0 && self.terminal==0 && tail==nil,"marked prediction")
@@ -294,16 +301,16 @@
             }
             let keyTime=clock
             try await key(" ",49,ime:true)
-            try await wait("pinyin commit"){!self.marked && self.editor.string=="我"}
+            try await wait("pinyin commit"){!self.marked && self.editor.string==target}
             let seen=clock
             try await wait("painted first prediction") { self.visible?.generated.isEmpty == false && self.tail?.showsGeneratedWord==true }
             let drawn=clock
             try await wait("model end"){self.terminal>=1}
             try await Task.sleep(nanoseconds:100_000_000)
             try snapshot("first-"+mode)
-            try await verify("我",stable:true)
+            try await verify(target,stable:true)
             log("PASS system SCIM \(mode) keyToAIus=\((drawn-keyTime)/1000) observedCommitToAIus=\((drawn-seen)/1000)")
-            try await acceptAndUndo("我")
+            try await acceptAndUndo(target)
             try await key("a",0,command:true)
             try await key("\u{7f}",51)
             try await wait("empty again"){self.editor.string.isEmpty && self.tail==nil}
