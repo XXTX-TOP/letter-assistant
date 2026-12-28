@@ -886,12 +886,16 @@ const letterContextCompletion=(()=>{
        finished.test(fragment)||stop.test(fragment)))return null;
     // Only keep complete clauses which already passed all context checks.
     // Do not reintroduce a topic removed by a revocation or subject change.
-    const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
-     .split(/[，。；！？：]/u).filter(Boolean);
-    let count=0;
-    while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
-    history=recent.slice(recent.length-count);
-    if(withdrawnHeading(fragment)||currentTopic(windowText)!==windowText||afterWithdrawal(fragment)!==undefined)subject='';
+    if(value.length>tail.length&&recent.length){
+     const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
+      .split(/[，。；！？：]/u).filter(Boolean);
+     let count=0;
+     while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
+     history=recent.slice(recent.length-count);
+    }
+    // A switch at offset zero can only remove a heading, never admit a fragment.
+    const framed='。'+windowText;
+    if(withdrawnHeading(fragment)||currentTopic(framed)!==framed||afterWithdrawal(fragment)!==undefined)subject='';
    }
    const options=macPredictiveExperiment.suggest({clause,history,heading:subject,kind,title,room});
    const result=ranked(options,room);
