@@ -36,7 +36,10 @@ private enum NativeSuggestionWindowTest {
         }
 
         let app = NSApplication.shared
-        check(app.setActivationPolicy(.regular), "activation policy")
+        // Launch Services may already have established a regular app. Check
+        // the resulting policy rather than asking for a redundant transition.
+        if app.activationPolicy() != .regular { app.setActivationPolicy(.regular) }
+        check(app.activationPolicy() == .regular, "activation policy")
         let main = NSMenu()
         let appEntry = main.addItem(withTitle: "App", action: nil, keyEquivalent: "")
         appEntry.submenu = NSMenu(title: "App")
