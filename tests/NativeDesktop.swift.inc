@@ -124,7 +124,8 @@
                     },"Native responder chain \(action)")
                 }
                 let writing=try submenu(edit,"写作辅助")
-                commands(writing,["本地 AI 润色当前文字…","本地 AI 提炼摘要…","本地 AI 拟定标题…"])
+                commands(writing,["本地 AI 润色当前文字…","本地 AI 提炼摘要…","本地 AI 拟定标题…",
+                                  "本地 AI 审阅…","本机文字复核…","本地 AI 模型管理…"])
                 commands(tools,["打开 OFD 阅读器（实验版）…","打开本机文件快览…","浏览本机图片缩略图…",
                                 "本机文件完整性校验…","本机文种推荐…","打开本地 PDF 复核…",
                                 "图片文字识别…","本地录音转文字…","文档审阅中心…"])
@@ -217,6 +218,35 @@
                         try image.representation(using:.png,properties:[:])!.write(to:URL(fileURLWithPath:"sidebar-dark.png"))
                     }
                 }
+                // A covered WebKit view may withhold its next frame. Keep
+                // AppKit active and drive the same real menu actions without
+                // delivering new animation callbacks until both checks pass.
+                _=try await js("""
+                  const request=window.requestAnimationFrame,cancel=window.cancelAnimationFrame;
+                  const pending=new Map();
+                  let id=-1;
+                  window.requestAnimationFrame=fn=>{pending.set(id,fn);return id--};
+                  window.cancelAnimationFrame=key=>{if(!pending.delete(key))cancel.call(window,key)};
+                  window.restoreMenuFrames=()=>{
+                    window.requestAnimationFrame=request;window.cancelAnimationFrame=cancel;
+                    delete window.restoreMenuFrames;
+                    for(const fn of pending.values())request.call(window,fn);
+                    return id < -1 ? 'held' : 'none';
+                  };
+                  return 'ready';
+                """)
+                for key in ["dark","system"] {
+                    let current=(toolbar("appearance") as! NSMenuToolbarItem).menu
+                    let entry=current.items.first{$0.identifier?.rawValue==key}!
+                    require(NSApp.sendAction(entry.action!,to:entry.target,from:entry),"held frame theme action")
+                    try await check("$('themeMenu').querySelector('[aria-checked=true]').dataset.theme==='\(key)'")
+                    try await waitFor("theme without animation frame "+key){entry.state == .on}
+                    let live=(toolbar("appearance") as! NSMenuToolbarItem).menu
+                    require(live.items.filter{$0.state == .on}.map{$0.identifier?.rawValue ?? ""} == [key],"live theme mismatch")
+                }
+                let frames=try await js("return window.restoreMenuFrames()")
+                require(frames=="held","theme check must exercise frame suppression")
+                print("AppKit theme synchronized while animation callbacks were held")
                 // Exercise both sides of the shared 810 px height breakpoint.
                 _=try await js("projectUI.choose('工程维改工作报告');return 'selected'")
                 for height in [720,960] {
@@ -345,6 +375,41 @@
                   $('body').focus();$('body').setSelectionRange(1,5);
                   $('body').dispatchEvent(new Event('select'));return 'filled'
                 """#)
+                // The unbundled DesktopQA executable has no registered title index.
+                // Exercise both real entry points, never dispatch a tool.
+                let expectedReview:Set<String>=["pdf","ofd","quicklook","attachments","ai","language",
+                                                "ocr","speech","kind","integrity","models"]
+                guard let center=items.first(where:{$0.title=="文档审阅中心…"}),
+                      let action=center.action, let target=center.target as? DocumentReviewCenter else {
+                    throw NSError(domain:"Missing review center",code:13)
+                }
+                let selection="return JSON.stringify([$('body').value,$('body').selectionStart,$('body').selectionEnd])"
+                let initialSelection=try await js(selection)
+                require(initialSelection == #"["请复核现场并反馈。",1,5]"#,"populated review draft")
+                for useMenu in [true,false] {
+                    try await waitFor("review command ready"){target.validateMenuItem(center)}
+                    if useMenu {
+                        require(center.isEnabled && NSApp.sendAction(action,to:target,from:center),"open review menu")
+                    } else {press("reviewCenter")}
+                    try await waitFor("review sheet"){self.window.attachedSheet?.title == "文档审阅中心"}
+                    guard let sheet=window.attachedSheet as? NSPanel,let content=sheet.contentView else {exit(13)}
+                    let buttons=descendants(content).compactMap{$0 as? NSButton}
+                    let tools=buttons.filter{$0.identifier != nil}
+                    require(tools.count == expectedReview.count &&
+                            Set(tools.compactMap{$0.identifier?.rawValue}) == expectedReview,
+                            "unexpected review tools")
+                    for button in tools {
+                        guard let selector=button.action,button.target === target,target.responds(to:selector)
+                            else {throw NSError(domain:"Unbound review command",code:14)}
+                    }
+                    guard let close=buttons.first(where:{$0.title=="关闭"}) else {exit(14)}
+                    control(close)
+                    try await waitFor("review closed"){self.window.attachedSheet == nil && target.validateMenuItem(center)}
+                    let current=try await js(selection)
+                    require(current==initialSelection && self.saved.isEmpty && self.opened==0 &&
+                            self.openURLs.isEmpty,"review cancel changed the selection or launched a tool")
+                }
+                print("Review center 11 actions, two entrances, selection and cancellation passed")
                 let normal=web.frame.width
                 press("format")
                 try await waitFor("inspector"){!inspector.isCollapsed}
