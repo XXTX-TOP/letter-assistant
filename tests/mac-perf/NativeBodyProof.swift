@@ -51,17 +51,39 @@ import WebKit
         return panel.isKeyWindow && panel.firstResponder === input
     }
 
+    // The active key event matters to NSTextView.doCommand. Nested
+    // sendEvent from a WebKit callback doesn't advance NSApp.currentEvent.
+    // Use only this application's queue and verify the pair at dispatch.
     private func key(_ input: NativeBodyInput, _ code: UInt16, _ text: String,
-                     _ flags: NSEvent.ModifierFlags = []) -> Bool {
-        guard let panel = input.window, panel.isKeyWindow, panel.firstResponder === input else { return false }
+                     _ flags: NSEvent.ModifierFlags = []) async -> Bool {
+        guard let panel = input.window, panel.isKeyWindow, panel.firstResponder === input,
+              !input.hasMarkedText() else { return false }
+        var pair = [NSEvent]()
         for type in [NSEvent.EventType.keyDown, .keyUp] {
             guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
                     timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
                     context: nil, characters: text, charactersIgnoringModifiers: text,
                     isARepeat: false, keyCode: code) else { return false }
-            NSApp.sendEvent(event)
+            pair.append(event)
         }
-        return panel.firstResponder === input
+        var received = 0, refused = false
+        guard let monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown,.keyUp], handler: { event in
+            guard !refused, received < 2, event.type == pair[received].type, event.keyCode == code,
+                  event.window === panel, panel.isKeyWindow, panel.firstResponder === input,
+                  !input.hasMarkedText(), event.type != .keyDown || !event.isARepeat else {
+                refused = true
+                return nil
+            }
+            received += 1
+            return event
+        }) else { return false }
+        defer { NSEvent.removeMonitor(monitor) }
+        for event in pair { NSApp.postEvent(event, atStart: false) }
+        let end = ProcessInfo.processInfo.systemUptime + 2
+        while !refused, received < 2, ProcessInfo.processInfo.systemUptime < end {
+            do { try await Task.sleep(nanoseconds: 5_000_000) } catch { return false }
+        }
+        return !refused && received == 2 && panel.isKeyWindow && panel.firstResponder === input
     }
 
     // Hit the painted overlay inside this window, without posting HID events.
@@ -207,10 +229,18 @@ import WebKit
             replyHandler(tail.examples == ["却塔","冻水"] && tail.offer.insertion == nil &&
                 tail.help.contains("尚未选择") && !tail.help.contains("下一栏"), nil)
             return
-        case "choices-arrow-before-break":
-            ok = bridge.fixtureSplit && key(input,125,"\u{f701}",[.option,.numericPad,.function]) &&
-                 choiceText("维保人员计划更换冷") && liveChoices()?.offer.expanded == true &&
-                 liveChoices()?.offer.insertion == nil
+        case "choices-arrow-before-break", "choices-expand":
+            guard let tail=liveChoices(), !tail.offer.expanded,
+                  operation != "choices-arrow-before-break" || bridge.fixtureSplit else { replyHandler(false,nil); return }
+            let pointer = bridge.fixtureSplit && operation == "choices-expand"
+            Task { @MainActor in
+                let opened: Bool
+                if pointer { opened = self.click(tail, .expand) }
+                else { opened = await self.key(input,125,"\u{f701}",[.option,.numericPad,.function]) }
+                replyHandler(opened && choiceText("维保人员计划更换冷") &&
+                             liveChoices()?.offer.expanded == true && liveChoices()?.offer.insertion == nil, nil)
+            }
+            return
         case "choices-dismiss":
             guard let tail=liveChoices(), tail.offer.insertion == nil else { replyHandler(false,nil); return }
             if bridge.fixtureSplit { input.cancelOperation(nil) } else { input.insertTab(nil) }
@@ -219,21 +249,21 @@ import WebKit
         case "choices-erase":
             input.deleteBackward(nil)
             ok = choiceText("维保人员计划更换") && input.hintToken == nil
-        case "choices-expand":
-            guard let tail=liveChoices() else { replyHandler(false,nil); return }
-            let opened = bridge.fixtureSplit ? click(tail,.expand) : key(input,125,"\u{f701}",[.option,.numericPad,.function])
-            ok = opened && choiceText("维保人员计划更换冷") && liveChoices()?.offer.expanded == true &&
-                liveChoices()?.offer.insertion == nil
         case "choices-accept":
             guard let tail=liveChoices(), tail.offer.expanded, let root=panel.contentView else { replyHandler(false,nil); return }
             if bridge.fixtureSplit {
                 ok = snapshot(root,"choices-split") && click(tail,.row(1)) &&
                     choiceText("维保人员计划更换冷冻水") && input.hintToken == nil
             } else {
-                ok = key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "却塔" &&
-                     key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "冻水" &&
-                     snapshot(root,"choices-sheet") && key(input,48,"\t") &&
-                     choiceText("维保人员计划更换冷冻水") && input.hintToken == nil
+                Task { @MainActor in
+                    guard await self.key(input,125,"\u{f701}",[.numericPad,.function]), input.fixtureHint == "却塔",
+                          choiceText("维保人员计划更换冷"),
+                          await self.key(input,125,"\u{f701}",[.numericPad,.function]), input.fixtureHint == "冻水",
+                          choiceText("维保人员计划更换冷"), self.snapshot(root,"choices-sheet"),
+                          await self.key(input,48,"\t") else { replyHandler(false,nil); return }
+                    replyHandler(choiceText("维保人员计划更换冷冻水") && input.hintToken == nil, nil)
+                }
+                return
             }
         case "choices-undo":
             ok = history.canUndo && replay(input,redo:false,keyboard:true) && history.canRedo &&
