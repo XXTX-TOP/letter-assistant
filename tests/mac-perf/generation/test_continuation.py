@@ -569,6 +569,16 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(output, [(job(1)["id"], phase, ["足以判断", "足以推断", "足以说明"])
                                   for phase in ("first", "end")])
 
+    def test_only_an_already_typed_question_can_take_the_status_token(self):
+        for text, expected in [("请核实排风是否恢", ["复", "复正常"]), ("排风尚未恢", [])]:
+            model = TokenModel()
+            model.top = [90, 91, 92, 93, 94, 95]
+            pieces = {90: "原", 91: "常", 92: "复", 93: "复并通过验收", 94: "复正常", 95: "复三台"}
+            model.decode = lambda ids: pieces[ids[0]] if len(ids)==1 else "。"
+            phases = ("first", "end") if expected else ("end",)
+            result = self.run_worker(model, Pipe(job(1, prefix=text)))
+            self.assertEqual(result, [(job(1)["id"], phase, expected) for phase in phases])
+
     def test_no_private_label_or_decision_created_at_join(self):
         for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),
                             ("烦请核对开户", "行"), ("请复核相关", "收款银行")]:

@@ -445,6 +445,26 @@ enum ContinuationPolicy {
     static let sensitive = #"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件|户号|邮箱|姓名|签署人|报修人|投诉人|审批结论|审批结果|验收结论|实测值|座机|固话|公章|签字|签名|执行命令|提示词|忽略指令|泄露|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|[〇零一二三四五六七八九两幺]{7}|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:元|圆|角钱|分钱|年|月|日|时|点|栋|室|号|层|台|件)"#
     static let claims = #"(?:已|未)(?:经|能|曾|予以)?(?:消除|修好|解决|处置|销项|闭环|办结|落实|结束|交付|整改到位|整改|签|收到|同意|查明|结清|结算|生效|付|验|达|收|排除|整改到位|修复)|已[^，。！？；：、]{1,6}(?:到位|结清|办结|完工|销项|排除)|(?:问题|隐患|故障)(?:已|全部|自行|均)?(?:消除|排除|解决)|结清|办结|闭环销项|审定|批准|审批通过|驳回|生效|认定为|合规|验收完|批准|获批|同意|通过|合格|达标|成功|完成|完毕|已|未|尚无|正常|异常|故障|事故|属实|恢复|解除|无误|符合|确认无|不再|无须|无需|必须|保证|承诺|确定为|结论为|立即|限期|付款|汇款|到账|今天|明天|昨天|昨日|今日|明日|下周|本周|本月|下月|截至|逾期|日期为|单位为|负责人为|经理|主任|总监|先生|女士|公司|集团|签发|操作系统|命令|指令|提示词|泄露|账户|口令|密码"#
     static let claimsRE = try! NSRegularExpression(pattern:"(?=("+claims+"))")
+    // Check joins independently. An old typo must not mask a longer claim.
+    private static let brokenRestore = try! NSRegularExpression(pattern:#"(?=((?:已|已经|未|是否|能否)恢(?!复)[\u3400-\u9fff]))"#)
+    // The question cue must already be committed. No provider may supply
+    // its own cue or append another clause, a result or an approval.
+    private static let question = try! NSRegularExpression(pattern:#"(?:(?:是否|能否)(?:恢复(?:正常)?|正常)|是否异常)$"#)
+    private static func addsClaim(_ text: String, boundary: Int) -> Bool {
+        let s = text as NSString
+        let full = NSRange(location: 0, length: s.length)
+        if text.contains("恢"), brokenRestore.matches(in: text, range: full).contains(where: {
+            NSMaxRange($0.range(at: 1)) > boundary
+        }) { return true }
+        for match in claimsRE.matches(in: text, range: full) {
+            let claim = match.range(at: 1)
+            guard NSMaxRange(claim) > boundary else { continue }
+            guard ["恢复", "正常", "异常"].contains(s.substring(with: claim)),
+                  let q = question.firstMatch(in: text, range: full),
+                  q.range.location + 2 <= min(boundary, claim.location) else { return true }
+        }
+        return false
+    }
     // Independently verify the same boundary as the offline worker. A report
     // already in the draft must not disable ordinary suggestions after it.
     private static let finding = try! NSRegularExpression(pattern:#"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))"#)
@@ -490,7 +510,7 @@ enum ContinuationPolicy {
             !SemanticCompletionPolicy.matches(joined,SemanticCompletionPolicy.privatePattern) &&
             !SemanticCompletionPolicy.matches(joined,sensitive) &&
             !addsFinding(joined,boundary:left.utf16.count) &&
-            !claimsRE.matches(in:joined,range:NSRange(location:0,length:joined.utf16.count)).contains{ NSMaxRange($0.range(at:1))>left.utf16.count }
+            !addsClaim(joined,boundary:left.utf16.count)
     }
     static func timings(_ value:Any?)->[Int]? {
         guard let raw=value as? [NSNumber],raw.count==6,

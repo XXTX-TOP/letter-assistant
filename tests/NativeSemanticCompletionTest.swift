@@ -4,6 +4,28 @@ import Foundation
     @MainActor static func main() async {
         // Independent native checks, including joins at the input boundary.
         precondition(!NativeSemanticCompletion.supportsPrediction)
+        for (left,right) in [("请核实供电是否","恢复"), ("请核实供电是否恢","复"),
+                             ("請核實是否恢","復"), ("请核查线路是否正","常"),
+                             ("请核对读数是否","异常"), ("请核对信号是否异","常"),
+                             ("请确认设备能否恢","复正常"), ("电梯是否恢复","正常"),
+                             ("设备是否恢复正","常"), ("大厅气势恢","宏"),
+                             ("请说明未恢复","的原因"), ("如实记录异常","情况")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("供水已恢","原"), ("广播尚未恢","常"), ("供电已经恢","时"),
+                             ("供水是否恢","原"), ("设备未恢","復"), ("空调已恢","复"),
+                             ("请核对","是否恢复"), ("请核实是","否恢复"),
+                             ("请核实是否。供电恢","复"), ("请核实是否","恢复并验收通过"),
+                             ("供电是否恢","复正常已交付"), ("能否","异常"),
+                             ("请核对是否","验收通过"), ("请核对是否","审批通过"),
+                             ("设备是否","已恢复"), ("是否","恢复三台"),
+                             ("是否","恢复付款"), ("请核对是否","恢复银行卡"),
+                             ("排查已恢原","到位"), ("风机已经恢常","完工"),
+                             ("已恢未恢","常"), ("是否异常。水表是","否恢复"),
+                             ("是否","正常并已验收"), ("是否","恢复审批通过"),
+                             ("能否恢复","正常运行已确认"), ("请核实是否","异常并付款")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
         for text in ["請核對門禁密碼", "銀行帳戶", "驗收結論", "負責人：甲某",
                      "手 機　號碼", "稅號", "請聯繫趙某"] {
             precondition(!ContinuationPolicy.allowed(text))

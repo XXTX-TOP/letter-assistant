@@ -45,6 +45,12 @@ FACT = re.compile(
 )
 HAN = re.compile(r"[\u3400-\u9fff]{1,10}")
 CROSSING = re.compile("(?=(" + FACT.pattern + "))")
+# Keep this separate. A typo in old text must never hide a longer claim
+# starting at the same character and continuing past the caret.
+BROKEN_RESTORE = re.compile(r"(?=((?:已|已经|未|是否|能否)恢(?!复)[\u3400-\u9fff]))")
+# A committed question can be completed without asserting its answer.
+# No generated interrogative, added clause or approval qualifies.
+QUESTION = re.compile(r"(?:(?:是否|能否)(?:恢复(?:正常)?|正常)|是否异常)$")
 # The model has no inspection evidence. Check only findings extended by this
 # candidate, keeping questions, conditions and requests for a list intact.
 FINDING = re.compile(r"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))")
@@ -104,6 +110,20 @@ def new_finding(joined, boundary):
     return False
 
 
+def adds_claim(joined, boundary):
+    if "恢" in joined and any(m.end(1) > boundary for m in BROKEN_RESTORE.finditer(joined)):
+        return True
+    for claim in CROSSING.finditer(joined):
+        if claim.end(1) <= boundary:
+            continue
+        if claim[1] not in ("恢复", "正常", "异常"):
+            return True
+        question = QUESTION.search(joined)
+        if not question or question.start() + 2 > min(boundary, claim.start(1)):
+            return True
+    return False
+
+
 def acceptable(prefix, value):
     if not isinstance(value, str) or not HAN.fullmatch(value):
         return False
@@ -115,7 +135,7 @@ def acceptable(prefix, value):
     neutral = re.sub(r"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)", "文", joined)
     if COUNT.search(neutral[len(left):]) or sibling().PRIVATE.search(joined) or PRIVATE.search(joined):
         return False
-    if new_finding(joined, len(left)) or any(m.end(1) > len(left) for m in CROSSING.finditer(joined)):
+    if new_finding(joined, len(left)) or adds_claim(joined, len(left)):
         return False
     return not re.search(r"(.)\1\1|(..+)\2$|(.{2,4})(?:位置|范围)?[与和及或、]\3$", joined)
 
