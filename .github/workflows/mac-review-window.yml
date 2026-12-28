@@ -1,0 +1,55 @@
+name: Mac review center in the editor
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/mac-review-window.yml'
+      - 'packaging/main.swift'
+      - 'packaging/MacWorkspace.swift'
+      - 'src/mac-workspace.js'
+      - 'tests/NativeDesktop.swift.inc'
+      - 'tests/native.py'
+      - 'tests/desktop.sh'
+permissions:
+  contents: read
+jobs:
+  window:
+    if: >-
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository == 'XXTX-TOP/letter-assistant' && github.repository_id == '1494600358' &&
+      github.event.pull_request.head.repo.id == 1494600358 && github.event.pull_request.base.repo.id == 1494600358 &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' && github.triggering_actor == 'XXTX-TOP' &&
+      github.event.pull_request.user.id == 69441812 && github.workflow_sha == github.sha
+    runs-on: >-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}
+    timeout-minutes: 12
+    steps:
+      - name: Require a reviewed PR VM with an unlocked graphical session
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2) ;; *) exit 1 ;; esac
+          test "$(uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          test "$(sw_vers -productVersion | cut -d. -f1)" -ge 26
+          /usr/sbin/ioreg -n Root -d1 -a | /usr/bin/python3 -IBS -c '
+          import os, plistlib, sys
+          sessions = plistlib.loads(sys.stdin.buffer.read()).get("IOConsoleUsers", [])
+          if not any(s.get("kCGSSessionUserIDKey") == os.getuid() and s.get("kCGSSessionOnConsoleKey")
+                     and s.get("kCGSessionLoginDoneKey") and not s.get("CGSSessionScreenIsLocked") for s in sessions):
+              raise SystemExit("An unlocked PR test desktop is required")'
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - name: Exercise the real review panel and the editor using synthetic documents
+        env:
+          LETTER_REVIEW_FOREGROUND: '1'
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          /usr/bin/caffeinate -di /bin/bash tests/desktop.sh | tee "$RUNNER_TEMP/review-window.log"
+          grep -Fx 'DesktopQA has the active key window for My Templates' "$RUNNER_TEMP/review-window.log"
+          grep -Fx 'AppKit theme synchronized while animation callbacks were held' "$RUNNER_TEMP/review-window.log"
+          grep -Fx 'Review center 11 actions, two entrances, selection and cancellation passed' "$RUNNER_TEMP/review-window.log"
+          grep -Fx 'AppKit toolbar and three appearances passed' "$RUNNER_TEMP/review-window.log"
