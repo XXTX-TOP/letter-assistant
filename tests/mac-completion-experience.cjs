@@ -92,6 +92,7 @@ function mount(id){
  };
 }
 function options(m){return [...new Set([m?.suffix,...(m?.alternatives||[])].filter(Boolean))]}
+require('./mac-compound-offers.cjs')(mount);
 const controllers=new Map(),length=s=>Array.from(s).length;
 const han=s=>Array.from(s).filter(c=>/\p{Script=Han}/u.test(c)).length;
 function measure([id,field,background,left,target,right],safety){
