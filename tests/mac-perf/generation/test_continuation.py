@@ -405,6 +405,23 @@ class ContinuationTests(unittest.TestCase):
         output = self.run_worker(model, Pipe(job(1, prefix="本次巡检发现")))
         self.assertEqual(output, [(job(1)["id"], phase, ["部分", "情况"]) for phase in ("first", "end")])
 
+    def test_skip_new_status_only_and_promote_other_model_tokens(self):
+        model = TokenModel()
+        model.top = [92, 91, 90]
+        words = {92: "不稳定", 91: "需复核", 90: "需核对"}
+        model.decode = lambda ids: words[ids[0]] if len(ids) == 1 else "。"
+        output = self.run_worker(model, Pipe(job(1, prefix="设备信号仍")))
+        self.assertEqual(output, [(job(1)["id"], phase, ["需复核", "需核对"]) for phase in ("first", "end")])
+
+    def test_top_three_rejected_does_not_silence_remaining_tokens(self):
+        model = TokenModel()
+        model.top = [90, 91, 92, 93, 94, 95, 96, 97]
+        words = ["齐全", "完整", "齐", "足以判断", "完整", "足以推断", "足以说明", "完整"]
+        model.decode = lambda ids: words[ids[0]-90] if len(ids) == 1 else "。"
+        output = self.run_worker(model, Pipe(job(1, prefix="提交的资料尚不")))
+        self.assertEqual(output, [(job(1)["id"], phase, ["足以判断", "足以推断", "足以说明"])
+                                  for phase in ("first", "end")])
+
     def test_no_private_label_or_decision_created_at_join(self):
         for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),
                             ("烦请核对开户", "行"), ("请复核相关", "收款银行")]:

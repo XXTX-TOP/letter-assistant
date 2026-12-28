@@ -442,17 +442,27 @@ enum ContinuationPolicy {
     private static let finding = try! NSRegularExpression(pattern:#"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))"#)
     private static let qualifier = try! NSRegularExpression(pattern:#"如$|(?:是否|有无|可能|疑似|一旦|若|如果|假如|如有|如发现|以便|应及时|有助于|请排查|需排查)[\u3400-\u9fff]{0,6}$"#)
     private static let listRequest = try! NSRegularExpression(pattern:#"(?:请|需)(?:提供|列出|整理|汇总|登记|报送|核对|记录)[\u3400-\u9fff]{0,4}$"#)
+    private static let observation = try! NSRegularExpression(pattern:#"(?=((?:仍然?|尚|依旧|依然)(?:不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"#)
+    private static let conditional = try! NSRegularExpression(pattern:#"(?:如(?!实|期|常|约|今|下|此)|倘若|假设|能否|会否|避免|防止|预防)[\u3400-\u9fff]{0,6}$"#)
     private static func addsFinding(_ text:String, boundary:Int)->Bool {
         let string=text as NSString
-        return finding.matches(in:text,range:NSRange(location:0,length:string.length)).contains{ match in
-            let claim=match.range(at:1), end=NSMaxRange(claim)
-            guard end>boundary else{return false}
-            let prefix=NSRange(location:0,length:claim.location)
-            if qualifier.firstMatch(in:text,range:prefix) != nil{return false}
-            if end<string.length, string.substring(with:NSRange(location:end,length:1))=="的",
-               listRequest.firstMatch(in:text,range:prefix) != nil{return false}
-            return true
+        for rule in [finding,observation] {
+            for match in rule.matches(in:text,range:NSRange(location:0,length:string.length)) {
+                let claim=match.range(at:1), end=NSMaxRange(claim)
+                guard end>boundary else{continue}
+                let prefix=NSRange(location:0,length:claim.location)
+                if qualifier.firstMatch(in:text,range:prefix) != nil{continue}
+                var listed=end<string.length && string.substring(with:NSRange(location:end,length:1))=="的"
+                if rule === observation {
+                    if conditional.firstMatch(in:text,range:prefix) != nil{continue}
+                    let result=string.substring(with:claim)
+                    listed=listed || ["发现的","查出的","检出的"].contains{result.hasPrefix($0)}
+                }
+                if listed, listRequest.firstMatch(in:text,range:prefix) != nil{continue}
+                return true
+            }
         }
+        return false
     }
     static func allowed(_ text:String)->Bool {
         let compact=text.filter{ !$0.isWhitespace }
