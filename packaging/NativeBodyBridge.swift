@@ -47,7 +47,7 @@ import WebKit
     func bind(to view: WKWebView, editMenu: NSMenu) {
         guard host == nil else { return }
         host = view
-        let item = editMenu.addItem(withTitle: "原生编辑正文（试用）…", action: #selector(openCurrent), keyEquivalent: "e")
+        let item = editMenu.addItem(withTitle: "独立编辑正文…", action: #selector(openCurrent), keyEquivalent: "e")
         item.keyEquivalentModifierMask = [.command, .option]
         item.target = self
         let split = editMenu.addItem(withTitle:"分栏编辑正文…", action:#selector(openSide), keyEquivalent:"e")
@@ -336,7 +336,7 @@ import WebKit
         input.discardHint()
         if blocked {
             let alert = NSAlert()
-            alert.messageText = "关闭原生编辑窗口？"
+            alert.messageText = "关闭正文编辑窗口？"
             alert.informativeText = recoveryBody == nil
                 ? "无法核实正在输入的文字。请保留窗口，关闭会丢失未同步的修改。"
                 : "未同步的修改会丢失。请先复制需要保留的文字。"
