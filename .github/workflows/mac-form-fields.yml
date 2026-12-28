@@ -25,6 +25,8 @@ on:
       - 'tests/NativeSemanticCompletionTest.swift'
       - 'packaging/NativeSemanticCompletion.swift'
       - 'src/inline-completion.js'
+      - 'src/context-completion.js'
+      - 'src/mac-predictive-experiment.js'
       - 'src/semantic-completion.js'
 permissions:
   contents: read
@@ -74,3 +76,5 @@ jobs:
             ${{ runner.temp }}/native-body-proof/result.json
             ${{ runner.temp }}/native-body-proof/suggestion-sheet.png
             ${{ runner.temp }}/native-body-proof/suggestion-split.png
+            ${{ runner.temp }}/native-body-proof/choices-sheet.png
+            ${{ runner.temp }}/native-body-proof/choices-split.png

@@ -814,8 +814,9 @@ const letterContextCompletion=(()=>{
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
-  let value=left.slice(-640);
-  if(truncated||left.length>640){
+  const windowText=left.slice(-640),clipped=truncated||left.length>640;
+  let value=windowText;
+  if(clipped){
    const boundary=value.search(/[，。！？；\n]/u);
    if(boundary<0)return null;
    value=value.slice(boundary+1);
@@ -866,9 +867,37 @@ const letterContextCompletion=(()=>{
   // Only enter from ordinary no-match paths, never a rejection or a completed
   // reference. The native controller still gives the stable lexicon priority.
   function explore(){
-   if(experimental!==true||blocked||truncated||!clause||!value.endsWith(clause)||
+   if(experimental!==true||blocked||!clause||!value.endsWith(clause)||
       typeof macPredictiveExperiment==='undefined')return null;
-   const options=macPredictiveExperiment.suggest({clause,history:recent,heading:safeHeading,kind,title,room});
+   let history=recent,subject=safeHeading;
+   if(clipped){
+    // The left edge may cut through an identifier, a negation or a surrogate
+    // pair. A comma in that sentence alone cannot establish a new context.
+    const edge=windowText.search(/[。！？；\n]/u);
+    if(title||edge<0)return null;
+    const tail=windowText.slice(edge+1);
+    if(!tail.endsWith(clause))return null;
+    const fragment=compact(windowText.slice(0,edge));
+    // A partial row remains relevant on this line or as the nearest
+    // statement. An older discarded row must not disable a later task.
+    const detached=windowText.slice(edge).includes('\n')&&/[。！？；\n]/u.test(tail.trimStart());
+    if(afterWithdrawal(windowText)==='')return null;
+    if(!detached&&(privateLine(fragment)||safety.test(fragment)||denied(fragment)||
+       finished.test(fragment)||stop.test(fragment)))return null;
+    // Only keep complete clauses which already passed all context checks.
+    // Do not reintroduce a topic removed by a revocation or subject change.
+    if(value.length>tail.length&&recent.length){
+     const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
+      .split(/[，。；！？：]/u).filter(Boolean);
+     let count=0;
+     while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
+     history=recent.slice(recent.length-count);
+    }
+    // A switch at offset zero can only remove a heading, never admit a fragment.
+    const framed='。'+windowText;
+    if(withdrawnHeading(fragment)||currentTopic(framed)!==framed||afterWithdrawal(fragment)!==undefined)subject='';
+   }
+   const options=macPredictiveExperiment.suggest({clause,history,heading:subject,kind,title,room});
    const result=ranked(options,room);
    if(!result)return null;
    if(result.alternatives){
@@ -1084,7 +1113,8 @@ const letterContextCompletion=(()=>{
     const extra=explore();
     if(extra)return {...known,...ranked([known.suffix,...(extra.alternatives||[extra.suffix]),...known.alternatives],room)};
    }
-   if(known||blocked||truncated)return known;
+   if(known||blocked)return known;
+   if(truncated)return explore();
    // Expand only from the immediately preceding clause. Keep the short
    // endings available, including when a longer choice would not fit.
    for(const [pattern,short,cue,long] of openTails){

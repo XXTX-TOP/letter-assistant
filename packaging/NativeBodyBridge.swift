@@ -277,7 +277,7 @@ import WebKit
         let request = input?.hintToken
         let script = request == nil ? "return globalThis.letterNativeBody.apply(delta)" : """
         const api=globalThis.letterNativeBody;
-        return typeof api.applyWithOffer==='function' ? api.applyWithOffer(delta) : api.apply(delta)===true;
+        return typeof api.applyWithOffer==='function' ? api.applyWithOffer(delta,true) : api.apply(delta)===true;
         """
         call(script, ["delta": delta], offers: request != nil) { [weak self] ok, hint in
             guard let self, !blocked else { return }
