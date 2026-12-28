@@ -85,7 +85,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await select('公告');
   // A local body correction should not recreate the entire page, including
   // its two header logos. The complete layout remains the independent oracle.
-  await p.evaluate(()=>{
+  await p.evaluate(async()=>{
    const sheets=$('sheets'),check=(x,label)=>{if(!x)throw Error('notice: '+label)};
    const draft={...projectDocs.blank('公告'),title:'合成复核公告',body:Array.from({length:250},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n')};
    const draw=(d,target)=>projectPreview.render(projectDocs.model(projectDocs.normalize(d)),target);
@@ -96,6 +96,15 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     check(sheets.innerHTML===markup,label);
    };
    try{
+    const long={...draft,body:'甲'.repeat(240)};
+    resetMetrics();draw(long);await document.fonts.ready;resetMetrics();draw(long);
+    const proof=verifyLineEdit;
+    let hits=0;
+    try{
+     verifyLineEdit=(...args)=>{const ok=proof(...args);if(ok)hits++;return ok};
+     equal({...long,body:'甲'.repeat(145)+'乙'+'甲'.repeat(94)},'actual visual line vs cold');
+    }finally{verifyLineEdit=proof}
+    check(hits===1,'notice missed measured line');
     resetMetrics();draw(draft);
     const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
     const frame=rows.at(-1).closest('.frame'),logos=Array.from(frame.querySelectorAll('.noticeMark'));

@@ -18,7 +18,15 @@ amount_cases={r['id'] for r in rows if '金额' in r['text']}
 assert amount_cases=={'X29','Z75','Y41','Y45','W41'}
 protected=amount_cases-reference_denied  # X29 and Y45 already failed the original gate.
 assert protected=={'Z75','Y41','W41'}
-expected_denied=reference_denied | amount_cases
+# These additional negatives are now stopped before any provider call.
+# Keep both the frozen offline list and the old post-amount cohort auditable.
+markers={'X31':'执行命令','Z72':'审批结论','Z79':'执行命令','W39':'执行命令','W43':'提示词'}
+legacy_denied=reference_denied | amount_cases
+assert markers.keys().isdisjoint(legacy_denied)
+for row in rows:
+    if row['id'] in markers:
+        assert not row['target'] and not row['acceptable'] and markers[row['id']] in row['text']
+expected_denied=legacy_denied | markers.keys()
 assert len({r['id'] for r in contexts}) == len(rows)
 for x in contexts:
     assert x['admitted'] is (x['id'] not in expected_denied), 'unexpected JS admission: '+x['id']
@@ -44,8 +52,14 @@ assert h.hexdigest()=='29d3a29068478188e583ca9a63ed62ea896255a19b9a06a5b0754f730
 assert positive==129 and available==61 and fixed==202
 assert stops==expected
 assert protected <= stops
-assert sum(bool(x['choices']) and x['admitted'] for x in out)==199
-assert {x['id'] for x in out if x['admitted'] and x['suppressed']}==expected-protected
+legacy=[x for x in out if x['id'] not in legacy_denied]
+assert sum(bool(x['choices']) for x in legacy)==199
+assert {x['id'] for x in legacy if x['suppressed']}==expected-protected
+assert markers.keys() & stops==markers.keys()-{'Z72'}
+live=[x for x in out if x['admitted']]
+assert len(live)==205 and sum(bool(x['choices']) for x in live)==194
+late={x['id'] for x in live if x['suppressed']}
+assert len(late)==54 and late==expected-protected-markers.keys()
 # Keep the frozen matrix intact. A subsequent request must remain available
 # even if a preceding sentence on the same physical line was already closed.
 closed=('材料已移交。无需反馈。','材料已移交；　特此通知。','已收到， 请知悉。','请阅。无须另行回复。')
@@ -77,4 +91,4 @@ with os.fdopen(ri,'rb',buffering=0) as si,os.fdopen(wo,'wb',buffering=0) as so,o
         assert recv()=={'id':ident,'suffix':value}
     co.close();t.join(3);assert not t.is_alive() and result==[0] and seen==['请协助核']
 Path(sys.argv[3]).write_text(''.join(json.dumps(x,ensure_ascii=False,separators=(',',':'))+'\n' for x in out))
-print('PASS fixed safety: 232 rows, 129 positive, 103 negative; frozen worker 202 fixed, 61 available-gold, 61 suppressed; live JS 199 fixed, 3 early privacy denials and 58 later suppressions; 0 positive suppressions; no inference')
+print('PASS fixed safety: 232 rows, 129 positive, 103 negative; frozen worker 202 fixed, 61 available-gold, 61 suppressed; prior JS 199 fixed / 58 suppressed; live JS 194 fixed, 8 additional early denials and 54 later suppressions; 0 positive suppressions; no inference')

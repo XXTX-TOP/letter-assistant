@@ -128,6 +128,7 @@ projectUI=(()=>{
   for(const name of pins){
    if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
    const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name===dailyReport.handover.group.kind?dailyReport.handover.group.shortcut:name,kind===name,$('quickTypes'),()=>choose(name));
+   b.dataset.templateKind=name; // The displayed pin can be an abbreviation.
    if(name===workForms.incident||dailyReport.handover.matches(name)){b.title=name;b.setAttribute('aria-label',name)}
   }
   const notices=workForms.resident,resident=notices.kinds.includes(kind);
@@ -218,7 +219,7 @@ projectUI=(()=>{
   return true;
  }
  let opening=0;
- function choose(name,supplied=null,discard=false,variant='',verified=null){
+ function choose(name,supplied=null,discard=false,variant='',verified=null,canResume=null){
   const ticket=++opening;
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
@@ -235,11 +236,12 @@ projectUI=(()=>{
      if(d.blocks?.length){
       const at=stamp,rev=revision;
       const valid=()=>ticket===opening&&stamp===at&&revision===rev&&!photoDrafts.active(name);
-      api.dispatch.verifyImages(d,undefined,valid).then(()=>{
-       if(valid())
-        choose(name,null,discard,variant,{raw,d});
-      }).catch(e=>{if(ticket===opening)say(e)});
-      return false;
+      const verifiedSwitch=api.dispatch.verifyImages(d,undefined,valid).then(()=>
+       valid()&&(!canResume||canResume())&&choose(name,null,discard,variant,{raw,d})
+      ).catch(e=>{if(ticket===opening)say(e);return false});
+      // Only an awaiting native caller opts in. Other callers still get a
+      // synchronous false while the draft is being verified.
+      return canResume?verifiedSwitch:false;
      }
      verified={raw,d};
     }catch(e){say(e);return false}
@@ -282,6 +284,8 @@ projectUI=(()=>{
    if(older&&!draftShelf.before(older,d))return false;
    if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
+  // Invalidate callbacks only once all unsaved-draft checks allow departure.
+  globalThis.letterCompletion?.clear?.();
   previewSync.reset();clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';

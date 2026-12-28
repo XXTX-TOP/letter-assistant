@@ -402,7 +402,7 @@ function previewBlock(b,geo,marks){
 }
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
-function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null;lineHints=new WeakMap()}
 // A font can load between two keystrokes, before loadingdone is delivered.
 // Discard the old height map AND pagination checkpoints before either fast path.
 let metricContext;
@@ -428,6 +428,63 @@ function syncMetrics(){
   faces?.forEach?.(face=>members.push(face,face.status));
   metricContext={faces,members,ready:faces?.ready,status:faces?.status,count:faces?.size,ratio,print};
  }
+}
+// Only live, unsplit, single-text paragraphs qualify. Use the actual host
+// line boxes at this zoom, then shape two short samples at print width in
+// one layout pass. The weak hint holds offsets only, never text or widths.
+let lineHints=new WeakMap();
+function verifyLineEdit(node,before,after,measure){
+ if(!node?.isConnected||!document.createRange||document.fonts?.status==='loading'||
+    document.body.classList.contains('pdfCapture'))return false;
+ let mounted=false;
+ try{
+  const range=document.createRange(),text=node.firstChild;
+  function glyph(el,i){
+   range.setStart(el,i);range.setEnd(el,i+1);
+   const rect=range.getBoundingClientRect();
+   if(!(rect.height>0&&rect.width>0))throw Error('No glyph box');
+   return rect;
+  }
+  const hint=lineHints.get(text);
+  lineHints.delete(text);
+  const span=northLayout.lineWindow(before,after,i=>glyph(text,i).top,hint);
+  if(!span)return false;
+  const {left,end,delta}=span;
+  // Font fallback can return multiple rects on the same line. Require
+  // a real vertical advance, not just an extra rect or a baseline shift.
+  function wraps(el,i){
+   const a=glyph(el,i-1),b=glyph(el,i);
+   return b.top-a.top>=Math.max(a.height,b.height)/2?b:null;
+  }
+  if((left&&!wraps(text,left))||(end<before.length&&!wraps(text,end)))return false;
+  function sample(value,stop){
+   const el=node.cloneNode(false);
+   if(left)el.style.textIndent='0';
+   el.textContent=value.slice(left,stop+8);
+   return el;
+  }
+  const old=sample(before,end),next=sample(after,end+delta);
+  measure.replaceChildren(old,next);mounted=true;
+  const cut=end-left,a=old.getBoundingClientRect(),b=next.getBoundingClientRect();
+  if(!(a.height>0&&a.height===b.height&&a.width>0&&a.width===b.width))return false;
+  if(end<before.length){
+   const x=wraps(old.firstChild,cut),y=wraps(next.firstChild,cut+delta);
+   if(!x||!y||x.top-a.top!==y.top-b.top)return false;
+  }
+  if(document.fonts?.status==='loading')return false;
+  lineHints.set(text,{left,end:end+delta});
+  return true;
+ }catch{return false}
+ finally{if(mounted)measure.replaceChildren()}
+}
+function patchParagraphText(node,value){
+ const old=node.data;
+ if(old.length<96||!node.replaceData||/[\ud800-\udfff]/.test(old+value)){node.data=value;return}
+ let i=0,n=0;
+ const limit=Math.min(old.length,value.length);
+ while(i<limit&&old[i]===value[i])i++;
+ while(n<limit-i&&old[old.length-1-n]===value[value.length-1-n])n++;
+ node.replaceData(i,old.length-i-n,value.slice(i,value.length-n));
 }
 // Measure independent single-root paragraphs in bounded groups. Reading the
 // first box flushes the group's layout. No height is estimated, and headings,
@@ -481,7 +538,7 @@ function patchPlainParagraph(frame,before,after,priorMarkup){
    edit=el.firstChild;value=next[3];
   }
  }
- if(edit)edit.data=value;
+ if(edit)patchParagraphText(edit,value);
  if(offsets)for(let i=0;i<offsets.length;i+=2)offsets[i].setAttribute('data-offset',offsets[i+1]);
  return !!(edit||offsets);
 }
@@ -720,11 +777,10 @@ function editPlainLine(plan,point,source){
  const open='<div data-offset="'+start+'" class="para">',prev=open+before+'</div>';
  const key=prev.slice(prev.indexOf('class='));
  const height=heights.get(key)??plan.base.get(key)??plan.recent?.get(key);
- // Use the same atomic placement rule as para(). An equal height alone
- // cannot prove a long paragraph will break at the same character.
- if(!(height>0&&height<=74))return false;
+ // A long paragraph must occur intact on one page and prove its line
+ // boundary below. Never infer a split position from equal height.
+ if(!(height>0))return false;
  // Header, pictures, captions and final signature reservation are unchanged.
- // Equal atomic height then guarantees the same placement even if it began on a fresh page.
  const lastPage=following?.page??plan.pp.length-1;
  for(let i=point.page;i<=lastPage;i++){
   const parts=plan.pp[i],index=parts.indexOf(prev);
@@ -732,20 +788,24 @@ function editPlainLine(plan,point,source){
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
   if(!markup?.includes(prev))return false;
   const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
-  const measured=letterHeight(measure,known,plan,next);
-  if(measure.firstChild)measure.replaceChildren();
-  if(measured!==height)return false;
   if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
+  if(height>74){
+   if(!verifyLineEdit(node,before,text,measure))return false;
+   known.set(next.slice(next.indexOf('class=')),height);
+  }
+  const measured=letterHeight(measure,known,plan,next);
+  if(measure.firstChild)measure.replaceChildren();
+  if(measured!==height)return false;
   // Complete geometry reads before the write when every possible caret
   // in this equal-height block fits. Clipped text still uses a live Range.
   const follow=needsCaretFollow(node);
   if(!follow)countPages();
-  node.firstChild.data=text;
+  patchParagraphText(node.firstChild,text);
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(move&&!terminal){
-   // Equal-height, indivisible paragraphs keep exactly the same breaks.
+   // The paragraph was placed intact and its measured advance is unchanged.
    // The suffix is byte-for-byte identical and after every style range.
    // Update absolute UTF-16 coordinates, including later rows on this page.
    for(let slot=point.slot+1;slot<plan.points.length;slot++){
@@ -867,7 +927,8 @@ function render(target,m){
    let a=probe.fit(max,room-used);
    if(a===remaining&&reserve&&h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}
    a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(northLayout.rules.letter.body.line),
-    (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0);
+    (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0,
+    used>0&&whole&&h+reserve<=room);
    if(!a&&used){next('SPLIT',h,reserve);continue}
    // A single oversize glyph must not discard the rest of a chunked draft.
    if(!a)a=1;

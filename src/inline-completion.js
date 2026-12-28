@@ -2,17 +2,93 @@
 // existing textarea editor. No input-method replacement, model, network,
 // clipboard, history or document mutation until an explicit acceptance.
 ;(()=>{
+ if(globalThis.letterCompletion)return;
  const {hasKind,eligible,shortWord,resolveInline:resolveCandidate,validSuffix}=letterCompletionPolicy;
- let provider=null;
+ let provider=null,nativeAdapter=null,nativeReady=false,cancelNative=null;
  function registerProvider(p){
   if(provider||!p||typeof p.enabled!=='function'||typeof p.suggest!=='function')return false;
   provider=Object.freeze({enabled:p.enabled,suggest:p.suggest});
+  // A portable provider may own the web slot. Only the actual local
+  // provider can handle native fields; its grant belongs to the adapter.
+  const adapter=globalThis.letterSemanticCompletion;
+  if(adapter&&Object.isFrozen(adapter)&&Object.isFrozen(p)&&adapter.ownsProvider?.(p)===true)nativeAdapter=adapter;
   return true;
+ }
+ // Reading the active draft is confined to this callback, after the input
+ // burst. Nothing is remembered, sent to a provider or copied from the right.
+ // A word or model fallback must not revive an action withdrawn above
+ // the current line. Read the same committed left window as continuation.
+ function withdrawn(field,pos){
+  return typeof letterContextCompletion!=='undefined'&&typeof field?.value==='string'&&
+   Number.isInteger(pos)&&pos>0&&letterContextCompletion.afterWithdrawal?.(field.value.slice(Math.max(0,pos-640),pos))==='';
+ }
+ function continuation(field,pos,room){
+  if(typeof letterContextCompletion==='undefined'||typeof projectUI==='undefined'||
+     !field||field.selectionStart!==pos||field.selectionEnd!==pos||pos<1||composing.has(field))return null;
+  const other=projectUI.active;
+  const kind=other?projectUI.kind:'工作联系函';
+  const bridge=globalThis.letterFormFields;
+  let title,heading;
+  if(bridge?.owns?.(field)&&typeof bridge.contextFor==='function'){
+   // Only the active AppKit field knows the purpose of a table cell or
+   // a short topic input. An ineligible or stale field has no fallback.
+   const info=bridge.contextFor(field);
+   if(!info||info.kind!==kind||typeof info.title!=='boolean'||typeof info.heading!=='string')return null;
+   title=info.title;
+   heading=info.heading.slice(0,180);
+  }else{
+   title=other?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
+   if(!title&&field.id!==(other?'docBody':'body'))return null;
+   const header=!title&&typeof $==='function'?$(other?'docTitle':'subject'):null;
+   heading=header?.isConnected&&header.form===field.form&&!header.hidden&&!composing.has(header)
+    ?header.value.slice(0,180):'';
+  }
+  const value=field.value;
+  if(pos>value.length||(pos!==value.length&&(title||value[pos]!=='\n')))return null;
+  const left=value.slice(Math.max(0,pos-640),pos);
+  const decide=letterContextCompletion.resolve||letterContextCompletion.suggest;
+  return decide({left,heading,kind,title,room,truncated:pos>640});
+ }
+ function nativeContinuation(field,pos,room){
+  if(!globalThis.letterFormFields?.owns?.(field))return null;
+  const result=continuation(field,pos,room);
+  if(!result)return result;
+  const title=['subject','docTitle'].includes(field.id);
+  if(!title&&!['body','docBody'].includes(field.id))return result;
+  const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
+  if(!title){
+   // A one-character slot must not trump a recognised longer noun.
+   // Keep richer contextual actions when the user has started a request.
+   if(!(result.fromSlot||result.rootTie)||prefix.length>120)return result;
+   const noun=nativeOptions(field,prefix,room);
+   if(result.rootTie)return noun?.alternatives?noun:result;
+   if(noun?.suffix?.length===1&&noun.suffix!==result.suffix)return noun;
+   return result;
+  }
+  const known=nativeOptions(field,field.value,room);
+  if(!known){
+   // Do not recover a rejected title via a personal address followed by
+   // an action. Unfamiliar venues alone are not a reason to block typing.
+   if(titleRemainder(prefix)===null&&addressedAction.test(prefix.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'')))return null;
+   const kind=projectUI.active?projectUI.kind:'工作联系函';
+   const prior=resolveCandidate(['会议记录','会议纪要'].includes(kind)?'纪要':kind,prefix);
+   // A factual assertion vetoed for a title must not be reintroduced
+   // by truncating a catalogue completion at the first character.
+   return prior?.suffix&&!neutralEnding('',prior.suffix)?null:result;
+  }
+  // Don't split a recognised compound at its last character. An unfinished
+  // 给排 needs 水, not a fresh interpretation of 排 as 排查. Preserve the
+  // existing unselected ambiguity picker and shared prefixes as well.
+  if(known.alternatives||!known.suffix)return known;
+  const typed=field.value,tail=result.suffix;
+  if(typed.endsWith('的')||/(?:会议纪|会议记|工作总)$/u.test(typed))return result;
+  if(known.suffix===tail)return result;
+  return known;
  }
  const attached=new Map();
  let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
- let generation=0,timer=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
+ let generation=0,timer=null,queuedCaret=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
  const beforeIME=new WeakMap();
  function panel(field){
   if(attached.has(field))return attached.get(field);
@@ -131,6 +207,7 @@
   ghostFrame=requestAnimationFrame(()=>{ghostFrame=null;if(state?.suffix)paintGhost(state)});
  }
  function current(field){
+  if(globalThis.letterFormFields?.owns?.(field))return null;
   if(!(field instanceof HTMLTextAreaElement)||!['body','docBody'].includes(field.id)||
      document.activeElement!==field||composing.has(field)||document.hidden||field.disabled||field.readOnly||
      !field.isConnected||field.closest('[hidden],[inert]')||!field.getClientRects().length||
@@ -138,7 +215,7 @@
   const kind=activeKind(field);
   if(!hasKind(kind))return null;
   const pos=field.selectionStart,value=field.value;
-  if(pos!==field.selectionEnd||pos<1)return null;
+  if(pos!==field.selectionEnd||pos<1||withdrawn(field,pos))return null;
   const middle=pos<value.length&&value[pos]!=='\n';
   const stamp=field.id==='body'?revision:projectUI.stamp;
   let prefix=value.slice(Math.max(0,pos-120),pos).split('\n').pop();
@@ -146,7 +223,7 @@
   if(middle){
    const head=shortWord(kind,prefix)?.head;
    if(!head||value.startsWith(head,pos))return null;
-  }else if(!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
+  }else if(typeof letterContextCompletion==='undefined'&&!eligible(kind,prefix)&&!shortWord(kind,prefix))return null;
   return {field,kind,pos,value,stamp,prefix,middle};
  }
  function same(s){
@@ -155,7 +232,8 @@
  }
  function clear(){
   generation++;
-  clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
+  cancelNative?.(true);
+  clearTimeout(timer);timer=null;queuedCaret=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
   if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.alternatives.replaceChildren();p.alternatives.hidden=true;p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
@@ -168,7 +246,7 @@
   let ordered=admitted;
   try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
   s.options=Object.freeze(ordered);
-  const p=panel(s.field);p.text.textContent=(source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
+  const p=panel(s.field);p.text.textContent=(source==='context'?'接着写：':source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
   p.el.hidden=false;paintGhost(s);
@@ -211,68 +289,216 @@
   if(!s)return;
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
-  const decision=resolveCandidate(s.kind,s.prefix);
+  const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
+  if(writing?.complete)return;
+  const decision=(!writing||writing.rootTie||writing.fromSlot)?resolveCandidate(s.kind,s.prefix):null;
+  const preferShort=writing?.fromSlot&&decision?.suffix?.length===1&&decision.suffix!==writing.suffix;
+  const preferChoices=writing?.rootTie&&['choices','shared'].includes(decision?.type);
+  if(writing&&!preferShort&&!preferChoices){show(s,writing.suffix,'context',writing.alternatives);return}
   // Same-line completions are local short words only. An existing
   // continuation is never removed or replaced to accept a candidate.
   if(s.middle){
    const next=s.value[s.pos];
-   // Also abstain on partial overlap (施工|单 or 消防|统). Do not
-   // silently promote another alternative to the Tab default.
-   if(!decision||decision.alternatives.some(x=>x.length>4||x.startsWith(next)||x.endsWith(next)))return clear();
+   // Reject the whole set if any click or Tab insertion would repeat
+   // the right prefix (e.g. 工单位 + 单位到场). Never trim or re-rank.
+   const overlaps=x=>{
+    if(x.length>4||x.startsWith(next))return true;
+    for(let i=1;i<x.length;i++)if(s.value.startsWith(x.slice(i),s.pos))return true;
+    return false;
+   };
+   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix)))return clear();
   }
   if(decision){
    if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
    else showGeneral(s,decision);
    return;
   }
-  // Never load a model for each key.
-  // Deterministic suggestions may appear after 75ms, but keep the existing
-  // semantic eligibility at 120ms and provider invocation at >=600ms idle.
-  // A committed burst that pauses only between 75 and 120ms never calls
-  // provider.enabled() or suggest(). Keep one cancellable timer and token.
-  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
-  const arm=setTimeout(()=>{
-   if(timer!==arm||token!==generation||state!==s)return;
-   timer=null;if(!same(s))return clear();
-   if(!provider){clear();return}
-   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
-   const semantic=setTimeout(async()=>{
-    if(timer!==semantic||token!==generation||state!==s)return;
-    timer=null;if(!same(s))return clear();
-    const c=new AbortController();controller=c;
-    try{
-     if(!provider.enabled())return clear();
-     const start=Math.max(0,s.pos-240);
-     const context=globalThis.letterSemanticCompletion?.providerContext?.(s.kind,s.prefix,s.value.slice(start,s.pos),s.value[start-1]);
-     if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
-     const suffix=await provider.suggest(context,c.signal);
-     if(token!==generation||c.signal.aborted||state!==s)return;
-     if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
-     show(s,suffix,'semantic');
-    }catch(_){if(token===generation)clear()}
-    finally{if(controller===c)controller=null;}
-   },SEMANTIC_IDLE_MS-SEMANTIC_ARM_MS);
-   timer=semantic;
-  },SEMANTIC_ARM_MS-DETERMINISTIC_IDLE_MS);
-  timer=arm;
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){clear();return}
+  // An edit made without permission must not reserve the provider slot or
+  // become eligible later. Recheck when a queued request actually starts.
+  try{if(!provider.enabled())return clear()}catch{return clear()}
+  const c=new AbortController();controller=c;
+  const live=()=>!c.signal.aborted&&token===generation&&state===s;
+  return requestLatest(c.signal,async()=>{
+   try{
+    if(!live())return;
+    if(!same(s)||!provider.enabled())return clear();
+    const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
+    if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
+    if(!live())return;
+    const suffix=await provider.suggest(context,c.signal);
+    if(!live())return;
+    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+    show(s,suffix,'semantic');
+   }catch(_){if(live())clear()}
+   finally{if(controller===c)controller=null}
+  });
  }
- // Resolve deterministic dictionaries only on committed text after a brief
- // pause. Semantic model eligibility/invocation retain their old totals.
- const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
- function queue(field,localOnly=false){
+ // Yield the input stack to finish syncing the current edit. No typing pause
+ // is required. Dictionary hits never queue behind a slow local model.
+ const COMMIT_DELAY_MS=0;
+ // An abort may only request cancellation. Keep the slot until the provider
+ // settles, replacing any waiting edit rather than building a Promise chain.
+ let running=false,pending=null;
+ function requestLatest(signal,run){
+  if(signal.aborted)return;
+  if(running){
+   const next={signal,run};
+   pending=next;
+   signal.addEventListener('abort',()=>{if(pending===next)pending=null},{once:true});
+   return;
+  }
+  running=true;
+  return run().finally(()=>{
+   running=false;
+   const next=pending;pending=null;
+   if(next&&!next.signal.aborted)requestLatest(next.signal,next.run);
+  });
+ }
+ function semanticContext(kind,prefix,value,pos){
+  const start=Math.max(0,pos-240);
+  return globalThis.letterSemanticCompletion?.providerContext?.(kind,prefix,value.slice(start,pos),value[start-1]);
+ }
+ // Capture opt-in at the committed edit, not when a later timer wakes up.
+ // The form owns the session and the local result. This controller alone
+ // owns the registered provider, its privacy gate and cancellation.
+ function ownsCurrentField(field){
+  const form=globalThis.letterFormFields;
+  return !!form?.owns?.(field)&&(typeof form.contextFor!=='function'||!!form.contextFor(field));
+ }
+ function nativeFallback(){
+  if(!nativeReady)return null;
   const token=generation;
-  // Bind the debounce to this edit, without loading a dictionary in input.
+  return (field,pos,room,live,deliver)=>{
+   const kind=activeKind(field);
+   if(token!==generation||!nativeReady||cancelNative||!ownsCurrentField(field)||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
+   const value=field.value;
+   if(pos<4||pos>value.length||pos<value.length&&value[pos]!=='\n')return null;
+   const tail=value.slice(Math.max(0,pos-121),pos),line=tail.slice(tail.lastIndexOf('\n')+1);
+   // Never send a sliced word or widen the 120-unit native input limit.
+   // If a long paragraph ends in a full sentence, its final punctuation
+   // belongs to that sentence, not to the previous one.
+   let prefix=line;
+   const boundary=line.slice(0,-1).search(/[。！？；][^。！？；]*$/u);
+   const long=line.length>120;
+   if(long&&boundary<0)return null;
+   if(boundary>=0){
+    const sentence=line.slice(boundary+1);
+    // For an opening paragraph, give a still-open follow-up clause the same
+    // contextual route as a newline. Do not displace an earlier paragraph.
+    if(long||(pos===line.length&&sentence.trim().length>=4&&/[，：、][^。！？；，：、]+$/u.test(sentence)&&
+       line.slice(0,boundary+1).split(/[。！？；]/u).length<=4))prefix=sentence;
+   }
+   if(prefix.trim().length<4||prefix.length>120)return null;
+   const abort=new AbortController();let offered=false;
+   const valid=()=>cancelNative===cancel&&token===generation&&nativeReady&&
+    nativeAdapter===globalThis.letterSemanticCompletion&&
+    ownsCurrentField(field)&&
+    !composing.has(field)&&activeKind(field)===kind&&field.value===value&&
+    field.selectionStart===pos&&field.selectionEnd===pos&&live()&&provider.enabled();
+   function cancel(retract=false){
+    if(cancelNative!==cancel)return;
+    cancelNative=null;abort.abort();
+    if(retract&&offered)deliver('');
+   }
+   cancelNative=cancel;
+   requestLatest(abort.signal,async()=>{
+    try{
+     if(!valid())return;
+     // A deterministic result that did not fit is not a model invitation.
+     const local=()=>continuation(field,pos,room)||resolveCandidate(kind,prefix)||
+      (!long&&prefix!==line&&resolveCandidate(kind,line));
+     if(local())return;
+     // Keep the original full window for the privacy gate. Do not use a
+     // sentence boundary to drop a negative instruction or a closed issue.
+     const left=value.slice(Math.max(0,pos-240),pos);
+     if(/[\u200b-\u200f\u2060\ufeff]/u.test(left))return;
+     const context=semanticContext(kind,prefix,value,pos);
+     if(!context||!valid())return;
+     if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;
+     const suffix=await provider.suggest(context,abort.signal);
+     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room||local())return;
+     offered=true;deliver(suffix);
+    }catch{}finally{if(!offered)cancel()}
+   });
+   return cancel;
+  };
+ }
+ // Titles allow only a whole engineering topic (not an arbitrary trailing
+ // match after a name, organisation, address or code). All completions
+ // still come from the same reviewed policy, never the semantic provider.
+ // Exclude ordinary compounds such as 施工、员工、复工 and 分工.
+ const addressedAction=/(?:经理|主任|师傅|老师|主管|工程师|[^施人完开复停返竣加手劳招用动分义民化文职工员临电木焊特技监代]工)(?:负责|组织|配合|协助|牵头|检查|核对|排查|复查|巡查|查验|检修|查看|检测|核查)/u;
+ const titleTopic=/^(?:关于)?(?:检查|核查|排查|复查|现场|维修|更换)?(?:施工[单现人方]?|消防(?:系|设[施备]?|通|联动?)?|车道反|设备[故维检]|电梯(?:维保?|安|检)?|供水[管设]?|给排(?:水[管设]?)?|配电[箱柜室]?|排烟系?|排水管?|排污|照明灯|防水|渗漏|门禁|维保|维修|整改|工程)$/u;
+ // Consume complete neutral work-title components from the left. Never
+ // search for a safe-looking tail after an unknown person, entity or clause.
+ // This only admits context: resolveCandidate still sees the *whole* title.
+ const titleScope=/施工单位|相关单位|移交单位|各单位|公共区域|公共设施|地下车库|配电房|集水井|园区|小区|公区|地库|车库|屋面|外墙|墙脚|管道|渗漏|项目|工程|现场|设备|设施|材料|档案|电梯|消防|供水|排水|给排水|通风|防雷|防火|防水|监控|门禁|系统|施工|作业|安全|风险|隐患|成品|维修|维保|整改|交付|查验|验收|移交|资料|出行|通行|计量|边界|表计|倍率|同口径|会议|调度|警示|专项|管理|工作|记录|措施|通知|保护|标志|标识|标牌|清单|清册|纪要|能耗|通道|方案/uy;
+ const titleAction=/组织|开展|加强|协调|协助|配合|会同|督促|安排|跟进|落实|解决|处理|完善|补充|提交|提供|整理|核实|核查|核对|检查|排查|复查|复核|更换|设置|做好|清场|离场|巡检|清理|清掏|及|与|和|并|对|的|、/uy;
+ function titleRemainder(line){
+  let i=/^(?:关于|针对|有关)?(?:请求|提请|请)?/u.exec(line)[0].length,scoped=false;
+  while(i<line.length){
+   const rest=line.slice(i);
+   if(!rest.startsWith('关于')&&titleTopic.test(rest))return '';
+   titleScope.lastIndex=titleAction.lastIndex=i;
+   if(titleScope.test(line)){i=titleScope.lastIndex;scoped=true}
+   else if(titleAction.test(line))i=titleAction.lastIndex;
+   else return scoped&&rest.length===1?rest:null;
+  }
+  return scoped?'':null;
+ }
+ function neutralEnding(partial,suffix){
+  if(!/^[\u3400-\u9fff]+$/u.test(suffix)||
+     /缺失|已完成|已通过|承诺|确保|保证|必须|付款|金额|费用|限期|时限|期限|时间|日期|时点|不得|禁止|无需|取消|暂缓|姓名|电话|地址|编号|公司|[零〇一二三四五六七八九十百千万亿两][年月日时分元]/u.test(partial+suffix))return false;
+  if(!partial)return true;
+  // Only a known compound may complete the last unfinished character.
+  titleScope.lastIndex=titleAction.lastIndex=0;
+  return titleScope.test(partial+suffix)||titleAction.test(partial+suffix);
+ }
+ function nativeOptions(field,prefix,room=64){
+  if(!field||typeof projectUI==='undefined'||!ownsCurrentField(field)||composing.has(field)||
+     typeof prefix!=='string'||!prefix||prefix.length>120||withdrawn(field,field.selectionStart))return null;
+  const title=projectUI.active?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
+  if(title?field.value!==prefix:!isBody(field))return null;
+  const extended=title&&!titleTopic.test(prefix);
+  const partial=extended?titleRemainder(prefix):'';
+  if(partial===null)return null;
+  // resolveInline rejects sensitive labels before it consults any dictionary.
+  const documentKind=title?(projectUI.active?projectUI.kind:'工作联系函'):activeKind(field);
+  // The two table-style meetings have separate catalogue entries. Share
+  // their local minutes vocabulary without enabling other model providers.
+  const kind=documentKind==='会议纪要'||documentKind==='会议记录'?'纪要':documentKind;
+  if(!hasKind(kind))return null;
+  const d=resolveCandidate(kind,prefix);
+  const fits=x=>validSuffix(x)&&x.length<=room&&(!extended||neutralEnding(partial,x));
+  // A reviewed primary is a single offer, even if a ranker also returned
+  // lower-ranked options. Do not infer a primary from a list of choices.
+  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return {suffix:d.suffix};
+  const options=d?.alternatives;
+  if(!Array.isArray(options)||options.length<2||options.length>5||
+     !Number.isSafeInteger(d.count)||d.count<options.length||new Set(options).size!==options.length||
+     !options.every(validSuffix))return null;
+  const shared=d.type==='shared'&&d.source==='general-shared'&&fits(d.suffix)&&options.every(x=>x.startsWith(d.suffix));
+  if(!shared&&!(d.type==='choices'&&d.source==='general-choices'&&d.suffix===null))return null;
+  const alternatives=options.filter(fits);
+  return alternatives.length>=2?{suffix:shared?d.suffix:'',alternatives}:null;
+ }
+ function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
+ function queue(field,localOnly=false){
+  const token=generation,registered=provider;
+  // Capture this edit before yielding. Any intermediate caret move retires it.
   // A programmatic restore or selection change need not fire another input.
   const pos=field.selectionStart,value=field.value,kind=activeKind(field);
   const stamp=field.id==='body'?revision:projectUI.stamp;
   if(pos!==field.selectionEnd)return;
+  queuedCaret={field,pos};
   const queued=setTimeout(()=>{
    if(timer!==queued||token!==generation)return;
-   timer=null;
+   timer=null;queuedCaret=null;
    if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
       stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
-   schedule(field,localOnly);
-  },DETERMINISTIC_IDLE_MS);
+   return schedule(field,localOnly||provider!==registered);
+  },COMMIT_DELAY_MS);
   timer=queued;
  }
  function accept(field,selected=null){
@@ -310,27 +536,39 @@
  document.addEventListener('compositionend',e=>{
   const field=e.target;
   if(!isBody(field))return;
-  const before=beforeIME.get(field);beforeIME.delete(field);composing.delete(field);clear();
+  const before=composing.delete(field)&&beforeIME.get(field);
+  clear();
+  // A cancelled composition can echo one or more input events, even with
+  // nonempty data. Retain only the unchanged baseline until a real edit,
+  // a new composition or focusout. Do not suppress a delayed final edit.
   if(!before||!e.data)return;
   // The existing preview bind's capture listener queues its recovery
   // input/commit at 0ms. As a document bubble listener, enqueue AFTER it;
   // never predict from marked pinyin, and never synthesize another input.
-  const token=generation;commitWait={field};
+  const token=generation;commitWait={field,pos:field.selectionStart};
   commitTimer=setTimeout(()=>{
    commitWait=null;commitTimer=null;
    if(token!==generation||document.activeElement!==field||composing.has(field)||
       before.kind!==activeKind(field)||before.value===field.value)return;
+   beforeIME.delete(field);
    queue(field);
   },0);
  });
  document.addEventListener('input',e=>{
   if(!isBody(e.target)){if(state||timer||commitWait)clear();return}
+  if(!composing.has(e.target)){
+   const before=beforeIME.get(e.target);
+   if(before&&before.value===e.target.value&&
+      e.inputType!=='historyUndo'&&e.inputType!=='historyRedo')return;
+   if(before)beforeIME.delete(e.target);
+  }
   // WebKit's missing final input recovery is an ordinary Event; allow the
   // composition-end callback to observe that committed value afterward.
   if(commitWait?.field===e.target&&!e.isComposing&&
      (!e.inputType||e.inputType==='insertCompositionText'))return;
   clear();
-  if(accepting||e.isComposing||composing.has(e.target)||!['insertText','insertFromComposition'].includes(e.inputType))return;
+  if(accepting||e.isComposing||composing.has(e.target)||globalThis.letterFormFields?.owns?.(e.target)||
+     !['insertText','insertFromComposition'].includes(e.inputType))return;
   queue(e.target);
  });
  document.addEventListener('keydown',e=>{
@@ -343,12 +581,22 @@
   }
   if(state||timer||commitWait)clear();
  },true);
- document.addEventListener('selectionchange',()=>{if(state&&!same(state))clear()});
+ document.addEventListener('selectionchange',()=>{
+  const captured=queuedCaret||commitWait;
+  if(captured&&(captured.pos!==captured.field.selectionStart||captured.pos!==captured.field.selectionEnd))return clear();
+  if(state&&!same(state))clear();
+ });
  document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
  document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
- function providerChanged(){if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear()}
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear});
+ function providerChanged(){
+  nativeReady=false;
+  if(nativeAdapter&&nativeAdapter===globalThis.letterSemanticCompletion){
+   try{nativeReady=provider.enabled()===true}catch{}
+  }
+  if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
+ }
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
 })();

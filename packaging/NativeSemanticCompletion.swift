@@ -13,9 +13,11 @@ struct SemanticCompletionPolicy:Decodable,Sendable {
     let phrases:[String]
     fileprivate static let textPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+\z"#
     fileprivate static let suffixPattern = #"\A[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+\z"#
-    fileprivate static let privatePattern = #"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
+    fileprivate static let privatePattern = #"开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)"#
     fileprivate static func matches(_ text:String,_ pattern:String)->Bool{
-        text.range(of:pattern,options:.regularExpression) != nil
+        // These two spaces are the only whitespace allowed by textPattern.
+        let compact = pattern == privatePattern ? text.replacingOccurrences(of:" ",with:"").replacingOccurrences(of:"　",with:"") : text
+        return compact.range(of:pattern,options:.regularExpression) != nil
     }
     static func load(_ directory:URL?) -> Self? {
         guard let directory else{return nil}
@@ -158,7 +160,7 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
         }
         guard modal,!recent.isEmpty else{return false}
         if blocked.contains(where:combined.contains){return true}
-        let focus=focused(recent)
+        guard let focus=focused(recent) else{return true}
         if contextAmbiguous.contains(where:focus.contains){return true}
         let currentHints=projected(prefix)
         let (candidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
@@ -225,24 +227,50 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
     }
     // One immutable expression per process. Each match still uses only this request.
     private static let focusPattern = try? NSRegularExpression(pattern:#"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))"#)
-    private func focused(_ recent:String)->String{
-        var start:String.Index?=nil
+    private func focused(_ recent:String)->String?{
+        // Quotes can name a transition without changing subjects. Only filter
+        // marker positions; never remove text from privacy or conflict checks.
+        var quoted=Set<String.Index>()
+        if recent.contains(where:{"“”‘’《》".contains($0)}) {
+            if !recent.contains("本段") && !contextTransitions.contains(where:recent.contains){return recent}
+            var stack=[Character]()
+            for i in recent.indices {
+                switch recent[i] {
+                case "“":stack.append("”")
+                case "‘":stack.append("’")
+                case "《":stack.append("》")
+                case "”","’","》":guard stack.popLast()==recent[i] else{return nil}
+                default:break
+                }
+                if !stack.isEmpty {quoted.insert(i)}
+            }
+            // The bounded context can start or end inside a quotation.
+            guard stack.isEmpty else{return nil}
+        }
+        var last:Range<String.Index>?
+        func consider(_ r:Range<String.Index>){
+            // Prefer the longer marker at equal ends (现转入 / 转入).
+            if let old=last,old.upperBound>r.upperBound ||
+                (old.upperBound==r.upperBound && old.lowerBound<=r.lowerBound){return}
+            last=r
+        }
         for marker in contextTransitions{
-            guard let r=recent.range(of:marker,options:.backwards) else{continue}
-            if let old=start {if r.upperBound>old {start=r.upperBound}}
-            else {start=r.upperBound}
+            var end=recent.endIndex
+            while let r=recent.range(of:marker,options:.backwards,range:recent.startIndex..<end){
+                if !quoted.contains(r.lowerBound){consider(r);break}
+                end=r.lowerBound
+            }
         }
         if let pattern=Self.focusPattern {
             for match in pattern.matches(in:recent,range:NSRange(recent.startIndex..<recent.endIndex,in:recent)){
-                guard let r=Range(match.range,in:recent) else{continue}
-                let before=recent[..<r.lowerBound]
-                guard before.filter({$0=="“"}).count==before.filter({$0=="”"}).count,
-                      before.filter({$0=="‘"}).count==before.filter({$0=="’"}).count else{continue}
-                if let old=start {if r.upperBound>old {start=r.upperBound}}
-                else {start=r.upperBound}
+                guard let r=Range(match.range,in:recent),!quoted.contains(r.lowerBound) else{continue}
+                consider(r)
             }
         }
-        return start.map{String(recent[$0...])} ?? recent
+        guard let last else{return recent}
+        let before=recent[..<last.lowerBound].trimmingCharacters(in:CharacterSet(charactersIn:" 　"))
+        if ["不","未","勿","不要","不再","不得","不宜","不应","不能","无需","无须","暂缓","并非","取消","禁止","避免"].contains(where:before.hasSuffix){return nil}
+        return String(recent[last.upperBound...])
     }
     private func genericContextBridge(_ prefix:String)->Bool{
         contextTails.contains{tail in
@@ -286,7 +314,7 @@ struct SemanticCompositionGrammar:Decodable,Sendable {
               }) else{return nil}
         // Full-window sensitivity was checked above. Topic transition only
         // narrows signed cues, never bypasses privacy or repeated objects.
-        let priorFocus=focused(recent)
+        guard let priorFocus=focused(recent) else{return nil}
         guard !contextAmbiguous.contains(where:priorFocus.contains) else{return nil}
         let currentHints=projected(prefix)
         let (currentCandidate,ambiguous):(Group?,Bool)=genericContextBridge(prefix) ? (nil,false):pick(currentHints)
@@ -412,7 +440,18 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let composeGroup:SemanticCompositionGrammar.Group?
         let contextual:SemanticCompositionGrammar.Context?
         var reply:Reply?
+        let ticket=UUID()
+        let deadline:DispatchTime = .now()+1.5
+        var needsExpansion:Bool{composeGroup != nil || contextual != nil}
     }
+    // The worker accepts exactly one request. Keep at most the latest
+    // validated payload while a cancelled worker call drains. Never retain
+    // the incoming JS dictionary (which can also contain raw prior text).
+    private struct Waiting {
+        let job:Pending
+        let payload:[String:Any]
+    }
+    private var waiting:Waiting?
     private let trustedPage:URL
     private weak var web:WKWebView?
     private weak var menuItem:NSMenuItem?
@@ -446,7 +485,10 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     func toggleExpansion(){
         UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
-        if !expansionEnabled,let current=pending,(current.composeGroup != nil || current.contextual != nil) {cancel(current.id)}
+        if !expansionEnabled {
+            if let next=waiting?.job,next.needsExpansion {cancel(next.id)}
+            if let current=pending,current.needsExpansion {cancel(current.id)}
+        }
         updateMenu()
     }
     private func updateMenu(){
@@ -551,13 +593,18 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
         guard message.name=="letterSemantic",message.frameInfo.isMainFrame,
               message.webView===web,trusted(message.webView),
-              let item=message.body as? [String:Any],let action=item["action"] as? String,
-              let id=item["id"] as? String,SemanticCompletionPolicy.validID(id)
+              let item=message.body as? [String:Any] else {replyHandler(NSNull(),nil);return}
+        handle(item,replyHandler:replyHandler)
+    }
+    private func handle(_ item:[String:Any],replyHandler:@escaping Reply){
+        guard let action=item["action"] as? String,let id=item["id"] as? String,SemanticCompletionPolicy.validID(id)
         else {replyHandler(NSNull(),nil);return}
         if action=="cancel",Set(item.keys)==Set(["action","id"]){
             cancel(id);replyHandler(true,nil);return
         }
-        guard enabled,ready,pending==nil,action=="suggest",
+        // An unrelated concurrent request cannot supersede a live owner.
+        // The page must explicitly cancel the previous id before replacing it.
+        guard enabled,ready,pending?.reply==nil,pending?.id != id,waiting==nil,action=="suggest",
               (Set(item.keys)==Set(["action","id","kind","prefix"]) || Set(item.keys)==Set(["action","id","kind","prefix","recent"])),
               let kind=item["kind"] as? String,let prefix=item["prefix"] as? String,let policy
         else {replyHandler(NSNull(),nil);return}
@@ -587,21 +634,29 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             // an explicitly bounded fallback when no deterministic result exists.
             guard expansionEnabled,!grammar.contextualFallbackOptions(context).isEmpty else{replyHandler(NSNull(),nil);return}
         }
-        pending=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
+        let job=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
         if let context {request["mode"]="context-fallback";request["hints"]=context.hints;request["used"]=context.used}
-        guard send(request) else{stop();return}
-        let token=epoch
-        // Do not block the editor, and do not reload on every cancelled
-        // suggestion. A late answer releases the single active worker slot.
-        DispatchQueue.main.asyncAfter(deadline:.now()+1.5){[weak self] in
-            guard let self,self.epoch==token,self.pending?.id==id else{return};self.cancel(id)
+        // Count any wait against the same end-to-end reply budget. Timers
+        // hold only opaque identifiers, never text, choices or callbacks.
+        let ticket=job.ticket
+        DispatchQueue.main.asyncAfter(deadline:job.deadline){[weak self] in
+            guard let self,self.pending?.ticket==ticket || self.waiting?.job.ticket==ticket else{return}
+            self.cancel(id)
         }
+        let next=Waiting(job:job,payload:request)
+        if pending != nil {waiting=next;return}
+        launch(next)
+    }
+    private func launch(_ next:Waiting){
+        let ticket=next.job.ticket
+        pending=next.job
+        guard send(next.payload) else{stop();return}
         // A single stuck token/kernel is a session failure, not an excuse to
         // spawn another model. Explicit opt-in is needed again.
         DispatchQueue.main.asyncAfter(deadline:.now()+5){[weak self] in
-            guard let self,self.epoch==token,self.pending?.id==id else{return};self.stop()
+            guard let self,self.pending?.ticket==ticket else{return};self.stop()
         }
     }
     private func send(_ value:[String:Any])->Bool{
@@ -610,12 +665,29 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         catch{return false}
     }
     private func cancel(_ id:String){
+        if let next=waiting,next.job.id==id {
+            waiting=nil
+            next.job.reply?(NSNull(),nil)
+            return // This id never reached the worker.
+        }
         guard var current=pending,current.id==id,current.reply != nil else{return}
         let reply=current.reply;current.reply=nil;pending=current
         reply?(NSNull(),nil)
         if !send(["cancel":id]){stop()}
     }
     private func receive(_ data:Data){
+        consume(data)
+        if pending==nil,waiting != nil {resumeWaiting(pageTrusted:trusted(web))}
+    }
+    private func resumeWaiting(pageTrusted:Bool,now:DispatchTime = .now()){
+        guard pending==nil,let next=waiting else{return}
+        waiting=nil
+        guard buffer.isEmpty else{next.job.reply?(NSNull(),nil);stop();return}
+        guard pageTrusted,ready,now<next.job.deadline,!next.job.needsExpansion || expansionEnabled
+        else{next.job.reply?(NSNull(),nil);return}
+        launch(next)
+    }
+    private func consume(_ data:Data){
         guard enabled,buffer.count+data.count<=4096 else{stop();return}
         buffer.append(data)
         while let newline=buffer.firstIndex(of:10){
@@ -632,10 +704,15 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             if item["suffix"] is NSNull {current.reply?(NSNull(),nil);continue}
             guard let suffix=item["suffix"] as? String else{current.reply?(NSNull(),nil);stop();return}
             let permitted:Bool
-            if let context=current.contextual {permitted=expansionEnabled && compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
+            if let context=current.contextual {permitted=compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
             else if let group=current.composeGroup {permitted=compositionGrammar?.accepts(suffix,group:group)==true}
             else{permitted=current.choices.contains(suffix)}
             guard permitted else{current.reply?(NSNull(),nil);stop();return}
+            // Revoking expansion can cross an already-written, valid reply.
+            // Still validate it, but do not revoke the independent base session.
+            if (current.needsExpansion && !expansionEnabled) || DispatchTime.now()>=current.deadline {
+                current.reply?(NSNull(),nil);continue
+            }
             current.reply?(suffix,nil)
         }
     }
@@ -648,7 +725,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     private func tearDownWorker(){
         epoch=UUID()
-        let reply=pending?.reply;pending=nil;reply?(NSNull(),nil)
+        let reply=pending?.reply,next=waiting?.job.reply
+        pending=nil;waiting=nil
+        reply?(NSNull(),nil);next?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil
         if let child,child.isRunning{drainingWorker=child;_ = Darwin.kill(child.processIdentifier,SIGKILL)}

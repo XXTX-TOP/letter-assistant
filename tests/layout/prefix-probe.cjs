@@ -9,9 +9,9 @@ function extract(text,start,end){
  return text.slice(a,b);
 }
 const text='正文𠮷'.repeat(78)+'，请核实。';
-function preview(kind,input=text,columns=10,reserve=0){
+function preview(kind,input=text,columns=10,reserve=0,used=0){
  const parts=[],reads=[];
- const ctx={northLayout,room:350,used:0,px:1,isHeading:()=>false,
+ const ctx={northLayout,room:350,used,px:1,isHeading:()=>false,
   letterPara:(s,offset)=>({s,offset}),paragraph:(_,s,offset)=>({s,offset}),
   size:row=>{reads.push(row.s.length);return Math.ceil([...row.s].length/columns)*35},
   put:row=>parts.push(row),next:()=>{ctx.used=0}};
@@ -41,6 +41,13 @@ for(const kind of ['notice','letter']){
  assert.deepEqual(preview(kind,'文'.repeat(99)+'《'+'新'.repeat(31)).breaks,[0,99]);
  assert.deepEqual(preview(kind,'文'.repeat(100)+'】'+'新'.repeat(31)).breaks,[0,99]);
 }
+for(const kind of ['notice','letter']){
+ // Space for two lines, but a third would be stranded on the next page.
+ assert.deepEqual(preview(kind,'甲'.repeat(25),10,0,280).breaks,[0]);
+ assert.deepEqual(preview(kind,'甲'.repeat(40),10,0,280).breaks,[0,20]);
+ assert.deepEqual(preview(kind,'甲'.repeat(101)).breaks,[0,90]);
+}
+require('./line-reflow.cjs');
 assert.deepEqual(preview('letter','字'.repeat(100),10,105).breaks,[0,80]);
 console.log('PASS measured one-line tail, two-line tail, punctuation and signature reserve');
 const calls=new Set();

@@ -146,7 +146,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
-            nativeBody?.pageLost()
+            nativeBody?.pageLost(); nativeForm?.pageLost()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -231,6 +231,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
     private var nativeBody: NativeBodyBridge?
+    private var nativeForm: NativeFormBridge?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
@@ -250,25 +251,29 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
         edit.addItem(.separator())
-        let smart = edit.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
+        let writing=NSMenu(title:"写作辅助")
+        let writingEntry=NSMenuItem()
+        edit.addItem(writingEntry)
+        writingEntry.submenu=writing
+        let smart = writing.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
         smart.target=self
-        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        let ai = writing.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
         for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
-            let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
+            let command=writing.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
         }
-        let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
+        writing.addItem(.separator())
+        let semanticMenu=writing.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
         semanticMenu.target=self
-        let expansionMenu=edit.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
+        let expansionMenu=writing.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
         expansionMenu.target=self
-        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        let modelManager = writing.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
-        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        let languageItem=writing.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
-        let viewMenu = NSMenu(title:"阅读")
-        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
-        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        let toolMenu = NSMenu(title:"工具")
+        let ofdItem=toolMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
         ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
@@ -282,6 +287,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 14.0, *) {
             let nativeBody = NativeBodyBridge(page: page)
             self.nativeBody = nativeBody
+            let fields = NativeFormBridge(page:page)
+            self.nativeForm = fields
+            config.userContentController.add(fields, name:"letterFormFields")
             config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
         }
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
@@ -306,6 +314,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
         web=WKWebView(frame:.zero,configuration:config)
         nativeBody?.bind(to:web,editMenu:edit)
+        nativeForm?.bind(to:web,editMenu:edit)
         semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -319,6 +328,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if #available(macOS 26, *) {
             let workspace = MacWorkspace(window:window,web:web,menu:menu)
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
             desktop = workspace
         } else {
             window.contentView=web
@@ -326,25 +336,23 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #else
         window.contentView=web
 #endif
-        // Keep the original menus and their targets. The center can only
-        // activate items that are already installed for this application.
-        let quickItem = quickLook.add(to:menu,owner:window)
-        let imageItem = thumbnails.add(to:menu,owner:window)
-        let integrityItem = fileIntegrity.add(to:menu,owner:window)
-        let kindItem = docKind.add(to:menu,owner:window)
-        let pdfItem = pdfReview.installMenu(menu)
-        officeLinks.add(to:menu,owner:window)
-        let toolMenu=NSMenu(title:"工具")
+        // Keep one installed menu item per command. Both the sidebar and
+        // the review center use those items and their original validation.
         let toolEntry=NSMenuItem()
-        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        menu.addItem(toolEntry)
+        toolEntry.submenu=toolMenu
+        let pdfItem = pdfReview.installMenu(toolMenu)
+        let quickItem = quickLook.add(to:toolMenu,owner:window)
+        let imageItem = thumbnails.add(to:toolMenu,owner:window)
+        toolMenu.addItem(.separator())
+        let ocr=toolMenu.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
         speechItem.target=self
-        let localTools=NSMenu(title:"本机工具")
-        let toolsEntry=NSMenuItem()
-        menu.addItem(toolsEntry)
-        toolsEntry.submenu=localTools
-        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
-        ocr.target=self
+        let kindItem = docKind.add(to:toolMenu,owner:window)
+        toolMenu.addItem(.separator())
+        let integrityItem = fileIntegrity.add(to:toolMenu,owner:window)
+        officeLinks.add(to:toolMenu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
@@ -361,7 +369,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             reviewItems[.spotlight] = indexItem
             help.addItem(.separator())
         }
-        reviewCenter.install(in:localTools, owner:window, web:web, page:page, items:reviewItems)
+        reviewCenter.install(in:toolMenu, owner:window, web:web, page:page, items:reviewItems)
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -510,7 +518,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
         if sender === window { reviewCenter.invalidate() }
-        if nativeBody?.presented == true { return false }
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
@@ -518,7 +526,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
         reviewCenter.invalidate()
-        if nativeBody?.presented == true { return .terminateCancel }
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
@@ -581,7 +589,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
-        nativeBody?.pageLost()
+        nativeBody?.pageLost(); nativeForm?.pageLost()
         localAIInterlock.close()
         officeLinks.stop()
         docKind.stop()
@@ -595,7 +603,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
-        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost() }
+        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost(); nativeForm?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)

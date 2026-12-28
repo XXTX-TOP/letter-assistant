@@ -9,6 +9,10 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeFileIntegrity.swift tests/NativeFileIntegrityTest.swift -o "$base/IntegrityChecks"
 "$base/IntegrityChecks"
 
+if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
+  bash tests/mac-perf/form-controls.sh
+fi
+
 python3 -B tests/doc-kind-model.py
 python3 -B packaging/doc_kind_model.py "$base/DocKindModel.mlmodel"
 xcrun coremlcompiler compile "$base/DocKindModel.mlmodel" "$base"
@@ -88,10 +92,12 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_TEST_FI
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreSpotlight \
   packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$base/SpotlightRegistryChecks"
 "$base/SpotlightRegistryChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+# Same-file private access for the receipt fixture only. Both inputs stay unchanged.
+cat packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift > "$base/SemanticChecks.swift"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_SEMANTIC_RECEIPTS \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift -o "$base/SemanticCompletionChecks"
-"$base/SemanticCompletionChecks" local_ai
+  packaging/NativeAI.swift "$base/SemanticChecks.swift" -o "$base/SemanticCompletionChecks"
+"$base/SemanticCompletionChecks" local_ai -localAI.semanticComposition NO
 swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework PDFKit \
   packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$base/PDFReviewChecks"
@@ -107,7 +113,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
 "$base/FilingSQLiteChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeSpotlight.swift \
-  packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift \
+  packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift packaging/NativeFormControl.swift packaging/NativeFormBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
 node - "$base" <<'JS'

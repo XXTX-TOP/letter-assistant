@@ -52,7 +52,7 @@ async function assertSuggestion(panel,expected){
   await page.evaluate(()=>letterSemanticCompletion.setReady(true));
   assert.equal(await page.evaluate(()=>letterCompletion.registerProvider({enabled:()=>true,suggest:()=>Promise.resolve('不应注册。')})),false,'native owns exactly one slot');
   await type('关于项目事项，');
-  await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>semanticCalls.length),0);
+  assert.equal(await page.evaluate(()=>letterCompletion.localDelay),0);
   await page.waitForFunction(()=>semanticCalls.length===1);
   const request=await page.evaluate(()=>semanticCalls[0].m);
   assert.deepEqual(Object.keys(request).sort(),['action','id','kind','prefix']);
@@ -72,6 +72,7 @@ async function assertSuggestion(panel,expected){
   await page.waitForFunction(id=>semanticCalls.some(c=>c.m.action==='cancel'&&c.m.id===id),stale);
   await page.evaluate(id=>semanticCalls.find(c=>c.m.id===id&&c.m.action==='suggest').resolve('请予指导。'),stale);
   assert(!(await ghost.isVisible()));
+  await page.waitForFunction(()=>semanticCalls.some(c=>c.m.action==='suggest'&&c.m.prefix==='有关工作事项，仍需'));
   // Opening IME composition cancels and must not issue a new request.
   const before=await page.evaluate(()=>semanticCalls.filter(c=>c.m.action==='suggest').length);
   await page.evaluate(()=>{
@@ -136,8 +137,9 @@ async function assertSuggestion(panel,expected){
   });
   const portableBody=portable.locator('#body'),portableHint=portable.locator('#body+.letterCompletion');
   await portableBody.fill('');await portableBody.focus();await portable.keyboard.insertText('关于项目事项，');
-  await portable.waitForTimeout(250);assert.equal(await portable.evaluate(()=>foreignCalls),0);
+  assert.equal(await portable.evaluate(()=>letterCompletion.localDelay),0);
   await assertSuggestion(portableHint,'请协助核实。');
+  assert.equal(await portable.evaluate(()=>foreignCalls),1);
   assert.equal(await portableBody.inputValue(),'关于项目事项，');assert.equal(await portable.evaluate(()=>foreignCalls),1);
   assert.equal(await portable.evaluate(()=>lateNativeCalls),0);assert.deepEqual(portableErrors,[]);assert.equal(portableNetwork,0);
   await portable.keyboard.press('Escape');assert(await portableHint.isHidden());
@@ -148,6 +150,6 @@ async function assertSuggestion(panel,expected){
   }
   assert.deepEqual(portableErrors,[]);assert.equal(portableNetwork,0);await portable.close();
   console.log('PASS portable slot and late native bridge cannot replace existing provider');
-  console.log('PASS integrated real editor: default off, 600ms idle, native bridge mock, ghost-only before Tab, actual preview+undo, stale/IME cancel, private prefix blocked');
+  console.log('PASS integrated real editor: default off, no fixed idle, native bridge mock, ghost-only before Tab, actual preview+undo, stale/IME cancel, private prefix blocked');
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

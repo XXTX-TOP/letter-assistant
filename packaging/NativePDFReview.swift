@@ -33,11 +33,7 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
 
     @discardableResult
     func installMenu(_ menu: NSMenu) -> NSMenuItem {
-        let toolMenu = NSMenu(title: "PDF 复核")
-        let entry = NSMenuItem()
-        entry.submenu = toolMenu
-        menu.addItem(entry)
-        let open = toolMenu.addItem(withTitle: "打开本地 PDF 复核…",
+        let open = menu.addItem(withTitle: "打开本地 PDF 复核…",
                                    action: #selector(openPDF(_:)), keyEquivalent: "")
         open.target = self
         return open
