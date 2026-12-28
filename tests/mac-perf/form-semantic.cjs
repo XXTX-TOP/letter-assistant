@@ -209,3 +209,24 @@ test('preview preserves local candidates, checks privacy before taking only the 
  p.c.letterSemanticCompletion.setReady(false);
  assert.equal(armed('工作联系函','body','请',1),null);
 });
+test('reference route uses the prior paragraph locally and sends only the current line',()=>{
+ const history='档案中有消防水泵运行记录。\n';
+ const p=page({id:'body',local:true,enabled:false}),grant=grantPreview(p);
+ let prefix='';
+ function commit(word){
+  const n=p.hints().length;
+  prefix+=word;
+  p.edit(history+prefix);p.advance(0);
+  assert.equal(p.el.value,history+prefix);
+  return p.hints().slice(n);
+ }
+ assert.ok(commit('').every(h=>!h.prediction));
+ for(const [part,suffix] of [['请先调取','消防水泵运行记录'],['消防','水泵运行记录'],['水泵','运行记录']]){
+  const offers=commit(part).filter(h=>h.prediction);
+  assert.equal(offers.length,1);
+  assert.equal(offers[0].suffix,suffix);
+  assert.deepEqual({...offers[0].prediction},{field:'body',kind:'工作联系函',prefix,grant});
+ }
+ assert.ok(commit('运行记录').every(h=>!h.prediction&&!h.suffix&&!h.alternatives));
+ assert.equal(p.requests.length,0);
+});

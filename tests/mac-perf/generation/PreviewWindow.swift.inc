@@ -263,7 +263,109 @@
         log("PASS native commit burst 8, deliveredEnd=\(terminal-old)")
     }
 
-    private func pinyinTest() async throws {
+    // Set up the previous paragraph and start of the current one separately.
+    // The two words following them must come from SCIM, never a fallback.
+    private func referencePinyin() async throws {
+        let history="档案中有消防水泵运行记录。\n", lead="请先调取"
+        guard let original=FormPrediction.send else{throw Refusal("no native predictor")}
+        var next:String?, sent=0
+        FormPrediction.send={ [weak self] owner,info,reply in
+            guard let self,let prefix=next,!self.marked,self.focused,
+                  info["field"]=="body",info["prefix"]==prefix,
+                  self.editor.string==history+prefix else {
+                self?.failure="unexpected request before commit or outside current line"
+                return nil
+            }
+            next=nil
+            sent+=1
+            return original(owner,info,reply)
+        }
+        defer {FormPrediction.send=original}
+
+        func atEnd() -> Bool {
+            editor.selectedRanges.count==1 &&
+                editor.selectedRange()==NSRange(location:editor.string.utf16.count,length:0)
+        }
+        func painted(_ line:String,_ suffix:String,_ count:Int) async throws -> UInt64 {
+            try await wait("reference not drawn "+mode) {
+                self.visible?.prefix==suffix && self.visible?.generated.contains(suffix)==false
+            }
+            // The current-line model can still be running after the local
+            // reference is visible. Check its receipt independently.
+            let drawn=clock
+            try await wait("model did not finish "+mode){self.terminal>=count}
+            try await verify(history+line,stable:true)
+            try require(self.visible?.prefix==suffix && self.visible?.generated.contains(suffix)==false,
+                        "reference lost or attributed to model")
+            try require(atEnd() && sent==count && next==nil && terminal==count,"selection or prediction count")
+            return drawn
+        }
+        func spell(_ keys:[(String,UInt16)],_ prior:String) async throws {
+            let before=sent,first=request
+            for (letter,code) in keys {
+                try await key(letter,code,ime:true)
+                try await Task.sleep(nanoseconds:55_000_000)
+                try require(marked && tail==nil && request==first && terminal==before &&
+                            sent==before && next==nil,"marked text requested prediction")
+                let intact=try await js("""
+                    const sheet=[...document.querySelectorAll('#sheets [data-offset]:not(.dim)')].map(n=>n.textContent).join('');
+                    return document.getElementById('body').value===base && getDraft().body===base &&
+                      JSON.parse(localStorage.getItem(KEY)||'null')?.body===base &&
+                      sheet===base.replaceAll('\\n','')
+                    """,["base":history+prior]) as? Bool
+                try require(intact==true,"marked text entered draft or preview")
+            }
+        }
+        let fire:[(String,UInt16)]=[("x",7),("i",34),("a",0),("o",31),("f",3),("a",0),("n",45),("g",5)]
+        let pump:[(String,UInt16)]=[("s",1),("h",4),("u",32),("i",34),("b",11),("e",14),("n",45),("g",5)]
+        // An independent editor deliberately suppresses offers for a
+        // multi-line paste. Start typing only after that edit is visible.
+        try await commitText(history,replace:true)
+        try await verify(history)
+        try require(atEnd() && sent==0,"unexpected generation for empty line")
+        next=lead
+        try await commitText(lead,replace:false)
+        _ = try await painted(lead,"消防水泵运行记录",1)
+
+        try await spell(Array(fire.prefix(4)),lead)
+        try await key("\u{1b}",53,ime:true)
+        try await wait("reference preedit cancel"){!self.marked}
+        try await verify(history+lead,stable:true)
+        try require(atEnd() && sent==1 && tail==nil && terminal==1,"cancelled spelling changed prediction")
+        log("PASS \(mode) partial Pinyin cancelled, original draft and preview")
+
+        var line=lead
+        for (word,keys,suffix,count) in [("消防",fire,"水泵运行记录",2),("水泵",pump,"运行记录",3)] {
+            try await spell(keys,line)
+            line+=word
+            next=line
+            let started=clock
+            try await key(" ",49,ime:true)
+            try await wait("reference Pinyin still marked"){!self.marked}
+            let confirmed=clock
+            try require(editor.string==history+line,"different Pinyin candidate \(count-1)")
+            let drawn=try await painted(line,suffix,count)
+            log("REFERENCE \(mode) commit=\(count-1) keyToCommitUs=\((confirmed-started)/1000) observedCommitToLocalUs=\((drawn-confirmed)/1000)")
+            try snapshot("reference-\(mode)-\(count-1)")
+            if count==2 {
+                try await key("\u{1b}",53)
+                try await wait("reference Esc"){self.tail==nil}
+                try await verify(history+line,stable:true)
+            }
+        }
+        try await key("\t",48)
+        try await wait("reference Tab"){self.editor.string==history+line+"运行记录"}
+        try await verify(history+line+"运行记录",stable:true)
+        try require(atEnd() && sent==3 && terminal==3 && tail==nil,"completed document name")
+        FormPrediction.send=original
+        try await key("z",6,command:true)
+        try await wait("reference one undo"){self.editor.string==history+line}
+        try await verify(history+line,stable:true)
+        try require(atEnd(),"caret moved after reference undo")
+        log("PASS \(mode) SCIM 2 commits, 3 current-line requests including seed, reference Esc Tab undo")
+    }
+
+    private func pinyinTest(reference:Bool=false) async throws {
         guard let context=editor.inputContext,context===NSTextInputContext.current,
               let original=context.selectedKeyboardInputSource,
               let pinyin=context.keyboardInputSources?.first(where:{$0.hasSuffix("SCIM.ITABC")}) else{
@@ -275,7 +377,9 @@
             try await wait("pinyin unavailable"){context.selectedKeyboardInputSource==pinyin}
             try await Task.sleep(nanoseconds:350_000_000)
             try require(editor.string.isEmpty,"empty synthetic field")
-            if mode=="sequence" {
+            if reference {
+                try await referencePinyin()
+            } else if mode=="sequence" {
                 try await consecutive()
             } else {
             // A two-Han first commit cannot use the one-character lookahead.
@@ -401,15 +505,17 @@
             return
         }
         try await grant()
-        try await open(name)
-        try await pinyinTest()
+        let reference=name.hasPrefix("reference-")
+        try await open(reference ? String(name.dropFirst("reference-".count)) : name)
+        try await pinyinTest(reference:reference)
     }
 
     func run() async {
         do {
             try await start()
             host.semanticCompletion.stop()
-            log("PASS private preview \(mode)")
+            let topic=CommandLine.arguments[1]
+            log("PASS private preview \(topic.hasPrefix("reference-") ? topic : mode)")
             Darwin.exit(0)
         }catch{
             host.semanticCompletion.stop()

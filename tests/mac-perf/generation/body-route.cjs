@@ -165,3 +165,23 @@ test('nested privacy label and active save suppress prediction without dropping 
  safe.ctx.activeSaves=0;
  assert.equal(safe.commit('统')?.prediction?.prefix,'请统');
 });
+test('reference route distinguishes pasting two lines from confirmed word commits',async()=>{
+ const history='档案中有消防水泵运行记录。\n',lead='请先调取';
+ for(const side of [false,true]){
+  const bulk=host();bulk.enable();await bulk.open(side);
+  assert.equal(bulk.commit(history+lead),null);
+  assert.equal(bulk.body.value,history+lead);
+  const t=host(),grant=t.enable();await t.open(side);
+  assert.equal(t.commit(history),null);
+  let prefix='';
+  for(const [word,suffix] of [[lead,'消防水泵运行记录'],['消防','水泵运行记录'],['水泵','运行记录']]){
+   const offer=t.commit(word);
+   prefix+=word;
+   assert.equal(offer?.suffix,suffix);
+   assert.deepEqual({...offer.prediction},{field:'body',kind:t.kind,prefix,grant});
+   assert.equal(t.body.value,history+prefix);
+  }
+  assert.equal(t.commit('运行记录'),null);
+  assert.equal(t.body.value,history+prefix+'运行记录');
+ }
+});
