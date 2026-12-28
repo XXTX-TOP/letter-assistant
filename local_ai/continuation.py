@@ -47,6 +47,13 @@ CROSSING = re.compile("(?=(" + FACT.pattern + "))")
 FINDING = re.compile(r"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))")
 QUALIFIER = re.compile(r"如$|(?:是否|有无|可能|疑似|一旦|若|如果|假如|如有|如发现|以便|应及时|有助于|请排查|需排查)[\u3400-\u9fff]{0,6}$")
 LIST_REQUEST = re.compile(r"(?:请|需)(?:提供|列出|整理|汇总|登记|报送|核对|记录)[\u3400-\u9fff]{0,4}$")
+# Keep the evidence rule for hazards separate. Requests for an inventory of
+# previously observed issues are not an assertion about current conditions.
+OBSERVATION = re.compile(
+    r"(?=((?:仍然?|尚|依旧|依然)(?:不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|"
+    r"(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"
+)
+CONDITIONAL = re.compile(r"(?:如(?!实|期|常|约|今|下|此)|倘若|假设|能否|会否|避免|防止|预防)[\u3400-\u9fff]{0,6}$")
 COUNT = re.compile(r"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]")
 
 
@@ -70,13 +77,19 @@ def eligible(common, prefix):
 
 
 def new_finding(joined, boundary):
-    for match in FINDING.finditer(joined):
-        start, end = match.span(1)
-        if end <= boundary or QUALIFIER.search(joined, 0, start):
-            continue
-        if joined.startswith("的", end) and LIST_REQUEST.search(joined, 0, start):
-            continue
-        return True
+    for rule in (FINDING, OBSERVATION):
+        for match in rule.finditer(joined):
+            start, end = match.span(1)
+            if end <= boundary or QUALIFIER.search(joined, 0, start):
+                continue
+            listed = joined.startswith("的", end)
+            if rule is OBSERVATION:
+                if CONDITIONAL.search(joined, 0, start):
+                    continue
+                listed = listed or match[1].startswith(("发现的", "查出的", "检出的"))
+            if listed and LIST_REQUEST.search(joined, 0, start):
+                continue
+            return True
     return False
 
 
