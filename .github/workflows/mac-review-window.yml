@@ -14,10 +14,13 @@ permissions:
 jobs:
   window:
     if: >-
-      github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
-      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
-      github.event.pull_request.head.repo.id == 1494600358 && github.event.pull_request.user.id == 69441812
-    runs-on: ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository == 'XXTX-TOP/letter-assistant' && github.repository_id == '1494600358' &&
+      github.event.pull_request.head.repo.id == 1494600358 && github.event.pull_request.base.repo.id == 1494600358 &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' && github.triggering_actor == 'XXTX-TOP' &&
+      github.event.pull_request.user.id == 69441812 && github.workflow_sha == github.sha
+    runs-on: >-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}
     timeout-minutes: 12
     steps:
       - name: Require a reviewed PR VM with an unlocked graphical session
@@ -40,10 +43,13 @@ jobs:
         with:
           persist-credentials: false
       - name: Exercise the real review panel and the editor using synthetic documents
+        env:
+          LETTER_REVIEW_FOREGROUND: '1'
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           /usr/bin/caffeinate -di /bin/bash tests/desktop.sh | tee "$RUNNER_TEMP/review-window.log"
+          grep -Fx 'DesktopQA has the active key window for My Templates' "$RUNNER_TEMP/review-window.log"
           grep -Fx 'AppKit theme synchronized while animation callbacks were held' "$RUNNER_TEMP/review-window.log"
           grep -Fx 'Review center 11 actions, two entrances, selection and cancellation passed' "$RUNNER_TEMP/review-window.log"
           grep -Fx 'AppKit toolbar and three appearances passed' "$RUNNER_TEMP/review-window.log"

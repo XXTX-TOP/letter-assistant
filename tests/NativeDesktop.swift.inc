@@ -322,7 +322,12 @@
                 table.selectRowIndexes(IndexSet(integer:row),byExtendingSelection:false)
                 require(table.selectedRow==row,"My Templates row not selectable")
                 try await check("!$('templateLibrary').open")
-                if !window.isKeyWindow {
+                if ProcessInfo.processInfo.environment["LETTER_REVIEW_FOREGROUND"] == "1" {
+                    try await waitFor("foreground editor before My Templates") {
+                        NSApp.isActive && self.window.isKeyWindow
+                    }
+                    print("DesktopQA has the active key window for My Templates")
+                } else if !window.isKeyWindow {
                     print("DesktopQA window is not key; check isolated session before diagnosing performFile")
                 }
                 control(table)

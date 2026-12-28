@@ -9,6 +9,7 @@ WORKFLOWS = ROOT / '.github/workflows'
 POLICY = runpy.run_path(str(ROOT / "script/mac_runner_policy.py"))
 HOSTED = POLICY["HOSTED"]
 VM = POLICY["VM"]
+PR_WINDOWS = {'mac-form-fields.yml', 'mac-review-window.yml'}
 
 
 class MacPolicy(unittest.TestCase):
@@ -73,6 +74,7 @@ class MacPolicy(unittest.TestCase):
         paths = [p for folder in (WORKFLOWS, ROOT / '.github/actions')
                  for p in folder.rglob('*') if p.suffix.lower() in ('.yml', '.yaml')]
         self.assertTrue(paths)
+        self.assertTrue(PR_WINDOWS <= {p.name for p in paths if p.parent == WORKFLOWS})
         for file in paths:
             source = file.read_text(encoding='utf-8')
             with self.subTest(file=file.name):
@@ -80,6 +82,10 @@ class MacPolicy(unittest.TestCase):
                 self.assertNotRegex(source, r"(?i)runs-on:\s*\$\{\{\s*inputs\.[\w-]+\s*}}")
                 self.assertNotRegex(source, r"(?i)format\(\s*['\"]macos-\{")
                 self.assertNotRegex(source, r"(?i)macos-\$\{\{")
+                if file.name in PR_WINDOWS:
+                    self.assertIn(VM, source)
+                    self.assertEqual(source.count('runs-on:'), 1)
+                    self.assertRegex(source, r'(?m)^on:\n  pull_request:')
                 if VM not in source:
                     continue
                 for job in re.split(r'(?m)^  [a-zA-Z0-9_-]+:\s*$', source):
@@ -91,13 +97,16 @@ class MacPolicy(unittest.TestCase):
                         continue  # plan runs on Linux and emits only a fixed label
                     before, steps = job.split('    steps:\n', 1)
                     if 'fromJSON(needs.route.outputs.runner)' not in before:
-                        if file.name == 'mac-form-fields.yml':
-                            # This job has no manual route. Only its per-run PR ticket can match.
+                        if file.name in PR_WINDOWS:
+                            # Neither window check has a manual or reusable route.
+                            self.assertNotRegex(source, r'(?m)^  (?:workflow_dispatch|workflow_call|push|schedule):')
                             self.assertEqual(before.split('runs-on:', 1)[1].split('timeout-minutes:', 1)[0].strip(),
                                              """>-
       ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}""")
                             self.assertIn("github.event_name == 'pull_request' && github.run_attempt == 1", before)
+                            self.assertIn("github.event.pull_request.base.repo.id == 1494600358", before)
                             self.assertIn("github.event.pull_request.user.id == 69441812", before)
+                            self.assertIn("github.triggering_actor == 'XXTX-TOP'", before)
                             self.assertIn("github.workflow_sha == github.sha", before)
                             self.assertIn('letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2)', steps)
                         else:
