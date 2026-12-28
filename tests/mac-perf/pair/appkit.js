@@ -181,6 +181,26 @@ async function verify(ctx){
  verifyInput(ctx);
  return {fullMatch:true,previewMatch:true,draftMatch:true,caretMatch:true,pagesAfter,editPage:ctx.index+1};
 }
+// Only the separate diagnostic invocation opts into this branch.
+// The paired timing run never installs a listener or wraps a render.
+if(pairConfig.stages===true){
+ const rows=await inputStages({input,now,tick,fixture,setup,edit,verify,check,verifyInput,
+  samples,warmup,setStage:label=>{stage=label}});
+ // Recheck the unwrapped product, independent of the single-input samples.
+ // Neither a burst nor a marked-text commit may lose a character or a page.
+ const controls=[];
+ input.blur();
+ const f=fixture(100);
+ for(const [mode,count] of [['burst',20],['composition',1]]){
+  stage='100p '+mode;
+  const ctx=await setup(f,100,'end');
+  await edit(ctx,mode,count);
+  const proof=await verify(ctx);
+  check(proof.pagesAfter===100,'physical page count changed');
+  controls.push({mode,count,...proof});
+ }
+ return JSON.stringify({schema:2,observations:rows,controls,...probeClock(now)});
+}
 for(const pages of targets){
  stage=pages+'p fixture';
  input.blur();
@@ -228,7 +248,8 @@ return JSON.stringify(report);
   'focus or draft changed','input or caret drift','marked text leaked or session missing',
   'missing trusted input','missing preview','confirmation preceded dispatch','composition lifecycle',
   'burst event count','page or row drift','composition order','autosave timeout','draft readback',
-  'preview text or offset drift','full layout mismatch','physical page count changed'];
+  'preview text or offset drift','full layout mismatch','physical page count changed',
+  'stage counts','stage order'];
  const id=checks.findIndex(key=>error?.message===stage+' '+key)+1;
  return JSON.stringify({failure:true,checkId:id,stage:stage.split(' ')[0]});
 }

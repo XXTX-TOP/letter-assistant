@@ -9,7 +9,7 @@ WORKFLOWS = ROOT / '.github/workflows'
 POLICY = runpy.run_path(str(ROOT / "script/mac_runner_policy.py"))
 HOSTED = POLICY["HOSTED"]
 VM = POLICY["VM"]
-PR_WINDOWS = {'mac-form-fields.yml', 'mac-review-window.yml'}
+PR_WINDOWS = {'mac-form-fields.yml', 'mac-review-window.yml', 'mac-input-stages.yml'}
 
 
 class MacPolicy(unittest.TestCase):
