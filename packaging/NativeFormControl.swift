@@ -340,6 +340,24 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 }
 
+// Both TextKit editors own their history. Several bridge callbacks may run
+// in one AppKit turn, even after TextKit has stopped coalescing keystrokes.
+// Split only at a real edit. An empty group after Tab would eat the first
+// Undo, and closing the event group without replacing it unbalances AppKit.
+@MainActor final class SuggestionUndoManager: UndoManager {
+    private var boundary = false
+
+    func separateNextEdit() { boundary = true }
+
+    func beforeEdit() {
+        guard boundary, isUndoRegistrationEnabled, !isUndoing, !isRedoing else { return }
+        boundary = false
+        guard groupsByEvent, groupingLevel == 1 else { return }
+        endUndoGrouping()
+        beginUndoGrouping()
+    }
+}
+
 // Captured only when the bridge sends an apply. No ranges or text from a
 // reply are ever used to replace a selection or reconstruct the original.
 struct FormSuggestion {
@@ -349,10 +367,14 @@ struct FormSuggestion {
     let start: Int
 
     @MainActor static func insertAsOneEdit(_ text: String, into editor: NSTextView) {
-        guard !editor.hasMarkedText(), editor.selectedRanges.count == 1, editor.selectedRange().length == 0 else { return }
+        guard !text.isEmpty, !editor.hasMarkedText(), editor.selectedRanges.count == 1,
+              editor.selectedRange().length == 0 else { return }
+        let history = editor.undoManager as? SuggestionUndoManager
         editor.breakUndoCoalescing()
+        history?.separateNextEdit()
         editor.insertText(text, replacementRange: editor.selectedRange())
         editor.breakUndoCoalescing()
+        history?.separateNextEdit()
     }
 
     func matches(_ text: String, selection: NSRange, focused: Bool, composing: Bool) -> Bool {
@@ -1163,7 +1185,7 @@ struct FormTailLayout {
     var multiline = false
     var cap = Int.max
     var report: ((String) -> Void)?
-    private let history = UndoManager()
+    private let history = SuggestionUndoManager()
     override var undoManager: UndoManager? { history }
     // The Edit menu sends undo:/redo: along the responder chain. Without a
     // local target those actions reach NSWindow and its unrelated document
@@ -1281,6 +1303,7 @@ struct FormTailLayout {
                 return false
             }
         }
+        history.beforeEdit()
         guard super.shouldChangeText(in: range, replacementString: text) else { return false }
         if !changing { choices.editing(from: range.location) }
         return true

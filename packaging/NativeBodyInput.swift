@@ -17,8 +17,51 @@ import AppKit
     private var tracker: NativeBodyDelta?
     private var mailbox: NativeBodyMailbox?
     private var deliver: (([String: Any]) -> Void)?
-    private let history = UndoManager()
+    // Neither the committed body nor a copy of it belongs in the hint.
+    // The mailbox supplies the session/revision. This token also expires
+    // on cursor-only, composition or viewport changes between callbacks.
+    private(set) var hintToken: UUID?
+    private var hintStart = 0
+    private var tail: FormTail?
+    private var tabs = FormTabSequence()
+    private var pasting = false
+    private var accepting = false
+    private let history = SuggestionUndoManager()
     override var undoManager: UndoManager? { history }
+
+    // The window has a different undo manager. Resolve the Edit menu on
+    // this editor, then recheck its ownership when AppKit sends the action.
+    // Pending acknowledgements do not block typing or undo. The mailbox
+    // already serializes outgoing edits behind the in-flight revision.
+    private var ownsBodyHistory: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil, isEditable, !isHiddenOrHasHiddenAncestor,
+              mailbox != nil, deliver != nil, let observed, observed === textStorage else { return false }
+        return !ending && !changing && !pasting && !accepting && failure == nil &&
+               !history.isUndoing && !history.isRedoing
+    }
+    private var canReplayBody: Bool {
+        ownsBodyHistory && composition == nil && !hasMarkedText()
+    }
+
+    @objc(undo:) private func undoBody(_ sender: Any?) {
+        guard canReplayBody, history.canUndo else { return }
+        history.undo()
+    }
+
+    @objc(redo:) private func redoBody(_ sender: Any?) {
+        guard canReplayBody, history.canRedo else { return }
+        history.redo()
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(undoBody(_:)): return canReplayBody && history.canUndo
+        case #selector(redoBody(_:)): return canReplayBody && history.canRedo
+        default: return super.validateMenuItem(menuItem)
+        }
+    }
+
     var onProblem: ((String) -> Void)?
     private(set) var failure: NativeBodyDelta.Fault? {
         didSet { if failure != nil { onProblem?("同步已暂停。请先保留原生输入框内的正文。") } }
@@ -31,6 +74,82 @@ import AppKit
         "events=\(tracker?.events ?? -1)/\(composition?.events ?? -1) settled=\(tracker?.isSettled == true) " +
         "revision=\(tracker?.revision ?? -1)/\(mailbox?.confirmed ?? -1) failure=\(String(describing: failure))"
     }
+#endif
+
+    func observeViewport(_ clip: NSClipView) {
+        clip.postsBoundsChangedNotifications = true
+        clip.postsFrameChangedNotifications = true
+        for name in [NSView.boundsDidChangeNotification, NSView.frameDidChangeNotification] {
+            NotificationCenter.default.addObserver(self, selector: #selector(viewportChanged(_:)),
+                                                   name: name, object: clip)
+        }
+    }
+
+    @objc private func viewportChanged(_ note: Notification) { discardHint() }
+    @objc private func selectionChanged(_ note: Notification) {
+        if hintToken != nil && (selectedRanges.count != 1 || selectedRange() != NSRange(location: hintStart, length: 0)) {
+            discardHint()
+        }
+    }
+
+    func discardHint() {
+        hintToken = nil
+        if let tail {
+            tail.removeFromSuperview()
+            self.tail = nil
+            setAccessibilityHelp(nil)
+        }
+    }
+
+    private func placement(_ candidate: FormTail, token: UUID) -> NSRect? {
+        guard hintToken == token, canLeave, isEditable, !history.isUndoing, !history.isRedoing,
+              let window, window.isKeyWindow, window.isVisible, window.attachedSheet == nil,
+              window.firstResponder === self, !isHiddenOrHasHiddenAncestor, let host = window.contentView,
+              let storage = textStorage, selectedRanges.count == 1,
+              selectedRange() == NSRange(location: hintStart, length: 0),
+              hintStart == storage.length || (hintStart < storage.length &&
+                  storage.mutableString.character(at: hintStart) == 10) else { return nil }
+        let caret = selectedRange()
+        var actual = caret
+        let screen = firstRect(forCharacterRange: caret, actualRange: &actual)
+        guard actual.location == caret.location, hintToken == token else { return nil }
+        let line = convert(window.convertFromScreen(screen), from: nil)
+        let column = visibleRect.intersection(convert(host.visibleRect, from: host))
+        guard let position = FormSuggestion.placement(caret: line, size: candidate.measured,
+            inline: candidate.canDrawInline, viewport: column, host: column,
+            preferAbove: hintStart < storage.length) else { return nil }
+        candidate.strip = position.strip
+        return convert(position.box, to: host)
+    }
+
+    func presentHint(_ message: [String: Any]?, token: UUID, revision: Int) {
+        guard hintToken == token, tail == nil else { return }
+        defer { if tail == nil && hintToken == token { discardHint() } }
+        guard let message, canLeave, let mailbox,
+              mailbox.confirmed == revision, let storage = textStorage, let font,
+              let host = window?.contentView, visibleRect.width > 12 else { return }
+        // The resolved suffix has already been collapsed on the page. Use
+        // remaining capacity in UTF-16 units without materializing .string.
+        let request = FormSuggestion(session: String(mailbox.session), seq: revision, value: "", start: hintStart)
+        guard let offer = request.offer(message, limit: NativeBodyDelta.bodyLimit - storage.length),
+              offer.alternatives.isEmpty, offer.insertion != nil else { return }
+        let candidate = FormTail(offer, font: font, maxWidth: floor(visibleRect.width) - 12)
+        guard let box = placement(candidate, token: token) else { return }
+        candidate.frame = box
+        tail = candidate
+        host.addSubview(candidate, positioned: .above, relativeTo: nil)
+        setAccessibilityHelp(candidate.help)
+    }
+
+    private var visibleHint: FormOffer? {
+        guard let token = hintToken, let tail, tail.painted,
+              tail.superview === window?.contentView, !tail.isHiddenOrHasHiddenAncestor,
+              tail.visibleRect.contains(tail.bounds), placement(tail, token: token) == tail.frame else { return nil }
+        return tail.offer
+    }
+
+#if LETTER_TEST_FIXTURES
+    var fixtureHint: String? { visibleHint?.insertion }
 #endif
 
     var canLeave: Bool {
@@ -46,7 +165,10 @@ import AppKit
               let storage = textStorage, valid(selection, in: text as NSString) else { return false }
         changing = true
         defer { changing = false }
+        discardHint()
         if mailbox == nil {
+            NotificationCenter.default.addObserver(self, selector: #selector(selectionChanged(_:)),
+                name: NSTextView.didChangeSelectionNotification, object: self)
             for name in [Notification.Name.NSUndoManagerDidUndoChange, Notification.Name.NSUndoManagerDidRedoChange] {
                 NotificationCenter.default.addObserver(self, selector: #selector(historyChanged(_:)),
                                                        name: name, object: history)
@@ -81,6 +203,12 @@ import AppKit
     // the observer before AppKit can emit teardown edits or switch focus.
     private var ending = false
     func endSession() {
+        discardHint()
+        NotificationCenter.default.removeObserver(self, name: NSTextView.didChangeSelectionNotification, object: self)
+        if let clip = enclosingScrollView?.contentView {
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: clip)
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: clip)
+        }
         ending = true
         changing = true
         deliver = nil
@@ -94,15 +222,16 @@ import AppKit
     }
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        if composition != nil, event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command,
-           event.charactersIgnoringModifiers == "z" {
-            cancelComposition()
-            return true
+        if composition != nil, ownsBodyHistory, event.charactersIgnoringModifiers?.lowercased() == "z" {
+            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+            if flags == .command { cancelComposition(); return true }
+            if flags == [.command, .shift] { return true }
         }
         return super.performKeyEquivalent(with: event)
     }
 
     override func resignFirstResponder() -> Bool {
+        discardHint()
         if ending { return super.resignFirstResponder() }
         guard canLeave else { return false }
         return super.resignFirstResponder()
@@ -113,6 +242,7 @@ import AppKit
     // once. Already-flushed deltas and late acknowledgements are no-ops.
     @objc private func historyChanged(_ note: Notification) {
         guard note.object as? UndoManager === history else { return }
+        discardHint()
         flush()
     }
 
@@ -125,10 +255,12 @@ import AppKit
                 return false
             }
         }
+        history.beforeEdit()
         return super.shouldChangeText(in: range, replacementString: value)
     }
 
     override func didChangeText() {
+        discardHint()
         super.didChangeText()
         if !history.isUndoing && !history.isRedoing { flush() }
     }
@@ -156,6 +288,19 @@ import AppKit
             range.length <= text.length - range.location && boundary(range.location) && boundary(NSMaxRange(range))
     }
 
+    // Take one local snapshot before switching a disconnected editor to
+    // read-only. The last WebKit revision can lag behind confirmed typing.
+    // Never commit/cancel a mark or mutate the live storage to get this copy.
+    func confirmedBodyForRecovery() -> String? {
+        guard !ending, !changing, let storage = textStorage, observed === storage else { return nil }
+        guard let saved = composition else { return hasMarkedText() ? nil : storage.string }
+        guard failure == nil, hasMarkedText(), saved.events == tracker?.events,
+              markedRange() == saved.marked, saved.marked.location == saved.replaced.location,
+              valid(saved.marked, in: storage.mutableString),
+              storage.length - saved.marked.length == saved.unchangedLength else { return nil }
+        return storage.mutableString.replacingCharacters(in: saved.marked, with: saved.original.string)
+    }
+
     private func withoutHistory(_ block: () -> Void) {
         history.disableUndoRegistration()
         defer { history.enableUndoRegistration() }
@@ -168,6 +313,7 @@ import AppKit
 
     override func setMarkedText(_ value: Any, selectedRange selection: NSRange, replacementRange range: NSRange) {
         guard !changing, failure == nil, let storage = textStorage, observed === storage, let tracker else { return }
+        discardHint()
         if empty(value) { cancelComposition(); return }
         if let saved = composition {
             guard saved.events == tracker.events, markedRange() == saved.marked,
@@ -226,7 +372,40 @@ import AppKit
     }
 
     override func cancelOperation(_ sender: Any?) {
-        if composition != nil { cancelComposition() } else { super.cancelOperation(sender) }
+        if composition != nil { cancelComposition(); return }
+        let offered = hintToken != nil
+        discardHint()
+        if !offered { super.cancelOperation(sender) }
+    }
+
+    override func insertTab(_ sender: Any?) {
+        guard !changing, composition == nil, !hasMarkedText() else { return }
+        let displayed = tail != nil
+        let offer = visibleHint
+        if let event = NSApp.currentEvent, event.window === window, tabs.ignores(event, offer: offer) { return }
+        discardHint()
+        guard let text = offer?.insertion else {
+            if !displayed { super.insertTab(sender) }
+            return
+        }
+        accepting = true
+        defer { accepting = false }
+        FormSuggestion.insertAsOneEdit(text, into: self)
+    }
+
+    private func pasted<T>(_ read: () -> T) -> T {
+        discardHint()
+        let old = pasting
+        pasting = true
+        defer { pasting = old }
+        return read()
+    }
+
+    override func paste(_ sender: Any?) { pasted { super.paste(sender) } }
+    override func pasteAsPlainText(_ sender: Any?) { pasted { super.pasteAsPlainText(sender) } }
+    override func pasteAsRichText(_ sender: Any?) { pasted { super.pasteAsRichText(sender) } }
+    override func readSelection(from pboard: NSPasteboard, type: NSPasteboard.PasteboardType) -> Bool {
+        pasted { super.readSelection(from: pboard, type: type) }
     }
 
     override func unmarkText() {
@@ -238,6 +417,7 @@ import AppKit
               let raw = (value as? NSAttributedString)?.string ?? (value as? String) else { return }
         changing = true
         defer { changing = false; flush() }
+        discardHint()
         let target: NSRange
         if let saved = composition {
             guard range.location == NSNotFound || range == saved.marked || range == saved.replaced
@@ -256,6 +436,12 @@ import AppKit
             return
         }
         super.insertText(plain, replacementRange: target)
+        guard !pasting, !accepting, !history.isUndoing, !history.isRedoing,
+              !hasMarkedText(), (1...64).contains(plain.utf16.count), !plain.contains("\n"),
+              selectedRanges.count == 1, selectedRange() == NSRange(location: target.location + plain.utf16.count, length: 0)
+        else { return }
+        hintStart = selectedRange().location
+        hintToken = UUID()
     }
 }
 

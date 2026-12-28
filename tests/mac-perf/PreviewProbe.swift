@@ -63,7 +63,15 @@ import WebKit
             .write(to: URL(fileURLWithPath: CommandLine.arguments[3]), options: .atomic)
         #endif
         let app = NSApplication.shared
+        #if LETTER_BODY_PROOF && !LETTER_BODY_PROFILE
+        guard let session = CGSessionCopyCurrentDictionary() as? [String: Any],
+              session["kCGSSessionOnConsoleKey"] as? Bool == true,
+              session["CGSSessionScreenIsLocked"] as? Bool != true else { exit(64) }
+        if app.activationPolicy() != .regular { app.setActivationPolicy(.regular) }
+        guard app.activationPolicy() == .regular else { exit(64) }
+        #else
         app.setActivationPolicy(probe.hosted ? .accessory : .prohibited)
+        #endif
         try probe.startProbe()
         #if LETTER_BODY_PROFILE
         let timeout = 300
@@ -89,6 +97,8 @@ import WebKit
             config.userContentController.add(self, name: "fixtureInput")
         }
         #if LETTER_BODY_PROOF
+        let forms = NativeFormBridge(page: page)
+        config.userContentController.add(forms, name: "letterFormFields")
         let bridge = NativeBodyBridge(page: page)
         config.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "nativeBody")
         bodyBridge = bridge
@@ -106,6 +116,7 @@ import WebKit
         browser = WKWebView(frame: frame, configuration: config)
         browser.navigationDelegate = self
         #if LETTER_BODY_PROOF
+        forms.bind(to: browser, editMenu: NSMenu())
         bridge.bind(to: browser, editMenu: driver.menu)
         #endif
         if hosted {
@@ -120,6 +131,9 @@ import WebKit
             window?.delegate = self
             #endif
             if inputProbe || window?.styleMask.contains(.titled) == true {
+                #if LETTER_BODY_PROOF && !LETTER_BODY_PROFILE
+                NSApp.activate() // The disposable probe itself must receive Tab.
+                #endif
                 window?.makeKeyAndOrderFront(nil)
                 window?.makeFirstResponder(browser)
             } else {

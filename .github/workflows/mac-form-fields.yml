@@ -4,6 +4,14 @@ on:
     paths:
       - '.github/workflows/mac-form-fields.yml'
       - 'packaging/NativeForm*.swift'
+      - 'packaging/NativeBody*.swift'
+      - 'src/mac-native-body.js'
+      - 'tests/mac-perf/native-body-bridge.cjs'
+      - 'tests/mac-perf/native-body-completion.cjs'
+      - 'tests/mac-perf/native-body-hosted.sh'
+      - 'tests/mac-perf/native-body-window.js'
+      - 'tests/mac-perf/NativeBody*.swift'
+      - 'tests/mac-perf/PreviewProbe.swift'
       - 'src/mac-form-fields.js'
       - 'tests/mac-perf/NativeFormControlTest.swift'
       - 'tests/mac-perf/NativeFormChoiceHistoryTest.swift'
@@ -51,3 +59,18 @@ jobs:
       - name: Verify late model replies and real TextKit suggestion acceptance
         shell: bash
         run: bash tests/mac-perf/commit-suggestions.sh
+      - name: Check committed suggestions in the sheet and split editor
+        shell: bash
+        run: bash tests/mac-perf/native-body-hosted.sh window
+      - name: Retain the synthetic editor views and test result
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: native-body-${{ github.sha }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            ${{ runner.temp }}/native-body-proof/source.sha
+            ${{ runner.temp }}/native-body-proof/result.json
+            ${{ runner.temp }}/native-body-proof/suggestion-sheet.png
+            ${{ runner.temp }}/native-body-proof/suggestion-split.png

@@ -145,5 +145,73 @@ function fixture(value='甲𠮷旧稿乙'){
  rejected.ctx.webkit.messageHandlers.nativeBody.postMessage=()=>Promise.reject(Error());
  await rejected.button.click();
  assert.equal(rejected.button.disabled,false);assert.equal(rejected.warnings,1);
+ // Candidate metadata may accompany exactly one normal edit, and only
+ // while the corresponding field and UTF-16 caret belong to this sheet.
+ async function offerCase(other=false,prefix='查',right=''){
+  const x=fixture(),f=other?x.project:x.input,r=x.receiver;
+  x.ctx.projectUI.active=other;
+  f.value=prefix+right;f.setSelectionRange(prefix.length,prefix.length);
+  const p=prefix.length+1,d={key:'edit',id:1,baseRevision:0,revision:1,location:p-1,
+   beforeLength:f.value.length,length:f.value.length+1,removed:'',inserted:'阅',start:p,count:0};
+  x.ctx.letterCompletionPolicy={validSuffix:v=>typeof v==='string'&&/^[一-鿿]{1,64}$/u.test(v)};
+  x.ctx.letterFormFields={contextFor:r.contextFor,owns:el=>!!r.contextFor(el)};
+  const seen=[];
+  x.ctx.letterCompletion={
+   nativeContinuation(el,start,room){
+    seen.push({id:el.id,start,room,...r.contextFor(el)});
+    return null;
+   },
+   nativeOptions(el,left){seen.push(left);return {suffix:'资料'}},
+   nativeFallback(){throw Error('unexpected provider')}
+  };
+  assert.equal(await r.openCurrent(),true);
+  assert.equal(r.contextFor(f),null);
+  return {x,f,r,d,seen};
+ }
+ for(const other of [false,true]){
+  const {x,f,r,d,seen}=await offerCase(other,'甲'.repeat(49990)+'\n查','\n后段');
+  const result=r.applyWithOffer(d);
+  assert.deepEqual(seen,[{id:f.id,start:d.start,room:4,title:false,heading:'',kind:other?'对外通知':'工作联系函'},'查阅']);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),[true,{session:'1',seq:1,start:d.start,suffix:'资料'}]);
+  assert.equal(r.contextFor(f),null);
+  assert.equal(r.applyWithOffer(d),false); // replay
+  assert(f.value.endsWith('查阅\n后段'));assert(!f.value.includes('资料'));
+  assert.equal(other?x.ctx.projectUI.stamp:x.ctx.revision,other?4:14);
+  assert(r.finish(1,1,d.start,0));assert.equal(r.contextFor(f),null);
+ }
+ for(const fault of [
+  ()=>{throw Error('bad lookup')},()=>({suffix:123}),()=>({suffix:'乙',ranked:true}),
+  ()=>({suffix:'乙',alternatives:['甲','乙'],ranked:true}),()=>({suffix:'','alternatives':['甲','乙']}),
+  ()=>({suffix:'甲',alternatives:['乙','丙']}),()=>({suffix:'甲',alternatives:['甲','甲']}),
+  ()=>({get suffix(){throw Error('getter')}}),()=>({complete:true}),()=>({suffix:'甲'.repeat(65)})
+ ]){
+  const {r,d,x,f,seen}=await offerCase();
+  x.ctx.letterCompletion.nativeContinuation=fault;
+  assert.equal(r.applyWithOffer(d),true);
+  assert.equal(r.contextFor(f),null);assert.deepEqual(seen,[]);
+  assert.equal(f.value,'查阅');assert.equal(x.ctx.revision,14);assert(r.finish(1,1,d.start,0));
+ }
+ for(const limit of [
+  x=>x.ctx.activeSaves=1,x=>x.ctx.photoDrafts.busy=true,x=>x.ctx.document.hidden=true,
+  x=>x.ctx.letterVault={busy:true},x=>delete x.ctx.letterFormFields,x=>delete x.ctx.letterCompletion
+ ]){
+  const {x,r,d,seen}=await offerCase();
+  limit(x);assert.equal(r.applyWithOffer(d),true);assert.deepEqual(seen,[]);
+  assert.equal(x.ctx.revision,14);
+ }
+ const old=await offerCase();
+ assert.equal(old.r.apply(old.d),true);assert.deepEqual(old.seen,[]);
+ const middle=await offerCase(false,'查','保留');
+ assert.equal(middle.r.applyWithOffer(middle.d),true);assert.deepEqual(middle.seen,[]);
+ const lost=await offerCase();
+ lost.x.ctx.letterIdentity=Symbol();
+ assert.equal(lost.r.applyWithOffer(lost.d),false);assert.deepEqual(lost.seen,[]);
+ assert.equal(lost.f.value,'查');assert.equal(lost.x.ctx.revision,13);
+ const changing=await offerCase();
+ changing.x.ctx.letterCompletion.nativeContinuation=()=>{
+  changing.x.ctx.letterIdentity=Symbol();return {suffix:'资料'};
+ };
+ assert.equal(changing.r.applyWithOffer(changing.d),true);assert.equal(changing.x.ctx.revision,14);
+ console.log('PASS sheet and split local offers: old boolean API, one edit, strict scope and stale/bad/unsolicited hints');
  console.log('PASS opt-in Mac body bridge: ordered edits, no partial batches, UTF-16, 50k bound, rollback, selection, styles and stale sessions');
 })().catch(e=>{console.error(e);process.exitCode=1});

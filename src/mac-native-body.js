@@ -180,6 +180,56 @@ function apply(d){
   return true;
  }finally{s.applying=false}
 }
+// Only the confirmed revision being resolved can borrow the form's local
+// context. Do not give a background model, a later timer or another editor
+// ownership of this field. A sheet does not implicitly opt in to title reuse.
+let resolving=null;
+function contextFor(field){
+ const q=resolving,s=active;
+ if(!q||s!==q.session||s.field!==field||s.seq!==q.seq||s.applying||s.displaced||
+    s.identity!==letterIdentity||s.rev!==revision||s.stamp!==projectUI.stamp||
+    field.selectionStart!==q.start||field.selectionEnd!==q.start||
+    document.hidden||activeSaves||photoDrafts.busy||globalThis.letterVault?.busy||
+    previewSync.imePending||previewSync.composing(field))return null;
+ return q.context;
+}
+// Keep the original boolean API for older hosts. Exactly one ordinary
+// apply, including one input event. A missing or bad offer cannot undo it.
+function applyWithOffer(d){
+ const ok=apply(d);
+ if(!ok)return ok;
+ try{
+  const s=active,engine=globalThis.letterCompletion,form=globalThis.letterFormFields;
+  if(!s||!engine||!form||resolving||s.id!==d.id||s.seq!==d.revision||d.key!=='edit'||
+     d.changes!==undefined||!d.inserted||d.inserted.length>64||d.inserted.includes('\n')||
+     d.count||d.start!==d.location+d.inserted.length)return ok;
+  const {field}=s,start=d.start,room=Math.min(field.maxLength,50000)-s.source.length;
+  if(room<=0||(start!==s.source.length&&s.source[start]!=='\n'))return ok;
+  const context=Object.freeze({kind:s.kind,title:false,heading:''});
+  resolving={session:s,seq:s.seq,start,context};
+  try{
+   if(form.contextFor?.(field)!==context||!form.owns?.(field))return ok;
+   let hint=engine.nativeContinuation?.(field,start,room);
+   if(!hint){
+    const prefix=s.source.slice(Math.max(0,start-121),start).split('\n').at(-1);
+    if(prefix&&prefix.length<=120)hint=engine.nativeOptions?.(field,prefix,room);
+   }
+   if(!hint||hint.complete)return ok;
+   // Return only a validated single suggestion, ranked first choice or
+   // shared prefix. Do not guess a primary for a list with no common part.
+   const {suffix,alternatives,ranked}=hint;
+   const fits=x=>letterCompletionPolicy.validSuffix(x)&&x.length<=room;
+   if(!fits(suffix))return ok;
+   if(alternatives!==undefined){
+    if(!Array.isArray(alternatives)||alternatives.length<2||alternatives.length>5||
+       !alternatives.every(fits)||new Set(alternatives).size!==alternatives.length||
+       !(ranked===undefined?alternatives.every(x=>x.startsWith(suffix)):ranked===true&&alternatives[0]===suffix))return ok;
+   }else if(ranked!==undefined)return ok;
+   if(contextFor(field)!==context||!current(s))return ok;
+   return [true,{session:String(s.id),seq:s.seq,start,suffix}];
+  }finally{resolving=null}
+ }catch{return ok}
+}
 function finish(id,seq,start,count){
  const s=active;
  if(!s||s.applying||id!==s.id||seq!==s.seq||!current(s)||!writing(s.kind))return false;
@@ -225,5 +275,5 @@ for(const other of [false,true]){
  }else counter.before(button);
  entries.set(other,{field,button,sideButton});
 }
-Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,finish,detach})});
+Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,applyWithOffer,contextFor,finish,detach})});
 })();
