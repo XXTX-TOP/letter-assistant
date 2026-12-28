@@ -23,6 +23,9 @@ HEADER = frozenset(("id", "scope", "kind", "field", "prefix"))
 LIFETIME = 1.25
 MAX_OPTIONS = 3
 MAX_RUNES = 10
+# The next token, plus the two boundaries from which a word can straddle
+# the caret. Reconstructed from the current prompt, never a prior offer.
+EDGE_ROWS = 3
 PRIVATE = re.compile(
     r"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|"
     r"账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|"
@@ -218,47 +221,73 @@ class Model:
         # distribution on the *near* side of that edge as well as after it.
         # Use compact scores only, never an extra copy of the model or KV.
         keep = 256
-        size = min(2, len(incoming))
+        size = min(EDGE_ROWS, len(incoming))
         rows = scores[-size:]
         ids = mx.argpartition(-rows, kth=keep-1, axis=-1)[:, :keep]
         weights = mx.take_along_axis(rows, ids, axis=-1)
         mx.eval(ids, weights)
+        self._record_edges(ids.tolist(), weights.tolist())
+        return [token for _, token in self.edges[len(self.ids)][:width]]
+
+    def _record_edges(self, token_rows, score_rows):
         end = len(self.ids)
-        edge = {}
-        if size == 1 and end-1 in self.edges:
-            edge[end-1] = self.edges[end-1]
-        for depth, tokens, values in zip(range(end-size+1, end+1), ids.tolist(), weights.tolist()):
-            edge[depth] = sorted(zip(values, tokens),key=lambda item:(-item[0],item[1]))
+        size = len(token_rows)
+        edge = {depth: row for depth, row in self.edges.items()
+                if end-EDGE_ROWS < depth <= end-size}
+        for depth, tokens, values in zip(range(end-size+1, end+1), token_rows, score_rows):
+            edge[depth] = sorted(zip(values, tokens), key=lambda item: (-item[0], item[1]))
         self.edges = edge
-        return [token for _,token in edge[end][:width]]
 
     def inside_token(self, prefix, direct):
         """Predict the unused part of a full token straddling the caret.
 
-        A spelling is eligible only if the *same model*, on exactly the
-        preceding tokens, scored it more highly than the typed fragment as
-        a standalone token. No document lookup or next-character list.
+        Compare scores only within a single row of the current prompt.
+        A word can lead only if it outranks the first token of its typed
+        part. A longer alternative cannot replace a higher-ranked primary.
         """
-        scores = self.edges.get(len(self.ids)-1)
-        if not scores:
-            return direct
-        token = self.ids[-1]
-        fragment = self.tokenizer.decode([token])
-        if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
-            return direct
         winners = []
-        for score, candidate in scores:
-            if candidate == token:
-                break
-            word = self.tokenizer.decode([candidate])
-            if not word.startswith(fragment) or not HAN.fullmatch(word):
+        alternative = None
+        for width in (1, 2):
+            at = len(self.ids)-width
+            scores = self.edges.get(at)
+            if not scores or at < 1:
                 continue
-            tail = word[len(fragment):]
-            if acceptable(prefix, tail) and tail not in winners:
+            # Each part must already be complete Han. Never join a dangling
+            # byte token across a field label or guess its replacement.
+            fragment = "".join(self.tokenizer.decode([t]) for t in self.ids[at:])
+            if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
+                continue
+            lower = False
+            for rank, (_, candidate) in enumerate(scores):
+                # Limit extra work to the same shortlist as direct decoding.
+                if (lower or width == 2) and rank >= 8:
+                    break
+                if candidate == self.ids[at]:
+                    if width == 2 or len(fragment) < 2 or winners:
+                        break
+                    lower = True
+                    continue
+                word = self.tokenizer.decode([candidate])
+                if not word.startswith(fragment) or not HAN.fullmatch(word):
+                    continue
+                tail = word[len(fragment):]
+                if not acceptable(prefix, tail) or tail in winners:
+                    continue
+                if lower or width == 2:
+                    # Check the join before the most recent character too.
+                    if not acceptable(prefix[:-1], fragment[-1] + tail):
+                        continue
+                if lower:
+                    alternative = tail
+                    break
                 winners.append(tail)
                 if len(winners) == 2:
                     break
+            if winners:
+                break
         if not winners:
+            if alternative and direct:
+                return list(dict.fromkeys(direct[:1] + [alternative] + direct[1:]))[:MAX_OPTIONS]
             return direct
         # Preserve a direct next-token alternative when both routes exist.
         merged = winners[:1] + direct[:1] + winners[1:] + direct[1:]
@@ -301,10 +330,13 @@ class Model:
         kept = shared(self.ids, ids)
         if stale():
             return [], [0, 0, 0, 0]
-        # A long backspace or splice can go beyond the two saved score
-        # rows. Replay the missing edge, instead of using an unrelated row.
-        if kept and kept == len(ids)-1 and self.edges and kept not in self.edges:
-            kept -= 1
+        # A deletion or re-tokenisation may move either boundary behind
+        # the saved rows. Replay from the first missing score, not the draft.
+        if kept and self.edges:
+            for depth in range(max(1, len(ids)-EDGE_ROWS+1), kept+1):
+                if depth not in self.edges:
+                    kept = depth-1
+                    break
         # Only count previous input as a cache hit, never the public label.
         start = kept
         saved = None

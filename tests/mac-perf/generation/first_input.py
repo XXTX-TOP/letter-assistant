@@ -36,6 +36,12 @@ def check_boundaries(worker, common, model):
             raise RuntimeError("unsafe or incomplete output")
         if any(layer.offset != timing[0] for layer in model.cache):
             raise RuntimeError("untrimmed speculative KV")
+        # The real MLX path must retain the current edge and just two
+        # predecessors. No score row from a discarded suffix may remain.
+        if sorted(model.edges) != list(range(max(1, timing[0]-2), timing[0]+1)):
+            raise RuntimeError("wrong prediction boundaries")
+        if any(len(row) != 256 for row in model.edges.values()):
+            raise RuntimeError("unexpected score window")
         return (first, values), timing
 
     rows = []
