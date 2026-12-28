@@ -707,6 +707,8 @@ $('printPdf').onclick=async()=>{
  if(filing.printing||pdfPosition)return;
  const btn=$('printPdf');btn.disabled=true;
  try{
+  // The native PDF bridge can take a snapshot without a beforeprint event.
+  previewSync.preparePrint();
   await songReady;if(!await personalFonts.ready(true,projectUI.active?projectUI.get():getDraft()))return;
   const version=revision,stamp=projectUI.stamp;
   let m;

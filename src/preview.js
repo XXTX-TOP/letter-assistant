@@ -91,12 +91,33 @@ function createLivePreview(){
  document.addEventListener('compositionstart',({target:el})=>{
   if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
  });
+ // Printing can arrive after compositionend but before its final input or
+ // the deferred repair. Only take a replacement already present at the
+ // caret, with both sides unchanged. Never publish preedit text.
+ function preparePrint(){
+  if(!draftIME?.ended||!draftIME.data)return;
+  const {el,value:old,data,repair}=draftIME,session=sessions.get(el);
+  if(session?.start!==generation||!el.isConnected)return;
+  const value=el.value,end=el.selectionEnd,start=end-data.length;
+  if(value===old||start<0||value.slice(start,end)!==data)return;
+  const left=value.slice(0,start),right=value.slice(end);
+  if(left.length+right.length>old.length||!old.startsWith(left)||!old.endsWith(right))return;
+  if(repair()===value)session.printed=seen.get(el);
+ }
  function held(e){
   const session=sessions.get(e.target);
   if(session&&session.start!==generation&&(e.type==='compositionend'||e.isComposing||
    ['insertFromComposition','insertCompositionText','deleteCompositionText','deleteByComposition'].includes(e.inputType))){
    if(e.type!=='beforeinput'&&session.owner===generation&&e.target.value!==session.clean)e.target.value=session.clean;
    return true;
+  }
+  // Ignore only the same edit echoed before the deferred repair. A new
+  // edit, history event, refocus or document change invalidates the echo.
+  if(session?.printed&&e.type==='input'){
+   if(session.start===generation&&session.printed===seen.get(e.target)&&
+    !e.isComposing&&e.inputType!=='historyUndo'&&e.inputType!=='historyRedo'&&
+    e.target.value===session.printed.value)return true;
+   delete session.printed;
   }
   if(e.type==='compositionend'||!draftIME||e.target!==draftIME.el)return false;
   // Preserve the original selection for styled replacements.
@@ -142,7 +163,7 @@ function createLivePreview(){
    if(before&&before.generation!==generation)return;
    if(type==='compositionend'){
     markedBody.delete(el);
-    if(draftIME?.el===el)draftIME.ended=true;
+    if(draftIME?.el===el)Object.assign(draftIME,{ended:true,data:e.data,repair});
    }
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
@@ -161,6 +182,8 @@ function createLivePreview(){
     if(bodyEnd){
      if(endings.get(el)!==repair)return;
      endings.delete(el);
+     const session=sessions.get(el);
+     if(session?.printed)delete session.printed;
     }
     const value=repair();
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
@@ -204,7 +227,7 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
+ return {request,cancel,reset,flush,preparePrint,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){
@@ -384,7 +407,7 @@ function printPhotos(enabled){
 }
 // The print snapshot can run in the input task, before a queued frame.
 // Paint the last committed values before selecting the full-size photos.
-window.addEventListener('beforeprint',()=>{previewSync.flush();printPhotos(true)});
+window.addEventListener('beforeprint',()=>{previewSync.preparePrint();previewSync.flush();printPhotos(true)});
 window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
