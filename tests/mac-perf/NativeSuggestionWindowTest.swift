@@ -173,9 +173,11 @@ private enum NativeSuggestionWindowTest {
         }
         body(prefix)
         check(edits == [prefix] && exits.isEmpty, "suggestion reported as edit")
-        board.declareTypes([.string], owner: nil)
-        _ = editor.writeSelection(to: board, type: .string)
-        check(board.string(forType: .string)?.contains(suffix) != true, "ghost copied")
+        for type in [NSPasteboard.PasteboardType.string, .init(rawValue: "NSStringPboardType")] {
+            board.declareTypes([type], owner: nil)
+            _ = editor.writeSelection(to: board, type: type)
+            check(board.string(forType: .string)?.contains(suffix) != true, "ghost copied")
+        }
 
         switch scenario {
         case .accept, .repeatTab:
@@ -222,8 +224,14 @@ private enum NativeSuggestionWindowTest {
             noOffer()
             check(exits.isEmpty && window.firstResponder === editor, "first Escape left editor")
             editor.selectAll(nil)
-            board.declareTypes([.string], owner: nil)
-            check(editor.writeSelection(to: board, type: .string) && board.string(forType: .string) == prefix,
+            check(editor.selectedRange() == NSRange(location: 0, length: prefix.utf16.count), "copy selection")
+            // AppKit reports no writable types at a caret. With a selection,
+            // TextKit can advertise the older NSStringPboardType spelling.
+            guard let plain = editor.writablePasteboardTypes.first(where: {
+                $0 == .string || $0.rawValue == "NSStringPboardType"
+            }) else { check(false, "plain text unavailable"); return }
+            board.declareTypes([plain], owner: nil)
+            check(editor.writeSelection(to: board, type: plain) && board.string(forType: .string) == prefix,
                   "plain copy must equal original body")
             key(53, "\u{1b}")
             check(exits == ["cancel"] && edits == [prefix], "second Escape did not cancel")
