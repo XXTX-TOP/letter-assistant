@@ -121,6 +121,39 @@ class CompletionSession(unittest.TestCase):
             self.assertIsNotNone(repeated)
             self.assertNotIn("检查消防设施。",c.contextual_rank_options(repeated[0],grammar,repeated[1],repeated[2]))
 
+    def test_semantic_scope_and_first_choice(self):
+        data,grammar=c.catalog(),c.composition_grammar()
+        kind,prefix="工作联系函","就该事项，建议考虑"
+        fixture=Path(__file__).with_name("fixtures")/"semantic-scope.json"
+        rows=json.loads(fixture.read_text(encoding="utf-8"))
+        self.assertEqual(len(rows),13)
+        self.assertEqual(len({row["id"] for row in rows}),len(rows))
+        self.assertEqual(c.choices(kind,prefix,data),[])
+        fixed="就该事项，建议"
+        self.assertTrue(c.choices(kind,fixed,data))
+        for row in rows:
+            with self.subTest(case=row["id"]):
+                self.assertEqual(c.suppress_fixed_route(fixed,row["recent"],grammar),row["group"] is None)
+                context=c.project_context(kind,prefix,row["recent"],data,grammar)
+                if row["group"] is None:
+                    self.assertIsNone(context)
+                    self.assertIsNone(row["first"])
+                    continue
+                self.assertIsNotNone(context)
+                group,hints,used=context
+                self.assertEqual(group["id"],row["group"])
+                # The worker receives only the projected cues, not recent.
+                self.assertEqual(c.contextual_group(kind,prefix,hints,data,grammar),group)
+                self.assertTrue(c.contextual_used(used,group))
+                choices=c.contextual_shortlist(group,grammar,hints,used)
+                self.assertEqual(choices[0] if choices else None,row["first"])
+                fallback=c.contextual_fallback_options(group,grammar,hints,used)
+                if choices:
+                    self.assertTrue(c.contextual_accepts(choices[0],group,grammar,used))
+                    self.assertEqual(fallback,[])
+                else:
+                    self.assertIn("核实供电情况。",fallback)
+
     def test_contextual_protocol(self):
         data=c.catalog();grammar=c.composition_grammar()
         seen=[]

@@ -23,17 +23,9 @@ permissions:
   contents: read
 jobs:
   native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
+    name: native (${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}, arm64)
     runs-on: >-
-      ${{ fromJSON(matrix.arch == 'x86_64' && '["macos-15-intel"]' ||
-      (matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
+      ${{ fromJSON((github.event_name == 'workflow_dispatch' &&
       inputs.arm64_route == 'self-hosted' && github.repository_id == '1494600358' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.repository == 'XXTX-TOP/letter-assistant' &&
@@ -44,11 +36,13 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 15
     steps:
       - name: Require local Apple Silicon VM before checkout
-        if: matrix.arch == 'arm64' && github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -60,14 +54,14 @@ jobs:
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - name: Require exactly one execution lane
         env:
-          EXPECTED: ${{ matrix.arch == 'arm64' && 'self-hosted' || 'github-hosted' }}
+          EXPECTED: self-hosted
           ACTUAL: ${{ runner.environment }}
         run: |
           set -euo pipefail
           test "$ACTUAL" = "$EXPECTED"
           test "$RUNNER_ENVIRONMENT" = "$EXPECTED"
       - name: Verify reviewed route and run the pinned sources without checkout
-        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
+        if: github.event_name == 'workflow_dispatch'
         env:
           CONTROL_COMMIT: 629cb62c158d2face6808b7ed6c511c0a8e673b2
           VERIFIED_WORKFLOW: ${{ github.workflow_sha }}
@@ -106,14 +100,14 @@ jobs:
           ca1bb6a4f7fc492ce99e130ef4c20fec6c17775ec6af58413ebaaa315cadf8d2 10201 lock.json native.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py applanguage "$GITHUB_SHA"
-      - uses: actions/checkout@v4
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        if: github.event_name != 'workflow_dispatch'
         with:
           persist-credentials: false
       - name: Full native app integration compile
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
@@ -122,11 +116,11 @@ jobs:
           python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/language-module-cache" --output "$RUNNER_TEMP/LetterLanguageIntegration"
           test "$(lipo -archs "$RUNNER_TEMP/LetterLanguageIntegration")" = "$ARCH"
       - name: Actual local NaturalLanguage and native controls
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           set -euo pipefail
-          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+          swiftc -parse-as-library -target "$ARCH-apple-macos26.0" -D LETTER_TEST_FIXTURES \
             packaging/NativeLanguage.swift tests/NativeLanguageTest.swift -o "$RUNNER_TEMP/LanguageChecks"
           "$RUNNER_TEMP/LanguageChecks"

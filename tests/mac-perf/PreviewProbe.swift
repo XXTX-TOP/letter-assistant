@@ -1,5 +1,9 @@
 // Diagnostic executable only. No window on a user's Mac. No access to the app's
 // website data store, personal fonts, vault, system clipboard or save handlers.
+#if !arch(arm64)
+#error("These Mac checks require native Apple Silicon.")
+#endif
+
 import Cocoa
 import WebKit
 
@@ -29,15 +33,20 @@ import WebKit
     // Existing JS uses "hosted" for disposable UI mode, not the runner provider.
     private let hosted: Bool = {
         let env = ProcessInfo.processInfo.environment
-        return env["GITHUB_ACTIONS"]=="true" && ((env["RUNNER_ENVIRONMENT"]=="github-hosted" && env["RUNNER_ARCH"]=="X64") ||
-             (env["RUNNER_ENVIRONMENT"]=="self-hosted" && env["RUNNER_ARCH"]=="ARM64" &&
-              env["LETTER_MAC_ISOLATED"]=="1" && env["GITHUB_REPOSITORY_ID"]=="1494600358"))
+        return env["GITHUB_ACTIONS"]=="true" && env["RUNNER_ENVIRONMENT"]=="self-hosted" &&
+            env["RUNNER_ARCH"]=="ARM64" && env["LETTER_MAC_ISOLATED"]=="1" &&
+            env["GITHUB_REPOSITORY_ID"]=="1494600358"
     }()
     private var elapsed: Double { (ProcessInfo.processInfo.systemUptime-start)*1000 }
 
     static func main() throws {
         guard CommandLine.arguments.count == 4 else { exit(64) }
         let probe = PreviewProbe()
+        // A rejected CI host must never fall through to standalone mode.
+        let env = ProcessInfo.processInfo.environment
+        if env["GITHUB_ACTIONS"] != nil || env["RUNNER_ENVIRONMENT"] != nil {
+            guard probe.hosted, env["RUNNER_OS"] == "macOS" else { exit(64) }
+        }
         #if LETTER_BODY_PROOF || LETTER_WINDOW_PROOF
         #if LETTER_BODY_PROFILE
         let expectedScript = "native-body-profile.js"

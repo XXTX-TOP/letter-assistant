@@ -6,7 +6,7 @@ on:
       platform:
         type: choice
         required: true
-        options: [linux-x64, linux-arm64, windows-x64, windows-arm64, mac-arm64, mac-x64]
+        options: [linux-x64, linux-arm64, windows-x64, windows-arm64, mac-arm64]
       scenario:
         type: choice
         required: true
@@ -43,7 +43,6 @@ jobs:
             windows-x64) runner=windows-2022 ;;
             windows-arm64) runner=windows-11-arm ;;
             mac-arm64) runner=letter-mac-arm64-isolated ;;
-            mac-x64) runner=macos-15-intel ;;
             *) exit 1 ;;
           esac
           echo "runner=$runner" >> "$GITHUB_OUTPUT"

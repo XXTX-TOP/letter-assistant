@@ -10,7 +10,7 @@ import urllib.parse
 import urllib.request
 
 ACTIVE = {"queued", "in_progress", "waiting", "requested", "pending"}
-PLATFORMS = ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "mac-arm64", "mac-x64")
+PLATFORMS = ("linux-x64", "linux-arm64", "windows-x64", "windows-arm64", "mac-arm64")
 # A full stress run is deliberately limited to one platform per dispatch.
 WORKLOADS = tuple((p, s) for s in ("projects", "letters") for p in PLATFORMS)
 MAX_ACTIVE = 8

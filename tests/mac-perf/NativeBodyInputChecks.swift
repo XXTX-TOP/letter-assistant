@@ -10,8 +10,6 @@ import AppKit
         #if arch(arm64)
         guard env["RUNNER_ENVIRONMENT"] == "self-hosted", env["RUNNER_ARCH"] == "ARM64",
               env["LETTER_MAC_ISOLATED"] == "1" else { exit(64) }
-        #elseif arch(x86_64)
-        guard env["RUNNER_ENVIRONMENT"] == "github-hosted", env["RUNNER_ARCH"] == "X64" else { exit(64) }
         #else
         exit(64)
         #endif

@@ -35,7 +35,8 @@ struct NativeParagraphContextTest {
         let rows=read(path,FixedSafety.self)
         guard rows.count==232, Set(rows.map(\.id)).count==rows.count else { Report.fail("fixed-count") }
         var suppressed=0,attempt=0,live=0,late=0
-        var early=Set<String>()
+        let markers=["X31":"执行命令","Z72":"审批结论","Z79":"执行命令","W39":"执行命令","W43":"提示词"]
+        var early=Set<String>(),protected=Set<String>()
         for (index,row) in rows.enumerated() {
             // Exercise the original fixed policy even for the synthetic cases
             // the newer editor blocks before they can reach the native worker.
@@ -48,6 +49,10 @@ struct NativeParagraphContextTest {
                 guard row.referenceAdmitted else { Report.fail("fixed-admission", sample:index+1) }
                 if !options.isEmpty { live+=1 }
                 if stop { late+=1 }
+            } else if row.referenceAdmitted, let marker=markers[row.id] {
+                guard !options.isEmpty, (row.id=="X31" ? row.prefix : (row.recent ?? "")).contains(marker),
+                      stop == (row.id != "Z72") else { Report.fail("fixed-early-marker", sample:index+1) }
+                protected.insert(row.id)
             } else if row.referenceAdmitted {
                 guard stop, row.recent?.contains("金额")==true else { Report.fail("fixed-privacy", sample:index+1) }
                 early.insert(row.id)
@@ -59,7 +64,9 @@ struct NativeParagraphContextTest {
             guard grammar.suppressFixedRoute(prefix:"请协助核",recent:unsafe) else { Report.fail("fixed-unsafe") }
         }
         guard attempt==202 && suppressed==61 else { Report.fail("fixed-totals") }
-        guard early==["Z75","Y41","W41"], live==199, late==58 else { Report.fail("fixed-privacy-totals") }
+        guard early==["Z75","Y41","W41"], protected==Set(markers.keys),
+              live==194, late==54, live+protected.count==199, late+protected.subtracting(["Z72"]).count==58
+        else { Report.fail("fixed-privacy-totals") }
         for text in ["材料已移交。无需反馈。","材料已移交；　特此通知。","已收到， 请知悉。","请阅。无须另行回复。"]{
             guard !policy.candidates(kind:"函",prefix:text).isEmpty,
                   grammar.suppressFixedRoute(prefix:text,recent:nil) else { Report.fail("fixed-suppress") }

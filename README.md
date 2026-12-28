@@ -65,12 +65,14 @@
 
 ## 安装
 
+**Mac 平台支持范围**　1.6.18 是最后一个支持 Intel 或 macOS 26 以下系统的版本。后续 Mac 版需要 Apple 芯片和 macOS 26 或更高版本。旧版更新检查仍指向 1.6.18。符合条件的用户首次升级时，请从正式发布页下载对应版本的 arm64-Setup.pkg。升级后可继续在应用内检查更新。旧版安装包和原签名保持不变。Windows、Linux 和信创的处理器支持范围不变。
+
 **初次使用建议先选一个版本。** Mac 用户在“关于本机”查看芯片，Windows 用户在“设置 → 系统 → 系统信息”查看系统类型。下表列出 1.6.18 对应的文件。请先在[发布页](https://github.com/XXTX-TOP/letter-assistant/releases)确认版本。若尚未列出，请使用上方的最新稳定版入口。
 
 | 设备 | 安装包 | 适用场景 |
 | --- | --- | --- |
 | Mac，Apple 芯片 | [Apple Silicon · arm64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-arm64-Setup.pkg) | M 系列，macOS 11 及以上 |
-| Mac，Intel 芯片 | [Intel · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
+| Mac，Intel 芯片（停止更新） | [历史版 1.6.18 · x86_64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-macOS-x86_64-Setup.pkg) | macOS 11 及以上 |
 | Windows 10 / 11 | [原生版 · x64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x64-Setup.exe)　[ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-arm64-Setup.exe)　[x86](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Native-Windows-x86-Setup.exe) | 无需浏览器，可同网合写文字和表格。常见的 64 位 Intel 和 AMD 电脑选 x64 |
 | Windows 完整编辑器 | [Windows 10 / 11](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-Setup.exe)　[Windows 11 ARM64](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Win10-11-ARM64.msi) | 浏览器运行，可修改 DOCX、附照片和管理发文台账，无同网协作 |
 | 免安装 | [完整离线编辑器](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Offline.html)　[直接打开考核单](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Assessment.html)　[直接打开整改日报](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Daily.html) | 先保存到本机，再用兼容浏览器打开 |
@@ -79,7 +81,7 @@
 
 安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
-首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。应用内更新使用同架构的基础包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
+首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。1.6.18 及以前的应用内更新使用同架构的基础包。自 1.6.19 起，应用内更新和手动安装均使用同一份 Setup 包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
 本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
@@ -390,11 +392,11 @@ Word / WPS 擅长各种自由排版和复杂文档，OA 擅长流转、权限、
 
 ### macOS 本地 AI 审阅（可选）
 
-在支持 Apple Intelligence 且系统模型已就绪的 Apple 芯片 Mac 上，选中标题或正文中的文字（最多 800 个 UTF-16 字符），使用系统菜单「编辑 → 本地 AI 审阅…」。确认选中文字后，可选择润色、摘要或拟定标题，再点击「生成建议」。结果只读预览，经人工核对后点击「复制建议」并自行粘贴；不会自动改写、签发或发送文稿。点击复制会使用系统剪贴板；如启用了通用剪贴板，系统可能按您的设置跨设备同步，这与设备端模型推理不同。
+在支持 Apple Intelligence 且系统模型已就绪的 Apple 芯片 Mac 上，选中标题或正文中的文字（最多 800 个 UTF-16 字符），使用系统菜单「编辑 → 写作辅助 → 本地 AI 审阅…」。确认选中文字后，可选择润色、摘要或拟定标题，再点击「生成建议」。结果只读预览，经人工核对后点击「复制建议」并自行粘贴；不会自动改写、签发或发送文稿。点击复制会使用系统剪贴板；如启用了通用剪贴板，系统可能按您的设置跨设备同步，这与设备端模型推理不同。
 
 该功能仅调用 Apple Foundation Models 的设备端 `SystemLanguageModel.default`，不使用云模型、不读取完整文稿、不上传、不保存对话。要求 macOS 26 或更新版本、支持 Apple Intelligence 的设备与简体中文系统模型；实际可用性受系统版本、设备、地区和模型准备状态影响，以运行时提示为准。Intel、旧系统或没有相应 SDK 的构建不受影响，AI 不可用时原有编制、排版、导出和校验功能正常使用。
 
 AI 建议不代表事实核实或合规结论，日期、金额、文号、单位名称和其他事实必须人工复核；原有确定性校验仍是格式规范判断依据。详见 [Apple Foundation Models 文档](https://developer.apple.com/documentation/foundationmodels/systemlanguagemodel)。
 
 
-可选开源端侧模型（开发预览）：[Qwen2.5 / Qwen3 / DeepSeek 14B（实验）图形化模型管理及关键字段保护说明](local_ai/README.md)。在「编辑 → 本地 AI 模型管理…」明确选择安装或导入，不需要系统 Python 或终端，不自动下载、覆盖、切换或上传。用户可查看各型号体积及本地状态、校验及独立删除模型；本地审阅可使用短选区或当前编辑字段，并记住上次主动提交的模型和任务；建议经有限数字及显式状态比较后仍须人工复核。
+可选开源端侧模型（开发预览）：[Qwen2.5 / Qwen3 / DeepSeek 14B（实验）图形化模型管理及关键字段保护说明](local_ai/README.md)。在「编辑 → 写作辅助 → 本地 AI 模型管理…」明确选择安装或导入，不需要系统 Python 或终端，不自动下载、覆盖、切换或上传。用户可查看各型号体积及本地状态、校验及独立删除模型；本地审阅可使用短选区或当前编辑字段，并记住上次主动提交的模型和任务；建议经有限数字及显式状态比较后仍须人工复核。

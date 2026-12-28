@@ -4,15 +4,19 @@ source "$(dirname "$0")/mac-test-env.sh"
 cd "$(dirname "$0")/.."
 base=$(mktemp -d "${TMPDIR:-/tmp}/letter-native.XXXXXXXX")
 trap 'rm -rf "$base"' EXIT
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa \
   packaging/NativeFileIntegrity.swift tests/NativeFileIntegrityTest.swift -o "$base/IntegrityChecks"
 "$base/IntegrityChecks"
 
+if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
+  bash tests/mac-perf/form-controls.sh
+fi
+
 python3 -B tests/doc-kind-model.py
 python3 -B packaging/doc_kind_model.py "$base/DocKindModel.mlmodel"
 xcrun coremlcompiler compile "$base/DocKindModel.mlmodel" "$base"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreML -framework Accelerate \
   packaging/NativeDocKind.swift tests/NativeDocKindTest.swift -o "$base/DocKindChecks"
 "$base/DocKindChecks" packaging/DocKindModel.json "$base/DocKindModel.mlmodelc"
@@ -34,35 +38,35 @@ cat > "$thumbapp/Contents/Info.plist" <<'PLIST'
 </dict></plist>
 PLIST
 plutil -lint "$thumbapp/Contents/Info.plist"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit -framework QuickLookThumbnailing \
   packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeThumbnails.swift tests/NativeThumbnailsTest.swift -o "$thumbapp/Contents/MacOS/ThumbnailChecks"
 codesign --force --sign - "$thumbapp"
 codesign --verify --strict "$thumbapp"
 "$thumbapp/Contents/MacOS/ThumbnailChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework Quartz \
   packaging/NativeQuickLook.swift tests/NativeQuickLookTest.swift -o "$base/QuickLookChecks"
 "$base/QuickLookChecks"
-swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/Updates.swift packaging/NativeMedia.swift tests/NativeMediaTest.swift -o "$base/MediaChecks"
 "$base/MediaChecks" "$base"
 python3 packaging/font_payload.py "$base" --verify
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeFilesTest.swift -o "$base/WriteChecks"
 "$base/WriteChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeTransferTest.swift -o "$base/TransferChecks"
 "$base/TransferChecks"
-swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"
 "$base/VaultChecks"
 # A local confirmation must not acquire download permission if the runtime disappears.
-swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift packaging/NativeModelManager.swift tests/ModelRuntimeConsentTest.swift -o "$base/ConsentChecks"
 "$base/ConsentChecks"
@@ -70,44 +74,46 @@ swiftc -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m
 for mode in normal disabled; do
   flags=()
   if [[ "$mode" == disabled ]]; then flags=(-D LETTER_DISABLE_FOUNDATION_MODELS); fi
-  swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
     ${flags[@]+"${flags[@]}"} -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
     packaging/NativeAI.swift tests/NativeAITest.swift -o "$base/AIChecks"
   "$base/AIChecks"
 done
-swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos11.0" \
+swiftc -O -parse-as-library -D LETTER_DISABLE_FOUNDATION_MODELS -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift tests/NativeFunctionPolicyTest.swift -o "$base/FunctionPolicyChecks"
 "$base/FunctionPolicyChecks" tests/route-policy-90.json
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeAI.swift tests/NativeFunctionDispatchTest.swift -o "$base/FunctionDispatchChecks"
 "$base/FunctionDispatchChecks"
 # Registry and sheet checks use synthetic entries, without touching the live index.
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_TEST_FIXTURES \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework CoreSpotlight \
   packaging/NativeSpotlight.swift tests/NativeSpotlightTest.swift -o "$base/SpotlightRegistryChecks"
 "$base/SpotlightRegistryChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+# Same-file private access for the receipt fixture only. Both inputs stay unchanged.
+cat packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift > "$base/SemanticChecks.swift"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_SEMANTIC_RECEIPTS \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
-  packaging/NativeAI.swift packaging/NativeSemanticCompletion.swift tests/NativeSemanticCompletionTest.swift -o "$base/SemanticCompletionChecks"
-"$base/SemanticCompletionChecks" local_ai
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+  packaging/NativeAI.swift "$base/SemanticChecks.swift" -o "$base/SemanticCompletionChecks"
+"$base/SemanticCompletionChecks" local_ai -localAI.semanticComposition NO
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework PDFKit \
   packaging/NativePDFReview.swift tests/NativePDFReviewTest.swift -o "$base/PDFReviewChecks"
 "$base/PDFReviewChecks"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit -framework PDFKit -framework ImageIO \
   packaging/NativeOfficeLinks.swift packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeOfficeLinksTest.swift -o "$base/OfficeLinksChecks"
 "$base/OfficeLinksChecks"
 python3 tests/native.py "$base"
-swiftc -parse-as-library -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework WebKit -lsqlite3 \
   packaging/NativeFilingSQLite.swift tests/NativeFilingSQLiteTest.swift -o "$base/FilingSQLiteChecks"
 "$base/FilingSQLiteChecks"
-swiftc -parse-as-library -O -target "$(uname -m)-apple-macos11.0" \
+swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeSpotlight.swift \
-  packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift \
+  packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift packaging/NativeFormControl.swift packaging/NativeFormBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
   "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
 node - "$base" <<'JS'

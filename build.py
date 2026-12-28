@@ -30,13 +30,17 @@ parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js'
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
 parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
+if native:
+    parts += ('context-completion.js',)
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
-    parts += ('mac-native-body.js',)
+    parts += ('mac-native-body.js','mac-form-fields.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
-from completion_catalog import embed_completion
+from completion_catalog import MAC_WORDS, embed_completion
+if html.count(MAC_WORDS) != int(native):
+    raise ValueError('Mac office words must appear once, in the Mac edition only')
 html=embed_completion(html,root)
 
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']

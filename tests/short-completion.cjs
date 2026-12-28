@@ -52,7 +52,7 @@ function type(left,right=''){place(left,right);send('input',{inputType:'insertTe
 const tab=extra=>send('keydown',{key:'Tab',...extra});
 const visible=()=>!!field.panel&&!field.panel.hidden;
 // Moving to an equally eligible line, selecting text or switching to a
-// different draft during the 75 ms delay cannot trigger a new suggestion.
+// different draft before the next task cannot trigger a new suggestion.
 for(const change of [
  ()=>{field.selectionStart=field.selectionEnd=1},
  ()=>{field.selectionStart=0},
@@ -130,10 +130,12 @@ type('请联系施工单','到场。');assert(tab());assert.equal(field.value,'�
  type('关于项目事项，','\n合成右侧内容。');assert.equal(calls.length,1);
  assert.equal(calls[0].ctx.prefix,'关于项目事项，');assert(!calls[0].ctx.recent);
  type('请联系施工单');assert(calls[0].signal.aborted);
- calls[0].reply('迟到文字。');await Promise.resolve();await Promise.resolve();
+ // Drain the provider's cross-realm Promise and its finally handler before
+ // simulating the next keyboard event. This does not advance the fake timers.
+ calls[0].reply('迟到文字。');await new Promise(setImmediate);
  assert(tab());assert.equal(field.value,'请联系施工单位');settle();assert.equal(calls.length,1);
  type('关于项目事项，');assert.equal(calls.length,2);
- env.projectUI.stamp++;calls[1].reply('迟到文字。');await Promise.resolve();await Promise.resolve();
+ env.projectUI.stamp++;calls[1].reply('迟到文字。');await new Promise(setImmediate);
  assert(!visible());assert(!tab());assert.equal(field.value,'关于项目事项，');
  type('账号待核实，');assert.equal(calls.length,2);
  console.log('PASS short Chinese completions, explicit choices, retained tail, duplicate prevention, Tab, IME, stale provider and draft');

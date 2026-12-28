@@ -1,15 +1,22 @@
 #!/bin/bash
 set -euo pipefail
+if [[ $# -gt 1 || "${1-arm64}" != arm64 ]]; then
+  echo 'Usage: bash packaging/macos.sh [arm64]' >&2
+  exit 2
+fi
+if [[ "$(/usr/bin/uname -s)" != Darwin || "$(/usr/bin/uname -m)" != arm64 ]]; then
+  echo 'Mac builds require native Apple Silicon (arm64), without Rosetta.' >&2
+  exit 2
+fi
+if [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
+  echo 'The Mac app requires macOS 26 or newer.' >&2
+  exit 2
+fi
+readonly arch=arm64
 cd "$(dirname "$0")/.."
 python3 build.py --macos
 python3 packaging/ofd/build.py
 version=$(python3 -c 'import json; print(json.load(open(".codex-plugin/plugin.json"))["version"])')
-case "${1:-both}" in
-  both) targets=(arm64 x86_64) ;;
-  x86_64|arm64) targets=("$1") ;;
-  *) echo "Usage: bash packaging/macos.sh [arm64|x86_64|both]" >&2; exit 2 ;;
-esac
-for arch in "${targets[@]}"; do
 tmpdir=$(mktemp -d "${TMPDIR:-/tmp}/letter-package.XXXXXXXX")
 # A preview runs in place. Give the helper a physical path even if TMPDIR
 # uses /var or /tmp, both aliases on a standard macOS installation.
@@ -32,7 +39,11 @@ codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 cp packaging/DocKindModel.json "$app/Contents/Resources/"
 chmod 644 "$app/Contents/Resources/"*
 python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
-xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$app/Contents/Resources"
+# Keep the private build root and its umask. Stage only model bytes before signing.
+mkdir "$tmpdir/compiled"
+xcrun coremlcompiler compile "$tmpdir/DocKindModel.mlmodel" "$tmpdir/compiled"
+python3 -IBS packaging/mac_bundle_assets.py stage-model \
+  "$tmpdir/compiled/DocKindModel.mlmodelc" "$app/Contents/Resources/DocKindModel.mlmodelc"
 test -d "$app/Contents/Resources/DocKindModel.mlmodelc"
 python3 -B packaging/swift_build.py "$arch" --module-cache "$tmpdir/cache" --output "$app/Contents/MacOS/LetterAssistant"
 cat > "$app/Contents/Info.plist" <<PLIST
@@ -53,7 +64,7 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>CFBundleIconFile</key><string>Letter.icns</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
-<key>LSMinimumSystemVersion</key><string>11.0</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -74,16 +85,16 @@ plutil -lint "$app/Contents/Info.plist"
 # Check both the native binary and the metadata before signing.
 test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
 executable=$(plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")
-xcrun vtool -show-build "$app/Contents/MacOS/$executable" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/$executable")
+grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
+grep -Eq 'minos[[:space:]]+26[.]0([.]0)?[[:space:]]*$' <<< "$metadata"
+test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
 codesign --force --sign - --options runtime --entitlements packaging/word-events.plist "$app"
+python3 -IBS packaging/mac_bundle_assets.py finish-signature "$app"
 codesign --verify --strict --deep "$app"
 if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then echo "$app";exit 0;fi
-# Keep the signed-update component flat for clients that read Payload directly.
+# Build the flat component for comparison only. Publish its guarded Setup wrapper.
 component="dist/LetterAssistant-$version-macOS-$arch.pkg"
 pkgbuild --component "$app" --install-location /Applications --identifier com.xxtx.letter-assistant --version "$version" "$component"
 python3 packaging/mac-installer.py "$component"
 echo "$app"
-done
-if [[ ${#targets[@]} == 2 && -f "$HOME/.config/letter-assistant/update-ed25519.key" ]]; then
-  python3 packaging/sign_updates.py
-fi

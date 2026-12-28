@@ -1,3 +1,7 @@
+#if !arch(arm64)
+#error("These Mac checks require native Apple Silicon.")
+#endif
+
 import Foundation
 import Darwin
 
@@ -94,7 +98,7 @@ struct NativeAITest {
         for action in LocalAIAction.allCases {
             precondition(!action.instruction.isEmpty && !action.label.isEmpty)
         }
-#if LETTER_DISABLE_FOUNDATION_MODELS || arch(x86_64)
+#if LETTER_DISABLE_FOUNDATION_MODELS
         precondition(LocalAIProvider.unavailableReason() != nil)
 #else
         if #available(macOS 26.0, *) {

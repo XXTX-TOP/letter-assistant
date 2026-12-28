@@ -64,7 +64,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUNS: ${{ inputs.runs }}
         run: /usr/bin/python3 -IB tests/rehearse-release.py
-      - name: Run preflight, assemble the 15 approved files or verify a signed order
+      - name: Run preflight, assemble the approved files or verify a signed order
         if: inputs.phase != 'rehearsal'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -171,8 +171,10 @@ jobs:
           data = snapshot()
           extra = {}
           if os.environ["PHASE"] == "intake":
-              if len(data["assets"]) != 17:
-                  raise ValueError("Expected 17 complete draft assets")
+              version = tuple(map(int, data["tag_name"][1:].split(".")))
+              expected = 15 if version >= (1, 6, 19) else 17
+              if len(data["assets"]) != expected:
+                  raise ValueError(f"Expected {expected} complete draft assets")
               for a in data["assets"]:
                   if (type(a["id"]) is not int or a["state"] != "uploaded"
                           or not 0 < a["size"] <= 400000000):
@@ -180,7 +182,7 @@ jobs:
                   raw = get("assets/" + str(a["id"]), True)
                   if len(raw) != a["size"] or "sha256:" + hashlib.sha256(raw).hexdigest() != a["digest"]:
                       raise ValueError("Downloaded draft asset differs")
-                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json"):
+                  if a["name"] in ("SHA256SUMS.txt", "LetterAssistant-Updates.json", "LetterAssistant-Mac26-Updates.json"):
                       if len(raw) > 16384:
                           raise ValueError("Oversized release metadata")
                       extra[a["name"]] = base64.b64encode(raw).decode()

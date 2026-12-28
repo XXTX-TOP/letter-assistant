@@ -106,9 +106,8 @@ const projectPreview=(()=>{
   if(b.type==='signBox')return `<div class="docSignBox song" data-field="box">${b.label}<div style="height:${b.height/20}pt"></div></div>`;
   return paragraph(b);
  }
- // The current measurement table owns exactly one notice snapshot. A
- // document switch or font/width reset invalidates both at the same time.
- const notices=new WeakMap();
+ // One generation per live measurement table. Never chain snapshots.
+ const plans=new WeakMap();
  function reuseParagraph(row,b){
   const saved=row?.snapshot;
   if(!saved||saved.text!==b.text)return null;
@@ -125,13 +124,21 @@ const projectPreview=(()=>{
  }
  function render(m,target){
   personalFonts.apply(m);
+  syncMetrics();
   const desk=$('desk'),oldY=desk.scrollTop,oldX=desk.scrollLeft,g=m.geo,px=layout.units.px(1);
   const room=(g.h-g.printTop-g.safeBottom)*px-2,measure=$('measure');
   measure.style.width=g.width*px+'px';
   if(measuredWidth!==g.width){resetMetrics();measuredWidth=g.width}
-  const pp=[[]],nextHeights=new Map(),issues=[];
+  let pp=[[]];
+  const nextHeights=new Map(),issues=[];
   let used=0;
-  const geometryKey=s=>s.replace(/ data-offset="\d+"| data-block="\d+" data-shift="\d+"/g,'');
+  function geometryKey(s){
+   if(s.startsWith('<div class="docP')){
+    s=s.replace(/^(<div class="docP[^>]*? data-field="[^"]*")(?: data-offset="\d+")?( data-seq="[^"]*")? data-block="\d+" data-shift="\d+"/,'$1$2')
+     .replace(/^(<div class="docP[^>]*?;line-height:[\d.]+pt;color:)#[\da-fA-F]{6};/,'$1;');
+   }
+   return northLayout.metricKey(s);
+  }
   function size(s,key=geometryKey(s)){
    let h=nextHeights.get(key)??heights.get(key);
    if(h===undefined){measure.innerHTML=s;h=measure.getBoundingClientRect().height}
@@ -143,18 +150,65 @@ const projectPreview=(()=>{
    if(h>room)issues.push('第 '+pp.length+' 页的表格或整段过高，请缩短或拆分');
    pp[pp.length-1].push(s);used+=h;
   }
-  function grid(b){
-   const start=tableOpen(b),end='</table>',head=row(b,0),base=size(start+head+end);
-   let html=start+head,h=base,rows=0;
+  // Fixed-layout tables repeat the same header. Only measure changed rows
+  // when column widths, header and font context are still identical.
+  function gridModel(b,before){
+   const head=tableOpen(b)+row(b,0),end='</table>';
+   const same=before?.head===head,base=same?before.base:size(head+end);
+   const rows=[],heights=[],changed=[];
    for(let i=1;i<b.rows.length;i++){
-    const s=row(b,i),height=size(start+head+s+end)-base;
-    if(used+h+height>room){
-     if(rows)put(html+end,h);
-     next();rows=0;html=start+head;h=base;
+    const s=row(b,i);
+    rows.push(s);
+    if(same&&before.rows[i-1]===s)heights.push(before.heights[i-1]);
+    else{
+     changed.push(i-1);
+     heights.push(0);
     }
-    html+=s;h+=height;rows++;
    }
-   if(rows)put(html+end,h);
+   if(!changed.length&&same&&before.rows.length===rows.length)return before;
+   const sample=i=>head+rows[i]+end;
+   if(changed.length>=4)measureParagraphs(measure,nextHeights,add=>{
+    for(const i of changed){
+     const html=sample(i);
+     add(geometryKey(html),html);
+    }
+   });
+   for(const i of changed)heights[i]=size(sample(i))-base;
+   return {head,base,rows,heights,boxes:new Map()};
+  }
+  function grid(table,before){
+   // Individual row advances give a cheap estimate. Confirm the combined
+   // table including collapsed borders and fractional row heights before
+   // placing it. Back off by complete rows only, repeating the header.
+   let start=0;
+   while(start<table.rows.length){
+    let count=0,h=table.base;
+    const free=room-used;
+    while(start+count<table.rows.length&&h+table.heights[start+count]<=free){
+     h+=table.heights[start+count++];
+    }
+    if(!count&&used){next();continue}
+    const probe=northLayout.prefixProbe(n=>n,n=>{
+     if(n===1)return table.base+table.heights[start];
+     const html=table.head+table.rows.slice(start,start+n).join('')+'</table>';
+     const value=before?.boxes.get(html)??size(html);
+     table.boxes.set(html,value);
+     return value;
+    });
+    if(count>1&&probe.at(count).height>free)count=probe.fit(count-1,free);
+    else if(count){
+     // A sum can also overestimate collapsed rows. Admit the next row
+     // only when the complete table fits, with no rounding tolerance.
+     while(start+count<table.rows.length&&probe.at(count).height<free&&
+           probe.at(count+1).height<=free)count++;
+    }
+    if(!count&&used){next();continue}
+    count=Math.max(count,1);
+    const html=table.head+table.rows.slice(start,start+count).join('')+'</table>';
+    put(html,probe.at(count).height);
+    start+=count;
+    if(start<table.rows.length)next();
+   }
   }
   function split(b){
    const positions=northLayout.cursor(b.text),count=positions.count,line=b.line*px;
@@ -163,61 +217,121 @@ const projectPreview=(()=>{
     if(used&&room-used<line*2)next();
     const max=Math.min(count-index,2000);
     const at=n=>paragraph(b,b.text.slice(positions.at(index),positions.at(index+n)),offset,index!==0,index+n===count);
-    if(index+max===count&&size(at(max))<=room-used){put(at(max));return}
-    let lo=0,hi=max;
-    while(lo<hi){
-     const n=Math.ceil((lo+hi)/2);
-     if(size(at(n))<=room-used)lo=n;else hi=n-1;
-    }
+    const probe=northLayout.prefixProbe(at,size);
+    const emit=n=>{const row=probe.at(n);put(row.html,row.height)};
+    if(index+max===count&&probe.at(max).height<=room-used){emit(max);return}
+    let lo=probe.fit(max,room-used);
     if(!lo&&used){next();continue}
-    if(!lo){put(at(max));return}
-    if(count-index-lo<15&&lo>40)lo-=Math.min(28,Math.floor(lo/2));
-    while(lo>1&&(/[，。！？、）”》；：]/.test(b.text[positions.at(index+lo)])||/[（“《]/.test(b.text[positions.at(index+lo-1)])))lo--;
-    const s=at(lo);put(s);offset+=positions.at(index+lo)-positions.at(index);index+=lo;next();
+    if(!lo)lo=1;
+    lo=northLayout.pageCut(b.text,positions,index,lo,probe,line,
+     (at,shift)=>size(paragraph(b,b.text.slice(at),offset+shift,true,false)),false,
+     index+max===count?probe.at(max).height-(b.after||0)*px:0,
+     used>0&&index+max===count&&probe.at(max).height<=room);
+    if(!lo&&used){next();continue}
+    emit(lo);offset+=positions.at(index+lo)-positions.at(index);index+=lo;
+    if(index<count)next();
    }
   }
   const paragraphs=[];
   m.items.forEach((b,i)=>{b.previewIndex=i});
-  const notice=projectDocs.noticeBrand(m.kind)&&m.items.every(b=>b.type==='p');
-  const previous=notice&&target==='docBody'?notices.get(heights):null;
-  const prior=previous?.kind===m.kind?previous:null;
-  if(m.items.length>=24||notice){
-   const collect=add=>m.items.forEach((b,i)=>{
-    if(b.type!=='p'||b.text.length>2000)return;
-    let row=reuseParagraph(prior?.paragraphs[i],b);
-    if(!row){
-     const html=single(b);
-     // Only primitive inputs. Rich runs, lists and font-dependent tracking
-     // always use the formatter. Never cache the whole draft or a logo URL.
-     const save=notice&&!b.reportSpacing&&Object.values(b).every(v=>typeof v!=='object');
-     row={html,key:geometryKey(html),snapshot:save?{...b}:null};
-    }
-    paragraphs[i]=row;
-    if(add)add(row.key,row.html);
-   });
-   if(m.items.length>=24)measureParagraphs(measure,nextHeights,collect);
-   else collect(null);
+  const previous=plans.get(heights);
+  const prior=previous&&previous.kind===m.kind&&previous.room===room?previous:null;
+  const blocks=[],tables=[];
+  function tableAt(i){
+   return tables[i]??=gridModel(m.items[i],prior?.blocks[i]?.table);
   }
-  const measured=(b,i)=>paragraphs[i]?size(paragraphs[i].html,paragraphs[i].key):size(single(b));
+  // One local proof per render. A paste across many paragraphs still uses
+  // the existing batch reader. Split blocks require full pagination.
+  let triedLine=false;
+  function reuseLines(i,b,row){
+   const old=prior?.paragraphs[i],block=prior?.blocks[i],before=old?.snapshot;
+   if(triedLine||!before||!block||block.fragments||!row.snapshot||!document.createRange||
+      before.field!=='body'||typeof before.text!=='string'||before.marks||
+      b.field!=='body'||!Number.isSafeInteger(b.offset)||before.offset!==b.offset||
+      b.text.length<96||b.strong||b.marks||heights.has(row.key)||nextHeights.has(row.key)||
+      before.text===b.text||old.html!==paragraph(b,before.text))return;
+   triedLine=true;
+   const frame=$('sheets').children[block.page];
+   const node=frame&&plainParagraphNode(frame,String(b.offset),before.text);
+   if(node&&block.h>0&&verifyLineEdit(node,before.text,b.text,measure))nextHeights.set(row.key,block.h);
+  }
+  const collect=add=>m.items.forEach((b,i)=>{
+   if(b.type==='grid')return;
+   let row=b.type==='p'?reuseParagraph(prior?.paragraphs[i],b):null;
+   if(!row){
+    const html=single(b);
+    // Mutable objects (marks, images, lists) must be formatted again.
+    const save=b.type==='p'&&!b.reportSpacing&&
+     Object.values(b).every(v=>v===null||typeof v!=='object');
+    row={html,key:geometryKey(html),snapshot:save?{...b}:null};
+    if(save&&prior)reuseLines(i,b,row);
+   }
+   paragraphs[i]=row;
+   if(add&&b.type==='p'&&b.text.length<=2000)add(row.key,row.html);
+  });
+  if(m.items.length>=24)measureParagraphs(measure,nextHeights,collect);
+  else collect(null);
+  function measured(i){
+   const part=paragraphs[i];
+   if(part)return size(part.html,part.key);
+   const table=tableAt(i);
+   return table.base+(table.heights[0]||0);
+  }
+  // Reuse a block once its incoming height, keep chain and placement
+  // policy converge. Multi-page blocks need exact output, not just height.
   m.items.forEach((b,i)=>{
    if(b.pageBefore)next();
-   if(b.type==='grid'){grid(b);return}
-   const html=paragraphs[i]?.html??single(b),h=size(html,paragraphs[i]?.key);
+   const page=pp.length-1,slot=pp[page].length,entry=used;
+   const part=paragraphs[i];
+   let table=part?null:tableAt(i);
+   const h=part?measured(i):0;
    let reserve=0;
-   // Reserve the entire connected signature/receipt block, even after a closing or heading.
-   for(let j=i+1;j<m.items.length&&m.items[j-1].keep&&reserve<room&&j<=i+8;j++){
-    const after=m.items[j];
-    reserve+=after.type==='grid'?size(tableOpen(after)+row(after,0)+row(after,1)+'</table>'):
-     after.type==='p'&&!after.together?Math.min(measured(after,j),after.line*px*2):measured(after,j);
+   for(let j=i+1;part&&j<m.items.length&&m.items[j-1].keep&&reserve<room&&j<=i+8;j++){
+    const after=m.items[j],height=measured(j);
+    reserve+=after.type==='p'&&!after.together?Math.min(height,after.line*px*2):height;
    }
-   if(used&&h+reserve<=room&&used+h+reserve>room&&(!b.flow||b.keep||b.together||h<=b.line*px*2.25))next();
-   if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room)split(b);
-   else put(html,h);
+   const flags=(b.keep?1:0)|(b.together?2:0)|(b.flow?4:0);
+   const old=prior?.blocks[i];
+   const same=old&&old.type===b.type&&old.entry===entry&&old.h===h&&
+    old.flags===flags&&old.line===b.line&&old.reserve===reserve;
+   if(same&&!old.fragments){
+    if(old.advance)next();
+    pp[pp.length-1].push(part.html);used=old.exit;
+    blocks.push(old.page===pp.length-1?old:{...old,page:pp.length-1});return;
+   }
+   if(same&&old.fragments&&(table?table===old.table:
+      part.snapshot&&prior.paragraphs[i]===part)){
+    for(let j=0;j<old.fragments.length;j++){
+     if(j)pp.push([]);
+     for(const html of old.fragments[j])pp[pp.length-1].push(html);
+    }
+    used=old.exit;blocks.push(old);return;
+   }
+   const warnings=issues.length;
+   let multi=!!table;
+   if(table){
+    if(table===old?.table)table={...table,boxes:new Map()};
+    grid(table,old?.table);
+   }
+   else{
+    if(used&&h+reserve<=room&&used+h+reserve>room&&(!b.flow||b.keep||b.together||h<=b.line*px*2.25))next();
+    if(b.type==='p'&&!b.together&&h>b.line*px*2.25&&used+h>room){multi=true;split(b)}
+    else put(part.html,h);
+   }
+   // Replay relative to the current page, never restore an old page number
+   // or suppress a warning for an oversize block.
+   const fragments=multi?pp.slice(page).map((items,j)=>items.slice(j?0:slot)):null;
+   blocks.push(issues.length===warnings?{type:b.type,flags,line:b.line,entry,h,reserve,table,
+    advance:pp.length-1>page,page:pp.length-1,exit:used,fragments}:null);
+  });
+  if(prior)pp.forEach((parts,i)=>{
+   const saved=prior.pages[i];
+   if(saved&&parts.length===saved.length&&parts.every((s,j)=>s===saved[j]))pp[i]=saved;
   });
   if(!m.items.length)put('<div class="dim">请在左侧填写标题和正文。</div>');
   measure.replaceChildren();heights=nextHeights;
   updateSheets(pp,m,px,0,prior?.pages);
-  if(notice)notices.set(nextHeights,{kind:m.kind,paragraphs,pages:pp});
+  plans.set(nextHeights,{kind:m.kind,paragraphs,pages:pp,room,blocks});
   zoom(false);desk.scrollTop=oldY;desk.scrollLeft=oldX;followInput(target);countPages();
   return issues;
  }

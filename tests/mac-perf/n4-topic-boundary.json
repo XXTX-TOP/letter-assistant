@@ -1,0 +1,66 @@
+{
+  "left": "围栏焊接。开工前，请联系物业服务",
+  "menu": {
+    "suffix": "中心",
+    "alternatives": [
+      "中心",
+      "企业",
+      "人员"
+    ],
+    "ranked": true
+  },
+  "accept": "人员",
+  "rows": [
+    {
+      "id": "live",
+      "value": "围栏焊接。开工前，请联系物业服务人员。围栏焊接。开工前，请联系物业服务",
+      "result": {
+        "suffix": "人员",
+        "alternatives": [
+          "人员",
+          "中心"
+        ],
+        "ranked": true
+      }
+    },
+    {
+      "id": "pivot",
+      "value": "围栏焊接。开工前，请联系物业服务人员。另就古树移栽。开工前，请联系物业服务",
+      "result": {
+        "suffix": "中心",
+        "alternatives": [
+          "中心",
+          "企业",
+          "人员"
+        ],
+        "ranked": true
+      }
+    },
+    {
+      "id": "withdrawn",
+      "value": "围栏焊接。开工前，请联系物业服务人员。原围栏焊接方案已撤回。\n另就古树移栽。开工前，请联系物业服务",
+      "result": {
+        "suffix": "中心",
+        "alternatives": [
+          "中心",
+          "企业",
+          "人员"
+        ],
+        "ranked": true
+      }
+    },
+    {
+      "id": "adjacent",
+      "value": "围栏焊接。开工前，请联系物业服务人员。另就古树移栽，入场后，请联系物业服务",
+      "result": {
+        "suffix": "中心",
+        "alternatives": [
+          "中心",
+          "企业",
+          "人员"
+        ],
+        "ranked": true
+      }
+    }
+  ]
+}

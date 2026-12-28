@@ -2,8 +2,12 @@
 The user explicitly enables Qwen3 semantic completion once for the current
 application session; launch remains disabled and no unrequested model or
 download is selected. Ready indicates the actual worker's verified-ready
-message. The original deterministic word suggestions and 600ms minimum
-semantic idle delay are unchanged.
+message. On a committed edit the next event turn checks the local dictionary first.
+An eligible miss can request a suggestion immediately, without an idle period.
+Unconfirmed composition never starts inference. The controller retains a
+single active call and at most the newest pending edit. The native worker
+validates the previous receipt before consuming its replacement. Waiting
+counts towards the original request deadline.
 
 Opening manual local AI review (including quick actions), local functions or
 model management temporarily pauses only an already verified ready session.
@@ -23,5 +27,6 @@ The actual native synthetic policy/lifecycle test is in the existing
 `tests/native.sh` gate. `Semantic session lifecycle` separately exercises
 the actual browser provider with a fake bridge in an offline Chromium; it
 does not test real model inference or AppKit window presentation. The shared
-editor controller is a separate stack; its existing 600ms/IME/acceptance tests
-remain necessary when integrated.
+editor tests exercise immediate scheduling, marked input and acceptance.
+The separate reviewed PR window job verifies a real AppKit control with
+synthetic input. Measurements with a live model require a dedicated run.

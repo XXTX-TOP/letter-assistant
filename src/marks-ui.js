@@ -248,5 +248,10 @@ const formatUI=(()=>{
  // A plain TextKit session may never flatten ranges or a pending style.
  const bodyStyled=other=>!!(state(other).ranges.body?.length||
   typing&&current?.path==='body'&&!!current.other===other);
- return {collect,load,arrangeLines,reindex,forget,command,selectionFace,bodyStyled,setTypography,typography:other=>state(other).typography||{}};
+ // Inspect one mounted field without reconciling any other mark ranges.
+ function fieldStyled(el){
+  const f=field(el);
+  return !!(f&&(list(f)?.length||typing&&current?.el===el));
+ }
+ return {collect,load,arrangeLines,reindex,forget,command,selectionFace,bodyStyled,fieldStyled,setTypography,typography:other=>state(other).typography||{}};
 })();
