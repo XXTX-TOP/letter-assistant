@@ -1,5 +1,4 @@
 """Deterministic local-only Mac ARM policy. No candidate scripts are executed."""
-import json
 import re
 import runpy
 from pathlib import Path
@@ -13,25 +12,24 @@ VM = POLICY["VM"]
 
 
 class MacPolicy(unittest.TestCase):
-    def test_manual_intel_diagnosis_cannot_replace_pr_parity(self):
-        text = (WORKFLOWS / 'paragraph-quality.yml').read_text()
-        self.assertIn("type: boolean\n        default: false", text)
-        self.assertIn("Intel timing diagnostic only (not a PR check)", text)
-        condition = "github.event_name == 'workflow_dispatch' && inputs.intel_diagnostic &&"
-        self.assertEqual(text.count(condition), 2)
-        matrix = text.split("include: >-", 1)[1].split("runs-on:", 1)[0]
-        self.assertIn("fromJSON(" + condition, matrix)
-        routes = [json.loads(row) for row in re.findall(r"'(\[.*?\])'", matrix)]
-        intel = {"os": "macos-15-intel", "arch": "x86_64"}
-        self.assertEqual(routes, [[intel], [{"os": VM, "arch": "arm64"}, intel]])
-        self.assertIn("run: bash tests/paragraph_report_check.sh", text)
-        self.assertIn('tests/NativeParagraphReport.swift -o', text)
+    def test_mac_arm_only(self):
+        parity = (WORKFLOWS / 'paragraph-quality.yml').read_text()
+        self.assertIn('native-parity (' + VM + ', arm64)', parity)
+        self.assertIn("run: bash tests/paragraph_report_check.sh", parity)
+        self.assertIn('tests/NativeParagraphReport.swift -o', parity)
+        for flow in WORKFLOWS.glob('*.yml'):
+            self.assertNotRegex(flow.read_text(), r'(?i)\bintel\b|intel_(?:control|diagnostic)|mac-x64|darwin-amd64')
+        policy = runpy.run_path(str(ROOT / '.github/ci/queue-manager.py'))
+        self.assertEqual(set(policy['PLATFORMS']), {'linux-x64', 'linux-arm64', 'windows-x64',
+                                                  'windows-arm64', 'mac-arm64'})
+        self.assertEqual(len(policy['WORKLOADS']), 10)
 
     def test_known_labels(self):
         for label in ('macos-15', 'macos-26', 'macos-latest', 'macOS-14', 'macos-15-xlarge',
-                      'macos-26-arm64', 'macos-26-large', 'macos-15-intelX'):
+                      'macos-26-arm64', 'macos-26-large', 'macos-15-intelX', 'macos-15-intel',
+                      'macos-26-intel', 'mac-x64', 'darwin-amd64'):
             self.assertRegex('runs-on: ' + label, HOSTED)
-        for label in ('macos-15-intel', 'macos-26-intel', 'macos-arm64', VM):
+        for label in ('macos-arm64', VM, 'windows-x64', 'linux-x64'):
             self.assertNotRegex(label, HOSTED)
 
     def test_preflight_rejects_legacy_routes_and_broken_release_guards(self):
@@ -45,13 +43,31 @@ class MacPolicy(unittest.TestCase):
             self.assertTrue(scan(case), example)
         for name in ('peer', 'platforms'):
             path = f'.github/workflows/{name}.yml'
-            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM):
+            for expected in ('VirtualMac*', 'LETTER_MAC_ISOLATED=1', POLICY['GUARD'], VM, VM+'-release',
+                             'refs/heads/codex/ship-', '-${GITHUB_SHA}$ ]]', '"$GITHUB_RUN_ATTEMPT" == 1'):
                 case = dict(sources)
                 case[path] = sources[path].replace(expected, 'invalid')
                 self.assertTrue(scan(case), (name, expected))
             case = dict(sources)
             case.pop(path)
             self.assertTrue(scan(case))
+
+    def test_direct_vm_first_step(self):
+        sources = POLICY['workflow_sources'](ROOT)
+        for flow, marker in [('mac-swift-cache', 'case "$RUNNER_NAME"'),
+                             ('engine-compare', 'case "$(/usr/sbin/sysctl -n hw.model)"')]:
+            path = f'.github/workflows/{flow}.yml'
+            text = sources[path]
+            if flow == 'engine-compare':
+                start = text.index('  apple-scalars:')
+            else:
+                start = text.index('  proof:')
+            # Leave the previous job intact, and retain the text as a comment.
+            broken = text[:start] + text[start:].replace(marker, '# ' + marker, 1)
+            self.assertNotEqual(text, broken)
+            with self.subTest(flow=flow):
+                errors = POLICY['scan']({**sources, path: broken})
+                self.assertTrue(any(path in problem for problem in errors), errors)
 
     def test_every_workflow_and_composite(self):
         paths = [p for folder in (WORKFLOWS, ROOT / '.github/actions')
@@ -75,7 +91,17 @@ class MacPolicy(unittest.TestCase):
                         continue  # plan runs on Linux and emits only a fixed label
                     before, steps = job.split('    steps:\n', 1)
                     if 'fromJSON(needs.route.outputs.runner)' not in before:
-                        self.assertIn('["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]', before)
+                        if file.name == 'mac-form-fields.yml':
+                            # This job has no manual route. Only its per-run PR ticket can match.
+                            self.assertEqual(before.split('runs-on:', 1)[1].split('timeout-minutes:', 1)[0].strip(),
+                                             """>-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}""")
+                            self.assertIn("github.event_name == 'pull_request' && github.run_attempt == 1", before)
+                            self.assertIn("github.event.pull_request.user.id == 69441812", before)
+                            self.assertIn("github.workflow_sha == github.sha", before)
+                            self.assertIn('letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2)', steps)
+                        else:
+                            self.assertIn('["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]', before)
                         self.assertIn("github.repository_id == '1494600358'", before)
                         self.assertIn("github.actor_id == '69441812'", before)
                         self.assertIn("github.event.pull_request.head.repo.id == 1494600358", before)
@@ -84,6 +110,16 @@ class MacPolicy(unittest.TestCase):
                     self.assertIn('VirtualMac*', first)
                     self.assertIn('LETTER_MAC_ISOLATED=1', first)
                     self.assertNotIn('uses:', first)
+
+    def test_pr_scoped_labels_for_app_intents_cache_and_model(self):
+        for name, suffixes in (("apple-intents-preview", [""]), ("qwen-real-smoke", [""]),
+                               ("dependency-cache-platform", ["-prime", "-restore"])):
+            source = (WORKFLOWS / (name + ".yml")).read_text()
+            labels = re.findall(r"""format\('\["letter-mac-arm64-reviewed-pr","letter-pr-run-\{0\}([-a-z]*)"\]', github.run_id\)""", source)
+            self.assertEqual(labels, suffixes, name)
+            self.assertEqual(source.count("(github.event_name == 'pull_request' &&"), len(labels))
+            self.assertEqual(source.count("github.event.pull_request.head.repo.id == 1494600358"), len(labels))
+            self.assertEqual(source.count("github.event.pull_request.user.id == 69441812"), len(labels))
 
     def test_dependency_cache_runner_not_delegated(self):
         file = WORKFLOWS / 'dependency-cache-platform.yml'
@@ -99,11 +135,11 @@ class MacPolicy(unittest.TestCase):
 
     def test_release_and_runtime_have_distinct_lanes(self):
         peer = (WORKFLOWS / 'peer.yml').read_text()
-        self.assertIn('macos-15-intel', peer)
+        self.assertNotIn('intel', peer)
         self.assertIn(VM, peer)
         self.assertIn(VM, (ROOT / 'script/stable_gate.py').read_text().split('HISTORICAL_SHA', 1)[0])
         script = (ROOT / 'tests/mac-ci-runtime.sh').read_text()
-        self.assertIn('github-hosted:X64:x86_64', script)
+        self.assertNotIn('github-hosted:X64:x86_64', script)
         self.assertIn('self-hosted:ARM64:arm64', script)
         self.assertNotIn('github-hosted:ARM64', script)
         self.assertIn('VirtualMac*', script)

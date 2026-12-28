@@ -22,9 +22,8 @@ function createLivePreview(){
  }
  // Limit early updates to the two actual Mac body editors. Form tables,
  // headers and other structured fields keep their own commit semantics.
- function nativeBody(el){
-  return (el?.id==='body'||el?.id==='docBody')&&!!window.webkit?.messageHandlers?.letterDesktop;
- }
+ const isBody=el=>el?.id==='body'||el?.id==='docBody';
+ const nativeBody=el=>isBody(el)&&!!window.webkit?.messageHandlers?.letterDesktop;
  function promptInput(e){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
@@ -70,37 +69,120 @@ function createLivePreview(){
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
  }
- function reset(){generation++;cancel();globalThis.letterLog?.newDocument()}
+ // The native control owns the marked text. Keep a single committed string
+ // for queued paints, autosaves and other reads, including selection replacement.
+ // The editor's formatting listener runs above both forms. Share this
+ // session without cancelling the control's own input or undo events.
+ const guarded=el=>isBody(el)||el.id==='subject'||el.id==='docTitle';
+ let draftIME=null;
+ // A switch reuses the same textarea. Track the originating composition
+ // independently of focus, which can already belong to the next draft.
+ const sessions=new WeakMap();
+ function observed(el){
+  const value=el.value,session=sessions.get(el);
+  // Observe both restores (including a delayed draft) and ordinary edits.
+  // Keep the change-event repair baseline in seen independent of reads.
+  if(session&&session.start!==generation){
+   session.clean=value;session.owner=generation;
+  }
+  return value;
+ }
+ const read=el=>draftIME?.el===el?draftIME.value:observed(el);
+ document.addEventListener('compositionstart',({target:el})=>{
+  if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
+ });
+ function held(e){
+  const session=sessions.get(e.target);
+  if(session&&session.start!==generation&&(e.type==='compositionend'||e.isComposing||
+   ['insertFromComposition','insertCompositionText','deleteCompositionText','deleteByComposition'].includes(e.inputType))){
+   if(e.type!=='beforeinput'&&session.owner===generation&&e.target.value!==session.clean)e.target.value=session.clean;
+   return true;
+  }
+  if(e.type==='compositionend'||!draftIME||e.target!==draftIME.el)return false;
+  // Preserve the original selection for styled replacements.
+  if(e.type==='beforeinput'){
+   const first=draftIME.first;draftIME.first=false;
+   return !first;
+  }
+  // A committed history event can precede compositionend. Do not let
+  // blur roll it back. A cancelled beforeinput alone changes nothing.
+  const history=e.type==='input'&&!e.isComposing&&(e.inputType==='historyUndo'||e.inputType==='historyRedo');
+  if(!draftIME.ended&&!history)return true;
+  if(e.type==='input'){
+   // A cancellation can be followed by a redundant native input.
+   if(!history&&e.target.value===draftIME.value)return true;
+   draftIME=null;
+  }
+  return false;
+ }
+ function reset(){draftIME=null;generation++;cancel();globalThis.letterLog?.newDocument()}
  function bind(root,selector){
   // Some input methods commit the final characters on compositionend without
   // a final input event. Go through the ordinary edit path once, preserving
   // marks and draft revision handling. Never use an old field after a switch.
   const accepts=el=>el.matches?.(selector);
-  function remember({target:el,type}){
-   if(!accepts(el))return;
-   if(type==='compositionstart'&&nativeBody(el))markedBody.set(el,generation);
-   seen.set(el,{value:el.value,generation});
+  // Keep the final edit tied to this field until its input arrives or the
+  // edit session ends. A new focus/composition must not replace its baseline.
+  const endings=new WeakMap();
+  function remember(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||type==='input'&&held(e))return;
+   if(type!=='input')endings.get(el)?.();
+   if(type==='compositionstart'){
+    endings.delete(el);
+    if(guarded(el))sessions.set(el,{start:generation});
+    if(nativeBody(el))markedBody.set(el,generation);
+   }
+   seen.set(el,{value:observed(el),generation});
   }
-  function finish({target:el,type}){
-   if(!accepts(el))return;
+  function finish(e){
+   const {target:el,type}=e;
+   if(!accepts(el)||held(e))return;
    const before=seen.get(el);
    if(before&&before.generation!==generation)return;
-   if(type==='compositionend')markedBody.delete(el);
+   if(type==='compositionend'){
+    markedBody.delete(el);
+    if(draftIME?.el===el)draftIME.ended=true;
+   }
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
    // confirms the text. Reuse the existing compositionend callback, even
    // when there is no missing input to dispatch. Never commit twice.
-   const final=type==='compositionend'&&nativeBody(el)?el.value:null;
-   function commit(){
+   const bodyEnd=type==='compositionend'&&guarded(el);
+   const final=bodyEnd&&nativeBody(el)?el.value:null;
+   function repair(){
     if(epoch!==generation||!el.isConnected||document.body.classList.contains('reading'))return;
+    if(draftIME?.el===el&&draftIME.ended)draftIME=null;
     const value=el.value;
     if(seen.get(el)?.value!==value)el.dispatchEvent(new Event('input',{bubbles:true}));
+    return value;
+   }
+   function commit(){
+    if(bodyEnd){
+     if(endings.get(el)!==repair)return;
+     endings.delete(el);
+    }
+    const value=repair();
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
    }
-   if(type==='compositionend')setTimeout(commit,0);
-   else commit();
+   if(type==='compositionend'){
+    if(bodyEnd)endings.set(el,repair);
+    setTimeout(commit,0);
+   }else repair();
   }
   for(const type of ['focusin','compositionstart','input'])root.addEventListener(type,remember,true);
+  // Expose the revision to the save guard without laying out on blur.
+  // Keep the timer for hosts that update the value after compositionend.
+  root.addEventListener('focusout',({target:el})=>{
+   markedBody.delete(el);
+   if(draftIME?.el===el&&!draftIME.ended){
+    // Blur can abandon a marked replacement without compositionend.
+    const value=draftIME.value;
+    draftIME=null;
+    if(el.value!==value)el.value=value;
+   }
+   endings.get(el)?.();
+  },true);
   for(const type of ['change','compositionend'])root.addEventListener(type,finish,true);
  }
  // Structured fields own their normalization and compare against the model.
@@ -122,7 +204,7 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,promptInput,composing:active};
+ return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){
@@ -134,7 +216,7 @@ function showPendingDraft(){
 function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
 function getDraft(){
  const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
- for(const k of ids)d[k]=$(k).value;
+ for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
 }
 const model=()=>letterModel(getDraft());
@@ -225,13 +307,17 @@ async function makeThumbnail(job){
    const ratio=1152/Math.max(w,h);
    const width=Math.max(1,Math.round(w*ratio)),height=Math.max(1,Math.round(h*ratio));
    const image=await createImageBitmap(source,{resizeWidth:width,resizeHeight:height,resizeQuality:'high'});
+   let canvas;
    try{
-    if(!liveThumbnail(job))return;
-    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
-    canvas.getContext('2d').drawImage(image,0,0,width,height);
+    try{
+     if(!liveThumbnail(job))return;
+     canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+     canvas.getContext('2d').drawImage(image,0,0,width,height);
+    }finally{image.close()}
+    // The canvas owns its pixels now. Release the decoder before encoding.
     blob=await new Promise(resolve=>canvas.toBlob(resolve,type,.84));
-    canvas.width=canvas.height=1;backend='bitmap';
-   }finally{image.close()}
+    backend='bitmap';
+   }finally{if(canvas)canvas.width=canvas.height=1}
   }
   const entry=photoSources.get(url);
   if(!blob?.size||!entry?.refs||!liveThumbnail(job)||entry.small)return;
@@ -316,7 +402,90 @@ function previewBlock(b,geo,marks){
 }
 // Retain one full measurement table and the current suffix, never an edit history.
 let heights=new Map(),measuredWidth=0,bodyPlan=null,projectUI;
-function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null}
+function resetMetrics(){heights=new Map();measuredWidth=0;bodyPlan=null;lineHints=new WeakMap()}
+// A font can load between two keystrokes, before loadingdone is delivered.
+// Discard the old height map AND pagination checkpoints before either fast path.
+let metricContext;
+function syncMetrics(){
+ const faces=document.fonts,ratio=globalThis.devicePixelRatio||1;
+ const print=document.body.classList.contains('pdfCapture');
+ // A replaced face can have the same family, set size and ready promise.
+ let swapped=false;
+ if(faces?.forEach&&metricContext?.members){
+  let i=0;
+  const members=metricContext.members;
+  faces.forEach(face=>{
+   if(members[i]!==face||members[i+1]!==face.status)swapped=true;
+   i+=2;
+  });
+  if(i!==members.length)swapped=true;
+ }
+ if(swapped||!metricContext||faces?.status==='loading'||metricContext.faces!==faces||
+    metricContext.ready!==faces?.ready||metricContext.status!==faces?.status||
+    metricContext.count!==faces?.size||metricContext.ratio!==ratio||metricContext.print!==print){
+  resetMetrics();
+  const members=[];
+  faces?.forEach?.(face=>members.push(face,face.status));
+  metricContext={faces,members,ready:faces?.ready,status:faces?.status,count:faces?.size,ratio,print};
+ }
+}
+// Only live, unsplit, single-text paragraphs qualify. Use the actual host
+// line boxes at this zoom, then shape two short samples at print width in
+// one layout pass. The weak hint holds offsets only, never text or widths.
+let lineHints=new WeakMap();
+function verifyLineEdit(node,before,after,measure){
+ if(!node?.isConnected||!document.createRange||document.fonts?.status==='loading'||
+    document.body.classList.contains('pdfCapture'))return false;
+ let mounted=false;
+ try{
+  const range=document.createRange(),text=node.firstChild;
+  function glyph(el,i){
+   range.setStart(el,i);range.setEnd(el,i+1);
+   const rect=range.getBoundingClientRect();
+   if(!(rect.height>0&&rect.width>0))throw Error('No glyph box');
+   return rect;
+  }
+  const hint=lineHints.get(text);
+  lineHints.delete(text);
+  const span=northLayout.lineWindow(before,after,i=>glyph(text,i).top,hint);
+  if(!span)return false;
+  const {left,end,delta}=span;
+  // Font fallback can return multiple rects on the same line. Require
+  // a real vertical advance, not just an extra rect or a baseline shift.
+  function wraps(el,i){
+   const a=glyph(el,i-1),b=glyph(el,i);
+   return b.top-a.top>=Math.max(a.height,b.height)/2?b:null;
+  }
+  if((left&&!wraps(text,left))||(end<before.length&&!wraps(text,end)))return false;
+  function sample(value,stop){
+   const el=node.cloneNode(false);
+   if(left)el.style.textIndent='0';
+   el.textContent=value.slice(left,stop+8);
+   return el;
+  }
+  const old=sample(before,end),next=sample(after,end+delta);
+  measure.replaceChildren(old,next);mounted=true;
+  const cut=end-left,a=old.getBoundingClientRect(),b=next.getBoundingClientRect();
+  if(!(a.height>0&&a.height===b.height&&a.width>0&&a.width===b.width))return false;
+  if(end<before.length){
+   const x=wraps(old.firstChild,cut),y=wraps(next.firstChild,cut+delta);
+   if(!x||!y||x.top-a.top!==y.top-b.top)return false;
+  }
+  if(document.fonts?.status==='loading')return false;
+  lineHints.set(text,{left,end:end+delta});
+  return true;
+ }catch{return false}
+ finally{if(mounted)measure.replaceChildren()}
+}
+function patchParagraphText(node,value){
+ const old=node.data;
+ if(old.length<96||!node.replaceData||/[\ud800-\udfff]/.test(old+value)){node.data=value;return}
+ let i=0,n=0;
+ const limit=Math.min(old.length,value.length);
+ while(i<limit&&old[i]===value[i])i++;
+ while(n<limit-i&&old[old.length-1-n]===value[value.length-1-n])n++;
+ node.replaceData(i,old.length-i-n,value.slice(i,value.length-n));
+}
 // Measure independent single-root paragraphs in bounded groups. Reading the
 // first box flushes the group's layout. No height is estimated, and headings,
 // tables, pictures and page breaks are still placed by the ordinary paginator.
@@ -339,6 +508,7 @@ function measureParagraphs(measure,known,collect){
  finish();
 }
 const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
+const projectFrames=new WeakMap();
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
 // the whole page (including its original wrapper and footer) before writing
@@ -368,7 +538,7 @@ function patchPlainParagraph(frame,before,after,priorMarkup){
    edit=el.firstChild;value=next[3];
   }
  }
- if(edit)edit.data=value;
+ if(edit)patchParagraphText(edit,value);
  if(offsets)for(let i=0;i<offsets.length;i+=2)offsets[i].setAttribute('data-offset',offsets[i+1]);
  return !!(edit||offsets);
 }
@@ -438,10 +608,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   }
   const parts=pp[i];
   const footer=m.project?projectPreview.footer(m,i+1,pp.length):`<div class="pagenum ${m.footerMode}" style="bottom:${g.footer/20+13.1}pt">第<span class="latin"> ${i+1} </span>页<span class="latin"> </span>共<span class="latin"> ${pp.length} </span>页</div>`;
-  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   let frame=root.children[i];
   if(!frame){frame=document.createElement('div');frame.className='frame';added.appendChild(frame)}
   const changedHeader=noticeHeaders.get(frame)!==stationery;
+  // Only immutable project pages have stable identity. The stationery
+  // includes the page dimensions, and the footer includes page numbering.
+  if(m.project&&!changedHeader){
+   const cached=projectFrames.get(frame);
+   if(cached?.parts===parts&&cached.start===(stationery||start)&&cached.footer===footer)continue;
+  }
+  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   if(i>=until&&!changedHeader){
    const nodes=frameCursors.get(frame);
    if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
@@ -466,27 +642,56 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    }
    frameMarkup.set(frame,markup);
   }
+  if(m.project)projectFrames.set(frame,{parts,start:stationery||start,footer});
+  else projectFrames.delete(frame);
  }
  if(added)root.appendChild(added);
 }
 // Compare raw text (including whitespace) so the stored UTF-16 cursor offsets stay valid.
 // Never reuse the final paragraph. Its pagination depends on the closing and signature.
-function resumePoint(plan,source,length=Infinity){
- let lo=0,hi=plan.points.length;
- // Most edits append to the end. Match the last saved prefix only once.
- const last=plan.points[hi-1];
- if(last&&last.index<length&&source.startsWith(plan.source.slice(0,last.offset)))return last;
- while(lo<hi){
-  const mid=(lo+hi)>>1,p=plan.points[mid];
-  if(p.index<length&&source.startsWith(plan.source.slice(0,p.offset)))lo=mid+1;
-  else hi=mid;
+function resumePoint(plan,source,length=Infinity,caret=source.length){
+ const points=plan.points,old=plan.source;
+ let lo=0,hi=points.length,verified=0;
+ if(!hi)return;
+ // A caret can be stale after a paste, restore or scripted replacement.
+ // It only chooses the first probe. Prove both sides against the raw source.
+ let near=hi;
+ if(points[hi-1].offset>caret||points[hi-1].index>=length){
+  let low=0;
+  while(low<near){
+   const mid=(low+near)>>1,p=points[mid];
+   if(p.offset<=caret&&p.index<length)low=mid+1;
+   else near=mid;
+  }
  }
- return plan.points[lo-1];
+ if(near){
+  const p=points[near-1];
+  if(source.startsWith(old.slice(0,p.offset))){
+   if(near===hi||points[near].index>=length)return p;
+   const end=points[near].offset;
+   if(!source.startsWith(old.slice(p.offset,end),p.offset))return p;
+   lo=near+1;verified=end;
+  }else hi=near-1;
+ }else{
+  // An early edit is common when revising a heading. Only compare the
+  // first checkpoint before considering any part of a long document.
+  const first=points[0];
+  if(first.index>=length||!source.startsWith(old.slice(0,first.offset)))return;
+  lo=1;verified=first.offset;
+ }
+ // Never rescan the prefix already proved by a successful probe.
+ while(lo<hi){
+  const mid=(lo+hi)>>1,p=points[mid];
+  if(p.index<length&&source.startsWith(old.slice(verified,p.offset),verified)){
+   lo=mid+1;verified=p.offset;
+  }else hi=mid;
+ }
+ return points[lo-1];
 }
 // The cursor offset is not part of a paragraph's geometry. Keep only small
 // corrections outside the initial table, refreshing their order on every hit.
 function letterHeight(measure,known,prior,s,primed){
- const paragraph=s.startsWith('<div data-offset='),key=paragraph?s.slice(s.indexOf('class=')):s;
+ const paragraph=s.startsWith('<div data-offset='),key=northLayout.metricKey(paragraph?s.slice(s.indexOf('class=')):s);
  let h=known.get(key)??heights.get(key)??bodyPlan?.base.get(key)??prior?.recent?.get(key);
  // A batch measured on this render is a miss on its first use. Count a
  // genuine second use of the same geometry as a hit, like single reads.
@@ -572,11 +777,10 @@ function editPlainLine(plan,point,source){
  const open='<div data-offset="'+start+'" class="para">',prev=open+before+'</div>';
  const key=prev.slice(prev.indexOf('class='));
  const height=heights.get(key)??plan.base.get(key)??plan.recent?.get(key);
- // Use the same atomic placement rule as para(). An equal height alone
- // cannot prove a long paragraph will break at the same character.
- if(!(height>0&&height<=74))return false;
+ // A long paragraph must occur intact on one page and prove its line
+ // boundary below. Never infer a split position from equal height.
+ if(!(height>0))return false;
  // Header, pictures, captions and final signature reservation are unchanged.
- // Equal atomic height then guarantees the same placement even if it began on a fresh page.
  const lastPage=following?.page??plan.pp.length-1;
  for(let i=point.page;i<=lastPage;i++){
   const parts=plan.pp[i],index=parts.indexOf(prev);
@@ -584,20 +788,24 @@ function editPlainLine(plan,point,source){
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
   if(!markup?.includes(prev))return false;
   const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
-  const measured=letterHeight(measure,known,plan,next);
-  if(measure.firstChild)measure.replaceChildren();
-  if(measured!==height)return false;
   if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
   if(!node)return false;
+  if(height>74){
+   if(!verifyLineEdit(node,before,text,measure))return false;
+   known.set(next.slice(next.indexOf('class=')),height);
+  }
+  const measured=letterHeight(measure,known,plan,next);
+  if(measure.firstChild)measure.replaceChildren();
+  if(measured!==height)return false;
   // Complete geometry reads before the write when every possible caret
   // in this equal-height block fits. Clipped text still uses a live Range.
   const follow=needsCaretFollow(node);
   if(!follow)countPages();
-  node.firstChild.data=text;
+  patchParagraphText(node.firstChild,text);
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(move&&!terminal){
-   // Equal-height, indivisible paragraphs keep exactly the same breaks.
+   // The paragraph was placed intact and its measured advance is unchanged.
    // The suffix is byte-for-byte identical and after every style range.
    // Update absolute UTF-16 coordinates, including later rows on this page.
    for(let slot=point.slot+1;slot<plan.points.length;slot++){
@@ -619,10 +827,11 @@ function editPlainLine(plan,point,source){
 }
 function render(target,m){
  if(projectUI?.active)return projectUI.render(target);
+ syncMetrics();
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
- const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source):null;
+ const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source,Infinity,$('body').selectionEnd):null;
  const plainKey=plainLetterKey(draft);
  const unchangedBlocks=target==='body'&&plainKey&&bodyPlan?.plainKey===plainKey&&sameBlockLayout(bodyPlan.blockLayout);
  if(unchangedBlocks){
@@ -711,20 +920,22 @@ function render(target,m){
    if(isH||(whole&&h+reserve<=room&&h<=74)){next(reserve&&!isH?'SIGN':'PAGE',h,reserve);put(chunk,h);return}
    if(!positions)split();
    const remaining=positions.count-index;
-   if(room-used<70){next('PAGE',h,reserve);continue}
-   let a=0,b=Math.min(remaining,1200);
-   while(a<b){const n=Math.ceil((a+b)/2);if(size(prefix(n))<=room-used)a=n;else b=n-1}
-   if(a===remaining&&reserve){if(h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}a=Math.max(0,a-32)}
-   if(a>0&&a<remaining){
-    let lo=0,hi=a,h0=size(prefix(a));
-    while(lo<hi){const mid=(lo+hi)>>1;if(size(prefix(mid))>=h0)hi=mid;else lo=mid+1}
-    if(remaining-a<19&&lo>1)a=lo-1;
-    while(a>1&&/[，。！？）】、；：”》]/.test(s[positions.at(index+a)]))a--;
-   }
+   if(used&&room-used<70){next('PAGE',h,reserve);continue}
+   const max=Math.min(remaining,1200);
+   const probe=northLayout.prefixProbe(prefix,size);
+   probe.seed(max,chunk,h);
+   let a=probe.fit(max,room-used);
+   if(a===remaining&&reserve&&h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}
+   a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(northLayout.rules.letter.body.line),
+    (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0,
+    used>0&&whole&&h+reserve<=room);
    if(!a&&used){next('SPLIT',h,reserve);continue}
-   if(!a){put(chunk,h);return}
-   put(prefix(a));const length=positions.at(index+a)-positions.at(index);
-   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;next('SPLIT',h,reserve);
+   // A single oversize glyph must not discard the rest of a chunked draft.
+   if(!a)a=1;
+   const chosen=probe.at(a);put(chosen.html,chosen.height);
+   const length=positions.at(index+a)-positions.at(index);
+   if(offset>=0)offset+=length;else start+=length;index+=a;first=false;
+   if(index<positions.count)next('SPLIT',h,reserve);
   }
  }
  const sig='<div class="sign" style="width:'+m.signWidth+'em">'+m.sign.map((t,i)=>'<div class="sigline"><span>'+textMarks.html(t,m.rich?.sign[i],esc)+'</span></div>').join('')+'</div>';
@@ -846,11 +1057,13 @@ function countPages(){
  const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
-let viewFrame=0,resizePending=false;
+let viewFrame=0,resizePending=false,measuredDeskWidth=0;
 function schedulePreviewView(resize){
  resizePending=resizePending||resize;
  if(!viewFrame)viewFrame=requestAnimationFrame(()=>{
   viewFrame=0;
+  // A resize can already be queued when capture takes over the viewport.
+  if(document.body.classList.contains('pdfCapture')){resizePending=false;return}
   if(resizePending)zoom();else countPages();
  });
 }
@@ -874,10 +1087,18 @@ function followInput(target,edited=null,knownCaret){
   if(!node||!node.firstChild)return;
   const range=document.createRange();
   let at=Math.max(0,caret-Number(node.dataset.offset)),text=node.firstChild;
-  if(text.nodeType!==Node.TEXT_NODE){
+  // Both selectionEnd and DOM text offsets are UTF-16. Keep the fast
+  // path for a plain paragraph, even when a stale caret exceeds its end.
+  if(text.nodeType!==Node.TEXT_NODE||!text.length||(at>text.length&&node.childNodes.length>1)){
    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
-   text=walker.nextNode();if(!text)return;
-   while(at>text.length){const next=walker.nextNode();if(!next)break;at-=text.length;text=next}
+   text=null;
+   for(let next=walker.nextNode();next;next=walker.nextNode()){
+    if(!next.length)continue;
+    if(text)at-=text.length;
+    text=next;
+    if(at<=text.length)break;
+   }
+   if(!text)return;
   }
   range.setStart(text,Math.min(at,text.length));
   range.collapse(true);
@@ -902,14 +1123,44 @@ function followInput(target,edited=null,knownCaret){
  }
  if(rect.width<bounds.width&& (rect.left<bounds.left+8||rect.right>bounds.right-8))desk.scrollLeft+=rect.left-bounds.left-bounds.width/2;
 }
+let previewGutter=null;
+function previewDeskWidth(desk){
+ const inner=desk.clientWidth;if(!inner)return 0;
+ const css=getComputedStyle(desk);
+ return inner-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+}
 function zoom(recount=true){
  // An explicit render (including the one before export) fits immediately.
  if(viewFrame){cancelAnimationFrame(viewFrame);viewFrame=0}
- resizePending=false;
- if(document.body.classList.contains('reading'))return wordView.zoom();
+ const scheduled=resizePending;resizePending=false;
+ const desk=$('desk'),previous=measuredDeskWidth,held=previewGutter;
+ if(held){
+  // A height-only drag inside the same threshold must not toggle the gutter.
+  if(scheduled&&!scale&&desk.clientHeight<held.fullHeight&&previewDeskWidth(desk)===previous)return countPages();
+  desk.style[held.prop]=held.prior;previewGutter=null;
+ }
+ measuredDeskWidth=previewDeskWidth(desk);
+ if(measuredDeskWidth<=0)return;
+ const fullHeight=!scale&&previous>measuredDeskWidth?desk.scrollHeight:0;
+ if(document.body.classList.contains('reading'))wordView.zoom(measuredDeskWidth);
+ else fitPaperFrames(measuredDeskWidth-2,recount);
+ if(scale||(!held&&!fullHeight))return;
+ // If fitting beside the scrollbar removes it and restores the previous
+ // width, hold that gutter until the wider paper fits or the layout changes.
+ const after=previewDeskWidth(desk);
+ if(fullHeight>desk.clientHeight&&after===previous){
+  const prop='scrollbarGutter' in desk.style?'scrollbarGutter':'overflowY';
+  previewGutter={fullHeight,prop,prior:desk.style[prop]};
+  desk.style[prop]=prop==='scrollbarGutter'?'stable':'scroll';
+ }else if(held&&after!==measuredDeskWidth){
+  // Releasing and regaining the same gutter in one frame is invisible to RO.
+  schedulePreviewView(true);
+ }
+}
+function fitPaperFrames(avail,recount){
  const page=document.querySelector('.paper');if(!page)return;
- const avail=$('desk').clientWidth-parseFloat(getComputedStyle($('desk')).paddingLeft)*2-2;
  const w=page.offsetWidth,h=page.offsetHeight;
+ if(avail<=0||!w||!h)return;
  const factor=scale||Math.min(1.14,avail/w);
  const root=$('sheets');
  root.style.setProperty('--paper-width',w*factor+'px');
@@ -923,6 +1174,16 @@ $('less').onclick=()=>{scale=Math.max(.25,parseInt($('zoom').textContent)/100-.1
 $('plus').onclick=()=>{scale=Math.min(1.8,parseInt($('zoom').textContent)/100+.1);zoom()};
 $('fit').onclick=()=>{scale=0;zoom()};
 window.addEventListener('resize',()=>schedulePreviewView(true));
+// Scrollbars and padding change the usable content box without resizing
+// the window or the outer pane. Never observe the scaled paper itself.
+if(typeof ResizeObserver!=='undefined'){
+ const desk=$('desk');
+ new ResizeObserver(()=>{
+  // Capture temporarily expands the whole page. finishPDF restores zoom itself.
+  if(document.body.classList.contains('pdfCapture'))return;
+  if(previewDeskWidth(desk)!==measuredDeskWidth||(previewGutter&&desk.clientHeight>=previewGutter.fullHeight))schedulePreviewView(true);
+ }).observe(desk);
+}
 $('look').onclick=()=>document.querySelector('.view').scrollIntoView();
 $('edit').onclick=()=>window.scrollTo(0,0);
 

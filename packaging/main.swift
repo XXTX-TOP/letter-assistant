@@ -100,8 +100,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let ofdReader = OfflineOFDReader()
     @objc private func openOFDReader(_ sender:Any?) {ofdReader.show()}
     private let updates = UpdateMenu()
+    private let spotlightTool = NativeSpotlightTool()
     private let helpBook = NativeHelp()
     private let pdfReview = NativePDFReview()
+    private let reviewCenter = DocumentReviewCenter()
     private let officeLinks = NativeOfficeLinks()
     private let localAI = NativeAI()
     private let localFunctions = NativeFunctionDispatch()
@@ -144,6 +146,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
+            nativeBody?.pageLost(); nativeForm?.pageLost()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -227,6 +230,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         NSApp.activate(ignoringOtherApps:true)
     }
     let page = Bundle.main.url(forResource:"LetterAssistant",withExtension:"html")!
+    private var nativeBody: NativeBodyBridge?
+    private var nativeForm: NativeFormBridge?
     func applicationDidFinishLaunching(_ notification: Notification) {
         let menu = NSMenu()
         let first = NSMenuItem()
@@ -246,38 +251,47 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             edit.addItem(withTitle:label,action:Selector(action),keyEquivalent:key)
         }
         edit.addItem(.separator())
-        let smart = edit.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
+        let writing=NSMenu(title:"写作辅助")
+        let writingEntry=NSMenuItem()
+        edit.addItem(writingEntry)
+        writingEntry.submenu=writing
+        let smart = writing.addItem(withTitle:"智能功能（本机）…",action:#selector(openLocalFunctions),keyEquivalent:"")
         smart.target=self
-        let ai = edit.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
+        let ai = writing.addItem(withTitle:"本地 AI 审阅…",action:#selector(openLocalAI),keyEquivalent:"")
         ai.target=self
         for (title,selector) in [("本地 AI 润色当前文字…",#selector(localAIPolish)),("本地 AI 提炼摘要…",#selector(localAISummary)),("本地 AI 拟定标题…",#selector(localAITitle))] {
-            let command=edit.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
+            let command=writing.addItem(withTitle:title,action:selector,keyEquivalent:"");command.target=self
         }
-        let semanticMenu=edit.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
+        writing.addItem(.separator())
+        let semanticMenu=writing.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
         semanticMenu.target=self
-        let expansionMenu=edit.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
+        let expansionMenu=writing.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
         expansionMenu.target=self
-        let modelManager = edit.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
+        let modelManager = writing.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
         modelManager.target=self
-        let languageItem=edit.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
+        let languageItem=writing.addItem(withTitle:"本机文字复核…",action:#selector(showLanguageReview),keyEquivalent:"")
         languageItem.target=self
         let editItem = NSMenuItem();menu.addItem(editItem);editItem.submenu=edit
-        let viewMenu = NSMenu(title:"阅读")
-        let viewItem=NSMenuItem();menu.addItem(viewItem);viewItem.submenu=viewMenu
-        let ofdItem=viewMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
+        let toolMenu = NSMenu(title:"工具")
+        let ofdItem=toolMenu.addItem(withTitle:"打开 OFD 阅读器（实验版）…",action:#selector(openOFDReader(_:)),keyEquivalent:"")
         ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
-#if arch(arm64)
-        let diagnosticArch = "arm64"
-#elseif arch(x86_64)
-        let diagnosticArch = "x86_64"
-#else
-        let diagnosticArch = "unknown"
+#if !arch(arm64)
+#error("The Mac application requires Apple Silicon")
 #endif
+        let diagnosticArch = "arm64"
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
+        if #available(macOS 14.0, *) {
+            let nativeBody = NativeBodyBridge(page: page)
+            self.nativeBody = nativeBody
+            let fields = NativeFormBridge(page:page)
+            self.nativeForm = fields
+            config.userContentController.add(fields, name:"letterFormFields")
+            config.userContentController.addScriptMessageHandler(nativeBody,contentWorld:.page,name:"nativeBody")
+        }
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")
         config.userContentController.add(self,name:"saveFile")
         config.userContentController.addScriptMessageHandler(semanticCompletion,contentWorld:.page,name:"letterSemantic")
@@ -299,6 +313,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
+        nativeBody?.bind(to:web,editMenu:edit)
+        nativeForm?.bind(to:web,editMenu:edit)
         semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
         web.uiDelegate=self
         web.navigationDelegate=self
@@ -310,36 +326,50 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            desktop=MacWorkspace(window:window,web:web,menu:menu)
+            let workspace = MacWorkspace(window:window,web:web,menu:menu)
+            workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
+            desktop = workspace
         } else {
             window.contentView=web
         }
 #else
         window.contentView=web
 #endif
-        quickLook.add(to:menu,owner:window)
-        thumbnails.add(to:menu,owner:window)
-        fileIntegrity.add(to:menu,owner:window)
-
-        docKind.add(to:menu,owner:window)
-        pdfReview.installMenu(menu)
-        officeLinks.add(to:menu,owner:window)
-        let toolMenu=NSMenu(title:"工具")
+        // Keep one installed menu item per command. Both the sidebar and
+        // the review center use those items and their original validation.
         let toolEntry=NSMenuItem()
-        menu.addItem(toolEntry);toolEntry.submenu=toolMenu
+        menu.addItem(toolEntry)
+        toolEntry.submenu=toolMenu
+        let pdfItem = pdfReview.installMenu(toolMenu)
+        let quickItem = quickLook.add(to:toolMenu,owner:window)
+        let imageItem = thumbnails.add(to:toolMenu,owner:window)
+        toolMenu.addItem(.separator())
+        let ocr=toolMenu.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
+        ocr.target=self
         let speechItem=toolMenu.addItem(withTitle:"本地录音转文字…",action:#selector(showSpeechTool),keyEquivalent:"")
         speechItem.target=self
-        let localTools=NSMenu(title:"本机工具")
-        let toolsEntry=NSMenuItem()
-        menu.addItem(toolsEntry)
-        toolsEntry.submenu=localTools
-        let ocr=localTools.addItem(withTitle:"图片文字识别…",action:#selector(openLocalOCR(_:)),keyEquivalent:"")
-        ocr.target=self
+        let kindItem = docKind.add(to:toolMenu,owner:window)
+        toolMenu.addItem(.separator())
+        let integrityItem = fileIntegrity.add(to:toolMenu,owner:window)
+        officeLinks.add(to:toolMenu,owner:window)
         let help=NSMenu(title:"帮助")
         let helpEntry=NSMenuItem()
         menu.addItem(helpEntry)
         helpEntry.submenu=help
         NSApp.helpMenu=help
+        var reviewItems: [DocumentReviewCenter.Tool:NSMenuItem] = [
+            .pdf:pdfItem, .ofd:ofdItem, .quicklook:quickItem, .attachments:imageItem,
+            .ai:ai, .language:languageItem, .ocr:ocr, .speech:speechItem,
+            .kind:kindItem, .integrity:integrityItem, .models:modelManager
+        ]
+        if NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil {
+            let indexItem=help.addItem(withTitle:"本机 Spotlight 标题索引…",action:#selector(showSpotlightTitles),keyEquivalent:"")
+            indexItem.target=self
+            reviewItems[.spotlight] = indexItem
+            help.addItem(.separator())
+        }
+        reviewCenter.install(in:toolMenu, owner:window, web:web, page:page, items:reviewItems)
         let manual=help.addItem(withTitle:"工作联系函助手帮助",action:#selector(showGuide(_:)),keyEquivalent:"/")
         manual.image=NSImage(systemSymbolName:"lightbulb",accessibilityDescription:nil)
         manual.identifier = .init("guideButton")
@@ -483,13 +513,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private var approvedClose=false
     private var closingProof=false
     private var closeTimeout: Timer?
+    func window(_ window: NSWindow, willPositionSheet sheet: NSWindow, using rect: NSRect) -> NSRect {
+        nativeBody?.attachment(for: sheet, in: window, proposed: rect) ?? rect
+    }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if sender === window { reviewCenter.invalidate() }
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        reviewCenter.invalidate()
+        if nativeBody?.presented == true || nativeForm?.blocksClose == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
         if approvedClose {return .terminateNow}
         if closeCheck != nil {return .terminateLater}
@@ -552,6 +589,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
     func applicationWillTerminate(_ notification: Notification) {
+        nativeBody?.pageLost(); nativeForm?.pageLost()
         localAIInterlock.close()
         officeLinks.stop()
         docKind.stop()
@@ -565,6 +603,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost(); nativeForm?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
         os_log("Letter WebContent process terminated",type:.error)
@@ -573,6 +612,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     @objc private func showLanguageReview() {languageTool.open(for:window)}
     @objc private func showSpeechTool() {speechTool.open(for:window)}
+    @objc private func showSpotlightTitles() {spotlightTool.open(for:window)}
+    func application(_ application:NSApplication,continue userActivity:NSUserActivity,restorationHandler:@escaping ([NSUserActivityRestoring])->Void)->Bool {
+        guard let window, NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil else {return false}
+        return spotlightTool.continueActivity(userActivity,for:window)
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)

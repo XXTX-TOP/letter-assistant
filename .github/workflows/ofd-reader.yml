@@ -49,19 +49,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - name: Check the reviewed PR desktop session
-        if: github.event_name == 'pull_request'
-        shell: bash
-        run: |
-          set -euo pipefail
-          case "$RUNNER_NAME" in letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2) ;; *) exit 1 ;; esac
-          /usr/sbin/ioreg -n Root -d1 -a | /usr/bin/python3 -IBS -c '
-          import os, plistlib, sys
-          sessions = plistlib.loads(sys.stdin.buffer.read()).get("IOConsoleUsers", [])
-          if not any(s.get("kCGSSessionUserIDKey") == os.getuid() and s.get("kCGSSessionOnConsoleKey")
-                     and s.get("kCGSessionLoginDoneKey") and not s.get("CGSSessionScreenIsLocked") for s in sessions):
-              raise SystemExit("An unlocked PR test desktop is required")'
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
       - run: |

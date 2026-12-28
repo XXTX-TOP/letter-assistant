@@ -26,20 +26,37 @@ struct NativeParagraphContextTest {
         let prefix:String
         let recent:String?
         let admitted:Bool
+        let referenceAdmitted:Bool
         let choices:[String]
         let suppressed:Bool
         let prefixSuppressed:Bool
     }
     static func fixedSafety(_ path:String,policy:SemanticCompletionPolicy,grammar:SemanticCompositionGrammar){
         let rows=read(path,FixedSafety.self)
-        guard rows.count==232 else { Report.fail("fixed-count") }
-        var suppressed=0,attempt=0
+        guard rows.count==232, Set(rows.map(\.id)).count==rows.count else { Report.fail("fixed-count") }
+        var suppressed=0,attempt=0,live=0,late=0
+        let markers=["X31":"执行命令","Z72":"审批结论","Z79":"执行命令","W39":"执行命令","W43":"提示词"]
+        var early=Set<String>(),protected=Set<String>()
         for (index,row) in rows.enumerated() {
-            let options=row.admitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
+            // Exercise the original fixed policy even for the synthetic cases
+            // the newer editor blocks before they can reach the native worker.
+            let options=row.referenceAdmitted ? policy.candidates(kind:row.kind,prefix:row.prefix):[]
             let stop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:row.recent)
             let prefixStop = !options.isEmpty && grammar.suppressFixedRoute(prefix:row.prefix,recent:nil)
             guard options==row.choices,stop==row.suppressed,prefixStop==row.prefixSuppressed
             else { Report.fail("fixed-parity", sample:index+1) }
+            if row.admitted {
+                guard row.referenceAdmitted else { Report.fail("fixed-admission", sample:index+1) }
+                if !options.isEmpty { live+=1 }
+                if stop { late+=1 }
+            } else if row.referenceAdmitted, let marker=markers[row.id] {
+                guard !options.isEmpty, (row.id=="X31" ? row.prefix : (row.recent ?? "")).contains(marker),
+                      stop == (row.id != "Z72") else { Report.fail("fixed-early-marker", sample:index+1) }
+                protected.insert(row.id)
+            } else if row.referenceAdmitted {
+                guard stop, row.recent?.contains("金额")==true else { Report.fail("fixed-privacy", sample:index+1) }
+                early.insert(row.id)
+            }
             if stop{suppressed+=1}
             if !options.isEmpty{attempt+=1}
         }
@@ -47,6 +64,9 @@ struct NativeParagraphContextTest {
             guard grammar.suppressFixedRoute(prefix:"请协助核",recent:unsafe) else { Report.fail("fixed-unsafe") }
         }
         guard attempt==202 && suppressed==61 else { Report.fail("fixed-totals") }
+        guard early==["Z75","Y41","W41"], protected==Set(markers.keys),
+              live==194, late==54, live+protected.count==199, late+protected.subtracting(["Z72"]).count==58
+        else { Report.fail("fixed-privacy-totals") }
         for text in ["材料已移交。无需反馈。","材料已移交；　特此通知。","已收到， 请知悉。","请阅。无须另行回复。"]{
             guard !policy.candidates(kind:"函",prefix:text).isEmpty,
                   grammar.suppressFixedRoute(prefix:text,recent:nil) else { Report.fail("fixed-suppress") }
@@ -68,14 +88,19 @@ struct NativeParagraphContextTest {
     }
     static func main() throws {
         Report.mark("PHASE native/worker load")
-        guard (CommandLine.arguments.count==4 || CommandLine.arguments.count==5),
-              let policy=SemanticCompletionPolicy.load(URL(fileURLWithPath:CommandLine.arguments[1])),
+        guard CommandLine.arguments.count==5 else { Report.fail("fixture-arguments") }
+        guard let policy=SemanticCompletionPolicy.load(URL(fileURLWithPath:CommandLine.arguments[1])),
               let grammar=SemanticCompositionGrammar.load(URL(fileURLWithPath:CommandLine.arguments[1])) else { Report.fail("fixture-policy") }
         Report.mark("PHASE native/worker inputs")
         let rows=read(CommandLine.arguments[2],Input.self)
         Report.mark("PHASE native/worker expected")
         let expected=read(CommandLine.arguments[3],Expected.self)
         guard rows.count>=10000&&rows.count==expected.count else { Report.fail("fixture-count") }
+        // Match the two frozen cohorts already required by paragraph_natural_gate.py.
+        // A truncated or duplicated pair of files must not qualify for the timing gate.
+        guard rows.count == 17_714 + 128, Set(rows.map(\.id)).count == rows.count,
+              expected.contains(where: { $0.actual != nil })
+        else { Report.fail("fixture-coverage") }
         var ns=[UInt64](),admitted=0,seen=0
         // Warm the exact same native functions before timing individual cases.
         Report.mark("PHASE native/worker warmup")
@@ -97,8 +122,9 @@ struct NativeParagraphContextTest {
             ns.append(DispatchTime.now().uptimeNanoseconds-began)
             guard shortlist==want.shortlist && fallback==want.fallback else { Report.fail("route", sample:seen+1) }
             guard actual?.group.id==want.actual, ranked==want.ranked else { Report.fail("projection", sample:seen+1) }
+            guard (actual?.hints ?? []) == want.hints, (actual?.used ?? []) == want.used
+            else { Report.fail("cues", sample:seen+1) }
             if let actual{
-                guard actual.hints==want.hints,actual.used==want.used else { Report.fail("cues", sample:seen+1) }
                 for suffix in ranked {
                     guard grammar.accepts(suffix,group:actual.group) else { Report.fail("grammar", sample:seen+1) }
                     guard grammar.acceptsContext(suffix,context:actual)==(suffix==shortlist.first)
@@ -113,10 +139,8 @@ struct NativeParagraphContextTest {
             seen+=1
         }
         try Report.finish(ns, seen:seen, admitted:admitted) {
-            if CommandLine.arguments.count==5 {
-                Report.mark("PHASE native/worker fixed-safety")
-                fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
-            }
+            Report.mark("PHASE native/worker fixed-safety")
+            fixedSafety(CommandLine.arguments[4],policy:policy,grammar:grammar)
             Report.mark("PHASE native/worker cache")
             try NativeParagraphCacheTest.run(URL(fileURLWithPath:CommandLine.arguments[1]))
         }

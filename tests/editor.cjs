@@ -201,6 +201,21 @@ const {execFileSync}=require('node:child_process');
      if(savedHost)window.webkit=savedHost;else delete window.webkit;
     }
    }
+   // Use actual visual lines and compare with a completely fresh plan.
+   {
+    const draft={subject:'合成行级复核',body:'甲'.repeat(240)};
+    restore(draft);await document.fonts.ready;restore(draft);
+    const plan=bodyPlan,node=sheets.querySelector('.para[data-offset="0"]').firstChild;
+    const proof=verifyLineEdit;
+    let hits=0;
+    try{
+     verifyLineEdit=(...args)=>{const ok=proof(...args);if(ok)hits++;return ok};
+     edit(145,146,'乙');edit(146,147,'丙');
+    }finally{verifyLineEdit=proof}
+    check(hits===2&&bodyPlan===plan&&node.isConnected&&node.data===input.value,'line proof or node lost');
+    compare('adjacent visual line edits');
+    edit(145,147,'🙂');compare('scalar fallback');
+   }
    // A short, unmarked line can be updated in isolation only after measuring
    // it. Cache hits must refresh the recency of the exact formatted line.
    const plain=Array.from({length:156},(_,i)=>i===96?'i'.repeat(70):'第'+i+'项现场复核。').join('\n');

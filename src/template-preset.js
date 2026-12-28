@@ -47,6 +47,7 @@ const templatePreset=(()=>{
      d.noticeLogos[side]=typeof mark==='string'?mark:'none';
     }
    }
+   if(d.dispatch&&org)d.dispatch.prefix=src.dispatch.prefix;
    if(rows)d.rows=src.rows.map(()=>['','','']);
    if(d.handover){
     d.handover=daily.handover.reset(src.handover,{organization:org,rows,iso:letter.today()});

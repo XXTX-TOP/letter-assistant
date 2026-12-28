@@ -141,6 +141,13 @@ public:
     Channel(const Channel&)=delete;
     Channel& operator=(const Channel&)=delete;
     ~Channel(){shutdown();}
+    // The UI may seed photos only while there is space for the next chunk.
+    // Never block the message loop behind a slow helper or grow its queue.
+    bool canSeed(){
+        std::lock_guard guard(lock);
+        if(stopping)throw std::runtime_error("协作连接已结束，请保留本机草稿。");
+        return tx.size()<8&&queued<2*1024*1024;
+    }
     void send(std::string line){
         if(line.empty()||line.size()>maxInput||line.find_first_of("\r\n")!=std::string::npos)
             throw std::runtime_error("该文稿不支持同步，请先保留本机草稿。");

@@ -68,7 +68,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    assert.deepEqual(result,{calls:[2,2],members:[[1,2],[1,2],[1,9],[1,7],[1,7],[1,2]],unchanged:true});
   }
   await p.fill('#subject','联系函仍在本机');
-  assert.equal(await p.locator('#quickTypes button').count(),25);
+  assert.equal(await p.locator('#quickTypes button').count(),26);
+  assert.equal(await p.locator('#quickTypes button').first().textContent(),'工作联系函');
+  assert.equal(await p.locator('#quickTypes').getByRole('button',{name:'印发通知',exact:true}).evaluate(b=>b.previousElementSibling.textContent),'通知与提示');
   for(const label of ['承接查验及整改进度汇报','工程整改进度汇报（集团版）','项目合同','突发事件处理记录表','工作报事单','约谈记录表','考核单','警告通知书'])assert.equal(await p.locator('#quickTypes').getByRole('button',{name:label,exact:true}).count(),1);
   assert.equal(await p.innerText('footer .version'),'v'+require('../.codex-plugin/plugin.json').version);
   await select('温馨提示');
@@ -83,7 +85,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   await select('公告');
   // A local body correction should not recreate the entire page, including
   // its two header logos. The complete layout remains the independent oracle.
-  await p.evaluate(()=>{
+  await p.evaluate(async()=>{
    const sheets=$('sheets'),check=(x,label)=>{if(!x)throw Error('notice: '+label)};
    const draft={...projectDocs.blank('公告'),title:'合成复核公告',body:Array.from({length:250},(_,i)=>'第'+(i+1)+'项现场复检记录。').join('\n')};
    const draw=(d,target)=>projectPreview.render(projectDocs.model(projectDocs.normalize(d)),target);
@@ -94,6 +96,15 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     check(sheets.innerHTML===markup,label);
    };
    try{
+    const long={...draft,body:'甲'.repeat(240)};
+    resetMetrics();draw(long);await document.fonts.ready;resetMetrics();draw(long);
+    const proof=verifyLineEdit;
+    let hits=0;
+    try{
+     verifyLineEdit=(...args)=>{const ok=proof(...args);if(ok)hits++;return ok};
+     equal({...long,body:'甲'.repeat(145)+'乙'+'甲'.repeat(94)},'actual visual line vs cold');
+    }finally{verifyLineEdit=proof}
+    check(hits===1,'notice missed measured line');
     resetMetrics();draw(draft);
     const rows=Array.from(sheets.querySelectorAll('.docP[data-offset]'));
     const frame=rows.at(-1).closest('.frame'),logos=Array.from(frame.querySelectorAll('.noticeMark'));
@@ -192,6 +203,47 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     equal({...short,kind:'对外通知'},'external notice');
    }finally{resetMetrics();projectUI.render()}
   });
+  // Hosted only. Discover templates at runtime, including future additions.
+  // Exercise a native field when present, with a synthetic tail as a sentinel.
+  // Compare page markup AND warnings with a fresh render of that exact input.
+  const covered=await p.evaluate(async()=>{
+   const sheets=$('sheets'),kinds=[];
+   try{
+    for(const [name,def] of projectDocs.catalog.items){
+     if(def.privateLetter)continue; // Separate letter editor, covered in editor.cjs.
+     const draft=projectDocs.normalize(projectDocs.blank(name));
+     const model=projectDocs.model(draft);
+     const tail={type:'p',field:'body',text:'复核甲',size:14,line:520,align:'both',indent:2,before:0,after:0};
+     model.items.push(tail);
+     resetMetrics();sheets.replaceChildren();
+     projectPreview.render(model);
+     await document.fonts.ready;
+     projectPreview.render(model);
+     const body=model.items.find(b=>b!==tail&&b.type==='p'&&b.field==='body')||
+      model.items.find(b=>b!==tail&&b.type==='p');
+     if(body)body.text+='合成段落复验';
+     const grid=model.items.find(b=>b.type==='grid'&&b.rows.length>1);
+     if(grid)grid.rows[1]=grid.rows[1].map((s,j)=>j===1?s+'复验':s);
+     const sheet=model.items.find(b=>b.type==='sheetPage');
+     if(sheet){
+      const cell=sheet.rows.flatMap(r=>r.cells).filter(c=>c.merge!=='continue')
+       .flatMap(c=>c.paras).find(para=>!para.pics);
+      if(cell)cell.text+='合成表格复验';
+     }
+     tail.text='复核乙';
+     const hot=projectPreview.render(model,'docBody'),markup=sheets.innerHTML;
+     resetMetrics();sheets.replaceChildren();
+     const cold=projectPreview.render(model);
+     if(sheets.innerHTML!==markup||JSON.stringify(hot)!==JSON.stringify(cold)||!sheets.textContent.includes('复核乙')){
+      throw Error('incremental preview differs from cold render: '+name);
+     }
+     kinds.push(name);
+    }
+   }finally{resetMetrics();projectUI.render()}
+   return kinds.length;
+  });
+  assert(covered>0);
+  console.log('incremental vs cold preview, project templates:',covered);
   await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
   await p.selectOption('#docStandard','official');await check();
   await p.selectOption('#docStandard','custom');await p.fill('[data-doc=leading]','14');
@@ -490,7 +542,64 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   assert.deepEqual([newGroup.year,newGroup.month,newGroup.day,newGroup.total,newGroup.department],['2025','1','1','100','样例事业部']);
   assert.deepEqual(newGroup.points[5],{location:'示例点位',result:''});
   assert.doesNotMatch(await text(),/两处待核/);
+  assert(await p.evaluate(()=>projectUI.openDraft({...projectDocs.blank('通知'),title:'巡查安排',
+   issuer:'示例办公室',dept:'',to:'各站',body:'请执行。',embed:false,branding:false},true)));
+  await p.fill('#docNumber input','国办发〔2025〕第0041号');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('国办发〔2025〕41号'));
+  const regular=await save('#export','regular-notice.docx');
+  await loadDoc(regular);await toForm('通知');
+  const normalNotice=await draft();
+  assert.equal(normalNotice.title,'巡查安排');assert.equal(normalNotice.number,'国办发〔2025〕41号');
+  assert.equal(normalNotice.body,'请执行。');
+  await select('印发通知');
+  assert(await p.isHidden('#centerPicker')&&await p.isHidden('#docNumber')&&await p.isVisible('#dispatchFields'));
+  await p.fill('#docIssuer','示例办公室');await p.fill('[data-doc=dept]','示例管理处');
+  await p.fill('#docTitle','巡查工作规定');await p.fill('#docTo','各站：');
+  await p.fill('#docDate','2026-02-06');await p.fill('#docBody','请认真执行。');
+  await p.fill('#dispatchPrefix','示办发');await p.fill('#dispatchSerial','0012');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2026〕12号'));
+  await p.fill('#docDate','2027-02-06');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2027〕12号'));
+  await p.evaluate(()=>{
+   const data=new DataTransfer();data.setData('text/plain','示办发[2025]0041号');
+   $('dispatchPrefix').dispatchEvent(new ClipboardEvent('paste',{clipboardData:data,cancelable:true,bubbles:true}));
+  });
+  await p.check('#dispatchNote');await ready();await check();
+  const issue='示办发〔2025〕41号',signature='示例办公室　　示例管理处';
+  const expected=[signature+'关于印发《巡查工作规定》的通知',issue,'各站：','请认真执行。',signature+'2027年2月6日','（此件公开发布）'];
+  const paragraphs=()=>p.locator('#sheets .docP').evaluateAll(ps=>ps.map(q=>q.textContent.replace(/\n/g,'')));
+  assert.deepEqual(await paragraphs(),expected);
+  assert.equal(await p.locator('#sheets .docRule').count(),0);
+  assert.equal(await p.locator('#sheets [data-field=number]').evaluate(n=>getComputedStyle(n).textAlign),'center');
+  const beforeIssue=await draft();
+  await p.evaluate(d=>projectUI.receiveEdit({...d,dispatch:{...d.dispatch,note:false,serial:'52'}}),beforeIssue);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2025〕52号')&&!$('sheets').textContent.includes('此件公开发布'));
+  assert.equal(await p.isChecked('#dispatchNote'),false);
+  assert.equal((await draft()).dispatch.note,false);
+  await p.evaluate(d=>projectUI.receiveEdit(d),beforeIssue);
+  await p.waitForFunction(()=>$('sheets').textContent.includes('此件公开发布'));
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
+  const copy=await save('#export','dispatch.docx'),savedNotice=await save('#save','dispatch.json');
+  await p.selectOption('#dispatchLayout','red');await ready();await check();
+  assert.equal(await p.locator('#sheets .docRule').count(),1);
+  assert.deepEqual((await paragraphs()).slice(0,3),['示例办公室文件',issue,expected[0]]);
+  await p.setInputFiles('#load',savedNotice);
+  await p.waitForFunction(()=>$('dispatchLayout').value==='plain');
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
+  await loadDoc(copy);await toForm('印发通知');
+  assert.deepEqual((await draft()).dispatch,beforeIssue.dispatch);
+  assert.equal((await draft()).title,'巡查工作规定');
+  assert.equal((await draft()).dept,'示例管理处');assert.deepEqual(await paragraphs(),expected);
+  await p.fill('[data-doc=dept]','示例二处');await p.fill('#dispatchSerial','0007');
+  await p.waitForFunction(()=>$('sheets').textContent.includes('示办发〔2025〕7号'));
+  assert.deepEqual((await paragraphs()).slice(0,2),[expected[0].replace('示例管理处','示例二处'),'示办发〔2025〕7号']);
+  await p.click('#parseDraft');
+  await p.fill('#pasteText','示例办公室关于印发《核对办法》的通知\n示办函〔2026〕3号\n各部门：\n请核对。\n示例办公室\n2026年4月1日');
+  await p.click('#fillText');await ready();await check();
+  assert.deepEqual((await draft()).dispatch,{prefix:'示办函',year:'2026',serial:'3',note:false});
+  assert.equal((await draft()).dept,'');assert(!(await text()).includes('示例管理处'));
   await loadDoc(warm);await toForm('温馨提示');assert.equal((await draft()).showDate,false);
+  assert(await p.isHidden('#dispatchFields')&&await p.isVisible('#signFields #docIssuer'));
   await p.fill('#docBody','保留此草稿');await p.reload();await ready();
   assert.equal((await draft()).body,'保留此草稿');
   for(const width of [1000,860,768,420,390,360]){

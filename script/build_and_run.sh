@@ -1,5 +1,9 @@
 #!/bin/bash
 set -euo pipefail
+if [[ "$(uname -s):$(uname -m)" != Darwin:arm64 ]]; then
+  echo "需要原生 Apple Silicon 会话。请退出 Rosetta 后重试。" >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 mode="${1:-run}"
 case "$mode" in
@@ -19,7 +23,7 @@ quit_preview() {
   fi
 }
 quit_preview
-app=$(LETTER_PREVIEW=1 bash packaging/macos.sh "$(uname -m)" | tail -n 1)
+app=$(LETTER_PREVIEW=1 bash packaging/macos.sh arm64 | tail -n 1)
 binary="$app/Contents/MacOS/LetterPreview"
 test -x "$binary"
 if [[ "$mode" == debug || "$mode" == --debug ]];then exec lldb -- "$binary";fi

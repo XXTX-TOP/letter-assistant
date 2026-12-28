@@ -18,16 +18,17 @@ ROOT = Path(__file__).resolve().parents[1]
 REPO = "XXTX-TOP/letter-assistant"
 SITE = "https://xxtx-top.github.io/letter-assistant/"
 ASSETS = runpy.run_path(str(ROOT / "packaging/release_assets.py"))
-UPDATE = "LetterAssistant-Updates.json"
+UPDATE = ASSETS["LEGACY_MANIFEST"]
+update_name = ASSETS["update_name"]
 SUMS = ASSETS["SUMS"]
 JOBS = {
     "regression": ["product-contact", "visual", "word-pane", "regression", "laboratory / laboratory"],
-    "platforms": ["common", "build-arm", "apple-silicon", "intel", "windows-arm"],
+    "platforms": ["common", "build-arm", "apple-silicon", "windows-arm"],
     "windows": ["test"],
     "win-native": ["build-resources", "build (arm64)", "build (x86)", "build (x64)",
                    "verify (x86, windows-2022)", "verify (x64, windows-2025)",
                    "verify (arm64, windows-11-arm)"],
-    "peer": [f"peer ({s})" for s in ("letter-mac-arm64-isolated", "ubuntu-24.04", "macos-15-intel",
+    "peer": [f"peer ({s})" for s in ("letter-mac-arm64-isolated", "ubuntu-24.04",
                                     "windows-11-arm", "windows-2025")],
     "soak": ["offline"],
 }
@@ -46,10 +47,9 @@ HISTORICAL_JOBS = {**JOBS,
 RELEASE_SKIPPED = {"platforms": ["apple-silicon", "shared-editor-proof"],
                    "cloud": ["draft-reader", "release-check", "prepare", "draft-upload"]}
 RELEASE_JOBS = {"cloud": ["offline", "word-site"], "windows": JOBS["windows"],
-                "platforms": ["common", "build-arm", "intel", "windows-arm"]}
+                "platforms": ["common", "build-arm", "windows-arm"]}
 ORIGINS = {
-    "platforms": {"apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
-                  "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"],
+    "platforms": {"apple-installer": ["macOS-arm64-Setup.pkg"],
                   "arm64-installer": ["Win10-11-ARM64.msi"]},
     "windows": {"windows-editor-installer": ["Win10-11-Setup.exe", "Daily.html"]},
     "win-native": {f"win-native-{a}": [f"Native-Windows-{a}-Setup.exe"] for a in ("x86", "x64", "arm64")},
@@ -117,7 +117,9 @@ def validate_input(inv, seal):
 
 
 def validate_files(files, version):
-    required = set(ASSETS["names"](version)) - {UPDATE}
+    required = set(ASSETS["names"](version)) - {update_name(version)}
+    if UPDATE in required:
+        require(files.get(UPDATE) == {"size": 494, "sha256": ASSETS["LEGACY_SHA"]}, "legacy Mac feed changed")
     require(set(files) == required, "wrong set of unsigned inputs")
     for entry in files.values():
         require(set(entry) == {"size", "sha256"} and type(entry["size"]) is int
@@ -151,12 +153,12 @@ def checked_jobs(run, expected, skipped=(), *, local_mac=None):
         require(len(selected) == 1, "missing or duplicate local Apple Silicon job")
         job = selected[0]
         labels = job.get("labels")
-        vm = "letter-mac-arm64-isolated"
+        vm = "letter-mac-arm64-isolated-release"
         require(isinstance(labels, list) and all(isinstance(s, str) for s in labels)
                 and sorted(s.lower() for s in labels) == sorted(["self-hosted", "macos", "arm64", vm])
                 and type(job.get("runner_id")) is int and job["runner_id"] > 0
                 and isinstance(job.get("runner_name"), str)
-                and (job["runner_name"] == vm or job["runner_name"].startswith(vm + "-")),
+                and job["runner_name"].startswith(vm + "-"),
                 "missing isolated local Apple Silicon runner evidence")
         require(job.get("run_id") == run["id"] and job.get("run_attempt") == run["run_attempt"]
                 and job.get("head_sha") == run["head_sha"], "different local Mac source or attempt")
@@ -270,10 +272,22 @@ def portable_release(plan, destination):
     return origin
 
 
+def origin_bundles(version):
+    # Legacy downloads are read only. No job is dispatched for either artifact.
+    if "x86_64" in ASSETS["mac_arches"](version):
+        return {**ORIGINS, "platforms": {**ORIGINS["platforms"],
+                "apple-installer": ["macOS-arm64.pkg", "macOS-arm64-Setup.pkg"],
+                "intel-installer": ["macOS-x86_64.pkg", "macOS-x86_64-Setup.pkg"]}}
+    return ORIGINS
+
+
 def origins(plan, destination=None):
-    for workflow, bundles in ORIGINS.items():
+    archives = files = 0
+    for workflow, bundles in origin_bundles(plan["version"]).items():
         run_id = plan["runs"][workflow][0]
         for bundle, parts in bundles.items():
+            archives += 1
+            files += len(parts)
             with archive(run_id, bundle) as z:
                 for part in parts:
                     name = f"LetterAssistant-{plan['version']}-{part}"
@@ -284,13 +298,16 @@ def origins(plan, destination=None):
                     else:
                         with (destination / name).open("xb") as out:
                             out.write(member(z, entry, 400_000_000))
-    summary("已从 7 份托管档案提取 10 件原件。" if destination is not None else
-            "7 份托管档案中 10 个交付文件与签发前清单一致。")
+    summary(f"已从 {archives} 份托管档案提取 {files} 件原件。" if destination is not None else
+            f"{archives} 份托管档案中 {files} 个交付文件与签发前清单一致。")
 
 
 def dispatch_matrix(sha, *, historical_rehearsal=False):
     if historical_rehearsal and sha == HISTORICAL_SHA:
         return HISTORICAL_JOBS, {}
+    if historical_rehearsal and sha == "265fcb0111917f8424f1b63eac97193e70e28082":
+        return {**JOBS, "platforms": [*JOBS["platforms"], "intel"],
+                "peer": [*JOBS["peer"], "peer (macos-15-intel)"]}, DISPATCH_SKIPPED
     return JOBS, DISPATCH_SKIPPED
 
 
@@ -305,7 +322,7 @@ def suite(plan, soak=False, *, historical_rehearsal=False):
         # Only the immutable historical rehearsal can read the old hosted ARM receipts.
         mac = {"platforms": "apple-silicon", "peer": "peer (letter-mac-arm64-isolated)"}
         checked_jobs(run, jobs[name], skipped.get(name, ()),
-                     local_mac=mac.get(name) if jobs is JOBS else None)
+                     local_mac=mac.get(name) if jobs is not HISTORICAL_JOBS else None)
         if soak:
             endurance(run, plan)
         summary(f"[{name} · {rid}/{attempt}](https://github.com/{REPO}/actions/runs/{rid})"
@@ -401,7 +418,7 @@ def verify_files(plan, r, live, extra):
     version = plan["version"]
     inv = plan["inventory"]["artifacts"]
     by_name = unique([(a["name"], a) for a in r["assets"]])
-    require(set(by_name) == set(inv) | {UPDATE, SUMS}, "missing, extra or duplicate assets")
+    require(set(by_name) == set(inv) | {update_name(version), SUMS}, "missing, extra or duplicate assets")
     with tempfile.TemporaryDirectory() as tmp:
         folder = Path(tmp)
         for name, a in by_name.items():
@@ -412,10 +429,11 @@ def verify_files(plan, r, live, extra):
             if live:
                 url = f"https://github.com/{REPO}/releases/download/v{version}/{quote(name)}"
                 data = public(url)
-            elif name in (SUMS, UPDATE):
+            elif name in (SUMS, UPDATE, update_name(version)):
                 data = base64.b64decode(extra[name], validate=True)
-            elif name.endswith(("-arm64.pkg", "-x86_64.pkg")):
-                bundle = "apple-installer" if name.endswith("-arm64.pkg") else "intel-installer"
+            elif name.endswith(("-arm64.pkg", "-x86_64.pkg")) or (
+                    name.endswith("-arm64-Setup.pkg") and update_name(version) != UPDATE):
+                bundle = "intel-installer" if name.endswith("-x86_64.pkg") else "apple-installer"
                 with archive(plan["runs"]["platforms"][0], bundle) as z:
                     data = member(z, name, a["size"])
             else:
@@ -423,6 +441,12 @@ def verify_files(plan, r, live, extra):
             require(len(data) == a["size"] and "sha256:" + fingerprint(data) == a["digest"],
                     f"download mismatch for {name}")
             (folder / name).write_bytes(data)
+        # Legacy and current clients ask GitHub for Latest by URL. A valid
+        # versioned asset alone does not prove both names route to those bytes.
+        if live:
+            for feed in dict.fromkeys((UPDATE, update_name(version))):
+                data = public(f"https://github.com/{REPO}/releases/latest/download/{quote(feed)}")
+                require(data == (folder / feed).read_bytes(), f"stale Latest download for {feed}")
         table = (folder / SUMS).read_bytes()
         if live:
             require(table == ASSETS["checksums"](folder, version), "checksum contents or ordering")
@@ -430,10 +454,10 @@ def verify_files(plan, r, live, extra):
             expected = "".join(by_name[n]["digest"][7:] + "  " + n + chr(10) for n in ASSETS["names"](version))
             require(table == expected.encode("ascii"), "checksum contents or ordering")
         ASSETS["verify_release"]({"tagName": r["tag_name"], "assets": r["assets"]}, table, version)
-        subprocess.run([sys.executable, "-IB", "packaging/sign_updates.py", "--verify", "--dist", tmp],
+        subprocess.run([sys.executable, "-IB", "packaging/sign_updates.py", "--verify", "--version", version, "--dist", tmp],
                        check=True, timeout=40)
     summary(f"{'匿名下载' if live else '草稿'} {len(by_name)} 件逐件一致，原 {len(inv)} 件未变，"
-            "Mac 双架构应用内更新验签通过。")
+            f"Mac 更新验签通过（{'、'.join(ASSETS['mac_arches'](version))}）。")
     summary("SHA256SUMS.txt · " + plan["seal"])
 
 

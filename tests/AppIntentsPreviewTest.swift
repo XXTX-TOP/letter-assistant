@@ -10,6 +10,9 @@ struct AppIntentsPreviewTest {
         let now = Date(timeIntervalSince1970: 100)
         precondition(Set(LetterIntentTemplate.allCases.map(\.rawValue)) ==
                      Set(["工作联系函", "通知", "请示", "报告", "函"]))
+        for invalid in ["", "notice", "对外通知", "项目请示", "通知 ", "未知文种"] {
+            precondition(LetterIntentTemplate(rawValue: invalid) == nil)
+        }
         LetterIntentHandoff.detach()
         var applied: [LetterIntentTemplate] = []
         precondition(LetterIntentHandoff.offer(.contact, now: now))
@@ -25,8 +28,18 @@ struct AppIntentsPreviewTest {
         LetterIntentHandoff.attach({ _ in false })
         precondition(!LetterIntentHandoff.offer(.contact)) // existing modal/busy
         LetterIntentHandoff.attach({ applied.append($0); return true })
-        _ = try await OpenLetterTemplateIntent(template: .letter).perform()
-        precondition(applied == [.notice, .request, .letter])
+        for template in LetterIntentTemplate.allCases {
+            _ = try await OpenLetterTemplateIntent(template: template).perform()
+        }
+        precondition(applied == [.notice, .request] + LetterIntentTemplate.allCases)
+        // An unattached process may queue, but cannot navigate by itself.
+        let count = applied.count
+        LetterIntentHandoff.detach()
+        precondition(LetterIntentHandoff.offer(.notice, now: now))
+        precondition(applied.count == count)
+        LetterIntentHandoff.detach()
+        LetterIntentHandoff.attach({ applied.append($0); return true }, now: now)
+        precondition(applied.count == count)
         LetterIntentHandoff.detach()
         print("App Intent typed dispatch, latest/expired startup, busy and direct perform fixture passed; no system Shortcut invoked")
     }

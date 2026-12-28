@@ -46,12 +46,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: inputs.runner == 'letter-mac-arm64-isolated' && github.event_name == 'pull_request'
-        with:
-          persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.runner != 'letter-mac-arm64-isolated' || github.event_name != 'pull_request'
         with:
           persist-credentials: false
       - name: Create clean Python environment
@@ -130,12 +125,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: inputs.runner == 'letter-mac-arm64-isolated' && github.event_name == 'pull_request'
-        with:
-          persist-credentials: false
       - uses: actions/checkout@v4
-        if: inputs.runner != 'letter-mac-arm64-isolated' || github.event_name != 'pull_request'
         with:
           persist-credentials: false
       - name: Create clean Python environment

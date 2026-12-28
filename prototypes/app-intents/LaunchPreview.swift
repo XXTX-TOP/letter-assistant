@@ -47,7 +47,9 @@ struct LaunchPreview {
         var error: Error?
         do {
             try await Task.sleep(nanoseconds: 5_000_000_000)
-            guard app.isFinishedLaunching, !app.isTerminated else { throw Failure.startup }
+            let executable = path.appendingPathComponent("Contents/MacOS/LetterIntentsPreview")
+            guard app.isFinishedLaunching, !app.isTerminated,
+                  app.executableURL?.resolvingSymlinksInPath().path == executable.path else { throw Failure.startup }
             print("Preview launch verified against the built application.")
             try await observe()
         } catch let problem { error = problem }

@@ -16,7 +16,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "PBXNativeTarget" in source and "com.apple.product-type.application" in source
     assert 'SWIFT_ACTIVE_COMPILATION_CONDITIONS = "LETTER_APP_INTENTS_PREVIEW";' in source
     assert "com.xxtx.letter-assistant.intents-preview" in source
-    assert 'MACOSX_DEPLOYMENT_TARGET = "13.0"' in source
+    assert 'MACOSX_DEPLOYMENT_TARGET = "26.0"' in source
     assert 'ENABLE_APP_INTENTS_METADATA_EXTRACTION = "YES";' in source
     assert "-parse-as-library" in source
     expected = tuple(runpy.run_path(str(root / 'packaging/swift_build.py'))['SOURCES']) + ('packaging/NativeIntents.swift',)
@@ -91,4 +91,57 @@ with tempfile.TemporaryDirectory() as tmp:
     assert "INFOPLIST_KEY_NSMicrophoneUsageDescription" not in source
     assert "packaging/NativeSpeech.swift" in build.SOURCES
     assert "NativeIntents.swift" not in shipping and "LETTER_APP_INTENTS_PREVIEW" not in packaging
+
+# Exercise only the preview launcher's rejection and handoff contract. Never
+# start an app, enumerate shortcuts, compile Swift or consult a real session.
+from unittest.mock import patch
+
+def launch_checks(app, temp, reject=False, arch="arm64"):
+    launcher = root / "prototypes/app-intents/check_system.py"
+    with patch("sys.argv", [str(launcher), "--app", str(app)]), \
+         patch("os.environ", {"RUNNER_TEMP": str(temp)}), \
+         patch("platform.system", return_value="Darwin"), patch("platform.machine", return_value="arm64"), \
+         patch("subprocess.Popen", side_effect=AssertionError("No real commands in this fixture")), \
+         patch("subprocess.check_output", return_value=arch), patch("subprocess.run") as run:
+        try:
+            runpy.run_path(str(launcher))
+        except SystemExit as error:
+            assert reject and error.code and run.call_count == 1, "unsafe launch or unexpected abort"
+        else:
+            assert not reject, "untrusted preview accepted"
+    calls = [list(map(str, call.args[0])) for call in run.call_args_list]
+    assert calls[0] == ["/bin/bash", str(root / "tests/mac-ci-runtime.sh")]
+    assert all(call.kwargs.get("check") is True for call in run.call_args_list)
+    return calls
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    temp = Path(tmp).resolve()
+    preview = temp / "letter-intents-proof/Build/LetterIntentsPreview.app"
+    info = preview / "Contents/Info.plist"
+    info.parent.mkdir(parents=True)
+    executable = preview / "Contents/MacOS" / build.TARGET
+    executable.parent.mkdir()
+    executable.write_bytes(b"synthetic")
+    metadata = {"CFBundleIdentifier": build.BUNDLE_ID, "CFBundleExecutable": build.TARGET}
+    info.write_bytes(plistlib.dumps(dict(metadata, CFBundleIdentifier="com.xxtx.letter-assistant")))
+    launch_checks(preview, temp, reject=True)
+    info.write_bytes(plistlib.dumps(dict(metadata, CFBundleExecutable="OtherApp")))
+    launch_checks(preview, temp, reject=True)
+    info.write_bytes(plistlib.dumps(metadata))
+    executable.unlink()
+    executable.symlink_to(info)
+    launch_checks(preview, temp, reject=True)
+    executable.unlink()
+    executable.write_bytes(b"synthetic")
+    launch_checks(preview, temp, reject=True, arch="arm64 other")
+    other = temp / preview.name
+    preview.rename(other)
+    launch_checks(other, temp, reject=True)
+    other.rename(preview)
+    runtime, verify, compile_driver, launch = launch_checks(preview, temp)
+    assert verify == ["/usr/bin/codesign", "--verify", "--strict", "--deep", str(preview)]
+    assert "arm64-apple-macos26.0" in compile_driver and str(root / "prototypes/app-intents/LaunchPreview.swift") in compile_driver
+    assert launch == [compile_driver[compile_driver.index("-o") + 1], str(preview)]
+
 print("PASS isolated Xcode preview project contract (not compiled on Linux)")

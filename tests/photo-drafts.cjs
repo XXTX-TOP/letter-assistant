@@ -89,6 +89,29 @@ const {chromium}=require('playwright-core');
     body:data.body,same:data.blocks[0].pics[0].url===data.blocks[0].pics[1].url};
   });
   assert.deepEqual(reloaded,{sha:ref.sha,body:'本次改动',same:true});
+  // Delay only the success notification of an actual committed IndexedDB
+  // write. A newer local save must inherit that base even before the old
+  // promise settles. Reopening must use the same revision as the database.
+  assert.deepEqual(await p.evaluate(async()=>{
+   const kind='工作联系函',d=getDraft(),tx=filing.transaction;
+   let next;
+   await photoDrafts.flush();
+   filing.transaction=async(...args)=>{
+    const result=await tx(...args);
+    if(args[2]==='readwrite'&&args[0].includes('heads')&&!next){
+     next=photoDrafts.save({...d,body:'最新稿𠮷'},'最新稿');
+    }
+    return result;
+   };
+   try{
+    const first=await photoDrafts.save({...d,body:'已提交前稿'},'前稿');
+    const latest=await next;
+    const head=(await photoDrafts.list()).find(x=>!x.pinned);
+    return [first,latest,head.revision===photoDrafts.active(kind),(await photoDrafts.read(head.id,head.revision)).body];
+   }finally{filing.transaction=tx}
+  }),[false,true,true,'最新稿𠮷']);
+  await p.reload();await p.waitForFunction(()=>!pending&&blocks.length===1);
+  assert.equal(await p.inputValue('#body'),'最新稿𠮷');
   const other=await page();
   await other.waitForFunction(()=>!pending&&blocks.length===1);
   assert.equal(await p.evaluate(async()=>{$('body').value='另一窗口不得覆盖';revision++;return window.letterFinishWrites()}),'');

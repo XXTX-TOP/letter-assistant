@@ -25,8 +25,11 @@ def notes(version):
     entries = [item[1].split(None, 1)[1] for item in rows[1:] if len(item) == 2
                and item[1].split(None, 1)[:1] == [version] and len(item[1].split(None, 1)) == 2]
     require(entries, "no version-specific release notes in the handbook")
+    mac_install = ("Mac 新版要求 Apple 芯片和 macOS 26 或更高版本。首次请手动安装 arm64-Setup.pkg，此后可在应用内更新。Intel 或旧系统请保留 [1.6.18](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.18)。"
+                   if gate.ASSETS["mac_arches"](version) == ("arm64",)
+                   else "Mac 初次安装请选择对应架构的 Setup.pkg。")
     return (f"## 工作联系函助手 {version}\n\n" + "\n\n".join(entries)
-            + "\n\n更新前请备份草稿和台账。Mac 初次安装请选择对应架构的 Setup.pkg。"
+            + "\n\n更新前请备份草稿和台账。" + mac_install +
             "应用内更新清单有独立签名，安装包未使用 Apple 开发者证书签名，未经 Apple 公证。"
             "Windows 安装包未做 Authenticode 签名。\n\n"
             "本软件限非商业使用。请参阅 LICENSE.txt。真实分页请在 Word 或 WPS 中复核。\n")
@@ -38,7 +41,7 @@ def command(*args):
 
 
 def inventory(folder, version):
-    names = set(gate.ASSETS["names"](version)) - {gate.UPDATE}
+    names = set(gate.ASSETS["names"](version)) - {gate.update_name(version)}
     require(not folder.is_symlink() and {p.name for p in folder.iterdir()} == names, "unsigned inventory differs")
     return {name: {"sha256": gate.ASSETS["sha"](folder / name), "size": (folder / name).stat().st_size}
             for name in sorted(names)}
@@ -59,6 +62,12 @@ def build(plan, folder, *, historical_rehearsal=False):
     else:
         plan["portable_origin"] = gate.portable_release(plan, folder)
     shutil.copyfile(ROOT / "LICENSE", folder / "LICENSE.txt")
+    if gate.update_name(version) != gate.UPDATE:
+        # Keep older clients on the exact last compatible signed release.
+        legacy = ROOT / "packaging/legacy-updates-1.6.18.json"
+        require(gate.ASSETS["sha"](legacy) == gate.ASSETS["LEGACY_SHA"], "invalid 1.6.18 feed")
+        with (folder / gate.UPDATE).open("xb") as dest:
+            dest.write(legacy.read_bytes())
     files = inventory(folder, version)
     gate.validate_files(files, version)
     return files
@@ -67,6 +76,7 @@ def build(plan, folder, *, historical_rehearsal=False):
 def preflight(env):
     mac_runner_policy.check(ROOT)
     sha, version = env["GITHUB_SHA"], env["VERSION"]
+    require(gate.ASSETS["mac_arches"](version) == ("arm64",), "historical Mac releases are read-only")
     require(version_sha(version, sha) == env["GITHUB_REF_NAME"], "not the immutable order ref")
     require(gate.load((ROOT / ".codex-plugin/plugin.json").read_bytes())["version"] == version, "wrong version")
     inv = {"sha": sha, "tree": subprocess.check_output(["git", "rev-parse", "HEAD^{tree}"], text=True).strip()}
@@ -109,7 +119,8 @@ def signed_files(plan, envelope, folder, public_key):
     require(set(update) == {"payload", "signature"} and
             base64.b64decode(update["payload"], validate=True) == payload, "unbound Mac update")
     public.verify(base64.b64decode(update["signature"], validate=True), payload)
-    (folder / gate.UPDATE).write_bytes(canonical(update) + b"\n")
+    with (folder / gate.update_name(plan["version"])).open("xb") as dest:
+        dest.write(canonical(update) + b"\n")
     table = gate.ASSETS["checksums"](folder, plan["version"])
     (folder / gate.SUMS).write_bytes(table)
     return gate.fingerprint(table)

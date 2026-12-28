@@ -7,9 +7,12 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const context=await browser.newContext({offline:true,viewport:{width:1440,height:900}});
   await context.addInitScript(()=>{
    let rows=[],generation='';
+   window.semanticFixtureCalls=0;
    window.sqliteFixtureCalls=[];window.sqliteFixtureDelay=0;
    const columns=['date','issuer','number','project','recipient','title'];
-   window.webkit={messageHandlers:{filingSQLiteMetadata:{postMessage:async req=>{
+   window.webkit={messageHandlers:{
+    letterSemantic:{postMessage:async()=>{window.semanticFixtureCalls++;return null}},
+    filingSQLiteMetadata:{postMessage:async req=>{
     window.sqliteFixtureCalls.push(req.op);
     if(req.op==='replace'){
      for(const r of req.rows)if(JSON.stringify(Object.keys(r).sort())!==JSON.stringify(['date','id','issuer','number','project','recipient','title']))throw Error('metadata only');
@@ -49,6 +52,15 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   let got=await p.locator('.archiveRow').evaluateAll(xs=>xs.map(x=>x.dataset.id));
   assert.deepEqual(new Set(got),new Set([ids.a,ids.revision]));
   const currentIds=()=>p.locator('.archiveRow').evaluateAll(xs=>xs.map(x=>x.dataset.id));
+  // Read-only local statistics must neither broaden the exact selection nor call either native bridge.
+  const stats=await p.evaluate(async()=>{
+   const before=window.sqliteFixtureCalls.length;
+   const result=await localFunctionDispatch.execute({action:'archive_stat',metric:'sent'});
+   return {message:result.message,queries:window.sqliteFixtureCalls.length-before,semantic:window.semanticFixtureCalls};
+  });
+  assert.match(stats.message,/有效发出：0 份/);
+  assert.equal(stats.queries,0);assert.equal(stats.semantic,0);
+  assert.deepEqual(new Set(await currentIds()),new Set([ids.a,ids.revision]));
   await p.click('#archiveReload');
   await p.waitForFunction(()=>!document.querySelector('#archiveExport').disabled);
   assert.deepEqual(new Set(await currentIds()),new Set([ids.a,ids.revision]),'refresh cannot include 0260');

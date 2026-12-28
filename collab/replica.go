@@ -22,7 +22,7 @@ type replica struct {
 	history            journal
 	conflicts          []conflict
 	conflictKey        string
-	serial             uint64
+	serial, delivery   uint64
 	views              []view
 }
 
@@ -45,9 +45,12 @@ func (s *session) display() {
 	if len(s.views) > 1 {
 		return
 	}
-	key := s.working.hash
+	// A reconnect can deliver the same bytes with the same edit serial.
+	// Only the receipt for this delivery may release its view.
+	s.delivery++
+	key := randomHex(16)
 	s.views = append(s.views, view{key, s.working})
-	s.emit(event{"event": "draft", "seen": key, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
+	s.emit(event{"event": "draft", "seen": key, "delivery": s.delivery, "serial": s.serial, "draft": s.working.raw, "rev": s.rev, "kind": s.working.kind})
 }
 func (s *session) displayed(cmd command) {
 	if cmd.Serial != s.serial || len(s.views) != 2 || s.views[1].id != cmd.Seen {
@@ -290,11 +293,17 @@ func (s *session) serve(p *link, m packet) error {
 	if p.ready {
 		return errProtocol
 	}
-	if s.confirmed.attach.layout != "" && !m.Media {
+	// Gate both the initial snapshot and the resume journal. Older clients
+	// understand "end", but cannot represent a joint dispatch reliably.
+	if s.confirmed.kind == dispatchKind && (!m.Dispatch || s.confirmed.dispatchImages() && !m.DispatchPhotos) {
+		s.warn(errDraftProtocol)
+		return p.send(packet{Type: "end"})
+	}
+	if s.confirmed.attach.layout != "" && !s.confirmed.dispatchImages() && !m.Media {
 		return p.send(packet{Type: "media-required"})
 	}
 	sent := false
-	snapshot := packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw}
+	snapshot := packet{Type: "snapshot", Rev: s.rev, Hash: s.confirmed.hash, Data: s.confirmed.raw, Dispatch: s.confirmed.kind == dispatchKind, DispatchPhotos: s.confirmed.dispatchImages()}
 	g := s.grants[p.peer.ID]
 	if m.Base > 0 && validHex(m.Hash, 64) && g.name == p.peer.Name && p.resuming {
 		if recent, ok := s.history.since(m.Base, m.Hash, s.rev, s.confirmed.hash); ok {
@@ -371,7 +380,10 @@ func (s *session) acceptSnapshot(m packet) error {
 	if e != nil || next.hash != m.Hash {
 		return errProtocol
 	}
-	if next.attach.layout != "" && !s.media || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
+	if next.kind == dispatchKind && (!s.dispatch || !m.Dispatch) {
+		return errDraftProtocol
+	}
+	if !s.canReadImages(next) || next.dispatchImages() != m.DispatchPhotos || s.confirmed != nil && s.confirmed.attach.layout != next.attach.layout {
 		return errAttachment
 	}
 	if m.Token != "" {

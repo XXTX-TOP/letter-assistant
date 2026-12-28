@@ -132,10 +132,8 @@ final class NativeThumbnails:NSObject,NSWindowDelegate {
     @discardableResult
     func add(to menu:NSMenu,owner:NSWindow)->NSMenuItem {
         self.owner=owner
-        let top=NSMenuItem()
-        let submenu=NSMenu(title:"附件")
-        let command=submenu.addItem(withTitle:"浏览本机图片缩略图…",action:#selector(open(_:)),keyEquivalent:"")
-        command.target=self;top.submenu=submenu;menu.addItem(top)
+        let command=menu.addItem(withTitle:"浏览本机图片缩略图…",action:#selector(open(_:)),keyEquivalent:"")
+        command.target=self
         return command
     }
     @objc private func open(_ sender:Any?){

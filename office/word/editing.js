@@ -6,6 +6,11 @@ globalThis.letterWordPane=(()=>{
  const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const marked=/^la1-[0-9a-f]{8}-[0-9]{1,3}(?:~[^~]{1,32})?$/;
  const plain=s=>String(s||'').replace(/\r\n?|\v/g,'\n');
+ const dispatchFields=new Map([
+  ['机关代字',['prefix','仅填写机关代字，如“示办发”。']],
+  ['年份',['year','年份应为四位数字。']],
+  ['发文序号',['serial','发文序号应为正整数，不加“第”或“号”。']]
+ ]);
  const fieldQuery='items/tag,items/id,items/text,items/title,items/cannotEdit';
  // Word can return a working URL, a final carriage return, section defaults
  // and several empty paragraphs for an untouched Mac document.
@@ -179,7 +184,7 @@ globalThis.letterWordPane=(()=>{
   id('styleSample').hidden=!report.style;
   id('styleSample').textContent=report.style?'正文 · '+report.style:'';
   if(!report.fields.length||!originals.length){
-   id('fieldCount').textContent='未找到可直接填写的文字。可以在 Word 选中文字，再点功能区的「选区」。';
+   id('fieldCount').textContent=report.reason||'未找到可直接填写的文字。可以在 Word 选中文字，再点功能区的「选区」。';
    id('documentKind').textContent=report.kind;tell('');return;
   }
   id('fieldCount').textContent=report.fields.length+' 项 · 只改填写位置'+(report.skipped?' · 已跳过复杂内容':'');
@@ -197,10 +202,20 @@ globalThis.letterWordPane=(()=>{
    input.rows=row.value.length>45?4:row.value.length>22?2:1;input.value=row.value;
    input.maxLength=row.targets.every(t=>t.full)?30000:240;
    container.append(label,input);
+   if(row.readOnly){input.readOnly=true;continue}
    const body=report.kind==='工作联系函'&&row.targets.length===1&&row.targets[0].role==='body'&&row.targets[0].full;
    if(body)input.rows=Math.max(3,input.rows);
    const validate=value=>{
     if(!value.trim())return '请继续输入，留空时保留 Word 原文。';
+    if(row.field&&!row.targets.every(t=>t.full)&&value.includes('^'))return '此处无法安全定位含 ^ 的文字，请在 Word 中修改。';
+    if(row.field==='issue'&&value!==old){
+     const q=engine.dispatch.parseNumber(value);
+     if(!q||engine.dispatch.number(q,'')!==value)return '请填写完整发文字号，如国办发〔2025〕41号。';
+    }
+    if(row.field==='date'&&(!/^\d{4}年\d{1,2}月\d{1,2}日$/.test(value)||!engine.originalDate(value)))return '请填写有效的成文日期。';
+    if(row.field==='agency'&&/[、：:；;\t　]/.test(value))return '请只填写本栏对应的一家机关。';
+    if(row.field==='file'&&/[《》]/.test(value))return '书名号已保留，只填写文件名。';
+    if(row.field==='recipient'&&/[：:]$/.test(value))return '原稿已保留冒号。';
     if(value.includes('\u0007')||!body&&/[\r\n\v]/.test(value))return '此处只接受单段文字，请移除换行。';
     return '';
    };
@@ -236,6 +251,14 @@ globalThis.letterWordPane=(()=>{
       if(originalText(item.hit.text)!==old)error('目标文字已变化，未改动原稿。');
      }
      if(value===old||expectedValue===old)return;
+     if(row.field==='agency'){
+      const other=report.fields.find(f=>f!==row&&f.field==='agency');
+      if(other&&(value.includes(other.value)||other.value.includes(value)))
+       error('两家机关的名称会重叠，请在 Word 核对。未改动原稿。');
+     }
+     if(row.field&&plans.some(({target,where})=>!target.full&&
+       where.before.replace(old,()=>expectedValue).split(expectedValue).length!==2))
+      error('改动后无法唯一定位该字段，未改动原稿。');
      for(const item of plans){
       const {where,hit}=item;
       if(layout&&(where.block||value.includes('\n')||old.includes('\n'))){
@@ -258,6 +281,7 @@ globalThis.letterWordPane=(()=>{
       where.before=expected;
      }
      old=expectedValue;
+     if(row.field)row.value=expectedValue;
     });
    },validate));
   }
@@ -495,12 +519,14 @@ globalThis.letterWordPane=(()=>{
      label.append('（自动）');continue;
     }
     const numeric=daily&&forms.numbers.has(title);
-    if(numeric)input.inputMode='numeric';
-    const validate=numeric?value=>forms.numeric(title,value)!==null?'':
+    const issue=engine.dispatch&&(kind==='通知'||kind===engine.dispatch.kind||kind===engine.jointDispatch)&&dispatchFields.get(title);
+    if(numeric||issue&&issue[0]!=='prefix')input.inputMode='numeric';
+    const normalizeIssue=issue&&((value)=>engine.dispatch.issuePart(issue[0],value));
+    const validate=issue?value=>normalizeIssue(value)===null?issue[1]:'':numeric?value=>forms.numeric(title,value)!==null?'':
       (forms.numbers.get(title).startsWith('due')||['day','month'].includes(forms.numbers.get(title))?
        '请核对月、日或小时的范围。':'数量仅填 0 至 99999999 的整数，不确定请留空。'):null;
     const send=async value=>{
-     const next=(numeric?forms.numeric(title,value):value)||blank;
+     const next=(issue?normalizeIssue(value):numeric?forms.numeric(title,value):value)||blank;
      const layout=body?engine.bodyLayout(kind,next):null;
      const linked=daily&&(forms.pairs.has(title)||forms.detailGroup(familyFields)?.keys.includes(title));
      const changes=new Map([[state,{next,layout}]]);
@@ -512,7 +538,7 @@ globalThis.letterWordPane=(()=>{
       for(const [f,n] of diff.changes)changes.set(f,n);
      }
      await writeFields(watch,changes);
-     if(numeric&&input.value===value)input.value=next===blank?'':next;
+     if((numeric||issue)&&input.value===value)input.value=next===blank?'':next;
      refreshReport?.();
      return note;
     };

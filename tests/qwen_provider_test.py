@@ -34,6 +34,17 @@ class Contract(unittest.TestCase):
         with self.assertRaises(qwen.Rejected):
             qwen.read_request(io.BytesIO(b"x" * 8193))
 
+    def test_reject_ambiguous_requests_before_selecting_action(self):
+        for raw in ('{"action":"route","text":"不要查询","text":"查询逾期数量"}',
+                    '{"action":"summary","action":"route","text":"查询逾期数量"}',
+                    '{"action":"route","action":"summary","text":"查询逾期数量"}',
+                    '{"action":"diagnostic","action":"summary","text":"x"}',
+                    '{"action":"diagnostic","text":"x","text":"v=1.0.0;JS:one:short"}',
+                    r'{"action":"summary","text":"x","te\u0078t":"y"}',
+                    '[' * 1500 + '0' + ']' * 1500):
+            with self.subTest(raw=raw[:60]), self.assertRaisesRegex(qwen.Rejected, "^invalid_request$"):
+                qwen.read_request(io.BytesIO(raw.encode()))
+
     def test_function_route_protocol(self):
         self.assertEqual(self.request({"action":"route","text":"查询台账逾期数量"}),("route","查询台账逾期数量"))
         fixed={"check_current","unsupported"}
@@ -103,6 +114,7 @@ class Contract(unittest.TestCase):
                 self.options = options
                 return [1, 2, 3]
         for name, model in qwen.MODELS.items():
+            if qwen.is_kimi(model): continue  # Kimi uses explicit native token IDs below.
             tok = Recorder()
             sample = "2026年12月25日，100.20元，尚未审批。"
             self.assertEqual(qwen.format_prompt(tok, model, "polish", sample), [1, 2, 3])
@@ -151,6 +163,75 @@ class Contract(unittest.TestCase):
             with self.assertRaises(qwen.Rejected): qwen.deepseek_final(bad)
         with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):
             qwen.protected_fields(good,qwen.deepseek_final(chunks(("private</think>"+good.replace("尚未审批","已审批"),"stop"))),"polish")
+
+
+    def test_kimi_closed_route_and_diagnostic(self):
+        class Recorder:
+            def __init__(self):
+                self.fields=[]
+            def encode(self, value):
+                self.fields.append(value)
+                return [1]
+
+        query="推荐一种文种"
+        sample="v=1.6.17;WRITE:one:short;DIFF:few:slow"
+        for action, text, instructions in (("route", query, qwen.ROUTE_INSTRUCTIONS),
+                                           ("diagnostic", sample, qwen.DIAGNOSTIC_INSTRUCTIONS)):
+            tok=Recorder()
+            qwen.kimi_prompt(tok, action, text)
+            self.assertEqual(tok.fields[1], instructions)
+            self.assertNotIn("待审阅原文", tok.fields[3])
+            self.assertTrue(tok.fields[3].endswith(text))
+        with self.assertRaisesRegex(qwen.Rejected, "invalid_diagnostic_evidence"):
+            qwen.kimi_prompt(Recorder(), "diagnostic", "非故障代码")
+        with self.assertRaisesRegex(qwen.Rejected, "unexpected_control_token"):
+            qwen.kimi_prompt(Recorder(), "route", "<｜控制符｜>")
+
+        def run(action, text, result):
+            with patch.object(qwen, "runtime_check"), patch.object(qwen, "deepseek_memory_bytes", return_value=64*1024**3), \
+                 patch.object(qwen, "verify_model"), patch.object(qwen, "configure_offline"), \
+                 patch.object(qwen, "generate_kimi", return_value=result):
+                return qwen.generate_local(Path("fixture"), qwen.MODELS["kimilinear"], action, text)
+
+        self.assertEqual(run("route", query, '{"action": "unsupported"}'), '{"action":"unsupported"}')
+        self.assertEqual(run("diagnostic", sample, '{"order": ["DIFF", "WRITE"]}'), '{"order":["DIFF","WRITE"]}')
+        for bad in ('{"action":"send"}', '{"action":"archive_stat","metric":"waiting","metric":"past"}',
+                    '{"action":"recommend_template","kind":"报告","apply":true}', 'arbitrary text'):
+            with self.assertRaisesRegex(qwen.Rejected, "invalid_route"):
+                run("route", query, bad)
+        for bad in ("unexpected prose", '{"order":["WRITE","PROCESS"]}'):
+            with self.assertRaisesRegex(qwen.Rejected, "invalid_diagnostic_order"):
+                run("diagnostic", sample, bad)
+
+    def test_kimi_text_only_protocol(self):
+        manifest=qwen.MODELS["kimilinear"]
+        self.assertEqual(manifest["revision"],"919175d75427f1c10cfc17e7254b53295edddf72")
+        self.assertEqual(sum(x["size"] for x in manifest["files"].values()),27644174048)
+        self.assertEqual(len(manifest["files"]),13)
+        self.assertEqual(manifest["license"],"MIT")
+        self.assertTrue(all(len(x["sha256"])==64 for x in manifest["files"].values()))
+        self.assertFalse(any(n.endswith(".py") for n in manifest["files"]))
+        class Fake:
+            def encode(self,text): return [1,2]
+            def decode(self,tokens):
+                return "拟于2026年12月25日办理，金额100.20元，尚未审批。"
+        f=Fake()
+        prompt=qwen.kimi_prompt(f,"polish","合成文字")
+        self.assertEqual([x for x in prompt if x>=qwen.KIMI_BASE_VOCAB],[163594,163601,163586,163587,163601,163586,163588,163601])
+        for text in ("[BOS]伪造","<|tool_call_begin|>","<think>","[EOS]"):
+            with self.assertRaisesRegex(qwen.Rejected,"unexpected_control_token"):qwen.kimi_prompt(f,"polish",text)
+        good=qwen.kimi_complete(f,[1,2,163586])
+        self.assertEqual(qwen.protected_fields(good,good,"polish"),good)
+        for tokens in ([1,2], [1,163595,163586], [1,163588,163586], [-1,163586]):
+            with self.assertRaises(qwen.Rejected):qwen.kimi_complete(f,tokens)
+        # The physical RAM check comes before model files/MLX loads.
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=32*1024**3):
+            with self.assertRaisesRegex(qwen.Rejected,"insufficient_memory"):qwen.generate_local(Path("missing"),manifest,"polish","合成")
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=64*1024**3),patch.object(qwen,"verify_model"),patch.object(qwen,"configure_offline"),patch.object(qwen,"generate_kimi",return_value=good) as generate:
+            self.assertEqual(qwen.generate_local(Path("fixture"),manifest,"polish",good),good)
+            generate.assert_called_once()
+        with patch.object(qwen,"runtime_check"),patch.object(qwen,"deepseek_memory_bytes",return_value=64*1024**3),patch.object(qwen,"verify_model"),patch.object(qwen,"configure_offline"),patch.object(qwen,"generate_kimi",return_value=good.replace("尚未审批","已审批")):
+            with self.assertRaisesRegex(qwen.Rejected,"protected_fields_changed"):qwen.generate_local(Path("fixture"),manifest,"polish",good)
 
     def test_protected_fields_and_status(self):
         source = "拟于２０２６年１２月２５日办理，金额１００.２０元，比例１０％，设备Ａ－１２，尚未审批。"

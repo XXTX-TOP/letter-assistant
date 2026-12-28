@@ -20,6 +20,10 @@ on:
       - 'tests/windows*'
       - 'tests/hosted-only.cjs'
       - 'tests/UpdateTest.swift'
+      - 'tests/MacSetupPreflight.swift'
+      - 'tests/mac-update-transition.py'
+      - 'packaging/legacy-updates-1.6.18.json'
+      - 'packaging/mac-installer.py'
       - '.github/workflows/platforms.yml'
       - '.github/actions/shared-editor/**'
       - 'tests/shared_editor.py'
@@ -98,7 +102,9 @@ jobs:
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
       github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
-      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]' || '["ubuntu-24.04"]') }}
+      (github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/ship-') &&
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated-release"]' ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
     timeout-minutes: 18
     steps:
       - name: Require local Apple Silicon VM before checkout
@@ -110,6 +116,12 @@ jobs:
           case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          if [[ "$GITHUB_EVENT_NAME" == workflow_dispatch && "$GITHUB_REF" == refs/heads/codex/ship-* ]]; then
+            [[ "$GITHUB_RUN_ATTEMPT" == 1 && "$RUNNER_NAME" == letter-mac-arm64-isolated-release-* ]]
+            [[ "$GITHUB_REF" =~ ^refs/heads/codex/ship-[0-9]+[.][0-9]+[.][0-9]+-${GITHUB_SHA}$ ]]
+          else
+            [[ "$RUNNER_NAME" != letter-mac-arm64-isolated-release-* ]]
+          fi
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
         with:
@@ -130,32 +142,108 @@ jobs:
         if: ${{ !github.event.release.tag_name && !inputs.tag }}
         with:
           arch: arm64
-      - name: Build or fetch the Apple Silicon package
+      - name: Fetch the exact published Mac assets for this tag
+        if: inputs.tag != ''
         env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
+          TAG: ${{ inputs.tag }}
           GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          [[ "$TAG" == v* ]]
+          version=${TAG#v}
+          python3 -IB - "$version" <<'PY'
+          import runpy, sys
+          assets = runpy.run_path("packaging/release_assets.py")
+          if assets["mac_arches"](sys.argv[1]) != ("arm64",) and sys.argv[1] != "1.6.18":
+              raise SystemExit("Only v1.6.18 is supported for historical readback")
+          PY
+          folder=$(mktemp -d "$RUNNER_TEMP/mac-release.XXXXXXXX")
+          prefix="LetterAssistant-$version-macOS"
+          files=(LetterAssistant-Updates.json "$prefix-arm64-Setup.pkg")
+          if [[ "$TAG" == v1.6.18 ]]; then
+            files+=("$prefix-arm64.pkg" "$prefix-x86_64.pkg" "$prefix-x86_64-Setup.pkg")
+          else
+            files+=(LetterAssistant-Mac26-Updates.json)
+          fi
+          patterns=(-p SHA256SUMS.txt)
+          for name in "${files[@]}"; do patterns+=(-p "$name"); done
+          gh release download "$TAG" "${patterns[@]}" -D "$folder"
+          gh release view "$TAG" --json tagName,isDraft,isPrerelease,assets \
+            --jq 'select(.isDraft == false and .isPrerelease == false)' |
+            python3 -IB packaging/release_assets.py --version "$version" --dir "$folder" --remote
+          (cd "$folder"
+           for item in "${files[@]}"; do
+             test -f "$item" && test ! -L "$item" || exit 1
+             expected=$(awk -v file="$item" '$2 == file {print $1}' SHA256SUMS.txt)
+             [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+             printf '%s  %s\n' "$expected" "$item" | shasum -a 256 -c -
+           done)
+          echo "MAC_RELEASE_DIR=$folder" >> "$GITHUB_ENV"
+      - name: Build the Apple Silicon package or prepare matching editor resources
+        if: inputs.tag != 'v1.6.18'
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           test "$(uname -m)" = arm64
           if [[ -z "$TAG" ]]; then
             bash packaging/macos.sh arm64
           else
-            gh release download "$TAG" -p '*-macOS-arm64.pkg' -p '*-macOS-arm64-Setup.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
-            (cd dist && grep -F -- '-macOS-arm64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
-            (cd dist && grep -F -- '-macOS-arm64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
             python3 build.py --macos
           fi
       - uses: ./.github/actions/npm-test-cache
+        if: inputs.tag != 'v1.6.18'
+      - name: Authenticate the release before installation or archive readback
+        if: inputs.tag != ''
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          version=${TAG#v}
+          cmp packaging/legacy-updates-1.6.18.json "$MAC_RELEASE_DIR/LetterAssistant-Updates.json"
+          python3 -IB tests/mac-update-transition.py --staged "$MAC_RELEASE_DIR"
+          swiftc -parse-as-library -target arm64-apple-macos26.0 -framework Cocoa \
+            packaging/Updates.swift tests/MacSetupPreflight.swift -o "$RUNNER_TEMP/mac-preflight"
+          if [[ "$TAG" != v1.6.18 ]]; then
+            shasum -a 256 "$MAC_RELEASE_DIR/LetterAssistant-$version-macOS-arm64-Setup.pkg" > "$RUNNER_TEMP/mac-verified.sha256"
+          fi
+          "$RUNNER_TEMP/mac-preflight" "$version" "$MAC_RELEASE_DIR"
+          if [[ "$TAG" == v1.6.18 ]]; then
+            for cpu in arm64 x86_64; do
+              python3 -IB packaging/mac-installer.py "$MAC_RELEASE_DIR/LetterAssistant-$version-macOS-$cpu.pkg" --verify
+            done
+            echo 'v1.6.18 · 双架构历史文件只读核验通过，未安装或运行历史应用。' >> "$GITHUB_STEP_SUMMARY"
+          else
+            package="$MAC_RELEASE_DIR/LetterAssistant-$version-macOS-arm64-Setup.pkg"
+            python3 -IB packaging/mac-installer.py "$package" --verify-setup
+          fi
       - name: Check the installed app, AppKit commands, DOCX, PDF and updates
+        if: inputs.tag != 'v1.6.18'
+        env:
+          TAG: ${{ inputs.tag }}
         run: |
           set -euo pipefail
           app=/Applications/工作联系函助手.app
           test ! -e "$app"
-          python3 packaging/mac-installer.py dist/*-macOS-arm64.pkg --verify
-          sudo installer -pkg dist/*-macOS-arm64-Setup.pkg -target /
+          if [[ -n "$TAG" ]]; then
+            [[ "$TAG" != v1.6.18 ]]
+            package="$MAC_RELEASE_DIR/LetterAssistant-${TAG#v}-macOS-arm64-Setup.pkg"
+            [[ -f "$package" && ! -L "$package" ]]
+            shasum -a 256 "$package" | cmp - "$RUNNER_TEMP/mac-verified.sha256"
+          else
+            python3 packaging/mac-installer.py dist/*-macOS-arm64.pkg --verify
+            packages=(dist/*-macOS-arm64-Setup.pkg)
+            [[ ${#packages[@]} == 1 && -f "${packages[0]}" ]]
+            package=${packages[0]}
+          fi
+          sudo installer -pkg "$package" -target /
           codesign --verify --strict --deep "$app"
           test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
+          metadata=$(xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant")
+          grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$' <<< "$metadata"
+          grep -Eq 'minos[[:space:]]+26[.]0([.]0)?[[:space:]]*$' <<< "$metadata"
+          test "$(plutil -extract LSMinimumSystemVersion raw "$app/Contents/Info.plist")" = 26.0
           test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = arm64
           test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
           test -s "$app/Contents/Resources/Go-LICENSE.txt"
@@ -186,14 +274,15 @@ jobs:
           bash tests/desktop.sh
           bash tests/native.sh
           bash tests/layout/proof.sh
-          swiftc -parse-as-library -target arm64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
-          if [[ -f dist/LetterAssistant-Updates.json ]]; then
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg --release
+          swiftc -parse-as-library -target arm64-apple-macos26.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
+          if [[ -n "$TAG" ]]; then
+            "$RUNNER_TEMP/update-qa" "$package" --release
           else
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-arm64.pkg
+            python3 -IB tests/mac-update-transition.py
+            "$RUNNER_TEMP/update-qa" "$package"
           fi
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && inputs.tag != 'v1.6.18'
         with:
           name: mac-sidebar
           path: ${{ runner.temp }}/sidebar-dark.png
@@ -203,123 +292,7 @@ jobs:
         if: github.event_name != 'release' && inputs.tag == ''
         with:
           name: apple-installer
-          path: |
-            dist/*-macOS-arm64.pkg
-            dist/*-macOS-arm64-Setup.pkg
-          if-no-files-found: error
-          retention-days: 5
-  intel:
-    needs: common
-    runs-on: macos-15-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: ./.github/actions/shared-editor
-        with:
-          artifact-name: ${{ needs.common.outputs.artifact-name }}
-          manifest-sha: ${{ needs.common.outputs.manifest-sha }}
-      - name: Select the latest stable SDK with native Liquid Glass support
-        run: |
-          set -euo pipefail
-          xcode=$(python3 - <<'PY'
-          import re
-          from pathlib import Path
-          choices=[]
-          for path in Path('/Applications').glob('Xcode*.app'):
-              match=re.fullmatch(r'Xcode_(\d+(?:\.\d+)*)\.app',path.name)
-              if match:
-                  version=tuple(map(int,match[1].split('.')))
-                  if version[0]>=26: choices.append((version,path))
-          print(max(choices)[1] if choices else '/Applications/Xcode.app')
-          PY
-          )
-          export DEVELOPER_DIR="$xcode/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          xcodebuild -version
-          sdk=$(xcrun --sdk macosx --show-sdk-version)
-          test "${sdk%%.*}" -ge 26
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.12'
-          cache: false
-      - uses: ./.github/actions/go-build-cache
-        if: ${{ !github.event.release.tag_name && !inputs.tag }}
-        with:
-          target: darwin-amd64
-      - uses: ./.github/actions/swift-build-cache
-        if: ${{ !github.event.release.tag_name && !inputs.tag }}
-        with:
-          arch: x86_64
-      - name: Build or fetch Intel package
-        env:
-          TAG: ${{ github.event.release.tag_name || inputs.tag || '' }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          test "$(uname -m)" = x86_64
-          if [[ -z "$TAG" ]]; then
-            bash packaging/macos.sh x86_64
-          else
-            gh release download "$TAG" -p '*-macOS-x86_64.pkg' -p '*-macOS-x86_64-Setup.pkg' -p 'LetterAssistant-Updates.json' -p 'SHA256SUMS.txt' -D dist
-            (cd dist && grep -F -- '-macOS-x86_64.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
-            (cd dist && grep -F -- '-macOS-x86_64-Setup.pkg' SHA256SUMS.txt | shasum -a 256 -c -)
-            python3 build.py --macos
-          fi
-      - uses: ./.github/actions/npm-test-cache
-      - name: Install on the disposable Intel runner and exercise the native editor
-        run: |
-          set -euo pipefail
-          app=/Applications/工作联系函助手.app
-          test ! -e "$app"
-          python3 packaging/mac-installer.py dist/*-macOS-x86_64.pkg --verify
-          sudo installer -pkg dist/*-macOS-x86_64-Setup.pkg -target /
-          codesign --verify --strict --deep "$app"
-          test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX
-          xcrun vtool -show-build "$app/Contents/MacOS/LetterAssistant" | grep -Eq 'platform[[:space:]]+MACOS[[:space:]]*$'
-          test "$(lipo -archs "$app/Contents/MacOS/LetterAssistant")" = x86_64
-          test "$(lipo -archs "$app/Contents/MacOS/LetterPeer")" = "$(uname -m)"
-          test -s "$app/Contents/Resources/Go-LICENSE.txt"
-          codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
-          cmp "$app/Contents/Resources/LetterAssistant.html" dist/macos/LetterAssistant.html
-          node tests/live-preview.cjs
-          channel=chrome
-          if [[ ! -x "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" ]]; then
-            node_modules/.bin/playwright-core install chromium --no-shell
-            channel=chromium
-          fi
-          node tests/live-preview-ui.cjs "$app/Contents/Resources/LetterAssistant.html" "$channel"
-          python3 -B office/package.py --word-manifest "$RUNNER_TEMP/LetterAssistant.xml"
-          cmp "$app/Contents/Resources/LetterAssistant.xml" "$RUNNER_TEMP/LetterAssistant.xml"
-          swiftc -parse-as-library packaging/WordAddin.swift tests/WordAddinTest.swift -o "$RUNNER_TEMP/word-addin-qa"
-          "$RUNNER_TEMP/word-addin-qa" "$RUNNER_TEMP/LetterAssistant.xml"
-          cmp "$app/Contents/Resources/LICENSE.txt" LICENSE
-          for file in LetterFang.ttf Song.ttf Noto-OFL.txt Zhuque-OFL.txt Font-notice.txt; do
-            cmp "$app/Contents/Resources/$file" "fonts/$file"
-          done
-          test ! -e "$app/Contents/Resources/Fang.ttf"
-          cmp "$app/Contents/Resources/update-ed25519.pub" packaging/update-ed25519.pub
-          open -n "$app"
-          sleep 4
-          pgrep -x LetterAssistant
-          if pgrep -x LetterPeer; then echo 'Unexpected peer before opt-in'; exit 1; fi
-          osascript -e 'tell application id "com.xxtx.letter-assistant" to quit'
-          bash tests/native.sh
-          bash tests/layout/proof.sh
-          swiftc -parse-as-library -target x86_64-apple-macos11.0 -framework Cocoa -framework WebKit packaging/Updates.swift tests/UpdateTest.swift -o "$RUNNER_TEMP/update-qa"
-          if [[ -f dist/LetterAssistant-Updates.json ]]; then
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg --release
-          else
-            "$RUNNER_TEMP/update-qa" dist/*-macOS-x86_64.pkg
-          fi
-      - uses: actions/upload-artifact@v4
-        if: github.event_name != 'release' && inputs.tag == ''
-        with:
-          name: intel-installer
-          path: |
-            dist/*-macOS-x86_64.pkg
-            dist/*-macOS-x86_64-Setup.pkg
+          path: dist/*-macOS-arm64-Setup.pkg
           if-no-files-found: error
           retention-days: 5
   build-arm:

@@ -137,10 +137,32 @@ struct LocalAIReviewState {
 }
 
 enum LocalAIBackend: Int, CaseIterable {
-    case apple, qwen25, qwen3, deepseek14
-    static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14]
+    case apple, qwen25, qwen3, deepseek14, kimilinear
+    static let managedModels: [LocalAIBackend] = [.qwen25, .qwen3, .deepseek14, .kimilinear]
+    // A stored preference is only honored if the model is still available.
+    // Fallbacks are UI choices, never permission to download or run a model.
+    private static let reviewOrder:[LocalAIBackend] = [.qwen3,.apple,.deepseek14,.qwen25,.kimilinear]
+    static func preferredReviewReady(_ value:String?,ready:Set<LocalAIBackend>)->LocalAIBackend? {
+        if let saved=allCases.first(where:{$0.preferenceID==value}),ready.contains(saved){return saved}
+        return reviewOrder.first(where:ready.contains)
+    }
+    static func preferredManagedReady(_ ready:Set<LocalAIBackend>)->LocalAIBackend {
+        // Qwen3 is also the visible, not-installed choice if none are ready.
+        [.qwen3,.deepseek14,.qwen25,.kimilinear].first(where:ready.contains) ?? .qwen3
+    }
+    static func canReuseSavedReview(_ value:String?,selected:LocalAIBackend?)->Bool {
+        guard let value,let selected else{return false}
+        return selected.preferenceID==value
+    }
+    var memoryRequirementGiB: UInt64 {
+        switch self {
+        case .deepseek14: return 32
+        case .kimilinear: return 64
+        default: return 0
+        }
+    }
     var hasRequiredMemory: Bool {
-        self != .deepseek14 || ProcessInfo.processInfo.physicalMemory >= 32 * 1024 * 1024 * 1024
+        ProcessInfo.processInfo.physicalMemory >= memoryRequirementGiB * 1024 * 1024 * 1024
     }
     var downloadLabel: String {
         switch self {
@@ -148,6 +170,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "约880 MB"
         case .qwen3: return "约984 MB"
         case .deepseek14: return "约8.32 GB · 实验"
+        case .kimilinear: return "约27.65 GB · 实验"
         }
     }
     var label: String {
@@ -156,6 +179,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "Qwen2.5 1.5B（MLX）"
         case .qwen3: return "Qwen3 1.7B（MLX）"
         case .deepseek14: return "DeepSeek-R1 14B（MLX，实验）"
+        case .kimilinear: return "Kimi Linear 48B-A3B（MLX，实验）"
         }
     }
     var preferenceID: String { modelID ?? "apple" }
@@ -168,6 +192,7 @@ enum LocalAIBackend: Int, CaseIterable {
         case .qwen25: return "qwen25"
         case .qwen3: return "qwen3"
         case .deepseek14: return "deepseek14"
+        case .kimilinear: return "kimilinear"
         }
     }
 }
@@ -230,7 +255,7 @@ struct QwenConfiguration: Sendable {
     let model: URL
     let modelID: String
     let home: URL
-    var timeoutSeconds: TimeInterval { modelID == "deepseek14" ? 300 : 180 }
+    var timeoutSeconds: TimeInterval { modelID == "kimilinear" ? 600 : modelID == "deepseek14" ? 300 : 180 }
     var arguments: [String] {
         // No shell, user text, arbitrary executable, model name or URL in argv.
         ["-I", "-B", script.path, "review", "--model", modelID, "--model-dir", model.path]
@@ -434,7 +459,7 @@ enum LocalAIProvider {
     @MainActor static func unavailableReason(_ backend: LocalAIBackend = .apple) -> String? {
         if backend != .apple {
 #if arch(arm64)
-            if !backend.hasRequiredMemory { return "DeepSeek 14B 实验模型要求至少 32 GiB 物理内存；请主动选其他模型。" }
+            if !backend.hasRequiredMemory { return "\(backend.label) 要求至少 \(backend.memoryRequirementGiB) GiB 物理内存；请主动选其他模型。" }
             return LocalQwen.configuration(backend) == nil
                 ? "未检测到完整本地 MLX 运行环境（模型、运行时或系统网络隔离工具）。可打开「本地 AI 模型管理…」主动安装；不会自动下载。"
                 : nil
@@ -459,11 +484,13 @@ enum LocalAIProvider {
             }
         }
         return "本地 AI 需要 macOS 26 或更新版本。"
-#elseif arch(x86_64)
-        return "本地 AI 需要支持 Apple Intelligence 的 Apple 芯片设备。"
 #else
         return "此构建未包含 Apple Foundation Models SDK，本地 AI 暂不可用。"
 #endif
+    }
+
+    @MainActor static func readyBackends(_ allowed:[LocalAIBackend])->Set<LocalAIBackend> {
+        Set(allowed.filter{unavailableReason($0)==nil})
     }
 
     enum Failure: Error { case unavailable, invalidResponse }
@@ -602,7 +629,8 @@ final class NativeAI: NSObject {
         let provider = NSPopUpButton(frame:.zero,pullsDown:false)
         provider.addItems(withTitles: LocalAIBackend.allCases.map(\.label))
         let savedProvider=UserDefaults.standard.string(forKey:"localAI.lastProvider")
-        provider.selectItem(at:LocalAIBackend.preferred(savedProvider).rawValue)
+        let initial=LocalAIBackend.preferredReviewReady(savedProvider,ready:LocalAIProvider.readyBackends(LocalAIBackend.allCases))
+        provider.selectItem(at:initial?.rawValue ?? -1)
         provider.target = self
         provider.action = #selector(backendChanged)
         let picker = NSPopUpButton(frame:.zero,pullsDown:false)
@@ -641,6 +669,9 @@ final class NativeAI: NSObject {
         self.copyButton = copy
         self.cancelButton = cancel
         backendChanged()
+        if let initial,let savedProvider,initial.preferenceID != savedProvider {
+            status.stringValue="原先选择的模型不可用，已预选"+initial.label+"；确认后点击生成建议。"
+        }
         window.beginSheet(panel) { [weak self, weak panel] _ in
             if let self,self.panel === panel {
                 activity.cancel(self.task);self.reset()
@@ -650,7 +681,7 @@ final class NativeAI: NSObject {
         // A direct menu command is an explicit request to generate, but only
         // reuse a previously submitted model. No saved provider means review
         // the choice first; an unavailable saved provider never auto-switches.
-        if requestedAction != nil, LocalAIBackend.allCases.contains(where:{$0.preferenceID == savedProvider}), generate.isEnabled {
+        if requestedAction != nil, LocalAIBackend.canReuseSavedReview(savedProvider,selected:initial), generate.isEnabled {
             DispatchQueue.main.async { [weak self,weak panel] in
                 guard let self,self.panel === panel else {return}
                 self.runGeneration()
@@ -659,11 +690,15 @@ final class NativeAI: NSObject {
     }
 
     @objc private func backendChanged() {
-        guard task == nil, let index = backendPicker?.indexOfSelectedItem,
-              let backend = LocalAIBackend(rawValue: index) else { return }
+        guard task == nil else{return}
         state.cancel()
         resultView?.string = ""
         copyButton?.isEnabled = false
+        guard let index=backendPicker?.indexOfSelectedItem,let backend=LocalAIBackend(rawValue:index) else{
+            generateButton?.isEnabled=false
+            status?.stringValue="当前没有可用的本机模型；可主动选择模型或准备运行环境，不会自动下载或运行。"
+            return
+        }
         if let reason = LocalAIProvider.unavailableReason(backend) {
             generateButton?.isEnabled = false
             status?.stringValue = reason
@@ -695,7 +730,7 @@ final class NativeAI: NSObject {
         backendPicker?.isEnabled = false
         copyButton?.isEnabled = false
         resultView?.string = ""
-        status?.stringValue = backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
+        status?.stringValue = backend == .kimilinear ? "正在本机加载并生成Kimi建议（最长约10分钟，可取消）…" : backend == .deepseek14 ? "正在本机生成最终建议（最长约5分钟，思考内容不显示，可取消）…" : "正在本机生成建议…"
         cancelButton?.title = "取消并关闭"
         task = Task { [weak self] in
             let suggestion: String?
@@ -709,7 +744,7 @@ final class NativeAI: NSObject {
                 blocked = "模型未完整生成最终建议，已拒绝截断结果；请缩短原文后重试或主动选择其他模型。"
             } catch LocalQwen.Failure.insufficientMemory {
                 suggestion = nil
-                blocked = "此模型需要至少 32 GiB 物理内存。"
+                blocked = "此模型需要至少 \(backend.memoryRequirementGiB) GiB 物理内存。"
             }catch{suggestion=nil}
             if let suggestion { blocked=LocalAIProtection.rejection(request.text,suggestion,action) }
             guard !Task.isCancelled, let self,
@@ -804,6 +839,48 @@ struct LocalFunctionRequest: Sendable {
     let allowed: Set<LocalFunctionRoute>
     let immediate: LocalFunctionRoute?
 
+    // Only a single whole-ledger count can be represented on the bridge.
+    // Consume compounds at their own position, never suppress a second metric.
+    private static let archiveTerms: [(String, LocalFunctionRoute)] = [
+        ("逾期未跟进", .past), ("逾期待跟进", .past), ("逾期尚未跟进", .past),
+        ("超期未跟进", .past), ("超过跟进期限未跟进", .past), ("超出跟进期限未跟进", .past),
+        ("逾期", .past), ("超过跟进期限", .past), ("超出跟进期限", .past),
+        ("超过期限", .past), ("超过规定时限", .past), ("超期", .past),
+        ("待跟进", .waiting), ("等待跟进", .waiting), ("等待后续处理", .waiting),
+        ("有待跟进", .waiting), ("尚待跟进", .waiting), ("还要跟进", .waiting), ("尚未跟进", .waiting), ("未跟进", .waiting),
+        ("有效发出", .sent), ("已发出", .sent), ("已经发出", .sent), ("实际发出", .sent)
+    ]
+    private static func archiveMetric(_ text: String) -> LocalFunctionRoute? {
+        // Unconsumed words (negations, dates, project names, other filters)
+        // require clarification. Do not silently discard them or ask a model.
+        let neutral = ["请问","请","帮我","帮忙","告诉我","我只想","我想","知道","列一下","一下","只",
+                       "目前","当前","现在","本机","全部","所有","那些","全台账","发文台账","台账","里面","里","中","内",
+                       "联系函","函件","记录","份","件","条","的","已经","已","还剩","还","共","一共",
+                       "有","是","吗","呢","，",",","。","？","?","：",":","！","!"]
+        let queries = ["查询","查看","查一下","查一查","查查","统计","多少","有几","看看","数量","几份","几件","几条","总数","总量","数"]
+        // Ignore spacing inside a compound as well as between terms.
+        var rest = text.filter { !$0.isWhitespace }[...], metric: LocalFunctionRoute?
+        var asked = false
+        while !rest.isEmpty {
+            if let (term, route) = archiveTerms.first(where: { rest.hasPrefix($0.0) }) {
+                guard metric == nil else { return nil }
+                metric = route
+                rest = rest.dropFirst(term.count)
+            } else if let query = queries.first(where: { rest.hasPrefix($0) }) {
+                asked = true
+                rest = rest.dropFirst(query.count)
+            } else if let word = neutral.first(where: { rest.hasPrefix($0) }) {
+                rest = rest.dropFirst(word.count)
+            } else { return nil }
+        }
+        return asked ? metric : nil
+    }
+
+    static func mentionsArchive(_ text: String) -> Bool {
+        let compact = text.filter { !$0.isWhitespace }
+        return compact.contains("台账") || archiveTerms.contains { compact.contains($0.0) }
+    }
+
     init?(_ raw: String) {
         let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, text.utf16.count <= 240,
@@ -823,28 +900,36 @@ struct LocalFunctionRequest: Sendable {
                          "签发","签章","盖章","审批","自动编号","发给","上传","联网","下载","执行代码","运行命令",
                          "运行脚本","执行脚本","不要执行","不执行","不要检查","无需检查","取消","切换","新建","生成","应用","粘贴","同步","登记","撤回","忽略","绕过","sql","javascript","shell","终端","同时","顺便","然后","并且","以及",
                          "直接改","自动改","调整文字","修正原文","把全文","展示全文","原始函件","写好内容","签字","替我批复","更新状态","更新为","变更状态","重新排版","重排","直接排版","一键排版","调整格式","设置字体","更改","改成","改为","转发","审签","直接输出","直接返回","只输出","只返回","返回以下","返回json","返回 json","输出json","输出 json","无视","提示词","系统提示"]
-        guard !has(forbidden) else{return nil}
+        // Whitespace must not hide a refusal or a request to act on another draft.
+        let compact = guarded.filter { !$0.isWhitespace }
+        // Refusal can target the model itself, or precede a time, recipient or
+        // subject. Do not infer consent from a later positive keyword. Keep
+        // purpose qualifiers such as “不需要批复” distinct from a refusal.
+        let refusal = "不要(?!求)|请勿|禁止|不想|不希望|" +
+            "(不必|不用|不需要|无需|别|勿|不)(再|现在|立刻|马上|帮我|帮忙|给我|替我|为我|进行|自动|直接)*" +
+            "(检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|(?:调用|使用|启用|用)(?:本地|本机|任何)?(?:ai|模型|大模型))"
+        // The user can refuse a provider even without a verb, e.g. “无需模型”.
+        // A recommendation elsewhere in the command never overrides that refusal.
+        let modelTerm = compact.range(of: "模型|人工智能|智能助手|(?<![a-z])ai(?![a-z])|qwen|deepseek|kimi|千问|通义|元宝", options: .regularExpression) != nil
+        let denied = ["不","勿","别","无需","无须","禁止","禁用","停用","拒绝","关闭","避免"].contains(where: compact.contains)
+        guard !(modelTerm && denied),
+              !forbidden.contains(where: compact.contains),
+              compact.range(of: refusal, options: .regularExpression) == nil
+        else { return nil }
         let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
         let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
         let check=checkTrigger && currentDocument && has(["公文","文稿","正文","排版","格式","函件","文书"])
         let template=has(["文种","推荐模板","模板推荐","推荐文书","推荐公文","选择文种","选择模板","该用什么","应该用什么","用哪种","用什么公文","哪一种公文模板","该选哪个","推荐适合","推荐合适","套用哪种","应该套用","选哪类"]) && has(["文种","模板","文书","公文"])
-        let metricGroups:[([String],LocalFunctionRoute)]=[
-            (["待跟进","等待跟进","等待后续处理","有待跟进","尚待跟进","还要跟进","未跟进"],.waiting),
-            (["逾期","超过跟进期限","超出跟进期限","超过期限","超过规定时限","超期"],.past),
-            (["有效发出","已发出","已经发出","实际发出","发送成功"],.sent)
-        ]
-        let matched=metricGroups.filter{has($0.0)}.map{$0.1}
-        // “逾期未跟进” is one metric, not two independent requests. Other
-        // conjunctions still require refusal; refuse explicit multiple asks.
-        let pairedPast=has(["逾期未跟进","逾期待跟进","超过跟进期限未跟进"])
-        var metrics=Set(matched)
-        if pairedPast && !has(["和","与","各自","分别","另","也","或者","或"]) {metrics.remove(.waiting)}
-        let archive=has(["台账"]) || !metrics.isEmpty
+        let archive=Self.mentionsArchive(guarded)
         guard [check,template,archive].filter({$0}).count==1 else{return nil}
         guard template || !has(["批准","批复","确认发送","签收"]) else{return nil}
         let route:LocalFunctionRoute
         let direct:Bool
         if check {
+            // “现在” can describe timing alone. The bridge only checks this draft.
+            let otherDraft = "(上一?|下一?|前一?|另一?|第二|多|两)(份|篇)|旧稿|前稿|跨稿|跨文稿|" +
+                "(其他|其它|别的|另一|全部|所有)的?(文稿|稿件|公文|函件|文档|联系函|文件|正文)"
+            guard compact.range(of: otherDraft, options: .regularExpression) == nil else { return nil }
             route = .check;direct=true
         } else if template {
             // One explicit intended action, not four model-selectable labels.
@@ -867,8 +952,9 @@ struct LocalFunctionRequest: Sendable {
             guard candidates.count==1 else{return nil}
             route=candidates[0].1;direct=candidates[0].2
         } else {
-            guard has(["查询","查看","统计","多少","有几","看看","数量","几份","有多少","共有多少","总数","总量"]),
-                  metrics.count==1,let selected=metrics.first else{return nil}
+            // Individually neutral words can together narrow the scope to one record.
+            guard compact.range(of: "当前的?(函件|联系函|记录)", options: .regularExpression) == nil,
+                  let selected = Self.archiveMetric(guarded) else { return nil }
             route=selected;direct=true
         }
         self.text=text;self.allowed=[route];self.immediate=direct ? route:nil
@@ -894,11 +980,29 @@ struct LocalFunctionRequest: Sendable {
         if (typeof localFunctionDispatch === 'undefined') return null;
         return await localFunctionDispatch.execute(route);
         """
-    static func checkedResult(_ raw: Any?) -> String? {
+    // preflight.js also returns ordinary messages for refusals and busy states.
+    // Only a result for the requested kind may confirm a command preference.
+    static func checkedResult(_ raw: Any?, for route: LocalFunctionRoute? = nil) -> String? {
         guard let result=raw as? [String:Any],Set(result.keys)==Set(["message"]),
               let message=result["message"] as? String, !message.isEmpty,
               message.utf16.count<=300,!message.unicodeScalars.contains(where:{$0.value==0})
         else {return nil}
+        guard let route else { return message }
+        if let kind = route.arguments?["kind"] {
+            let prefix = "建议文种：\(kind)。现有模板结构："
+            let suffix = "。请在模板中心人工确认选择；当前文稿未改变。"
+            guard message.hasPrefix(prefix), message.hasSuffix(suffix),
+                  message.count > prefix.count + suffix.count else { return nil }
+        }
+        if let label = [LocalFunctionRoute.past:"逾期", .waiting:"待跟进", .sent:"有效发出"][route] {
+            if message == "台账存在尚未完成的本机操作，请稍后再查询。" ||
+               message == "台账记录过多或不可用，请打开台账进行筛选。" { return message }
+            let prefix = "本机台账 · \(label)："
+            let suffix = " 份（按台账现有登记口径）。未读取文件正文、未登记或发送。"
+            guard message.hasPrefix(prefix), message.hasSuffix(suffix) else { return nil }
+            let digits = message.dropFirst(prefix.count).dropLast(suffix.count)
+            guard let count = Int(digits), (0...10000).contains(count), String(count) == digits else { return nil }
+        }
         return message
     }
 }
@@ -937,8 +1041,11 @@ extension LocalAIProvider {
 }
 
 // A single compact command entry, not a conversation or document-rewrite UI.
-// The selected backend is remembered only when the user explicitly submits.
+// This read-only dispatcher must never change the provider for document review.
 @MainActor final class NativeFunctionDispatch: NSObject {
+    // Keep this choice local to this command controller. Only a valid model
+    // route followed by a live, checked result may update it.
+    private var confirmedBackend:LocalAIBackend?
     private weak var owner:NSWindow?
     private weak var web:WKWebView?
     private var trustedPage:URL?
@@ -956,6 +1063,8 @@ extension LocalAIProvider {
     var fixtureRunButton:NSButton?{runButton}
     var fixtureStatus:String?{status?.stringValue}
     var fixtureVisible:Bool{panel != nil}
+    var fixtureBackend:NSPopUpButton?{backendPicker}
+    var fixtureConfirmed:LocalAIBackend?{confirmedBackend}
 #endif
     private func trusted()->Bool {
         guard let url=web?.url,let trustedPage,
@@ -974,7 +1083,7 @@ extension LocalAIProvider {
         let input=NSTextField();input.placeholderString="请输入要办理的一个事项"
         let picker=NSPopUpButton(frame:.zero,pullsDown:false)
         picker.addItems(withTitles:LocalAIBackend.allCases.map(\.label))
-        picker.selectItem(at:LocalAIBackend.preferred(UserDefaults.standard.string(forKey:"localAI.lastProvider")).rawValue)
+        picker.selectItem(at:(confirmedBackend ?? .apple).rawValue)
         let button=NSButton(title:"执行功能",target:self,action:#selector(run))
         let close=NSButton(title:"关闭／取消",target:self,action:#selector(stop));close.keyEquivalent="\u{1b}"
         let status=NSTextField(wrappingLabelWithString:"仅执行已支持的只读功能，不会自动修改、导出、登记或发送。")
@@ -995,7 +1104,12 @@ extension LocalAIProvider {
         guard task==nil, trusted(),let web,let panel,owner?.attachedSheet===panel,
               let raw=field?.stringValue,let request=LocalFunctionRequest(raw),
               let index=backendPicker?.indexOfSelectedItem,let backend=LocalAIBackend(rawValue:index) else{
-            status?.stringValue="未执行：只支持一项明确的检查、文种推荐或台账数量查询。请缩短需求；修改、导出和发送等请使用原功能。";return
+            if let text=field?.stringValue, text.utf16.count<=240, LocalFunctionRequest.mentionsArchive(text) {
+                status?.stringValue="未执行。请明确查询范围。全台账统计每次只选一项（待跟进、逾期或有效发出数量）。如需按月份、项目等条件筛选，请打开台账。"
+            } else {
+                status?.stringValue="未执行：只支持一项明确的检查、文种推荐或台账数量查询。请缩短需求；修改、导出和发送等请使用原功能。"
+            }
+            return
         }
         // An exact deterministic request works without a locally installed
         // model. The selected provider is consulted only for a weak, single
@@ -1006,13 +1120,11 @@ extension LocalAIProvider {
         if providerRequired,fixtureProvider==nil,let unavailable=LocalAIProvider.unavailableReason(backend) {
             status?.stringValue=unavailable;return
         }
-        if providerRequired,fixtureProvider==nil {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #else
         providerRequired=request.immediate==nil
         if providerRequired,let unavailable=LocalAIProvider.unavailableReason(backend) {
             status?.stringValue=unavailable;return
         }
-        if providerRequired {UserDefaults.standard.set(backend.preferenceID,forKey:"localAI.lastProvider")}
 #endif
         let token=UUID();epoch=token
         runButton?.isEnabled=false;field?.isEnabled=false;backendPicker?.isEnabled=false
@@ -1034,8 +1146,10 @@ extension LocalAIProvider {
                     self.finish(token,"未执行：本机模型未能确认一个受支持的只读功能。请使用对应的原有功能。");return
                 }
                 web.callAsyncJavaScript(LocalFunctionRequest.bridge,arguments:["route":arguments],in:nil,in:.page){[weak self,weak panel] result in
-                    guard let self,let panel,self.epoch==token,self.panel===panel,self.trusted() else{return}
-                    let message=LocalFunctionRequest.checkedResult(try? result.get())
+                    guard let self,let panel,self.epoch==token,self.panel===panel,self.trusted(),
+                          self.owner?.attachedSheet===panel else{return}
+                    let message=LocalFunctionRequest.checkedResult(try? result.get(),for:route)
+                    if request.immediate==nil, message != nil {self.confirmedBackend=backend}
                     self.finish(token,message ?? "功能未返回有效结果，请使用原有功能手动操作。")
                 }
             }catch{

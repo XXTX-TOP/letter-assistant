@@ -33,7 +33,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
       - name: Verify project generation and fixed editor bridge
@@ -42,7 +42,7 @@ jobs:
           node tests/app-intents-bridge.cjs
       - name: Verify typed handoff without invoking system Shortcuts
         run: |
-          swiftc -parse-as-library -target "$(uname -m)-apple-macos13.0" -D LETTER_APP_INTENTS_PREVIEW \
+          swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" -D LETTER_APP_INTENTS_PREVIEW \
             packaging/NativeIntents.swift tests/AppIntentsPreviewTest.swift -o "$RUNNER_TEMP/intent-fixture"
           "$RUNNER_TEMP/intent-fixture"
       - name: Build isolated Xcode preview and require real App Intents metadata

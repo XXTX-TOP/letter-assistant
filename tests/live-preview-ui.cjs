@@ -40,6 +40,21 @@ const assert=require('node:assert/strict');
     value(label+'甲方');field.dispatchEvent(new CompositionEvent('compositionend',{data:'甲方',bubbles:true}));
     await new Promise(ok=>setTimeout(ok,0));await frame();check(label+'甲方','compositionend');
     if(shown().includes('jia'))throw Error('uncommitted spelling left on paper');
+    // Leave and return before the composition repair task runs. Neither
+    // focus nor the pending timer may swallow or duplicate this final edit.
+    field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+    value('zui');send('input',{isComposing:true,inputType:'insertCompositionText'});await frame();
+    let repairs=0;
+    const countInput=()=>repairs++;
+    field.addEventListener('input',countInput);
+    try{
+     value(label+'最后一字');
+     field.dispatchEvent(new CompositionEvent('compositionend',{data:'最后一字',bubbles:true}));
+     field.blur();field.focus({preventScroll:true});
+     await new Promise(ok=>setTimeout(ok,0));await frame();
+     check(label+'最后一字','compositionend and refocus');
+     if(repairs!==1)throw Error(id+' unexpected final edit count '+repairs);
+    }finally{field.removeEventListener('input',countInput)}
     const saved=window.requestAnimationFrame;
     let waited;
     try{
@@ -171,10 +186,20 @@ const assert=require('node:assert/strict');
    window.completionCalls=[];window.completionEnabled=true;
    letterCompletion.registerProvider({enabled:()=>completionEnabled,suggest:(ctx,signal)=>
      new Promise(resolve=>completionCalls.push({ctx,signal,resolve}))});
+   // This listener runs after the editor handled the same committed input.
+   // Inspect the next timer turn, independent of wall time on the runner.
+   window.firstCommitTurn=null;
+   function onInput(event){
+    if(event.target!==$('docBody')||event.target.value!=='这是虚构的其他表达')return;
+    window.removeEventListener('input',onInput);
+    setTimeout(()=>{window.firstCommitTurn=completionCalls.length},0);
+   }
+   window.addEventListener('input',onInput);
   });
   await type(body,'这是虚构的其他表达');
-  await page.waitForTimeout(250);assert.equal(await page.evaluate(()=>completionCalls.length),0);
-  await page.waitForFunction(()=>completionCalls.length===1);
+  await page.waitForFunction(()=>firstCommitTurn!==null);
+  assert.equal(await page.evaluate(()=>firstCommitTurn),1);
+  assert.equal(await page.evaluate(()=>completionCalls.length),1);
   assert.deepEqual(Object.keys(await page.evaluate(()=>completionCalls[0].ctx)).sort(),['kind','prefix']);
   await page.keyboard.insertText('继续');assert(await page.evaluate(()=>completionCalls[0].signal.aborted));
   await page.evaluate(()=>completionCalls[0].resolve('旧建议。'));

@@ -359,7 +359,12 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
+  const rev=revision,at=projectUI.stamp;
   const original=await archive.original(r.id),d=await archive.draft(original);
+  if(d.kind==='印发通知'&&d.blocks?.length){
+   await projectDocs.dispatch.verifyImages(d);
+   if(rev!==revision||at!==projectUI.stamp)return;
+  }
   if(viewing!==r||pane.hidden||!ready())return;
   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
   else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
