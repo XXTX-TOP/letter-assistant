@@ -121,3 +121,150 @@ function makeNoticeEditor({changedDoc,kind}){
  }
  return {write};
 }
+// Use the regular document inputs for title, salutation, date and signatures.
+// Reparent, don't clone, so undo, selection and formatting stay attached.
+function makeDispatchEditor({api,visible,input,changedDoc,sync,kind}){
+ const rule=api.dispatch,layout=$('dispatchLayout'),prefix=$('dispatchPrefix'),year=$('dispatchYear');
+ const serial=$('dispatchSerial'),note=$('dispatchNote'),result=$('dispatchResult');
+ const issuer=input('issuer'),dept=input('dept'),stamp=input('showDate').closest('label');
+ const authorRows=[issuer,dept].map(el=>el.closest('label'));
+ const picker=$('dispatchPicker'),add=$('dispatchAdd'),gallery=$('dispatchPhotos');
+ let photos=[];
+ const locked=()=>kind()!==rule.kind||window.letterPeers?.guard('协作时可修改图注，增删或移动附图请先结束共享。');
+ function drawPhotos(){
+  gallery.replaceChildren();
+  $('dispatchPhotoCount').textContent=photos.length?' · '+photos.length+' 张':'';
+  add.disabled=photos.length>=rule.photoLimit;
+  photos.forEach((b,i)=>{
+   const row=document.createElement('div'),image=new Image(),field=document.createElement('label');
+   const caption=document.createElement('input'),title='附图 '+(i+1);
+   row.className='wfPhoto';image.alt=title;image.src=photoURL(b.pics[0]);image.decoding='async';
+   field.className='field';field.textContent=title+' 图注';
+   caption.id='dispatchPhoto'+i;caption.dataset.richPath='blocks.'+i+'.caption';
+   caption.maxLength=rule.captionLimit;caption.value=b.caption;
+   caption.placeholder='例如：东侧出入口施工范围';
+   caption.oninput=e=>{
+    if(!rule.captionOK(caption.value)){caption.value=b.caption;notify('图注含不完整字符或超过长度，请保留完整文字。');return}
+    b.caption=caption.value;changedDoc(caption.id,e);
+   };
+   field.append(caption);row.append(image,field);
+   function action(text,remove){
+    const button=document.createElement('button');
+    button.type='button';button.className='link';button.textContent=text;
+    button.setAttribute('aria-label',text+title);
+    button.onclick=()=>{
+     if(photos[i]!==b||!ready()||locked())return;
+     if(remove&&!confirm('移除'+title+'及其图注？'))return;
+     formatUI.reindex('blocks',i,1,0,!remove,true);
+     photos.splice(i,1);
+     if(!remove)photos.splice(i-1,0,b);
+     releasePhotos(photos.map(x=>x.pics[0]));drawPhotos();changedDoc('');
+    };
+    row.append(button);
+   }
+   if(i)action('前移',false);
+   action('移除',true);gallery.append(row);
+  });
+ }
+ add.onclick=()=>{if(ready()&&!locked())picker.click()};
+ picker.onchange=async()=>{
+  const files=Array.from(picker.files),before=photos;picker.value='';
+  if(!files.length||!ready()||locked())return;
+  if(files.length+before.length>rule.photoLimit)return notify('最多添加 12 张附图。');
+  if(files.some(f=>f.size>8*1024*1024)||files.reduce((n,f)=>n+f.size,0)>rule.photoBytes)
+   return notify('请使用单张不超过 8 MB、合计不超过 10 MB 的图片。');
+  pending++;add.disabled=true;
+  try{
+   const added=[];
+   for(const file of files){
+    const url=await new Promise((resolve,reject)=>{
+     const r=new FileReader();r.onerror=r.onabort=()=>reject(Error('附图读取失败。'));
+     r.onload=()=>resolve(r.result);r.readAsDataURL(file);
+    });
+    if(!/^data:image\/(png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)/.test(url))throw Error('请选择完整的 JPG 或 PNG 图片。');
+    const info=wordLetter.pictureInfo(from64(url));
+    if(!info||info.w*info.h>24000000||Math.max(info.w,info.h)>12000)throw Error('图片尺寸超出限制。');
+    const im=new Image();im.src=url;await im.decode();
+    added.push({url,w:im.naturalWidth,h:im.naturalHeight});
+   }
+   if(before!==photos||locked())return;
+   photos=rule.appendPhotos(before,added);drawPhotos();changedDoc('dispatchPhoto'+before.length);
+  }catch(e){notify(e.message||'附图读取失败，原稿保留。')}
+  finally{pending--;add.disabled=photos.length>=rule.photoLimit}
+ };
+ function captions(d){
+  if(!d.dispatch)return;
+  if(photos.length!==(d.blocks?.length||0)||photos.some((b,i)=>b.id!==d.blocks[i].id||b.pics[0].url!==d.blocks[i].pics[0].url))
+   throw Error('附图位置已变化，保留本机原稿，请重新共享。');
+  photos.forEach((b,i)=>{
+   if(b.caption!==d.blocks[i].caption)$('dispatchPhoto'+i).value=b.caption=d.blocks[i].caption;
+  });
+ }
+ function get(d){
+  if(d.kind!==rule.kind)return;
+  if(photos.length)d.blocks=photos.map(b=>({...b,pics:b.pics.slice()}));
+  d.dispatch={prefix:prefix.value,year:year.value,serial:serial.value,note:note.checked};
+  d.number='';
+ }
+ function set(q){
+  prefix.value=q.prefix;year.value=q.year;serial.value=q.serial;
+ }
+ function write(d){
+  const active=d.kind===rule.kind;
+  visible('dispatchFields',active);visible('dispatchImages',active);
+  photos=active&&d.blocks?rule.photos(d.blocks):[];
+  $('dispatchImages').open=!!photos.length;drawPhotos();
+  if(!active&&!$('dispatchAuthors').children.length)return;
+  if(active){
+   $('dispatchAuthors').append(...authorRows);
+   layout.value=d.layout;set(d.dispatch);note.checked=d.dispatch.note;input('number').value='';
+  }else{
+   $('signFields').prepend(...authorRows);
+   set(rule.blank().dispatch);note.checked=false;result.textContent='';
+  }
+  $('issuerLabel').textContent=active?'主办机关':'署名单位 / 签署人';
+  $('deptLabel').textContent=active?'联合发文机关':'分公司 / 部门';
+  dept.placeholder=active?'单独发文留空':'';
+  $('stampLabel').textContent=active?'成文日期':'落款日期';
+  stamp.hidden=active;
+  if(!active&&issuer.placeholder==='请输入发文机关全称')issuer.placeholder='如 项目客户服务中心';
+ }
+ function update(d){
+  if(!d.dispatch)return;
+  const q=d.dispatch,number=rule.number(q,d.date);
+  const value=number||(q.prefix||q.year||q.serial?'请核对代字、四位年份和正整数序号。':'示例　国办发〔2025〕41号');
+  if(result.textContent!==value)result.textContent=value;
+  year.placeholder=d.date.slice(0,4)||'随日期';
+ }
+ function syncFields(d){
+  if(d.kind==='通知'&&d.layout==='plain'){
+   $('docTitle').closest('.field').after($('docNumber'));
+   input('number').placeholder='例如 国办发〔2025〕41号，可留空';
+  }
+  if(!d.dispatch)return;
+  visible('layoutFields',false);visible('docNumber',false);
+  visible('styleHelp',true);
+  $('styleHelp').textContent=d.layout==='red'?'按下行文排版。版头默认用主办机关名称，可在版头选项中修改。':'公开展示样式。标题下方独立显示发文字号，无红头和分隔线。';
+  layout.value=d.layout;
+  issuer.placeholder='请输入发文机关全称';
+  $('titleLabel').textContent='印发文件名或完整通知标题';
+  $('docTitle').placeholder='如 办公场所管理办法';
+  $('toLabel').textContent='主送机关 *';$('docTo').placeholder='如 各有关单位';
+  $('docBody').placeholder='现将《……》印发给你们，请认真贯彻执行。';
+  update(d);
+ }
+ layout.onchange=()=>{
+  if(kind()!==rule.kind)return;
+  input('layout').value=layout.value;sync();changedDoc('layout');
+ };
+ prefix.onpaste=e=>{
+  if(kind()!==rule.kind||!e.clipboardData)return;
+  const raw=e.clipboardData.getData('text/plain').trim();
+  if(!/[〔〕【】\[\]（）()\r\n]/.test(raw))return;
+  e.preventDefault();
+  const parsed=rule.parseNumber(raw);
+  if(!parsed){notify('未识别到一条完整发文字号，已保留原值。');return}
+  set(parsed);changedDoc('number');
+ };
+ return {get,write,update,captions,sync:syncFields};
+}

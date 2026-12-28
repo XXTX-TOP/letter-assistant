@@ -1,0 +1,4102 @@
+[
+  {
+    "kind": "工作联系函",
+    "input": "专业协调事",
+    "term": "专业协调事项",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，专业协调事",
+    "term": "专业协调事项",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "专业协调事项",
+    "term": "专业协调事项",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "专业接口条",
+    "term": "专业接口条件",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，专业接口条",
+    "term": "专业接口条件",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "专业接口条件",
+    "term": "专业接口条件",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "专业衔接安",
+    "term": "专业衔接安排",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，专业衔接安",
+    "term": "专业衔接安排",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "专业衔接安排",
+    "term": "专业衔接安排",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "交叉作业影",
+    "term": "交叉作业影响",
+    "mode": "exact",
+    "expected": [
+      "响"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，交叉作业影",
+    "term": "交叉作业影响",
+    "mode": "exact",
+    "expected": [
+      "响"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "交叉作业影响",
+    "term": "交叉作业影响",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "交叉作业计",
+    "term": "交叉作业计划",
+    "mode": "exact",
+    "expected": [
+      "划"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，交叉作业计",
+    "term": "交叉作业计划",
+    "mode": "exact",
+    "expected": [
+      "划"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "交叉作业计划",
+    "term": "交叉作业计划",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "低压计量装",
+    "term": "低压计量装置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，低压计量装",
+    "term": "低压计量装置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "低压计量装置",
+    "term": "低压计量装置",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "供货资料核",
+    "term": "供货资料核实",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，供货资料核",
+    "term": "供货资料核实",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "供货资料核实",
+    "term": "供货资料核实",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "入口地面沉",
+    "term": "入口地面沉陷",
+    "mode": "exact",
+    "expected": [
+      "陷"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，入口地面沉",
+    "term": "入口地面沉陷",
+    "mode": "exact",
+    "expected": [
+      "陷"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "入口地面沉陷",
+    "term": "入口地面沉陷",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "入户查验记",
+    "term": "入户查验记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，入户查验记",
+    "term": "入户查验记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "入户查验记录",
+    "term": "入户查验记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "入户门框变",
+    "term": "入户门框变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，入户门框变",
+    "term": "入户门框变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "入户门框变形",
+    "term": "入户门框变形",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "入户门油漆剥",
+    "term": "入户门油漆剥落",
+    "mode": "exact",
+    "expected": [
+      "落"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，入户门油漆剥",
+    "term": "入户门油漆剥落",
+    "mode": "exact",
+    "expected": [
+      "落"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "入户门油漆剥落",
+    "term": "入户门油漆剥落",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "公区地板划",
+    "term": "公区地板划痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，公区地板划",
+    "term": "公区地板划痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "公区地板划痕",
+    "term": "公区地板划痕",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "公区墙裙开",
+    "term": "公区墙裙开裂",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，公区墙裙开",
+    "term": "公区墙裙开裂",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "公区墙裙开裂",
+    "term": "公区墙裙开裂",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "公区墙角护",
+    "term": "公区墙角护条",
+    "mode": "exact",
+    "expected": [
+      "条"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，公区墙角护",
+    "term": "公区墙角护条",
+    "mode": "exact",
+    "expected": [
+      "条"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "公区墙角护条",
+    "term": "公区墙角护条",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "公区查验记",
+    "term": "公区查验记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，公区查验记",
+    "term": "公区查验记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "公区查验记录",
+    "term": "公区查验记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "公区通道护",
+    "term": "公区通道护板",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，公区通道护",
+    "term": "公区通道护板",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "公区通道护板",
+    "term": "公区通道护板",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "函件原件归",
+    "term": "函件原件归档",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，函件原件归",
+    "term": "函件原件归档",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "函件原件归档",
+    "term": "函件原件归档",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "初验问题清",
+    "term": "初验问题清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，初验问题清",
+    "term": "初验问题清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "初验问题清单",
+    "term": "初验问题清单",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "到货异常记",
+    "term": "到货异常记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，到货异常记",
+    "term": "到货异常记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "到货异常记录",
+    "term": "到货异常记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "到货质量复",
+    "term": "到货质量复核",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，到货质量复",
+    "term": "到货质量复核",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "到货质量复核",
+    "term": "到货质量复核",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "到货验收清",
+    "term": "到货验收清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，到货验收清",
+    "term": "到货验收清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "到货验收清单",
+    "term": "到货验收清单",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "单元交接记",
+    "term": "单元交接记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，单元交接记",
+    "term": "单元交接记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "单元交接记录",
+    "term": "单元交接记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "原始资料核",
+    "term": "原始资料核验",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，原始资料核",
+    "term": "原始资料核验",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "原始资料核验",
+    "term": "原始资料核验",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "变压器温度显",
+    "term": "变压器温度显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，变压器温度显",
+    "term": "变压器温度显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "变压器温度显示",
+    "term": "变压器温度显示",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "变压器铭牌信",
+    "term": "变压器铭牌信息",
+    "mode": "exact",
+    "expected": [
+      "息"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，变压器铭牌信",
+    "term": "变压器铭牌信息",
+    "mode": "exact",
+    "expected": [
+      "息"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "变压器铭牌信息",
+    "term": "变压器铭牌信息",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "后续核查依",
+    "term": "后续核查依据",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，后续核查依",
+    "term": "后续核查依据",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "后续核查依据",
+    "term": "后续核查依据",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "园林灯具底",
+    "term": "园林灯具底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，园林灯具底",
+    "term": "园林灯具底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "园林灯具底座",
+    "term": "园林灯具底座",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "园路地面沉",
+    "term": "园路地面沉陷",
+    "mode": "exact",
+    "expected": [
+      "陷"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，园路地面沉",
+    "term": "园路地面沉陷",
+    "mode": "exact",
+    "expected": [
+      "陷"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "园路地面沉陷",
+    "term": "园路地面沉陷",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "园路排水边",
+    "term": "园路排水边沟",
+    "mode": "exact",
+    "expected": [
+      "沟"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，园路排水边",
+    "term": "园路排水边沟",
+    "mode": "exact",
+    "expected": [
+      "沟"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "园路排水边沟",
+    "term": "园路排水边沟",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "处理依据材",
+    "term": "处理依据材料",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，处理依据材",
+    "term": "处理依据材料",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "处理依据材料",
+    "term": "处理依据材料",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "备件储存条",
+    "term": "备件储存条件",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，备件储存条",
+    "term": "备件储存条件",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "备件储存条件",
+    "term": "备件储存条件",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "备件型号核",
+    "term": "备件型号核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，备件型号核",
+    "term": "备件型号核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "备件型号核对",
+    "term": "备件型号核对",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "备件质量凭",
+    "term": "备件质量凭证",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，备件质量凭",
+    "term": "备件质量凭证",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "备件质量凭证",
+    "term": "备件质量凭证",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "备件适用设",
+    "term": "备件适用设备",
+    "mode": "exact",
+    "expected": [
+      "备"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，备件适用设",
+    "term": "备件适用设备",
+    "mode": "exact",
+    "expected": [
+      "备"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "备件适用设备",
+    "term": "备件适用设备",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验异常反",
+    "term": "复验异常反馈",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验异常反",
+    "term": "复验异常反馈",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验异常反馈",
+    "term": "复验异常反馈",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验时间确",
+    "term": "复验时间确认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验时间确",
+    "term": "复验时间确认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验时间确认",
+    "term": "复验时间确认",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验点位核",
+    "term": "复验点位核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验点位核",
+    "term": "复验点位核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验点位核对",
+    "term": "复验点位核对",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验现场照",
+    "term": "复验现场照片",
+    "mode": "exact",
+    "expected": [
+      "片"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验现场照",
+    "term": "复验现场照片",
+    "mode": "exact",
+    "expected": [
+      "片"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验现场照片",
+    "term": "复验现场照片",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验缺陷清",
+    "term": "复验缺陷清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验缺陷清",
+    "term": "复验缺陷清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验缺陷清单",
+    "term": "复验缺陷清单",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "复验记录签",
+    "term": "复验记录签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，复验记录签",
+    "term": "复验记录签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "复验记录签认",
+    "term": "复验记录签认",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "外窗扇变",
+    "term": "外窗扇变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，外窗扇变",
+    "term": "外窗扇变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "外窗扇变形",
+    "term": "外窗扇变形",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "外窗框渗",
+    "term": "外窗框渗水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，外窗框渗",
+    "term": "外窗框渗水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "外窗框渗水",
+    "term": "外窗框渗水",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "大堂吊顶接",
+    "term": "大堂吊顶接缝",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，大堂吊顶接",
+    "term": "大堂吊顶接缝",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "大堂吊顶接缝",
+    "term": "大堂吊顶接缝",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "大堂墙角破",
+    "term": "大堂墙角破损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，大堂墙角破",
+    "term": "大堂墙角破损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "大堂墙角破损",
+    "term": "大堂墙角破损",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "大堂石材污",
+    "term": "大堂石材污染",
+    "mode": "exact",
+    "expected": [
+      "染"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，大堂石材污",
+    "term": "大堂石材污染",
+    "mode": "exact",
+    "expected": [
+      "染"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "大堂石材污染",
+    "term": "大堂石材污染",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "大堂门套变",
+    "term": "大堂门套变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，大堂门套变",
+    "term": "大堂门套变形",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "大堂门套变形",
+    "term": "大堂门套变形",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "对讲分机音",
+    "term": "对讲分机音量",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，对讲分机音",
+    "term": "对讲分机音量",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "对讲分机音量",
+    "term": "对讲分机音量",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "幕墙收口渗",
+    "term": "幕墙收口渗水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，幕墙收口渗",
+    "term": "幕墙收口渗水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "幕墙收口渗水",
+    "term": "幕墙收口渗水",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "幕墙胶缝开",
+    "term": "幕墙胶缝开裂",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，幕墙胶缝开",
+    "term": "幕墙胶缝开裂",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "幕墙胶缝开裂",
+    "term": "幕墙胶缝开裂",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "应急灯具电",
+    "term": "应急灯具电源",
+    "mode": "exact",
+    "expected": [
+      "源"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，应急灯具电",
+    "term": "应急灯具电源",
+    "mode": "exact",
+    "expected": [
+      "源"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "应急灯具电源",
+    "term": "应急灯具电源",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "影响时段说",
+    "term": "影响时段说明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，影响时段说",
+    "term": "影响时段说明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "影响时段说明",
+    "term": "影响时段说明",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "影响范围核",
+    "term": "影响范围核实",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，影响范围核",
+    "term": "影响范围核实",
+    "mode": "exact",
+    "expected": [
+      "实"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "影响范围核实",
+    "term": "影响范围核实",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "感烟探测器",
+    "term": "感烟探测器罩",
+    "mode": "exact",
+    "expected": [
+      "罩"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，感烟探测器",
+    "term": "感烟探测器罩",
+    "mode": "exact",
+    "expected": [
+      "罩"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "感烟探测器罩",
+    "term": "感烟探测器罩",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "承接查验点",
+    "term": "承接查验点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，承接查验点",
+    "term": "承接查验点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "承接查验点位",
+    "term": "承接查验点位",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "承接查验签",
+    "term": "承接查验签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，承接查验签",
+    "term": "承接查验签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "承接查验签认",
+    "term": "承接查验签认",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "承接查验范",
+    "term": "承接查验范围",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，承接查验范",
+    "term": "承接查验范围",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "承接查验范围",
+    "term": "承接查验范围",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "承接查验资",
+    "term": "承接查验资料",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，承接查验资",
+    "term": "承接查验资料",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "承接查验资料",
+    "term": "承接查验资料",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "报警主机时",
+    "term": "报警主机时钟",
+    "mode": "exact",
+    "expected": [
+      "钟"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，报警主机时",
+    "term": "报警主机时钟",
+    "mode": "exact",
+    "expected": [
+      "钟"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "报警主机时钟",
+    "term": "报警主机时钟",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "报警主机记",
+    "term": "报警主机记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，报警主机记",
+    "term": "报警主机记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "报警主机记录",
+    "term": "报警主机记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排水横管接",
+    "term": "排水横管接头",
+    "mode": "exact",
+    "expected": [
+      "头"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排水横管接",
+    "term": "排水横管接头",
+    "mode": "exact",
+    "expected": [
+      "头"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排水横管接头",
+    "term": "排水横管接头",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排水沟盖板松",
+    "term": "排水沟盖板松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排水沟盖板松",
+    "term": "排水沟盖板松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排水沟盖板松动",
+    "term": "排水沟盖板松动",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排风井口格",
+    "term": "排风井口格栅",
+    "mode": "exact",
+    "expected": [
+      "栅"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排风井口格",
+    "term": "排风井口格栅",
+    "mode": "exact",
+    "expected": [
+      "栅"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排风井口格栅",
+    "term": "排风井口格栅",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排风井道积",
+    "term": "排风井道积尘",
+    "mode": "exact",
+    "expected": [
+      "尘"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排风井道积",
+    "term": "排风井道积尘",
+    "mode": "exact",
+    "expected": [
+      "尘"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排风井道积尘",
+    "term": "排风井道积尘",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排风机箱振",
+    "term": "排风机箱振动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排风机箱振",
+    "term": "排风机箱振动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排风机箱振动",
+    "term": "排风机箱振动",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "排风百叶固",
+    "term": "排风百叶固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，排风百叶固",
+    "term": "排风百叶固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "排风百叶固定",
+    "term": "排风百叶固定",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "整改反单记",
+    "term": "整改反单记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，整改反单记",
+    "term": "整改反单记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "整改反单记录",
+    "term": "整改反单记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "文书签收证",
+    "term": "文书签收证明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，文书签收证",
+    "term": "文书签收证明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "文书签收证明",
+    "term": "文书签收证明",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "文字校核意",
+    "term": "文字校核意见",
+    "mode": "exact",
+    "expected": [
+      "见"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，文字校核意",
+    "term": "文字校核意见",
+    "mode": "exact",
+    "expected": [
+      "见"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "文字校核意见",
+    "term": "文字校核意见",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "文稿事实核",
+    "term": "文稿事实核验",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，文稿事实核",
+    "term": "文稿事实核验",
+    "mode": "exact",
+    "expected": [
+      "验"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "文稿事实核验",
+    "term": "文稿事实核验",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "文稿引用依",
+    "term": "文稿引用依据",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，文稿引用依",
+    "term": "文稿引用依据",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "文稿引用依据",
+    "term": "文稿引用依据",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "新风井口百",
+    "term": "新风井口百叶",
+    "mode": "exact",
+    "expected": [
+      "叶"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，新风井口百",
+    "term": "新风井口百叶",
+    "mode": "exact",
+    "expected": [
+      "叶"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "新风井口百叶",
+    "term": "新风井口百叶",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "施工维修记",
+    "term": "施工维修记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，施工维修记",
+    "term": "施工维修记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "施工维修记录",
+    "term": "施工维修记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "景观池防护",
+    "term": "景观池防护栏",
+    "mode": "exact",
+    "expected": [
+      "栏"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，景观池防护",
+    "term": "景观池防护栏",
+    "mode": "exact",
+    "expected": [
+      "栏"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "景观池防护栏",
+    "term": "景观池防护栏",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "景观石材缺",
+    "term": "景观石材缺损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，景观石材缺",
+    "term": "景观石材缺损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "景观石材缺损",
+    "term": "景观石材缺损",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "景观花池收",
+    "term": "景观花池收口",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，景观花池收",
+    "term": "景观花池收口",
+    "mode": "exact",
+    "expected": [
+      "口"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "景观花池收口",
+    "term": "景观花池收口",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "材料交接签",
+    "term": "材料交接签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，材料交接签",
+    "term": "材料交接签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "材料交接签认",
+    "term": "材料交接签认",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "材料使用记",
+    "term": "材料使用记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，材料使用记",
+    "term": "材料使用记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "材料使用记录",
+    "term": "材料使用记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "材料保管清",
+    "term": "材料保管清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，材料保管清",
+    "term": "材料保管清单",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "材料保管清单",
+    "term": "材料保管清单",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "栏杆底座松",
+    "term": "栏杆底座松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，栏杆底座松",
+    "term": "栏杆底座松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "栏杆底座松动",
+    "term": "栏杆底座松动",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "水泵减振",
+    "term": "水泵减振垫",
+    "mode": "exact",
+    "expected": [
+      "垫"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，水泵减振",
+    "term": "水泵减振垫",
+    "mode": "exact",
+    "expected": [
+      "垫"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "水泵减振垫",
+    "term": "水泵减振垫",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "水箱液位显",
+    "term": "水箱液位显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，水箱液位显",
+    "term": "水箱液位显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "水箱液位显示",
+    "term": "水箱液位显示",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "水箱清洗记",
+    "term": "水箱清洗记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，水箱清洗记",
+    "term": "水箱清洗记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "水箱清洗记录",
+    "term": "水箱清洗记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "水表安装位",
+    "term": "水表安装位置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，水表安装位",
+    "term": "水表安装位置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "水表安装位置",
+    "term": "水表安装位置",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "水表接口密",
+    "term": "水表接口密封",
+    "mode": "exact",
+    "expected": [
+      "封"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，水表接口密",
+    "term": "水表接口密封",
+    "mode": "exact",
+    "expected": [
+      "封"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "水表接口密封",
+    "term": "水表接口密封",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防回路标",
+    "term": "消防回路标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防回路标",
+    "term": "消防回路标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防回路标识",
+    "term": "消防回路标识",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防广播扬声",
+    "term": "消防广播扬声器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防广播扬声",
+    "term": "消防广播扬声器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防广播扬声器",
+    "term": "消防广播扬声器",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防广播末",
+    "term": "消防广播末端",
+    "mode": "exact",
+    "expected": [
+      "端"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防广播末",
+    "term": "消防广播末端",
+    "mode": "exact",
+    "expected": [
+      "端"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防广播末端",
+    "term": "消防广播末端",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防报警点",
+    "term": "消防报警点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防报警点",
+    "term": "消防报警点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防报警点位",
+    "term": "消防报警点位",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防按钮标",
+    "term": "消防按钮标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防按钮标",
+    "term": "消防按钮标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防按钮标识",
+    "term": "消防按钮标识",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防水箱标",
+    "term": "消防水箱标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防水箱标",
+    "term": "消防水箱标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防水箱标识",
+    "term": "消防水箱标识",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防疏散标",
+    "term": "消防疏散标牌",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防疏散标",
+    "term": "消防疏散标牌",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防疏散标牌",
+    "term": "消防疏散标牌",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "消防疏散照",
+    "term": "消防疏散照明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，消防疏散照",
+    "term": "消防疏散照明",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "消防疏散照明",
+    "term": "消防疏散照明",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "火灾探测器底",
+    "term": "火灾探测器底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，火灾探测器底",
+    "term": "火灾探测器底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "火灾探测器底座",
+    "term": "火灾探测器底座",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "现场作业留",
+    "term": "现场作业留痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，现场作业留",
+    "term": "现场作业留痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "现场作业留痕",
+    "term": "现场作业留痕",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "现场作业边",
+    "term": "现场作业边界",
+    "mode": "exact",
+    "expected": [
+      "界"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，现场作业边",
+    "term": "现场作业边界",
+    "mode": "exact",
+    "expected": [
+      "界"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "现场作业边界",
+    "term": "现场作业边界",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "电梯厅外显",
+    "term": "电梯厅外显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，电梯厅外显",
+    "term": "电梯厅外显示",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "电梯厅外显示",
+    "term": "电梯厅外显示",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "电梯厅防护",
+    "term": "电梯厅防护板",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，电梯厅防护",
+    "term": "电梯厅防护板",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "电梯厅防护板",
+    "term": "电梯厅防护板",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "电气柜通风",
+    "term": "电气柜通风孔",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，电气柜通风",
+    "term": "电气柜通风孔",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "电气柜通风孔",
+    "term": "电气柜通风孔",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "电气柜门",
+    "term": "电气柜门锁",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，电气柜门",
+    "term": "电气柜门锁",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "电气柜门锁",
+    "term": "电气柜门锁",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "电缆端子标",
+    "term": "电缆端子标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，电缆端子标",
+    "term": "电缆端子标识",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "电缆端子标识",
+    "term": "电缆端子标识",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "监控终端点",
+    "term": "监控终端点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，监控终端点",
+    "term": "监控终端点位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "监控终端点位",
+    "term": "监控终端点位",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "监控视频接",
+    "term": "监控视频接入",
+    "mode": "exact",
+    "expected": [
+      "入"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，监控视频接",
+    "term": "监控视频接入",
+    "mode": "exact",
+    "expected": [
+      "入"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "监控视频接入",
+    "term": "监控视频接入",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "空调外机底",
+    "term": "空调外机底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，空调外机底",
+    "term": "空调外机底座",
+    "mode": "exact",
+    "expected": [
+      "座"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "空调外机底座",
+    "term": "空调外机底座",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "空调外机护",
+    "term": "空调外机护栏",
+    "mode": "exact",
+    "expected": [
+      "栏"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，空调外机护",
+    "term": "空调外机护栏",
+    "mode": "exact",
+    "expected": [
+      "栏"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "空调外机护栏",
+    "term": "空调外机护栏",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "窗框拼接",
+    "term": "窗框拼接缝",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，窗框拼接",
+    "term": "窗框拼接缝",
+    "mode": "exact",
+    "expected": [
+      "缝"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "窗框拼接缝",
+    "term": "窗框拼接缝",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "线路图纸版",
+    "term": "线路图纸版本",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，线路图纸版",
+    "term": "线路图纸版本",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "线路图纸版本",
+    "term": "线路图纸版本",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "维保内容核",
+    "term": "维保内容核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，维保内容核",
+    "term": "维保内容核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "维保内容核对",
+    "term": "维保内容核对",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "维保工单签",
+    "term": "维保工单签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，维保工单签",
+    "term": "维保工单签认",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "维保工单签认",
+    "term": "维保工单签认",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "装修现场隔",
+    "term": "装修现场隔离",
+    "mode": "exact",
+    "expected": [
+      "离"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，装修现场隔",
+    "term": "装修现场隔离",
+    "mode": "exact",
+    "expected": [
+      "离"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "装修现场隔离",
+    "term": "装修现场隔离",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "装修通道占",
+    "term": "装修通道占用",
+    "mode": "exact",
+    "expected": [
+      "用"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，装修通道占",
+    "term": "装修通道占用",
+    "mode": "exact",
+    "expected": [
+      "用"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "装修通道占用",
+    "term": "装修通道占用",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "资料交接凭",
+    "term": "资料交接凭证",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，资料交接凭",
+    "term": "资料交接凭证",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "资料交接凭证",
+    "term": "资料交接凭证",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "资料索引编",
+    "term": "资料索引编号",
+    "mode": "exact",
+    "expected": [
+      "号"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，资料索引编",
+    "term": "资料索引编号",
+    "mode": "exact",
+    "expected": [
+      "号"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "资料索引编号",
+    "term": "资料索引编号",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "资料退回补",
+    "term": "资料退回补正",
+    "mode": "exact",
+    "expected": [
+      "正"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，资料退回补",
+    "term": "资料退回补正",
+    "mode": "exact",
+    "expected": [
+      "正"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "资料退回补正",
+    "term": "资料退回补正",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车位限位",
+    "term": "车位限位器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车位限位",
+    "term": "车位限位器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车位限位器",
+    "term": "车位限位器",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车库地面裂",
+    "term": "车库地面裂纹",
+    "mode": "exact",
+    "expected": [
+      "纹"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车库地面裂",
+    "term": "车库地面裂纹",
+    "mode": "exact",
+    "expected": [
+      "纹"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车库地面裂纹",
+    "term": "车库地面裂纹",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车库坡道积",
+    "term": "车库坡道积水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车库坡道积",
+    "term": "车库坡道积水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车库坡道积水",
+    "term": "车库坡道积水",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车库墙裙破",
+    "term": "车库墙裙破损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车库墙裙破",
+    "term": "车库墙裙破损",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车库墙裙破损",
+    "term": "车库墙裙破损",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车库排水篦",
+    "term": "车库排水篦子",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车库排水篦",
+    "term": "车库排水篦子",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车库排水篦子",
+    "term": "车库排水篦子",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车库顶板渗",
+    "term": "车库顶板渗痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车库顶板渗",
+    "term": "车库顶板渗痕",
+    "mode": "exact",
+    "expected": [
+      "痕"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车库顶板渗痕",
+    "term": "车库顶板渗痕",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车道反光道",
+    "term": "车道反光道钉",
+    "mode": "exact",
+    "expected": [
+      "钉"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车道反光道",
+    "term": "车道反光道钉",
+    "mode": "exact",
+    "expected": [
+      "钉"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车道反光道钉",
+    "term": "车道反光道钉",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "车道反光",
+    "term": "车道反光镜",
+    "mode": "exact",
+    "expected": [
+      "镜"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，车道反光",
+    "term": "车道反光镜",
+    "mode": "exact",
+    "expected": [
+      "镜"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "车道反光镜",
+    "term": "车道反光镜",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "通风过滤装",
+    "term": "通风过滤装置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，通风过滤装",
+    "term": "通风过滤装置",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "通风过滤装置",
+    "term": "通风过滤装置",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "道闸感应线",
+    "term": "道闸感应线圈",
+    "mode": "exact",
+    "expected": [
+      "圈"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，道闸感应线",
+    "term": "道闸感应线圈",
+    "mode": "exact",
+    "expected": [
+      "圈"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "道闸感应线圈",
+    "term": "道闸感应线圈",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "道闸箱体固",
+    "term": "道闸箱体固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，道闸箱体固",
+    "term": "道闸箱体固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "道闸箱体固定",
+    "term": "道闸箱体固定",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "配电房检修记",
+    "term": "配电房检修记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，配电房检修记",
+    "term": "配电房检修记录",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "配电房检修记录",
+    "term": "配电房检修记录",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "配电房设备标",
+    "term": "配电房设备标签",
+    "mode": "exact",
+    "expected": [
+      "签"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，配电房设备标",
+    "term": "配电房设备标签",
+    "mode": "exact",
+    "expected": [
+      "签"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "配电房设备标签",
+    "term": "配电房设备标签",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "配电柜二次端",
+    "term": "配电柜二次端子",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，配电柜二次端",
+    "term": "配电柜二次端子",
+    "mode": "exact",
+    "expected": [
+      "子"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "配电柜二次端子",
+    "term": "配电柜二次端子",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "配电柜柜门接",
+    "term": "配电柜柜门接地",
+    "mode": "exact",
+    "expected": [
+      "地"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，配电柜柜门接",
+    "term": "配电柜柜门接地",
+    "mode": "exact",
+    "expected": [
+      "地"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "配电柜柜门接地",
+    "term": "配电柜柜门接地",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "配电柜状态标",
+    "term": "配电柜状态标牌",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，配电柜状态标",
+    "term": "配电柜状态标牌",
+    "mode": "exact",
+    "expected": [
+      "牌"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "配电柜状态标牌",
+    "term": "配电柜状态标牌",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "门禁机箱固",
+    "term": "门禁机箱固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，门禁机箱固",
+    "term": "门禁机箱固定",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "门禁机箱固定",
+    "term": "门禁机箱固定",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "门窗压条松",
+    "term": "门窗压条松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，门窗压条松",
+    "term": "门窗压条松动",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "门窗压条松动",
+    "term": "门窗压条松动",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "问题协调台",
+    "term": "问题协调台账",
+    "mode": "exact",
+    "expected": [
+      "账"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，问题协调台",
+    "term": "问题协调台账",
+    "mode": "exact",
+    "expected": [
+      "账"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "问题协调台账",
+    "term": "问题协调台账",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "防火卷帘限",
+    "term": "防火卷帘限位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，防火卷帘限",
+    "term": "防火卷帘限位",
+    "mode": "exact",
+    "expected": [
+      "位"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "防火卷帘限位",
+    "term": "防火卷帘限位",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "防火门释放",
+    "term": "防火门释放器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，防火门释放",
+    "term": "防火门释放器",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "防火门释放器",
+    "term": "防火门释放器",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "阳台地漏返",
+    "term": "阳台地漏返水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，阳台地漏返",
+    "term": "阳台地漏返水",
+    "mode": "exact",
+    "expected": [
+      "水"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "阳台地漏返水",
+    "term": "阳台地漏返水",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "阳台滴水",
+    "term": "阳台滴水线",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，阳台滴水",
+    "term": "阳台滴水线",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "阳台滴水线",
+    "term": "阳台滴水线",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "附件对应事",
+    "term": "附件对应事项",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，附件对应事",
+    "term": "附件对应事项",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "附件对应事项",
+    "term": "附件对应事项",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "附件版本核",
+    "term": "附件版本核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，附件版本核",
+    "term": "附件版本核对",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "附件版本核对",
+    "term": "附件版本核对",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "集水井内杂",
+    "term": "集水井内杂物",
+    "mode": "exact",
+    "expected": [
+      "物"
+    ]
+  },
+  {
+    "kind": "整改函",
+    "input": "现场核查，集水井内杂",
+    "term": "集水井内杂物",
+    "mode": "exact",
+    "expected": [
+      "物"
+    ]
+  },
+  {
+    "kind": "工作报告",
+    "input": "集水井内杂物",
+    "term": "集水井内杂物",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助核对有关复验点位与原整",
+    "term": "烦请协助核对有关复验点位与原整改记录。",
+    "mode": "exact",
+    "expected": [
+      "改记录。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：烦请协助核对有关复验点位与原整",
+    "term": "烦请协助核对有关复验点位与原整改记录。",
+    "mode": "exact",
+    "expected": [
+      "改记录。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助核对有关复验点位与原整改记录。",
+    "term": "烦请协助核对有关复验点位与原整改记录。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议对尚未核实的渗漏现象逐",
+    "term": "建议对尚未核实的渗漏现象逐项记录。",
+    "mode": "exact",
+    "expected": [
+      "项记录。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：建议对尚未核实的渗漏现象逐",
+    "term": "建议对尚未核实的渗漏现象逐项记录。",
+    "mode": "exact",
+    "expected": [
+      "项记录。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议对尚未核实的渗漏现象逐项记录。",
+    "term": "建议对尚未核实的渗漏现象逐项记录。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "请协助提供相关设备点位的交",
+    "term": "请协助提供相关设备点位的交接依据。",
+    "mode": "exact",
+    "expected": [
+      "接依据。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：请协助提供相关设备点位的交",
+    "term": "请协助提供相关设备点位的交接依据。",
+    "mode": "exact",
+    "expected": [
+      "接依据。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "请协助提供相关设备点位的交接依据。",
+    "term": "请协助提供相关设备点位的交接依据。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助确认有关成品保护拆除后的复",
+    "term": "烦请协助确认有关成品保护拆除后的复查安排。",
+    "mode": "exact",
+    "expected": [
+      "查安排。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：烦请协助确认有关成品保护拆除后的复",
+    "term": "烦请协助确认有关成品保护拆除后的复查安排。",
+    "mode": "exact",
+    "expected": [
+      "查安排。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助确认有关成品保护拆除后的复查安排。",
+    "term": "烦请协助确认有关成品保护拆除后的复查安排。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议先核实现场交叉作业条件，避免影响其",
+    "term": "建议先核实现场交叉作业条件，避免影响其他工序。",
+    "mode": "exact",
+    "expected": [
+      "他工序。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：建议先核实现场交叉作业条件，避免影响其",
+    "term": "建议先核实现场交叉作业条件，避免影响其他工序。",
+    "mode": "exact",
+    "expected": [
+      "他工序。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议先核实现场交叉作业条件，避免影响其他工序。",
+    "term": "建议先核实现场交叉作业条件，避免影响其他工序。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "请协助明确相关设备异常的对接与核",
+    "term": "请协助明确相关设备异常的对接与核查方式。",
+    "mode": "exact",
+    "expected": [
+      "查方式。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：请协助明确相关设备异常的对接与核",
+    "term": "请协助明确相关设备异常的对接与核查方式。",
+    "mode": "exact",
+    "expected": [
+      "查方式。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "请协助明确相关设备异常的对接与核查方式。",
+    "term": "请协助明确相关设备异常的对接与核查方式。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议将有关缺陷记录与对应部位逐",
+    "term": "建议将有关缺陷记录与对应部位逐一核对。",
+    "mode": "exact",
+    "expected": [
+      "一核对。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：建议将有关缺陷记录与对应部位逐",
+    "term": "建议将有关缺陷记录与对应部位逐一核对。",
+    "mode": "exact",
+    "expected": [
+      "一核对。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议将有关缺陷记录与对应部位逐一核对。",
+    "term": "建议将有关缺陷记录与对应部位逐一核对。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助明确相关备件的实际交",
+    "term": "烦请协助明确相关备件的实际交接范围。",
+    "mode": "exact",
+    "expected": [
+      "接范围。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：烦请协助明确相关备件的实际交",
+    "term": "烦请协助明确相关备件的实际交接范围。",
+    "mode": "exact",
+    "expected": [
+      "接范围。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "烦请协助明确相关备件的实际交接范围。",
+    "term": "烦请协助明确相关备件的实际交接范围。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议结合现场记录进一步明确影",
+    "term": "建议结合现场记录进一步明确影响范围。",
+    "mode": "exact",
+    "expected": [
+      "响范围。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "有关事项：建议结合现场记录进一步明确影",
+    "term": "建议结合现场记录进一步明确影响范围。",
+    "mode": "exact",
+    "expected": [
+      "响范围。"
+    ]
+  },
+  {
+    "kind": "工作联系函",
+    "input": "建议结合现场记录进一步明确影响范围。",
+    "term": "建议结合现场记录进一步明确影响范围。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "请示",
+    "input": "拟就有关现场保障和资料移交安排报",
+    "term": "拟就有关现场保障和资料移交安排报请审议。",
+    "mode": "exact",
+    "expected": [
+      "请审议。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "有关事项：拟就有关现场保障和资料移交安排报",
+    "term": "拟就有关现场保障和资料移交安排报请审议。",
+    "mode": "exact",
+    "expected": [
+      "请审议。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "拟就有关现场保障和资料移交安排报请审议。",
+    "term": "拟就有关现场保障和资料移交安排报请审议。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "请示",
+    "input": "拟待相关设备运行条件确认后另行报",
+    "term": "拟待相关设备运行条件确认后另行报请审批。",
+    "mode": "exact",
+    "expected": [
+      "请审批。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "有关事项：拟待相关设备运行条件确认后另行报",
+    "term": "拟待相关设备运行条件确认后另行报请审批。",
+    "mode": "exact",
+    "expected": [
+      "请审批。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "拟待相关设备运行条件确认后另行报请审批。",
+    "term": "拟待相关设备运行条件确认后另行报请审批。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "请示",
+    "input": "拟请审议有关未决事项的后续协",
+    "term": "拟请审议有关未决事项的后续协调方式。",
+    "mode": "exact",
+    "expected": [
+      "调方式。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "有关事项：拟请审议有关未决事项的后续协",
+    "term": "拟请审议有关未决事项的后续协调方式。",
+    "mode": "exact",
+    "expected": [
+      "调方式。"
+    ]
+  },
+  {
+    "kind": "请示",
+    "input": "拟请审议有关未决事项的后续协调方式。",
+    "term": "拟请审议有关未决事项的后续协调方式。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "专题报告",
+    "input": "现将有关现场核查与资料交接情况报",
+    "term": "现将有关现场核查与资料交接情况报告如下。",
+    "mode": "exact",
+    "expected": [
+      "告如下。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "有关事项：现将有关现场核查与资料交接情况报",
+    "term": "现将有关现场核查与资料交接情况报告如下。",
+    "mode": "exact",
+    "expected": [
+      "告如下。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "现将有关现场核查与资料交接情况报告如下。",
+    "term": "现将有关现场核查与资料交接情况报告如下。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "专题报告",
+    "input": "尚未取得专业核实意见，暂不认定具",
+    "term": "尚未取得专业核实意见，暂不认定具体原因。",
+    "mode": "exact",
+    "expected": [
+      "体原因。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "有关事项：尚未取得专业核实意见，暂不认定具",
+    "term": "尚未取得专业核实意见，暂不认定具体原因。",
+    "mode": "exact",
+    "expected": [
+      "体原因。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "尚未取得专业核实意见，暂不认定具体原因。",
+    "term": "尚未取得专业核实意见，暂不认定具体原因。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "专题报告",
+    "input": "目前尚无法确认有关事项是否具备复",
+    "term": "目前尚无法确认有关事项是否具备复查条件。",
+    "mode": "exact",
+    "expected": [
+      "查条件。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "有关事项：目前尚无法确认有关事项是否具备复",
+    "term": "目前尚无法确认有关事项是否具备复查条件。",
+    "mode": "exact",
+    "expected": [
+      "查条件。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "目前尚无法确认有关事项是否具备复查条件。",
+    "term": "目前尚无法确认有关事项是否具备复查条件。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "专题报告",
+    "input": "本次核对重点为现场点位与对应的整",
+    "term": "本次核对重点为现场点位与对应的整改记录。",
+    "mode": "exact",
+    "expected": [
+      "改记录。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "有关事项：本次核对重点为现场点位与对应的整",
+    "term": "本次核对重点为现场点位与对应的整改记录。",
+    "mode": "exact",
+    "expected": [
+      "改记录。"
+    ]
+  },
+  {
+    "kind": "专题报告",
+    "input": "本次核对重点为现场点位与对应的整改记录。",
+    "term": "本次核对重点为现场点位与对应的整改记录。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "通知",
+    "input": "请对有关施工材料及时做好分",
+    "term": "请对有关施工材料及时做好分类存放。",
+    "mode": "exact",
+    "expected": [
+      "类存放。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "有关事项：请对有关施工材料及时做好分",
+    "term": "请对有关施工材料及时做好分类存放。",
+    "mode": "exact",
+    "expected": [
+      "类存放。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "请对有关施工材料及时做好分类存放。",
+    "term": "请对有关施工材料及时做好分类存放。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "通知",
+    "input": "请在有关区域检查前提前做好现场配",
+    "term": "请在有关区域检查前提前做好现场配合准备。",
+    "mode": "exact",
+    "expected": [
+      "合准备。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "有关事项：请在有关区域检查前提前做好现场配",
+    "term": "请在有关区域检查前提前做好现场配合准备。",
+    "mode": "exact",
+    "expected": [
+      "合准备。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "请在有关区域检查前提前做好现场配合准备。",
+    "term": "请在有关区域检查前提前做好现场配合准备。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "通知",
+    "input": "请根据实际工作安排做好设备资",
+    "term": "请根据实际工作安排做好设备资料交接。",
+    "mode": "exact",
+    "expected": [
+      "料交接。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "有关事项：请根据实际工作安排做好设备资",
+    "term": "请根据实际工作安排做好设备资料交接。",
+    "mode": "exact",
+    "expected": [
+      "料交接。"
+    ]
+  },
+  {
+    "kind": "通知",
+    "input": "请根据实际工作安排做好设备资料交接。",
+    "term": "请根据实际工作安排做好设备资料交接。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议按专业接口逐项核对待协",
+    "term": "会议建议按专业接口逐项核对待协调事项。",
+    "mode": "exact",
+    "expected": [
+      "调事项。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：会议建议按专业接口逐项核对待协",
+    "term": "会议建议按专业接口逐项核对待协调事项。",
+    "mode": "exact",
+    "expected": [
+      "调事项。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议按专业接口逐项核对待协调事项。",
+    "term": "会议建议按专业接口逐项核对待协调事项。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "有关异常现象待取得专业核实意见后再",
+    "term": "有关异常现象待取得专业核实意见后再作判断。",
+    "mode": "exact",
+    "expected": [
+      "作判断。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：有关异常现象待取得专业核实意见后再",
+    "term": "有关异常现象待取得专业核实意见后再作判断。",
+    "mode": "exact",
+    "expected": [
+      "作判断。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关异常现象待取得专业核实意见后再作判断。",
+    "term": "有关异常现象待取得专业核实意见后再作判断。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议明确后续复查的实际条件及对",
+    "term": "会议建议明确后续复查的实际条件及对接方式。",
+    "mode": "exact",
+    "expected": [
+      "接方式。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：会议建议明确后续复查的实际条件及对",
+    "term": "会议建议明确后续复查的实际条件及对接方式。",
+    "mode": "exact",
+    "expected": [
+      "接方式。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议明确后续复查的实际条件及对接方式。",
+    "term": "会议建议明确后续复查的实际条件及对接方式。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "相关设备资料拟根据实际交接范",
+    "term": "相关设备资料拟根据实际交接范围整理。",
+    "mode": "exact",
+    "expected": [
+      "围整理。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：相关设备资料拟根据实际交接范",
+    "term": "相关设备资料拟根据实际交接范围整理。",
+    "mode": "exact",
+    "expected": [
+      "围整理。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "相关设备资料拟根据实际交接范围整理。",
+    "term": "相关设备资料拟根据实际交接范围整理。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议结合各专业工作安排明确衔",
+    "term": "会议建议结合各专业工作安排明确衔接事项。",
+    "mode": "exact",
+    "expected": [
+      "接事项。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：会议建议结合各专业工作安排明确衔",
+    "term": "会议建议结合各专业工作安排明确衔接事项。",
+    "mode": "exact",
+    "expected": [
+      "接事项。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议结合各专业工作安排明确衔接事项。",
+    "term": "会议建议结合各专业工作安排明确衔接事项。",
+    "mode": "abstain",
+    "expected": []
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议将不同专业的核查记录分",
+    "term": "会议建议将不同专业的核查记录分别归集。",
+    "mode": "exact",
+    "expected": [
+      "别归集。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "有关事项：会议建议将不同专业的核查记录分",
+    "term": "会议建议将不同专业的核查记录分别归集。",
+    "mode": "exact",
+    "expected": [
+      "别归集。"
+    ]
+  },
+  {
+    "kind": "纪要",
+    "input": "会议建议将不同专业的核查记录分别归集。",
+    "term": "会议建议将不同专业的核查记录分别归集。",
+    "mode": "abstain",
+    "expected": []
+  }
+]

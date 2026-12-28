@@ -1,0 +1,67 @@
+name: OFD local reader
+on:
+  pull_request:
+    paths:
+      - 'packaging/ofd/**'
+      - 'packaging/OFDReader.swift'
+      - 'packaging/main.swift'
+      - 'packaging/macos.sh'
+      - 'packaging/swift_build.py'
+      - 'tests/ofd/**'
+      - '.github/workflows/ofd-reader.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ofd-reader-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - run: |
+          python3 packaging/ofd/build.py
+          python3 tests/ofd/fixtures.py "${RUNNER_TEMP}/ofd-fixtures"
+          CHROMIUM_PATH="$(command -v google-chrome || command -v chromium)" node tests/ofd/browser.cjs "${RUNNER_TEMP}/ofd-fixtures"
+  mac-webkit:
+    runs-on: >-
+      ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.user.id == 69441812)) && github.event_name != 'pull_request_target') &&
+      (github.event_name == 'pull_request' &&
+      format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id) ||
+      '["self-hosted","macOS","ARM64","letter-mac-arm64-isolated"]') || '["ubuntu-24.04"]') }}
+    timeout-minutes: 12
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_TRIGGERING_ACTOR" = '1494600358:69441812:XXTX-TOP'
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated|letter-mac-arm64-isolated-*) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        with:
+          persist-credentials: false
+      - run: |
+          set -euo pipefail
+          python3 packaging/ofd/build.py
+          python3 tests/ofd/fixtures.py "${RUNNER_TEMP}/ofd-fixtures"
+          app="${RUNNER_TEMP}/OFDProbe.app"
+          mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
+          cp dist/macos/OFDReader.html "$app/Contents/Resources/"
+          cat > "$app/Contents/Info.plist" <<'PLIST'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <plist version="1.0"><dict><key>CFBundleExecutable</key><string>OFDProbe</string><key>CFBundleIdentifier</key><string>com.xxtx.ofdprobe</string><key>CFBundlePackageType</key><string>APPL</string></dict></plist>
+          PLIST
+          xcrun swiftc -parse-as-library packaging/OFDReader.swift tests/ofd/NativeProbe.swift -framework Cocoa -framework WebKit -o "$app/Contents/MacOS/OFDProbe"
+          "$app/Contents/MacOS/OFDProbe" "${RUNNER_TEMP}/ofd-fixtures/valid.ofd"

@@ -112,9 +112,8 @@ final class NativeFileIntegrity:NSObject,NSWindowDelegate,NSTextFieldDelegate {
     @discardableResult
     func add(to menu:NSMenu,owner:NSWindow)->NSMenuItem{
         self.owner=owner
-        let top=NSMenuItem(),submenu=NSMenu(title:"校验")
-        let command=submenu.addItem(withTitle:"本机文件完整性校验…",action:#selector(openTool(_:)),keyEquivalent:"")
-        command.target=self;top.submenu=submenu;menu.addItem(top)
+        let command=menu.addItem(withTitle:"本机文件完整性校验…",action:#selector(openTool(_:)),keyEquivalent:"")
+        command.target=self
         return command
     }
     @objc private func openTool(_ sender:Any?){

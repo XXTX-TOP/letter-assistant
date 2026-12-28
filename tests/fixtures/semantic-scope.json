@@ -1,0 +1,15 @@
+[
+  {"id":"literal","recent":"本次仅复查电梯厅门。记录中保留“接下来”。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"nested","recent":"电梯厅门。记录“正文中的‘转入’”。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"repeated","recent":"消防。接下来复查电梯厅门。标题为‘接下来’。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"book","recent":"电梯厅门。标题《接下来》。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"negative","recent":"电梯厅门。暂不转入消防。","group":null,"first":null},
+  {"id":"longest","recent":"电梯厅门。并非　现转入消防。","group":null,"first":null},
+  {"id":"conflict","recent":"电梯厅门。引用“现转入消防”。","group":null,"first":null},
+  {"id":"cut","recent":"接下来消防”。","group":null,"first":null},
+  {"id":"switch","recent":"电梯厅门。现转入消防。","group":"fire","first":"检查消防设施。"},
+  {"id":"resume","recent":"暂不转入消防。接下来复查电梯厅门。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"section","recent":"电梯厅门。转入消防。本段仅核对电梯厅门。","group":"lift","first":"检查电梯运行情况。"},
+  {"id":"protected","recent":"姓名待核对。现转入消防。","group":null,"first":null},
+  {"id":"weak","recent":"专门复查变压器。","group":"power","first":null}
+]

@@ -51,6 +51,93 @@ function originalRangeSafe(node,settings,match,whole=false){
  }
  return first!==undefined;
 }
+// A legacy notice has no content controls. Identify the same title, number,
+// signature and date as the desktop, but keep the actual Word ranges. A
+// paragraph break or soft return is never replaced with reconstructed text.
+function dispatchOriginal(m,plain,aligned,host,makeTarget){
+ const rule=projectDocs.dispatch;
+ if(!rule||m.recognized||m.meeting||m.contractType||m.sheetKind||m.purpose==='工作联系函'||m.dispatchMarker==='LA_noticeNumber')return;
+ const rows=[];
+ const known=m.publicKind===rule.kind;
+ for(const p of m.body){
+  for(const line of plain(p.text()).split('\n')){
+   if(!line.trim())continue;
+   rows.push({p,s:line.trim()});
+   if(!known&&rows.length===6&&!rows.some(r=>rule.parseNumber(r.s)))return;
+  }
+ }
+ const at=rows.slice(0,6).findIndex(r=>rule.parseNumber(r.s));
+ const blocked=reason=>({kind:'印发通知（待核）',fields:[],anchors:[],paragraphs:host.length,skipped:m.paras.length,style:'',reason});
+ const uncertain=()=>blocked('标题、文号或联合署名无法一一对应。已保留原稿，请在 Word 核对。');
+ if(at<0)return known?uncertain():undefined;
+ const red=at===0||at===1&&rows[0].s.endsWith('文件');
+ const start=red?at+1:0;
+ const end=red?rows.findIndex((r,i)=>i>at&&/[：:]$/.test(r.s)):at;
+ const head=rows.slice(start,end);
+ const title=head.map(r=>r.s).join('');
+ const book=/关于(?:联合)?印发《(.+)》的通知$/.exec(title);
+ if(!book||!head.length||head.length>5||/工作联系函|^主题[：:]|[。；！？]/.test(title))return known?uncertain():undefined;
+ if(!aligned||m.tables.length||m.unsupported||m.media.length||m.box.sections>1||
+  m.paras.some(p=>!p.editable||p.omitted||p.style.prefix))
+  return blocked('印发通知含图片、表格、复杂对象或段落位置不一致，已保留原稿。');
+ let d;
+ try{
+  d=rule.parse(rows.map(r=>r.s).join('\n'),projectDocs.blank(rule.kind));
+ }catch(e){return blocked(e.message)}
+ const to=red?end:at+1,day=rows.length-1-Number(d.dispatch.note);
+ const names=[d.issuer,d.dept].filter(Boolean);
+ const prefix=title.slice(0,book.index);
+ const sign=day-1-Number(!!d.dept&&rows[day-1].s===d.dept);
+ if(!names.length||!prefix.startsWith(d.issuer)||!prefix.endsWith(names.at(-1))||
+    sign<=to+1||!wordSource.dateLine(rows[day].s)||!d.to||d.issuer===d.dept||
+    !/〔[0-9０-９]{4}〕/.test(rows[at].s))return uncertain();
+ const fields=[],anchors=new Map();
+ const anchor=p=>anchors.set(p.index,{index:p.index,text:plain(p.text())});
+ for(const [i,r] of rows.entries())if(i<=to||i>=sign)anchor(r.p);
+ const add=(label,value,parts,field)=>{
+  const targets=parts.map(r=>makeTarget(r.p,label,value));
+  if(!targets.length||targets.some(t=>!t)||new Set(targets.map(t=>t.index)).size!==targets.length)return false;
+  fields.push({label,value,targets,field});return true;
+ };
+ // Do not guess where an abbreviated name belongs, or write just one
+ // occurrence when another is ambiguous, styled differently or protected.
+ const unique=(part,value)=>part.filter(r=>r.s.includes(value));
+ for(const [i,name] of names.entries()){
+  const top=unique(head,name),bottom=unique(rows.slice(sign,day),name);
+  if(top.length!==1||bottom.length!==1)return uncertain();
+  const hits=[...top,...bottom];
+  if(red&&at===1){
+   if(i===0&&rows[0].s===name+'文件')hits.push(rows[0]);
+   else if(i===0||rows[0].s.includes(name))return uncertain();
+  }
+  if(!add(i?'联合发文机关':'发文机关',name,hits,'agency'))return uncertain();
+ }
+ const from=book.index+book[0].indexOf('《')+1,until=from+book[1].length;
+ let offset=0,segment=0;
+ for(const r of head){
+  const next=offset+r.s.length;
+  const part=title.slice(Math.max(from,offset),Math.min(until,next));
+  if(part&&!add('印发文件名'+(part===book[1]?'':'（第'+(++segment)+'行）'),part,[r],'file'))return uncertain();
+  offset=next;
+ }
+ const issue=rows[at];
+ const code=issue.s.replace(/^(?:发文字号|文号)[：:]\s*/,'');
+ if(!add('发文字号',code,[issue],'issue')){
+  // Preserve the desktop's year/title bookmark. Never weaken the general
+  // range guard just to replace the paragraph containing that bookmark.
+  if(!wordStyle.all(issue.p.node,'bookmarkStart').some(el=>
+    /^LA_dispatch(?:Generated|Manual)(?:Auto|Fixed)Year$/.test(wordStyle.attr(el,'name'))))return uncertain();
+  fields.push({label:'发文字号（书签保护）',value:code,readOnly:true,targets:[anchors.get(issue.p.index)]});
+ }
+ const recipient=d.to.replace(/^主送(?:机关)?[：:]\s*/,'');
+ if(!add('主送机关',recipient,[rows[to]],'recipient')||!add('成文日期',rows[day].s,[rows[day]],'date'))return uncertain();
+ let skipped=0;
+ for(let i=to+1;i<sign;i++){
+  const r=rows[i];
+  if(fields.length>=200||/^(?:签发|签收|签名|签字|审批|盖章)[：:]/.test(r.s)||!add('正文 '+(i-to),r.s,[r],'line'))skipped++;
+ }
+ return {kind:d.dept?rule.kind+'（联合发文）':rule.kind,fields,anchors:[...anchors.values()],skipped,paragraphs:host.length,style:''};
+}
 // Word supplies Flat OPC, the desktop supplies a ZIP. Both use wordSource's
 // paragraph classifier, exclusions, table analysis and signature detection.
 // Return only strings and offsets so the pane can release the full XML.
@@ -107,7 +194,7 @@ function originalFields(source,host){
   anchors.push({index,text});
  }
  let skipped=0;
- const holder=(p,label,match)=>{
+ const makeTarget=(p,label,match)=>{
   const text=plain(p.text()),i=locate(p,text);
   if(!match?.trim()||i==null||!text||text.length>30000||fields.length>=200){skipped++;return}
   const start=text.indexOf(match);
@@ -116,7 +203,13 @@ function originalFields(source,host){
   // fragments in composite paragraphs. Full paragraphs have their own range.
   if(start<0||(!full&&(match.length>240||/[\n^]/.test(match)||text.indexOf(match,start+1)>=0))||
     !originalRangeSafe(p.node,null,match,full)){skipped++;return}
-  fields.push({label,role:p.role,index:i,text,value:match,full});
+  return {label,role:p.role,index:i,text,value:match,full};
+ };
+ const notice=dispatchOriginal(m,plain,aligned,host,makeTarget);
+ if(notice)return notice;
+ const holder=(p,label,match)=>{
+  const field=makeTarget(p,label,match);
+  if(field)fields.push(field);
  };
  for(const p of m.paras){
   const v=plain(p.text()),s=v.trim();

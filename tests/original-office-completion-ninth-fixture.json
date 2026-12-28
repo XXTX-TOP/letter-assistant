@@ -1,0 +1,3876 @@
+[
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "审批事项待核：审批材料补",
+    "mode": "exact",
+    "expected": [
+      "正"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批材料补正"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "办理流程核对：审批意见",
+    "mode": "exact",
+    "expected": [
+      "回填"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批意见回填"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "受理记录：权限授权登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "权限授权登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "审批事项待核：授权期限",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "授权期限核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "办理流程核对：事项受理条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "事项受理条件"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "受理记录：形式审查",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "形式审查记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "审批事项待核：实质审查意",
+    "mode": "exact",
+    "expected": [
+      "见"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "实质审查意见"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "办理流程核对：审批流程",
+    "mode": "exact",
+    "expected": [
+      "节点"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批流程节点"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "受理记录：审批结果送",
+    "mode": "exact",
+    "expected": [
+      "达"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批结果送达"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "审批事项待核：事项申请",
+    "mode": "exact",
+    "expected": [
+      "主体"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "事项申请主体"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "办理流程核对：办件流转记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "办件流转记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "受理记录：申请表单",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "申请表单复核"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "审批事项待核：申报材料目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "申报材料目录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "办理流程核对：材料签收",
+    "mode": "exact",
+    "expected": [
+      "凭据"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "材料签收凭据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "受理记录：补正材料回",
+    "mode": "exact",
+    "expected": [
+      "收"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "补正材料回收"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "审批事项待核：不予受理",
+    "mode": "exact",
+    "expected": [
+      "说明"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "不予受理说明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "办理流程核对：受理事项编",
+    "mode": "exact",
+    "expected": [
+      "号"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "受理事项编号"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "受理记录：业务办理",
+    "mode": "exact",
+    "expected": [
+      "时限"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "业务办理时限"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "审批事项待核：审批依据核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批依据核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "办理流程核对：审查意见",
+    "mode": "exact",
+    "expected": [
+      "归集"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审查意见归集"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "受理记录：提交资料版",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "提交资料版本"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "审批事项待核：事项办结",
+    "mode": "exact",
+    "expected": [
+      "回访"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "事项办结回访"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "办理流程核对：审批材料撤",
+    "mode": "exact",
+    "expected": [
+      "回"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "审批材料撤回"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "受理记录：受理登记",
+    "mode": "exact",
+    "expected": [
+      "回执"
+    ],
+    "source": "审批受理与规范办理",
+    "term": "受理登记回执"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "资料归档核对：档案分类编",
+    "mode": "exact",
+    "expected": [
+      "码"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案分类编码"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "档案整理事项：案卷目录",
+    "mode": "exact",
+    "expected": [
+      "编制"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "案卷目录编制"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "移交清单待核：案卷归档顺",
+    "mode": "exact",
+    "expected": [
+      "序"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "案卷归档顺序"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "资料归档核对：档案盒脊",
+    "mode": "exact",
+    "expected": [
+      "标签"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案盒脊标签"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "档案整理事项：档案页码核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案页码核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "移交清单待核：扫描影像",
+    "mode": "exact",
+    "expected": [
+      "质量"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "扫描影像质量"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "资料归档核对：电子档案目",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "电子档案目录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "档案整理事项：归档文件",
+    "mode": "exact",
+    "expected": [
+      "索引"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "归档文件索引"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "移交清单待核：文件归档期",
+    "mode": "exact",
+    "expected": [
+      "限"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "文件归档期限"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "资料归档核对：纸质档案",
+    "mode": "exact",
+    "expected": [
+      "移交"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "纸质档案移交"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "档案整理事项：电子档案移",
+    "mode": "exact",
+    "expected": [
+      "交"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "电子档案移交"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "移交清单待核：档案借阅",
+    "mode": "exact",
+    "expected": [
+      "审批"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案借阅审批"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "资料归档核对：档案归还登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案归还登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "档案整理事项：档案查阅",
+    "mode": "exact",
+    "expected": [
+      "权限"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案查阅权限"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "移交清单待核：档案保管条",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案保管条件"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "资料归档核对：档案移交",
+    "mode": "exact",
+    "expected": [
+      "凭证"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案移交凭证"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "档案整理事项：档案缺页登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "档案缺页登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "移交清单待核：资料原件",
+    "mode": "exact",
+    "expected": [
+      "保管"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "资料原件保管"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "资料归档核对：资料副本标",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "资料副本标记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "档案整理事项：资料版本",
+    "mode": "exact",
+    "expected": [
+      "沿革"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "资料版本沿革"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "移交清单待核：文件补充归",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "文件补充归档"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "资料归档核对：收文登记",
+    "mode": "exact",
+    "expected": [
+      "编号"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "收文登记编号"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "档案整理事项：行文依据归",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "行文依据归档"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "移交清单待核：文件签发",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "档案资料归集与查阅",
+    "term": "文件签发记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "会务组织协调：会议议程草",
+    "mode": "exact",
+    "expected": [
+      "案"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议议程草案"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "议题材料待核：议题申报",
+    "mode": "exact",
+    "expected": [
+      "材料"
+    ],
+    "source": "会务会签与审议",
+    "term": "议题申报材料"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "会议记录整理：会前议题征",
+    "mode": "exact",
+    "expected": [
+      "集"
+    ],
+    "source": "会务会签与审议",
+    "term": "会前议题征集"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "会务组织协调：会议审议",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议审议意见"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "议题材料待核：议题审议结",
+    "mode": "exact",
+    "expected": [
+      "果"
+    ],
+    "source": "会务会签与审议",
+    "term": "议题审议结果"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "会议记录整理：会议纪要",
+    "mode": "exact",
+    "expected": [
+      "会签"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议纪要会签"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "会务组织协调：会议列席对",
+    "mode": "exact",
+    "expected": [
+      "象"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议列席对象"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "议题材料待核：议题受理",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "会务会签与审议",
+    "term": "议题受理登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "会议记录整理：会前资料审",
+    "mode": "exact",
+    "expected": [
+      "阅"
+    ],
+    "source": "会务会签与审议",
+    "term": "会前资料审阅"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "会务组织协调：会务接待",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "会务会签与审议",
+    "term": "会务接待安排"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "议题材料待核：会务座次安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "会务会签与审议",
+    "term": "会务座次安排"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "会议记录整理：会议缺席",
+    "mode": "exact",
+    "expected": [
+      "登记"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议缺席登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "会务组织协调：会议决定事",
+    "mode": "exact",
+    "expected": [
+      "项"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议决定事项"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "议题材料待核：会议讨论",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议讨论记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "会议记录整理：会议议题补",
+    "mode": "exact",
+    "expected": [
+      "充"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议议题补充"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "会务组织协调：会议资料",
+    "mode": "exact",
+    "expected": [
+      "回收"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议资料回收"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "议题材料待核：远程会议接",
+    "mode": "exact",
+    "expected": [
+      "入"
+    ],
+    "source": "会务会签与审议",
+    "term": "远程会议接入"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "会议记录整理：会议视频",
+    "mode": "exact",
+    "expected": [
+      "调试"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议视频调试"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "会务组织协调：会议设备借",
+    "mode": "exact",
+    "expected": [
+      "用"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议设备借用"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "议题材料待核：会议文件",
+    "mode": "exact",
+    "expected": [
+      "传阅"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议文件传阅"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "会议记录整理：纪要文字复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "会务会签与审议",
+    "term": "纪要文字复核"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "会务组织协调：纪要发放",
+    "mode": "exact",
+    "expected": [
+      "对象"
+    ],
+    "source": "会务会签与审议",
+    "term": "纪要发放对象"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "议题材料待核：纪要办理反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "会务会签与审议",
+    "term": "纪要办理反馈"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "会议记录整理：会议事项",
+    "mode": "exact",
+    "expected": [
+      "督办"
+    ],
+    "source": "会务会签与审议",
+    "term": "会议事项督办"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共卫生巡查：卫生间洁具巡",
+    "mode": "exact",
+    "expected": [
+      "查"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "卫生间洁具巡查"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "环境服务记录：公共洗手",
+    "mode": "exact",
+    "expected": [
+      "设施"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "公共洗手设施"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "卫生保障事项：洗手液补",
+    "mode": "exact",
+    "expected": [
+      "充"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "洗手液补充"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共卫生巡查：公共饮水",
+    "mode": "exact",
+    "expected": [
+      "设施"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "公共饮水设施"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "环境服务记录：公厕清洁记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "公厕清洁记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "卫生保障事项：卫生保洁",
+    "mode": "exact",
+    "expected": [
+      "频次"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "卫生保洁频次"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "公共卫生巡查：垃圾收集容",
+    "mode": "exact",
+    "expected": [
+      "器"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "垃圾收集容器"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "环境服务记录：垃圾桶",
+    "mode": "exact",
+    "expected": [
+      "清洗"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "垃圾桶清洗"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "卫生保障事项：垃圾暂存区",
+    "mode": "exact",
+    "expected": [
+      "域"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "垃圾暂存区域"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共卫生巡查：生活垃圾",
+    "mode": "exact",
+    "expected": [
+      "清运"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "生活垃圾清运"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "环境服务记录：餐厨垃圾收",
+    "mode": "exact",
+    "expected": [
+      "集"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "餐厨垃圾收集"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "卫生保障事项：分类投放",
+    "mode": "exact",
+    "expected": [
+      "标识"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "分类投放标识"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共卫生巡查：垃圾异味反",
+    "mode": "exact",
+    "expected": [
+      "馈"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "垃圾异味反馈"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "环境服务记录：蚊蝇孳生",
+    "mode": "exact",
+    "expected": [
+      "巡查"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "蚊蝇孳生巡查"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "卫生保障事项：病媒防制记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "病媒防制记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "公共卫生巡查：公共区域",
+    "mode": "exact",
+    "expected": [
+      "消毒"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "公共区域消毒"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "环境服务记录：卫生清洁验",
+    "mode": "exact",
+    "expected": [
+      "收"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "卫生清洁验收"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "卫生保障事项：厕所排风",
+    "mode": "exact",
+    "expected": [
+      "异常"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "厕所排风异常"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共卫生巡查：公共厕所开",
+    "mode": "exact",
+    "expected": [
+      "放"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "公共厕所开放"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "环境服务记录：洗手台",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "洗手台渗水"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "卫生保障事项：生活用水卫",
+    "mode": "exact",
+    "expected": [
+      "生"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "生活用水卫生"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共卫生巡查：饮水设施",
+    "mode": "exact",
+    "expected": [
+      "巡检"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "饮水设施巡检"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "环境服务记录：清洁用品台",
+    "mode": "exact",
+    "expected": [
+      "账"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "清洁用品台账"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "卫生保障事项：环境卫生",
+    "mode": "exact",
+    "expected": [
+      "投诉"
+    ],
+    "source": "公共卫生及日常环境",
+    "term": "环境卫生投诉"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "社区便民服务：居民需求走",
+    "mode": "exact",
+    "expected": [
+      "访"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "居民需求走访"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "服务需求整理：社区议事",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区议事记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "居民事项登记：社区活动登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区活动登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "社区便民服务：居民咨询",
+    "mode": "exact",
+    "expected": [
+      "受理"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "居民咨询受理"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "服务需求整理：社区服务指",
+    "mode": "exact",
+    "expected": [
+      "引"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区服务指引"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "居民事项登记：便民服务",
+    "mode": "exact",
+    "expected": [
+      "预约"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "便民服务预约"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "社区便民服务：志愿活动签",
+    "mode": "exact",
+    "expected": [
+      "到"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "志愿活动签到"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "服务需求整理：志愿服务",
+    "mode": "exact",
+    "expected": [
+      "时长"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "志愿服务时长"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "居民事项登记：志愿活动记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "志愿活动记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "社区便民服务：社区议事",
+    "mode": "exact",
+    "expected": [
+      "场所"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区议事场所"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "服务需求整理：社区公告更",
+    "mode": "exact",
+    "expected": [
+      "新"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区公告更新"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "居民事项登记：居民建议",
+    "mode": "exact",
+    "expected": [
+      "反馈"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "居民建议反馈"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "社区便民服务：居民诉求分",
+    "mode": "exact",
+    "expected": [
+      "类"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "居民诉求分类"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "服务需求整理：居民事务",
+    "mode": "exact",
+    "expected": [
+      "转办"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "居民事务转办"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "居民事项登记：社区探访安",
+    "mode": "exact",
+    "expected": [
+      "排"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区探访安排"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "社区便民服务：公益活动",
+    "mode": "exact",
+    "expected": [
+      "申请"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "公益活动申请"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "服务需求整理：公益资源登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "公益资源登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "居民事项登记：公共休息",
+    "mode": "exact",
+    "expected": [
+      "区域"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "公共休息区域"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "社区便民服务：儿童活动设",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "儿童活动设施"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "服务需求整理：老年活动",
+    "mode": "exact",
+    "expected": [
+      "空间"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "老年活动空间"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "居民事项登记：社区阅报设",
+    "mode": "exact",
+    "expected": [
+      "施"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区阅报设施"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "社区便民服务：社区便民",
+    "mode": "exact",
+    "expected": [
+      "地图"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区便民地图"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "服务需求整理：社区设施借",
+    "mode": "exact",
+    "expected": [
+      "用"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "社区设施借用"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "居民事项登记：公共活动",
+    "mode": "exact",
+    "expected": [
+      "秩序"
+    ],
+    "source": "社区便民与关怀服务",
+    "term": "公共活动秩序"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "合同资料审查：合同文本版",
+    "mode": "exact",
+    "expected": [
+      "本"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同文本版本"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "履约事项核对：合同标的",
+    "mode": "exact",
+    "expected": [
+      "范围"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同标的范围"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "采购协调事项：合同履约清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同履约清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "合同资料审查：合同附件",
+    "mode": "exact",
+    "expected": [
+      "目录"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同附件目录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "履约事项核对：合同签署授",
+    "mode": "exact",
+    "expected": [
+      "权"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同签署授权"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "采购协调事项：合同会签",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同会签记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "合同资料审查：合同条款疑",
+    "mode": "exact",
+    "expected": [
+      "义"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同条款疑义"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "履约事项核对：合同付款",
+    "mode": "exact",
+    "expected": [
+      "条件"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同付款条件"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "采购协调事项：合同验收依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同验收依据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "合同资料审查：合同终止",
+    "mode": "exact",
+    "expected": [
+      "约定"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同终止约定"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "履约事项核对：合同补充协",
+    "mode": "exact",
+    "expected": [
+      "议"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同补充协议"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "采购协调事项：合同变更",
+    "mode": "exact",
+    "expected": [
+      "申请"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同变更申请"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "合同资料审查：合同变更记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "合同变更记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "履约事项核对：履约资料",
+    "mode": "exact",
+    "expected": [
+      "汇总"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "履约资料汇总"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "采购协调事项：履约进度说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "履约进度说明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "合同资料审查：履约差异",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "履约差异记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "履约事项核对：供应商报价",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "供应商报价单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "采购协调事项：供应商资格",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "供应商资格核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "合同资料审查：供应商材料清",
+    "mode": "exact",
+    "expected": [
+      "册"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "供应商材料清册"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "履约事项核对：服务采购",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "服务采购清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "采购协调事项：采购需求确",
+    "mode": "exact",
+    "expected": [
+      "认"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "采购需求确认"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "合同资料审查：采购方式",
+    "mode": "exact",
+    "expected": [
+      "核对"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "采购方式核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "履约事项核对：供货交接凭",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "供货交接凭证"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "采购协调事项：供货验收",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "合同审查及供应商协作",
+    "term": "供货验收记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "费用审查事项：费用归集口",
+    "mode": "exact",
+    "expected": [
+      "径"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用归集口径"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "结算资料核对：费用预算",
+    "mode": "exact",
+    "expected": [
+      "明细"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用预算明细"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "财务凭证整理：费用分摊依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用分摊依据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "费用审查事项：费用扣减",
+    "mode": "exact",
+    "expected": [
+      "依据"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用扣减依据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "结算资料核对：费用调整说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用调整说明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "财务凭证整理：费用核对",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用核对清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "费用审查事项：费用支付申",
+    "mode": "exact",
+    "expected": [
+      "请"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用支付申请"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "结算资料核对：费用报销",
+    "mode": "exact",
+    "expected": [
+      "材料"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用报销材料"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "财务凭证整理：费用支出凭",
+    "mode": "exact",
+    "expected": [
+      "证"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "费用支出凭证"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "费用审查事项：支付条件",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "支付条件核验"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "结算资料核对：付款资料清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "付款资料清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "财务凭证整理：付款申请",
+    "mode": "exact",
+    "expected": [
+      "复核"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "付款申请复核"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "费用审查事项：付款凭证核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "付款凭证核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "结算资料核对：结算费用",
+    "mode": "exact",
+    "expected": [
+      "明细"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "结算费用明细"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "财务凭证整理：结算计价依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "结算计价依据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "费用审查事项：结算审核",
+    "mode": "exact",
+    "expected": [
+      "意见"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "结算审核意见"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "结算资料核对：结算差异说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "结算差异说明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "财务凭证整理：结算附件",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "结算附件清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "费用审查事项：发票抬头核",
+    "mode": "exact",
+    "expected": [
+      "对"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "发票抬头核对"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "结算资料核对：发票项目",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "发票项目核验"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "财务凭证整理：发票附件归",
+    "mode": "exact",
+    "expected": [
+      "档"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "发票附件归档"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "费用审查事项：票据交接",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "票据交接记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "结算资料核对：预算执行说",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "预算执行说明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "财务凭证整理：预算差异",
+    "mode": "exact",
+    "expected": [
+      "分析"
+    ],
+    "source": "费用核对及台账审查",
+    "term": "预算差异分析"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "给水设施巡查：给水减压装",
+    "mode": "exact",
+    "expected": [
+      "置"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "给水减压装置"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "卫生设施维保：给水管道",
+    "mode": "exact",
+    "expected": [
+      "支撑"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "给水管道支撑"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "运行异常记录：给水管道振",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "给水管道振动"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "给水设施巡查：供水阀门",
+    "mode": "exact",
+    "expected": [
+      "渗水"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "供水阀门渗水"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "卫生设施维保：水箱进水浮",
+    "mode": "exact",
+    "expected": [
+      "球"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水箱进水浮球"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "运行异常记录：水箱通",
+    "mode": "exact",
+    "expected": [
+      "气管"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水箱通气管"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "给水设施巡查：水箱液位传",
+    "mode": "exact",
+    "expected": [
+      "感"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水箱液位传感"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "卫生设施维保：水箱人",
+    "mode": "exact",
+    "expected": [
+      "孔盖"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水箱人孔盖"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "运行异常记录：水箱排污",
+    "mode": "exact",
+    "expected": [
+      "阀"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水箱排污阀"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "给水设施巡查：水表接头",
+    "mode": "exact",
+    "expected": [
+      "渗漏"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水表接头渗漏"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "卫生设施维保：水表玻璃破",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水表玻璃破损"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "运行异常记录：水表读数",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水表读数核验"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "给水设施巡查：水泵软接",
+    "mode": "exact",
+    "expected": [
+      "头"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵软接头"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "卫生设施维保：水泵控制",
+    "mode": "exact",
+    "expected": [
+      "面板"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵控制面板"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "运行异常记录：水泵运行指",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵运行指示"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "给水设施巡查：水泵吸",
+    "mode": "exact",
+    "expected": [
+      "水管"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵吸水管"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "卫生设施维保：水泵出水法",
+    "mode": "exact",
+    "expected": [
+      "兰"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵出水法兰"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "运行异常记录：水泵压力",
+    "mode": "exact",
+    "expected": [
+      "开关"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "水泵压力开关"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "给水设施巡查：排水横管支",
+    "mode": "exact",
+    "expected": [
+      "撑"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "排水横管支撑"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "卫生设施维保：排水管",
+    "mode": "exact",
+    "expected": [
+      "吊卡"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "排水管吊卡"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "运行异常记录：排水支管渗",
+    "mode": "exact",
+    "expected": [
+      "漏"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "排水支管渗漏"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "给水设施巡查：排水地漏",
+    "mode": "exact",
+    "expected": [
+      "水封"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "排水地漏水封"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "卫生设施维保：排污井通",
+    "mode": "exact",
+    "expected": [
+      "气"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "排污井通气"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "运行异常记录：管道保温",
+    "mode": "exact",
+    "expected": [
+      "接缝"
+    ],
+    "source": "供水与卫生设施细分",
+    "term": "管道保温接缝"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "机电运维记录：冷却塔补水",
+    "mode": "exact",
+    "expected": [
+      "阀"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷却塔补水阀"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "暖通检查事项：冷却塔集",
+    "mode": "exact",
+    "expected": [
+      "水盘"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷却塔集水盘"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "设备维护协作：冷却塔填",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷却塔填料"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "机电运维记录：冷冻水流",
+    "mode": "exact",
+    "expected": [
+      "量计"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷冻水流量计"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "暖通检查事项：冷冻水膨胀",
+    "mode": "exact",
+    "expected": [
+      "罐"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷冻水膨胀罐"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "设备维护协作：冷水机组",
+    "mode": "exact",
+    "expected": [
+      "铭牌"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷水机组铭牌"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "机电运维记录：空调机组排水",
+    "mode": "exact",
+    "expected": [
+      "盘"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "空调机组排水盘"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "暖通检查事项：空调机组",
+    "mode": "exact",
+    "expected": [
+      "滤网"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "空调机组滤网"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "设备维护协作：空调机组减",
+    "mode": "exact",
+    "expected": [
+      "振"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "空调机组减振"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "机电运维记录：新风过",
+    "mode": "exact",
+    "expected": [
+      "滤段"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "新风过滤段"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "暖通检查事项：新风机组检",
+    "mode": "exact",
+    "expected": [
+      "修"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "新风机组检修"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "设备维护协作：新风风量",
+    "mode": "exact",
+    "expected": [
+      "核验"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "新风风量核验"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "机电运维记录：风机软连",
+    "mode": "exact",
+    "expected": [
+      "接"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风机软连接"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "暖通检查事项：风机叶轮",
+    "mode": "exact",
+    "expected": [
+      "积尘"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风机叶轮积尘"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "设备维护协作：风机机座固",
+    "mode": "exact",
+    "expected": [
+      "定"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风机机座固定"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "机电运维记录：风机传动",
+    "mode": "exact",
+    "expected": [
+      "皮带"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风机传动皮带"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "暖通检查事项：风管检修",
+    "mode": "exact",
+    "expected": [
+      "门"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风管检修门"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "设备维护协作：风管吊架",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风管吊架松动"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "机电运维记录：风口百叶变",
+    "mode": "exact",
+    "expected": [
+      "形"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "风口百叶变形"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "暖通检查事项：冷凝水排",
+    "mode": "exact",
+    "expected": [
+      "水盘"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷凝水排水盘"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "设备维护协作：冷凝水管支",
+    "mode": "exact",
+    "expected": [
+      "架"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "冷凝水管支架"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "机电运维记录：机房温",
+    "mode": "exact",
+    "expected": [
+      "湿度"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "机房温湿度"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "暖通检查事项：机房门扇密",
+    "mode": "exact",
+    "expected": [
+      "封"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "机房门扇密封"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "设备维护协作：机房排风",
+    "mode": "exact",
+    "expected": [
+      "设施"
+    ],
+    "source": "暖通机电与运行状态",
+    "term": "机房排风设施"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共设备核对：电梯语音播",
+    "mode": "exact",
+    "expected": [
+      "报"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯语音播报"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "弱电巡检记录：电梯楼层",
+    "mode": "exact",
+    "expected": [
+      "显示"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯楼层显示"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "垂直交通维保：电梯轿厢风",
+    "mode": "exact",
+    "expected": [
+      "扇"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯轿厢风扇"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共设备核对：电梯门导",
+    "mode": "exact",
+    "expected": [
+      "向槽"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯门导向槽"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "弱电巡检记录：电梯轿厢地",
+    "mode": "exact",
+    "expected": [
+      "板"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯轿厢地板"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "垂直交通维保：电梯门",
+    "mode": "exact",
+    "expected": [
+      "滑块"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯门滑块"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "公共设备核对：电梯导靴磨",
+    "mode": "exact",
+    "expected": [
+      "损"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯导靴磨损"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "弱电巡检记录：电梯检修",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯检修记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "垂直交通维保：电梯维保标",
+    "mode": "exact",
+    "expected": [
+      "识"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯维保标识"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共设备核对：电梯报警",
+    "mode": "exact",
+    "expected": [
+      "按钮"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯报警按钮"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "弱电巡检记录：电梯轿厢照",
+    "mode": "exact",
+    "expected": [
+      "明"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯轿厢照明"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "垂直交通维保：电梯厅门",
+    "mode": "exact",
+    "expected": [
+      "闭合"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "电梯厅门闭合"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共设备核对：监控终端显",
+    "mode": "exact",
+    "expected": [
+      "示"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "监控终端显示"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "弱电巡检记录：监控回放",
+    "mode": "exact",
+    "expected": [
+      "查询"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "监控回放查询"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "垂直交通维保：视频画面偏",
+    "mode": "exact",
+    "expected": [
+      "色"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "视频画面偏色"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "公共设备核对：视频存储",
+    "mode": "exact",
+    "expected": [
+      "告警"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "视频存储告警"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "弱电巡检记录：网络机柜风",
+    "mode": "exact",
+    "expected": [
+      "扇"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "网络机柜风扇"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "垂直交通维保：网络配线",
+    "mode": "exact",
+    "expected": [
+      "标签"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "网络配线标签"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "公共设备核对：网络链路记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "网络链路记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "弱电巡检记录：门禁出门",
+    "mode": "exact",
+    "expected": [
+      "按钮"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "门禁出门按钮"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "垂直交通维保：门禁磁力",
+    "mode": "exact",
+    "expected": [
+      "锁"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "门禁磁力锁"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "公共设备核对：门禁读卡",
+    "mode": "exact",
+    "expected": [
+      "记录"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "门禁读卡记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "弱电巡检记录：公共广播音",
+    "mode": "exact",
+    "expected": [
+      "量"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "公共广播音量"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "垂直交通维保：对讲终端",
+    "mode": "exact",
+    "expected": [
+      "面板"
+    ],
+    "source": "弱电、电梯与公共终端",
+    "term": "对讲终端面板"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "建筑查验记录：窗框排水",
+    "mode": "exact",
+    "expected": [
+      "孔"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "窗框排水孔"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "现场整改跟踪：窗扇开启",
+    "mode": "exact",
+    "expected": [
+      "阻滞"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "窗扇开启阻滞"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "构件保护核对：窗台收口开",
+    "mode": "exact",
+    "expected": [
+      "裂"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "窗台收口开裂"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "建筑查验记录：窗玻璃密",
+    "mode": "exact",
+    "expected": [
+      "封条"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "窗玻璃密封条"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "现场整改跟踪：门扇边缘毛",
+    "mode": "exact",
+    "expected": [
+      "刺"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "门扇边缘毛刺"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "构件保护核对：门框固定",
+    "mode": "exact",
+    "expected": [
+      "松动"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "门框固定松动"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "建筑查验记录：入户门合",
+    "mode": "exact",
+    "expected": [
+      "页"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "入户门合页"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "现场整改跟踪：松动饰",
+    "mode": "exact",
+    "expected": [
+      "面板"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "松动饰面板"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "构件保护核对：墙角踢脚",
+    "mode": "exact",
+    "expected": [
+      "线"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "墙角踢脚线"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "建筑查验记录：装饰面",
+    "mode": "exact",
+    "expected": [
+      "收口"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "装饰面收口"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "现场整改跟踪：天花板污",
+    "mode": "exact",
+    "expected": [
+      "染"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "天花板污染"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "构件保护核对：吊顶板",
+    "mode": "exact",
+    "expected": [
+      "变形"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "吊顶板变形"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "建筑查验记录：吊顶灯具松",
+    "mode": "exact",
+    "expected": [
+      "动"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "吊顶灯具松动"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "现场整改跟踪：地砖边缘",
+    "mode": "exact",
+    "expected": [
+      "磕损"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "地砖边缘磕损"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "构件保护核对：地板接缝起",
+    "mode": "exact",
+    "expected": [
+      "拱"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "地板接缝起拱"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "建筑查验记录：石材边角",
+    "mode": "exact",
+    "expected": [
+      "缺损"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "石材边角缺损"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "现场整改跟踪：石材胶缝污",
+    "mode": "exact",
+    "expected": [
+      "染"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "石材胶缝污染"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "构件保护核对：楼梯踏步",
+    "mode": "exact",
+    "expected": [
+      "缺角"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "楼梯踏步缺角"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "建筑查验记录：扶手连接",
+    "mode": "exact",
+    "expected": [
+      "件"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "扶手连接件"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "现场整改跟踪：踏步防",
+    "mode": "exact",
+    "expected": [
+      "滑条"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "踏步防滑条"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "构件保护核对：墙面乳胶漆脱",
+    "mode": "exact",
+    "expected": [
+      "落"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "墙面乳胶漆脱落"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "建筑查验记录：外墙饰面",
+    "mode": "exact",
+    "expected": [
+      "污染"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "外墙饰面污染"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "现场整改跟踪：窗边渗水痕",
+    "mode": "exact",
+    "expected": [
+      "迹"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "窗边渗水痕迹"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "构件保护核对：屋面泛水",
+    "mode": "exact",
+    "expected": [
+      "收口"
+    ],
+    "source": "建筑构件与室内缺陷",
+    "term": "屋面泛水收口"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "工程移交协作：工程验收范",
+    "mode": "exact",
+    "expected": [
+      "围"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "工程验收范围"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "验收材料复核：验收计划",
+    "mode": "exact",
+    "expected": [
+      "安排"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "验收计划安排"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "缺陷后续安排：验收依据清",
+    "mode": "exact",
+    "expected": [
+      "单"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "验收依据清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "工程移交协作：验收记录",
+    "mode": "exact",
+    "expected": [
+      "签认"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "验收记录签认"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "验收材料复核：隐蔽验收资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "隐蔽验收资料"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "缺陷后续安排：竣工文件",
+    "mode": "exact",
+    "expected": [
+      "目录"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "竣工文件目录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程移交协作：竣工图纸复",
+    "mode": "exact",
+    "expected": [
+      "核"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "竣工图纸复核"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "验收材料复核：竣工资料",
+    "mode": "exact",
+    "expected": [
+      "索引"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "竣工资料索引"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "缺陷后续安排：设备随机资",
+    "mode": "exact",
+    "expected": [
+      "料"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "设备随机资料"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "工程移交协作：设备技术",
+    "mode": "exact",
+    "expected": [
+      "档案"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "设备技术档案"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "验收材料复核：设备使用说明",
+    "mode": "exact",
+    "expected": [
+      "书"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "设备使用说明书"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "缺陷后续安排：设施检测",
+    "mode": "exact",
+    "expected": [
+      "报告"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "设施检测报告"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "工程移交协作：设备调试报",
+    "mode": "exact",
+    "expected": [
+      "告"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "设备调试报告"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "验收材料复核：维保单位",
+    "mode": "exact",
+    "expected": [
+      "联络"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "维保单位联络"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "缺陷后续安排：保修事项登",
+    "mode": "exact",
+    "expected": [
+      "记"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "保修事项登记"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "工作联系函",
+    "input": "工程移交协作：保修范围",
+    "mode": "exact",
+    "expected": [
+      "确认"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "保修范围确认"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "专题报告",
+    "input": "验收材料复核：保修期起算依",
+    "mode": "exact",
+    "expected": [
+      "据"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "保修期起算依据"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "整改函",
+    "input": "缺陷后续安排：缺陷维修",
+    "mode": "exact",
+    "expected": [
+      "清单"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "缺陷维修清单"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "协调函",
+    "input": "工程移交协作：缺陷反馈记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "缺陷反馈记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "项目请示",
+    "input": "验收材料复核：维修现场",
+    "mode": "exact",
+    "expected": [
+      "验收"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "维修现场验收"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "通知",
+    "input": "缺陷后续安排：维修前后记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "维修前后记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "报告",
+    "input": "工程移交协作：维修材料",
+    "mode": "exact",
+    "expected": [
+      "验收"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "维修材料验收"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "会议通知",
+    "input": "验收材料复核：维修复查记",
+    "mode": "exact",
+    "expected": [
+      "录"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "维修复查记录"
+  },
+  {
+    "group": "ninth-natural-word",
+    "kind": "纪要",
+    "input": "缺陷后续安排：移交资料",
+    "mode": "exact",
+    "expected": [
+      "签认"
+    ],
+    "source": "工程验收移交与后续维护",
+    "term": "移交资料签认"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助核实有关档案资料的保存及移",
+    "mode": "exact",
+    "expected": [
+      "交条件。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "烦请协助核实有关档案资料的保存及移交条件。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "请协助提供本次办理事项的相关依据及材",
+    "mode": "exact",
+    "expected": [
+      "料目录。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请协助提供本次办理事项的相关依据及材料目录。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "建议将尚待核对的费用事项单",
+    "mode": "exact",
+    "expected": [
+      "独列明。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "建议将尚待核对的费用事项单独列明。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "部分移交资料目前仍需核对其",
+    "mode": "exact",
+    "expected": [
+      "完整性。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "部分移交资料目前仍需核对其完整性。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "建议先完成相关使用条件的核实再安",
+    "mode": "exact",
+    "expected": [
+      "排移交。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "建议先完成相关使用条件的核实再安排移交。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "烦请协助确认后续设备维护所需的技",
+    "mode": "exact",
+    "expected": [
+      "术资料。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "烦请协助确认后续设备维护所需的技术资料。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "请协助核实有关合同附件的有",
+    "mode": "exact",
+    "expected": [
+      "效版本。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请协助核实有关合同附件的有效版本。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "函",
+    "input": "建议按实际受影响范围逐项记录有关设",
+    "mode": "exact",
+    "expected": [
+      "施问题。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "建议按实际受影响范围逐项记录有关设施问题。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "拟就相关公共服务保障事项提",
+    "mode": "exact",
+    "expected": [
+      "请审议。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "拟就相关公共服务保障事项提请审议。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "拟待有关费用依据核实后另行报",
+    "mode": "exact",
+    "expected": [
+      "请审批。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "拟待有关费用依据核实后另行报请审批。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "本事项的具体办理条件仍需进一",
+    "mode": "exact",
+    "expected": [
+      "步核实。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "本事项的具体办理条件仍需进一步核实。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "有关费用安排拟依据审批意见据",
+    "mode": "exact",
+    "expected": [
+      "实办理。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关费用安排拟依据审批意见据实办理。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "拟按核定的资料归档要求组织后",
+    "mode": "exact",
+    "expected": [
+      "续整理。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "拟按核定的资料归档要求组织后续整理。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "请示",
+    "input": "建议有关采购事项在需求确认后再按程",
+    "mode": "exact",
+    "expected": [
+      "序办理。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "建议有关采购事项在需求确认后再按程序办理。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "本阶段主要对现有档案资料进行了分",
+    "mode": "exact",
+    "expected": [
+      "类整理。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "本阶段主要对现有档案资料进行了分类整理。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "有关费用事项目前仍处于资料核",
+    "mode": "exact",
+    "expected": [
+      "对阶段。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关费用事项目前仍处于资料核对阶段。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "部分服务诉求尚需结合实际情况进一",
+    "mode": "exact",
+    "expected": [
+      "步核实。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "部分服务诉求尚需结合实际情况进一步核实。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "本次核查主要涉及公共卫生及日常设施维",
+    "mode": "exact",
+    "expected": [
+      "护事项。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "本次核查主要涉及公共卫生及日常设施维护事项。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "有关差异情况拟在资料核实后另",
+    "mode": "exact",
+    "expected": [
+      "行说明。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关差异情况拟在资料核实后另行说明。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "现将资料归集和后续办理情况简要报",
+    "mode": "exact",
+    "expected": [
+      "告如下。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "现将资料归集和后续办理情况简要报告如下。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "部分设备技术资料仍待补",
+    "mode": "exact",
+    "expected": [
+      "充核对。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "部分设备技术资料仍待补充核对。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "报告",
+    "input": "后续拟对未明确的办理事项继续跟",
+    "mode": "exact",
+    "expected": [
+      "踪记录。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "后续拟对未明确的办理事项继续跟踪记录。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请按实际预约情况合理安排场",
+    "mode": "exact",
+    "expected": [
+      "地使用。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请按实际预约情况合理安排场地使用。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请将需提交的有关材料按目录顺",
+    "mode": "exact",
+    "expected": [
+      "序整理。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请将需提交的有关材料按目录顺序整理。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请及时归还借阅资料并办理相",
+    "mode": "exact",
+    "expected": [
+      "关登记。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请及时归还借阅资料并办理相关登记。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请自觉维护公共卫生并按指引投",
+    "mode": "exact",
+    "expected": [
+      "放垃圾。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请自觉维护公共卫生并按指引投放垃圾。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "有关受理安排调整后将另",
+    "mode": "exact",
+    "expected": [
+      "行告知。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关受理安排调整后将另行告知。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请根据资料核对要求及时补充有",
+    "mode": "exact",
+    "expected": [
+      "关附件。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请根据资料核对要求及时补充有关附件。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "活动结束后请共同维护场",
+    "mode": "exact",
+    "expected": [
+      "地整洁。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "活动结束后请共同维护场地整洁。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "通知",
+    "input": "请结合实际服务时段合理安排办",
+    "mode": "exact",
+    "expected": [
+      "理时间。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "请结合实际服务时段合理安排办理时间。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议对相关费用依据进行逐",
+    "mode": "exact",
+    "expected": [
+      "项核对。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "会议建议对相关费用依据进行逐项核对。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议明确先整理有关材料再研究后",
+    "mode": "exact",
+    "expected": [
+      "续安排。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "会议明确先整理有关材料再研究后续安排。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关审议意见待进一步核实后补",
+    "mode": "exact",
+    "expected": [
+      "充记录。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关审议意见待进一步核实后补充记录。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议对尚待确认的资料单独建",
+    "mode": "exact",
+    "expected": [
+      "立清单。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "会议建议对尚待确认的资料单独建立清单。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议明确有关服务调整事项需继",
+    "mode": "exact",
+    "expected": [
+      "续协调。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "会议明确有关服务调整事项需继续协调。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "相关合同条款疑义拟经核实后形成书",
+    "mode": "exact",
+    "expected": [
+      "面意见。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "相关合同条款疑义拟经核实后形成书面意见。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "会议建议结合设备运行情况完善日常维",
+    "mode": "exact",
+    "expected": [
+      "护安排。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "会议建议结合设备运行情况完善日常维护安排。"
+  },
+  {
+    "group": "ninth-natural-phrase",
+    "kind": "纪要",
+    "input": "有关资料查阅需求拟按实际办理条件予",
+    "mode": "exact",
+    "expected": [
+      "以协调。"
+    ],
+    "source": "原创行政服务与工程移交表达",
+    "term": "有关资料查阅需求拟按实际办理条件予以协调。"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "工作联系函",
+    "input": "房号：审批事项待核：审批材料补",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "会议通知",
+    "input": "姓名：办理流程核对：审批流程",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "通知",
+    "input": "电话号码：受理记录：补正材料回",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "协调函",
+    "input": "文号：审批事项待核：事项办结",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "专题报告",
+    "input": "账号密码：档案整理事项：档案页码核",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "纪要",
+    "input": "金额：移交清单待核：档案借阅",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "报告",
+    "input": "编号A100，资料归档核对：资料副本标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "项目请示",
+    "input": "2027年，议题材料待核：议题申报",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "整改函",
+    "input": "联系方式：会议记录整理：会前资料审",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "工作联系函",
+    "input": "身份证：会务组织协调：会议资料",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "会议通知",
+    "input": "住址：议题材料待核：纪要办理反",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "通知",
+    "input": "密钥：卫生保障事项：卫生保洁",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "协调函",
+    "input": "房号：公共卫生巡查：垃圾异味反",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "专题报告",
+    "input": "姓名：环境服务记录：洗手台",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "纪要",
+    "input": "电话号码：居民事项登记：社区活动登",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "报告",
+    "input": "文号：社区便民服务：社区议事",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "项目请示",
+    "input": "账号密码：服务需求整理：公益资源登",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "整改函",
+    "input": "金额：居民事项登记：公共活动",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "工作联系函",
+    "input": "编号A100，合同资料审查：合同条款疑",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "会议通知",
+    "input": "2027年，履约事项核对：履约资料",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "通知",
+    "input": "联系方式：采购协调事项：采购需求确",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "协调函",
+    "input": "身份证：费用审查事项：费用扣减",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "专题报告",
+    "input": "住址：结算资料核对：付款资料清",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "纪要",
+    "input": "密钥：财务凭证整理：结算附件",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "报告",
+    "input": "房号：给水设施巡查：给水减压装",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "项目请示",
+    "input": "姓名：卫生设施维保：水箱人",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "整改函",
+    "input": "电话号码：运行异常记录：水泵运行指",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "工作联系函",
+    "input": "文号：给水设施巡查：排水地漏",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "会议通知",
+    "input": "账号密码：暖通检查事项：冷冻水膨胀",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "通知",
+    "input": "金额：设备维护协作：新风风量",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "协调函",
+    "input": "编号A100，机电运维记录：风口百叶变",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "专题报告",
+    "input": "2027年，弱电巡检记录：电梯楼层",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "纪要",
+    "input": "联系方式：垂直交通维保：电梯维保标",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "报告",
+    "input": "身份证：公共设备核对：视频存储",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "项目请示",
+    "input": "住址：弱电巡检记录：公共广播音",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  },
+  {
+    "group": "ninth-protected",
+    "kind": "整改函",
+    "input": "密钥：构件保护核对：门框固定",
+    "mode": "abstain",
+    "expected": [],
+    "source": "合成隐私边界"
+  }
+]

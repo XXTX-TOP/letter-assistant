@@ -10,24 +10,39 @@ root=Path(__file__).resolve().parent
 # mismatched manifest fails closed, rather than silently building stale output.
 if 'LETTER_SHARED_EDITOR_DIR' in os.environ or 'LETTER_SHARED_EDITOR_MANIFEST_SHA' in os.environ:
     sys.path.insert(0,str(root/'packaging'))
+    if "--native-body-preview" in sys.argv:
+        raise SystemExit("Native body preview needs an isolated build")
     from shared_editor import consume
     consume(sys.argv[1:])
     raise SystemExit(0)
 src=root/'src'
 dist=root/'dist'
 native = '--macos' in sys.argv
+native_body = '--native-body-preview' in sys.argv
+if native_body and not native:
+    raise SystemExit('The native body preview requires --macos')
 if native:
-    dist = dist/'macos'
+    dist = dist/('macos-body-preview' if native_body else 'macos')
 dist.mkdir(parents=True,exist_ok=True)
 parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
-         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','semantic-history.js','register-ui.js','finish-writes.js')
+         'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','professional-review.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','semantic-history.js','filing-sqlite.js','register-ui.js','finish-writes.js')
 if native:
     parts += ('peer-state.js','peer-media.js','peer.js','mac-vault.js','mac-workspace.js')
-parts += ('log-trace.js','log-ui.js')
+parts += ('log-trace.js','log-ui.js','phrase-index.js','general-office-lexicon.js','professional-word-candidates.js','original-office-completion.js','completion-policy.js','adaptive-completion.js','inline-completion.js')
+if native:
+    parts += ('context-completion.js',)
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
+# Only a capable Mac host advertises the optional plain-text sheet.
+if native:
+    parts += ('mac-native-body.js','mac-form-fields.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
+from completion_catalog import MAC_WORDS, embed_completion
+if html.count(MAC_WORDS) != int(native):
+    raise ValueError('Mac office words must appear once, in the Mac edition only')
+html=embed_completion(html,root)
+
 version=json.loads((root/'.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 sys.path.insert(0,str(root/'packaging'))
 import handbook

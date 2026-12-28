@@ -2,7 +2,7 @@ name: Cache native Swift compilation
 description: Restore only target-specific compiler modules and exact-input unsigned object files.
 inputs:
   arch:
-    description: Native macOS architecture (arm64 or x86_64)
+    description: Native Apple Silicon (arm64 only)
     required: true
 runs:
   using: composite
@@ -14,6 +14,7 @@ runs:
         TARGET_ARCH: ${{ inputs.arch }}
       run: |
         set -euo pipefail
+        test "$RUNNER_OS:$RUNNER_ARCH:$TARGET_ARCH:$(/usr/bin/uname -m)" = macOS:ARM64:arm64:arm64
         python3 -B packaging/swift_build.py "$TARGET_ARCH" --keys >> "$GITHUB_OUTPUT"
         object_cache="$RUNNER_TEMP/letter-swift-objects-$TARGET_ARCH"
         module_cache="$RUNNER_TEMP/letter-swift-modules-$TARGET_ARCH"

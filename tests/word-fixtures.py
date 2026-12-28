@@ -148,6 +148,15 @@ def make():
         '<w:r><w:rPr><w:u w:val="single"/></w:rPr><w:t>处理</w:t></w:r><w:r><w:t>✅</w:t></w:r></w:p>'
     write('selection.docx',{**items,part:raw.replace('<w:body>','<w:body>'+selection,1)})
     write('compressed.docx', items)
+    rootrels='_rels/.rels'; relpath='word/_rels/document.xml.rels'
+    rr=items[rootrels].replace(b'Target="word/document.xml"',b'Target="./word/document.xml"')
+    dr=items[relpath].replace(b'Target="media/',b'Target="../word/media/')
+    assert rr!=items[rootrels] and dr!=items[relpath]
+    write('relative.docx',{**items,rootrels:rr,relpath:dr})
+    for name,target in [('opc-escape','../word/document.xml'),('opc-percent','./word/%64ocument.xml'),('opc-scheme','https://example.invalid/word/document.xml')]:
+        invalid_root=items[rootrels].replace(b'Target="word/document.xml"',('Target="'+target+'"').encode())
+        assert invalid_root!=items[rootrels]
+        write(name+'.docx',{**items,rootrels:invalid_root})
     write('ranges.docx', items)
     write('blocked.docx', {**items, 'word/vbaProject.bin': b'test marker'})
     write('locked.docx', {**items, 'word/settings.xml': '<w:settings xmlns:w="'+w[1:-1]+'"><w:documentProtection w:enforcement="1"/></w:settings>'})
@@ -242,6 +251,8 @@ def verify():
     runs=list(p.iter(w+'r'))
     assert [''.join(run.itertext()) for run in runs]==['处理','处理','🌱']
     assert runs[0].find('.//'+w+'b') is not None and runs[1].find('.//'+w+'u') is not None
+    relative=compare('relative.docx','relative-revised.docx')
+    assert '2025年11月22日' in ''.join(relative.itertext())
     doc = compare('compressed.docx','date-only.docx')
     assert len(list(doc.iter(w+'drawing')))==4
     with ZipFile(root/'compressed.docx') as original:

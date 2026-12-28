@@ -26,8 +26,8 @@ async function loadSong(){
  }
  try{
   const face=await new FontFace('OriginalSong','local("SimSun"), local("宋体")').load();
-  if(originalFace)return;installSong(face);$('songInfo').textContent='本机宋体 SimSun';render()
- }catch(_){$('songInfo').textContent='宋体缺失 · 内置宋体替代'}
+  if(originalFace)return;installSong(face);$('songInfo').textContent='可引用宋体字名 · 字库版本未确认';render()
+ }catch(_){if(!originalFace)$('songInfo').textContent='宋体未确认 · 备用 Letter Song'}
 }
 $('songFile').onchange=async e=>{
  const f=e.target.files[0];if(!f)return;e.target.value='';

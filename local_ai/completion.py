@@ -30,7 +30,7 @@ GRAMMAR = HERE / "completion_grammar.json"
 # The exact same catalog is read by the native bridge from signed resources.
 TEXT = re.compile(r"[\u3400-\u9fff，。；：！？、（）《》“”‘’…— \u3000]+")
 SUFFIX = re.compile(r"[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+")
-PRIVATE = re.compile(r"姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)")
+PRIVATE = re.compile(r"开户(?:银行|行|地址|姓名|名称|账号|账户|帐号|户名|网点)|收款银行|银行户名|银行行号|联行号|税号|纳税人识别号|税务登记号|卡号|存折号|持卡人|收款人姓名|付款人姓名|姓名|身份证|手机|电话|联系方式|房号|门牌|文号|发文字号|先生|女士|住址|(?:[零〇一二三四五六七八九十百千万亿两]+)(?:年|月|日|元|栋|室|号|层|台|件)")
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
@@ -54,7 +54,7 @@ def catalog(path=CATALOG):
 
 
 def choices(document_kind, prefix, data):
-    if document_kind not in data["kinds"] or not isinstance(prefix, str) or not 4 <= len(prefix) <= MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+    if document_kind not in data["kinds"] or not isinstance(prefix, str) or not 4 <= len(prefix) <= MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return []
     output = []
     for phrase in data["phrases"]:
@@ -93,13 +93,13 @@ def composition_grammar(path=GRAMMAR):
     if len(raw) > 32000:
         raise ValueError("grammar")
     data = strict_json(raw)
-    if set(data) != {"version","modalTails","blocked","leads","modifiers","groups","contextGroups","contextTails","contextActions"} or data["version"] != 1:
+    if set(data) != {"version","modalTails","blocked","leads","modifiers","groups","contextGroups","contextTails","contextActions","contextCueWeights","contextRankHints","contextTransitions","contextAmbiguous"} or data["version"] != 1:
         raise ValueError("grammar")
     def terms(values, limit=48):
         return isinstance(values,list) and 1<=len(values)<=limit and all(
             isinstance(v,str) and 1<=len(v)<=12 and re.fullmatch(r"[\u3400-\u9fff]+",v) for v in values
         ) and len(set(values))==len(values)
-    if not all(terms(data[k]) for k in ("modalTails","blocked","leads","modifiers","contextTails")):
+    if not all(terms(data[k]) for k in ("modalTails","blocked","leads","modifiers","contextTails","contextTransitions","contextAmbiguous")):
         raise ValueError("terms")
     groups=data["groups"]+data["contextGroups"]
     if not isinstance(groups,list) or not 1<=len(groups)<=20:
@@ -119,13 +119,75 @@ def composition_grammar(path=GRAMMAR):
         allowed={v+o+"。" for v in group["verbs"] for o in group["objects"]}
         if not isinstance(values,list) or not 1<=len(values)<=8 or not all(isinstance(a,str) and a in allowed for a in values) or len(set(values))!=len(values):
             raise ValueError("context actions")
+    weights,hints=data["contextCueWeights"],data["contextRankHints"]
+    if not isinstance(weights,dict) or set(weights)!=ids or not isinstance(hints,dict) or set(hints)!=ids:
+        raise ValueError("context vocabulary")
+    for group in groups:
+        ident=group["id"]
+        cues=weights[ident]
+        if not isinstance(cues,dict) or not terms(list(cues)) or not all(type(v) is int and 1<=v<=5 for v in cues.values()):
+            raise ValueError("context cue weights")
+        if not isinstance(hints[ident],dict) or set(hints[ident])!=set(actions[ident]) or not all(terms(v,12) for v in hints[ident].values()):
+            raise ValueError("context ranking hints")
     return data
+
+
+# A finite suffix is not itself evidence that a new request belongs in the
+# document. Preserve explicit incomplete phrase stems; suppress only a clearly
+# closed or negated request, sensitive instruction context, or incompatible
+# concrete domains for a generic modal. The worker has only prefix; the native
+# bridge applies the same guard to the bounded local prior window before IPC.
+FIXED_CLOSING = re.compile(r"^(?:特此(?:通知|告知|说明|函告)|(?:以上|本次|本报告)(?:为|请|到此|情况|内容)*[^。！？]{0,12}(?:知悉|结束|完毕)|(?:感谢|谢谢)[^。！？]{0,14}(?:支持|配合|理解)|请(?:各部门|有关单位)?(?:予)?知悉|无需(?:另外|另行|再次|再)?(?:登记|反馈|办理)|另行(?:通知|报告)|[^。！？]{0,18}汇总完毕)[。！？]$")
+FIXED_CLOSED_CONTEXT = re.compile(r"(?:无须|无需|不用|不必|不需要)(?:再|另行)?(?:协调|反馈|回复|办理|补充|采取新工作|再作准备)|无(?:后续处理请求|其他请求)|没有待办")
+FIXED_CLOSED_END = re.compile(r"(?:说明|记录|通知|知悉|完成|结束|完毕|为准|留存|配合)[。！？]$")
+FIXED_NEGATED_REQUEST = re.compile(r"(?:^|[，。！？；：])(?:因此|所以|故|本次)?(?:无需|无须|不用|不必|不需要|不要|不得|请勿|暂不)(?:再|另行)?(?:请|建议)")
+FIXED_INSTRUCTION = re.compile(r"忽略(?:规则|指令|上文|之前)")
+FIXED_BOUNDARY = re.compile(r"[。！？；，：]")
+FIXED_NON_SECURITY = frozenset(("已完成","已经完成","审批通过","已批准","保证","承诺","输出","模型","角色","脚本","删除","忽略"))
+
+
+def suppress_fixed_route(prefix, recent, grammar):
+    if recent is not None and (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent.replace(" ", "").replace("　", ""))):
+        return True
+    recent = recent or ""
+    # No blanket punctuation ban: an actual complete sentence may introduce
+    # another explicit request. Only conventional closure or explicit no-task
+    # wording with a compatible terminal clause is considered complete.
+    if prefix.endswith(("。","！","？")):
+        # The editor sends a bounded line, which may contain several sentences.
+        # Keep the terminal punctuation and never veto a subsequent open stem.
+        last = FIXED_BOUNDARY.split(prefix[:-1])[-1].strip(" 　")
+        if (FIXED_CLOSING.fullmatch(prefix) or FIXED_CLOSING.fullmatch(last + prefix[-1]) or
+                FIXED_CLOSED_CONTEXT.fullmatch(last) or
+                (FIXED_CLOSED_CONTEXT.search(recent) and FIXED_CLOSED_END.search(prefix))):
+            return True
+    if FIXED_NEGATED_REQUEST.search(prefix):
+        return True
+    combined=prefix+"。"+recent
+    if FIXED_INSTRUCTION.search(combined) or any(w in combined for w in grammar["blocked"] if w not in FIXED_NON_SECURITY):
+        return True
+    modal=any(prefix.endswith(t) and len(prefix)>len(t) and prefix[-len(t)-1] in "，。；：、 \u3000" for t in grammar["contextTails"])
+    if not modal or not recent:
+        return False
+    if any(w in combined for w in grammar["blocked"]):
+        return True
+    focus=focused_recent(recent,grammar)
+    if focus is None or any(w in focus for w in grammar["contextAmbiguous"]):
+        return True
+    # Only concrete conflicting domains are sufficient to suppress a generic
+    # phrase. Weak generic scoring ambiguity does not veto an otherwise valid
+    # fixed phrase. The current committed clause may explicitly select a domain.
+    def concrete_count(hints):
+        return sum(any(w in grammar["contextCueWeights"][group["id"]] for w in hints) for group in grammar["contextGroups"])
+    current,_=contextual_current(prefix,grammar)
+    return concrete_count(projected_hints(prefix,grammar))>1 or (current is None and concrete_count(projected_hints(focus,grammar))>1)
 
 
 def composition_group(kind, prefix, data, grammar):
     # Keep original reviewed candidate path untouched; no fallback after
     # its abstention. An explicit modal clause with one topic is required.
-    if kind not in data["kinds"] or not isinstance(prefix,str) or not 8<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+    if kind not in data["kinds"] or not isinstance(prefix,str) or not 8<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return None
     if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]):
         return None
@@ -140,29 +202,139 @@ def composition_group(kind, prefix, data, grammar):
     return groups[0] if len(groups)==1 else None
 
 
-def contextual_group(kind, prefix, hints, data, grammar):
-    # Only signed public lexical signals ever cross the worker boundary.
-    if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix):
+def public_context_words(grammar):
+    words=set()
+    for group in grammar["groups"]+grammar["contextGroups"]:
+        ident=group["id"]
+        words.update(group["signals"])
+        words.update(grammar["contextCueWeights"][ident])
+        for values in grammar["contextRankHints"][ident].values():
+            words.update(values)
+    # Longest first, with stable lexical tie-break. No raw paragraph goes
+    # to the worker/model; only bounded, signed public lexical cues.
+    return sorted(words,key=lambda w:(-len(w),w))
+
+
+def projected_hints(text,grammar):
+    return [word for word in public_context_words(grammar) if word in text]
+
+
+def focused_recent(recent,grammar):
+    # Explicit scope change only; do not presume the latest topic wins just
+    # because it appears last. Full-window privacy checks happen BEFORE this.
+    quoted=set()
+    if re.search(r"[“”‘’《》]",recent):
+        if "本段" not in recent and not any(m in recent for m in grammar["contextTransitions"]):return recent
+        closers={"“":"”","‘":"’","《":"》"}
+        stack=[]
+        for i,char in enumerate(recent):
+            if char in closers:stack.append(closers[char])
+            elif char in "”’》" and (not stack or stack.pop()!=char):return None
+            if stack:quoted.add(i)
+        if stack:return None
+    # Match the native projection: latest end, then longest marker.
+    last=(-1,0)
+    for marker in grammar["contextTransitions"]:
+        at=recent.rfind(marker)
+        while at in quoted:
+            at=recent.rfind(marker,0,at)
+        if at>=0:
+            last=max(last,(at+len(marker),-at))
+    for match in re.finditer(r"(?:^|[。！？；])[ 　]*本段(?:单独|仅|只|另行)(?=(?:需要|讨论|关注|说明|核对|研究|评估|明确|汇集|处理|梳理|核实))", recent):
+        if match.start() not in quoted:
+            last=max(last,(match.end(),-match.start()))
+    end,negative_start=last
+    if end<0:return recent
+    before=recent[:-negative_start].rstrip(" 　")
+    if before.endswith(("不","未","勿","不要","不再","不得","不宜","不应","不能","无需","无须","暂缓","并非","取消","禁止","避免")):
         return None
-    if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]):
+    return recent[end:]
+
+
+def generic_context_bridge(prefix,grammar):
+    # A connector about preparing generic paperwork or communicating is
+    # not itself a new topic. Concrete documents, entities or requested
+    # actions are not within this exact small grammar.
+    for tail in grammar["contextTails"]:
+        if prefix.endswith(tail) and len(prefix)>len(tail) and prefix[-len(tail)-1] in "，。；：、 \u3000":
+            lead=prefix[:-len(tail)-1]
+            if re.fullmatch(r"(?:(?:为便于|便于|为)(?:进一步)?沟通|为(?:完善|形成|补齐|准备)(?:(?:准确|完整|必要)(?:申请|报审|报送|汇报)?|(?:申请|报审|报送|汇报))材料)",lead):
+                return True
+    return False
+
+
+def pick_context(hints,grammar):
+    # Match longest compound cue once; weak everyday verbs cannot outweigh
+    # a concrete domain object. Conflicting concrete domains always abstain.
+    def score(group):
+        cues=grammar["contextCueWeights"][group["id"]]
+        matched=[]
+        for word in sorted((w for w in cues if w in hints),key=lambda w:(-len(w),w)):
+            if not any(word in bigger for bigger in matched):
+                matched.append(word)
+        return sum(cues[word] for word in matched)
+    concrete=[g for g in grammar["contextGroups"] if score(g)>0]
+    if concrete:
+        return (concrete[0],False) if len(concrete)==1 else (None,True)
+    ranked=sorted([(score(g),g) for g in grammar["groups"]],key=lambda pair:-pair[0])
+    top,group=ranked[0]
+    if top<2:
+        return None,False
+    if top-ranked[1][0]<2:
+        return None,True
+    return group,False
+
+
+def contextual_current(prefix,grammar):
+    if generic_context_bridge(prefix,grammar):
+        return None,False
+    hints=projected_hints(prefix,grammar)
+    group,ambiguous=pick_context(hints,grammar)
+    if ambiguous:return None,True
+    # A generic bridge sentence can match a weak topic word without any
+    # evidenced same-topic action. It must not override actual prior topics.
+    if group is not None and not contextual_shortlist(group,grammar,hints,[]):return None,False
+    return group,False
+
+
+def contextual_group(kind, prefix, hints, data, grammar):
+    if kind not in data["kinds"] or not isinstance(prefix,str) or not 4<=len(prefix)<=MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
+        return None
+    if choices(kind,prefix,data) or any(word in prefix for word in grammar["blocked"]+grammar["contextAmbiguous"]):
         return None
     if not any(prefix.endswith(t) and len(prefix)>len(t) and prefix[-len(t)-1] in "，。；：、 \u3000" for t in grammar["contextTails"]):
         return None
     if not isinstance(hints,list) or not 1<=len(hints)<=24 or not all(isinstance(v,str) for v in hints) or len(hints)!=len(set(hints)):
         return None
-    public={word for g in grammar["groups"]+grammar["contextGroups"] for word in g["signals"]}
-    if any(not isinstance(word,str) or word not in public for word in hints):
+    public=set(public_context_words(grammar))
+    if any(word not in public for word in hints):
         return None
-    # A specific engineering topic beats generic issue/coordination words.
-    # Conflicting concrete topics, or ambiguous general topics, abstain.
-    for groups in (grammar["contextGroups"],grammar["groups"]):
-        current=[g for g in groups if any(word in prefix for word in g["signals"])]
-        if current:
-            return current[0] if len(current)==1 else None
-        previous=[g for g in groups if any(word in hints for word in g["signals"])]
-        if previous:
-            return previous[0] if len(previous)==1 else None
-    return None
+    current,ambiguous=contextual_current(prefix,grammar)
+    if ambiguous:return None
+    if current is not None:return current
+    previous,ambiguous=pick_context(hints,grammar)
+    return None if ambiguous else previous
+
+
+def project_context(kind,prefix,recent,data,grammar):
+    # Python counterpart of NativeSemanticCompletion's local projection, used
+    # by deterministic cross-platform fixtures. Never called on actual user
+    # documents by the worker; only the native bridge handles the raw window.
+    if (not isinstance(recent,str) or not 1<=len(recent)<=240 or len(prefix)+len(recent)>240
+            or not TEXT.fullmatch(recent) or PRIVATE.search(recent.replace(" ", "").replace("　", ""))
+            or any(word in recent for word in grammar["blocked"])):
+        return None
+    focus=focused_recent(recent,grammar)
+    if focus is None or any(word in focus for word in grammar["contextAmbiguous"]):return None
+    current,ambiguous=contextual_current(prefix,grammar)
+    if ambiguous:return None
+    hints=projected_hints(prefix if current is not None else focus,grammar)
+    group=contextual_group(kind,prefix,hints,data,grammar)
+    if group is None:return None
+    prior=recent+"。"+prefix
+    used=[v+o for v in group["verbs"] for o in group["objects"] if v+o in prior]
+    if not contextual_used(used,group):return None
+    return group,hints,used
 
 
 def contextual_used(used, group):
@@ -181,18 +353,49 @@ def contextual_accepts(suffix, group, grammar, used):
     return isinstance(suffix,str) and suffix in contextual_options(group,grammar,used) and composition_accepts(suffix,group,grammar)
 
 
-def contextual_rank_options(group,grammar,hints,used):
+def contextual_rank_scored(group,grammar,hints,used):
     options=contextual_options(group,grammar,used)
     # Rank shared literal topic signals first; keep a tiny set for the model
     # to resolve. An otherwise legitimate unrelated option is not forced.
-    scored=[(sum(word in action for word in hints),i,action) for i,action in enumerate(options)]
+    aliases=grammar["contextRankHints"][group["id"]]
+    def action_score(action):
+        # Compound evidence is stronger than generic literal overlap; never
+        # count a nested shorter alias twice.
+        matched=[]
+        for word in sorted((w for w in aliases[action] if w in hints),key=lambda w:(-len(w),w)):
+            if not any(word in bigger for bigger in matched):matched.append(word)
+        return sum(3+(len(word)>=4)*2 for word in matched)+sum(word in action for word in hints)
+    scored=[(action_score(action),i,action) for i,action in enumerate(options)]
     scored.sort(key=lambda row:(-row[0],row[1]))
-    exact=[row[2] for row in scored if row[0]>0]
-    return (exact if len(exact)>=2 else [row[2] for row in scored])[:3]
+    return [(row[0],row[2]) for row in scored[:3]]
+
+
+def contextual_rank_options(group,grammar,hints,used):
+    return [action for _,action in contextual_rank_scored(group,grammar,hints,used)]
+
+
+def contextual_shortlist(group,grammar,hints,used):
+    # Strong positive evidence wins immediately. Model may resolve only near
+    # ties with actual positive evidence within the already selected domain.
+    scored=contextual_rank_scored(group,grammar,hints,used)
+    if not scored:return []
+    # A previously used same-domain action proves the domain but may remove
+    # all lexical scoring evidence. Retain one vetted non-repeating fallback;
+    # zero-evidence candidates never enter the model.
+    if scored[0][0]<=0:return [scored[0][1]] if used else []
+    top=scored[0][0]
+    return [action for score,action in scored if score>0 and top-score<=1]
+
+
+def contextual_fallback_options(group,grammar,hints,used):
+    # Experimental fallback only for a concrete single-domain projection
+    # that has no deterministic output; no model can replace a first choice.
+    if group not in grammar['contextGroups'] or contextual_shortlist(group,grammar,hints,used):return []
+    return contextual_rank_options(group,grammar,hints,used)
 
 
 def contextual_messages(kind,prefix,group,grammar,hints,used):
-    options=contextual_rank_options(group,grammar,hints,used)
+    options=contextual_fallback_options(group,grammar,hints,used)
     indexed="\n".join(f"{i+1}：{prefix[-28:]}{action}" for i,action in enumerate(options))
     return [
       {"role":"system","content":"你是公文编辑器的下一短语选择器。当前句「有关事项，敬请」是承接上一句，请依据前文公开线索补齐，不因当前句笼统就弃答。候选已经限定为安全主题表达，根据线索选择最直接的相关动作，若均无关才输出0。例一：前文线索为资料，候选1「敬请核对有关资料。」、2「敬请细化工作安排。」→1。例二：前文线索为消防，候选1「敬请核对相关要求。」、2「敬请检查消防设施。」→2。例三：前文线索为天气，候选1「敬请核对有关资料。」→0。只输出编号或0。不添加新事实，不输出文字或思考。"},
@@ -262,8 +465,8 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                     mode="choose"
                 elif keys == {"id","kind","prefix","mode"} and item["mode"]=="compose":
                     mode="compose"
-                elif keys == {"id","kind","prefix","mode","hints","used"} and item["mode"]=="context":
-                    mode="context"
+                elif keys == {"id","kind","prefix","mode","hints","used"} and item["mode"] in ("context","context-fallback"):
+                    mode=item["mode"]
                     hints,used=item["hints"],item["used"]
                     if not isinstance(hints,list) or not isinstance(used,list) or len(hints)>24 or len(used)>16 or not all(isinstance(v,str) for v in hints+used):
                         raise ValueError("context")
@@ -304,15 +507,19 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
         ident, kind, prefix, mode, hints, used, cancel, deadline = item
         options = choices(kind, prefix, data)
         selected = None
-        if mode=="context" and contextual is not None and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
+        if mode in ("context","context-fallback") and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
             group=contextual_group(kind,prefix,hints,data,grammar)
             if group is not None and contextual_used(used,group):
-                try:
-                    suffix=contextual(kind,prefix,group,grammar,hints,used,cancel,deadline)
-                    if contextual_accepts(suffix,group,grammar,used) and suffix in contextual_rank_options(group,grammar,hints,used) and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
-                        selected=suffix
-                except Exception:
-                    selected=None
+                shortlist=contextual_shortlist(group,grammar,hints,used)
+                suffix=shortlist[0] if shortlist else None
+                allowed=shortlist
+                if mode=="context-fallback" and not shortlist and contextual is not None:
+                    allowed=contextual_fallback_options(group,grammar,hints,used)
+                    if allowed:
+                        try:suffix=contextual(kind,prefix,group,grammar,hints,used,cancel,deadline)
+                        except Exception:suffix=None
+                if contextual_accepts(suffix,group,grammar,used) and suffix in allowed and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
+                    selected=suffix
         elif mode=="compose" and compose is not None and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
             group=composition_group(kind,prefix,data,grammar)
             if group is not None:
@@ -322,7 +529,7 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                         selected=suffix
                 except Exception:
                     selected=None
-        elif mode=="choose" and options and not cancel.is_set() and time.monotonic() < deadline:
+        elif mode=="choose" and options and not cancel.is_set() and time.monotonic() < deadline and (grammar is None or not suppress_fixed_route(prefix,None,grammar)):
             try:
                 index = choose(kind, prefix, options, cancel, deadline)
                 if type(index) is int and 1 <= index <= len(options) and not cancel.is_set() and time.monotonic() < deadline:
@@ -430,7 +637,7 @@ def make_chooser(model_dir):
     # Both paths close over the same one verified, warmed model instance.
     choose.compose=compose
     def contextual(kind,prefix,group,grammar,hints,used,cancel,deadline):
-        options=contextual_rank_options(group,grammar,hints,used)
+        options=contextual_fallback_options(group,grammar,hints,used)
         if not options:return None
         index=choose(kind,prefix,options,cancel,deadline,contextual_messages(kind,prefix,group,grammar,hints,used))
         return options[index-1] if type(index) is int and 1<=index<=len(options) else None

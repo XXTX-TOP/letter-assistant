@@ -13,6 +13,21 @@ SEAL = "a" * 64
 
 
 class GateTest(unittest.TestCase):
+    def test_arm_only_and_immutable_dual_arch_replay(self):
+        dual = "265fcb0111917f8424f1b63eac97193e70e28082"
+        previous, _ = g.dispatch_matrix(dual, historical_rehearsal=True)
+        self.assertIn("intel", previous["platforms"])
+        self.assertIn("peer (macos-15-intel)", previous["peer"])
+        self.assertIn("peer (letter-mac-arm64-isolated)", previous["peer"])
+        self.assertEqual(g.dispatch_matrix(dual)[0], g.JOBS)
+        self.assertEqual(set(g.JOBS["platforms"]), {"common", "build-arm", "apple-silicon", "windows-arm"})
+        self.assertEqual(set(g.RELEASE_JOBS["platforms"]), {"common", "build-arm", "windows-arm"})
+        self.assertEqual(set(g.JOBS["peer"]), {"peer (letter-mac-arm64-isolated)", "peer (ubuntu-24.04)",
+                                             "peer (windows-11-arm)", "peer (windows-2025)"})
+        self.assertIn("intel-installer", g.origin_bundles("1.6.18")["platforms"])
+        self.assertNotIn("intel-installer", g.origin_bundles("1.6.19")["platforms"])
+        self.assertIn("apple-installer", g.origin_bundles("1.6.19")["platforms"])
+
     def test_unique_runs(self):
         self.assertEqual(g.run_list("1/1,2/1,3/1,4/1,5/1,6/1")["soak"], [6, 1])
         for value in ("1/1,2/1,3/1,4/1,5/1,1/2", "1/1", "1/1,2/2,3/1,4/1,5/1,6/0"):
@@ -70,6 +85,39 @@ class GateTest(unittest.TestCase):
                 with patch.object(g, "api", return_value={"jobs": bad, "total_count": len(bad)}):
                     with self.assertRaises(ValueError):
                         g.checked_jobs(run, required[name], skipped.get(name, ()))
+
+    def test_arm_job_needs_actual_isolated_runner(self):
+        vm = "letter-mac-arm64-isolated"
+        expected = ["self-hosted", "macOS", "ARM64", vm+"-release"]
+        for name in ("apple-silicon", f"peer ({vm})"):
+            job = dict(name=name, status="completed", conclusion="success",
+                       runner_id=123, runner_name=vm+"-release-example", labels=expected,
+                       run_id=83, run_attempt=1, head_sha=SHA,
+                       steps=[dict(name="Require local Apple Silicon VM before checkout", number=2,
+                                   status="completed", conclusion="success"),
+                              dict(name="Run actions/checkout@v4", number=3,
+                                   status="completed", conclusion="success")])
+            def check(record):
+                with patch.object(g, "api", return_value={"jobs": [record], "total_count": 1}):
+                    g.checked_jobs({"id": 83, "run_attempt": 1, "head_sha": SHA}, [name], local_mac=name)
+            check(job)
+            guard, checkout = job["steps"]
+            for steps in (None, [], [None], [checkout], [guard], [guard, guard, checkout],
+                          [dict(guard, number=4), checkout], [dict(guard, conclusion="skipped"), checkout],
+                          [dict(guard, status="in_progress"), checkout], [guard, dict(checkout, conclusion="failure")]):
+                with self.assertRaises(ValueError):
+                    check(dict(job, steps=steps))
+            for bad in (dict(job, head_sha="9"*40), dict(job, run_attempt=2), dict(job, run_id=84),
+                        dict(job, runner_id=0), dict(job, runner_name="GitHub Actions 1"),
+                        dict(job, runner_name="letter-mac-arm64-compile-2"),
+                        dict(job, runner_name=vm+"-example"), dict(job, labels=expected[:-1]+[vm]),
+                        dict(job, labels=["macos-26"]), dict(job, labels=["macos-15"]),
+                        dict(job, labels=expected[:-1]), dict(job, labels=None)):
+                with self.assertRaises(ValueError):
+                    check(bad)
+        self.assertIn(f"peer ({vm})", g.JOBS["peer"])
+        self.assertIn("peer (macos-26)", g.HISTORICAL_JOBS["peer"])
+        self.assertNotIn("peer (macos-26)", g.JOBS["peer"])
 
     def test_release_event_and_optional_matrix(self):
         self.assertIn("common", g.RELEASE_JOBS["platforms"])

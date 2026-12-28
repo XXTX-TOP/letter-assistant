@@ -7,7 +7,6 @@ on:
       - 'packaging/swift_build.py'
       - 'tests/NativeLanguageTest.swift'
       - '.github/workflows/native-language.yml'
-      - 'tests/mac-hosted-sdk.sh'
   workflow_dispatch:
     inputs:
       arm64_route:
@@ -24,23 +23,13 @@ permissions:
   contents: read
 jobs:
   native:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}
-            arch: arm64
-          - runner: macos-15-intel
-            arch: x86_64
-    # Assign the run-specific label only after reviewing this PR's merge commit.
-    # The guest also checks the event, both parents and the merge SHA before checkout.
+    name: native (${{ github.event_name == 'workflow_dispatch' && 'letter-mac-pool-build' || 'letter-mac-arm64-isolated' }}, arm64)
     runs-on: >-
-      ${{ fromJSON(matrix.arch == 'x86_64' && '["macos-15-intel"]' ||
-      (matrix.arch == 'arm64' && github.event_name == 'workflow_dispatch' &&
+      ${{ fromJSON((github.event_name == 'workflow_dispatch' &&
       inputs.arm64_route == 'self-hosted' && github.repository_id == '1494600358' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
       github.repository == 'XXTX-TOP/letter-assistant' &&
-      github.ref == 'refs/heads/codex/local-function-dispatch-1224' &&
+      github.ref == 'refs/heads/codex/integrate-105-112-1226' &&
       github.ref_type == 'branch' && github.run_attempt == 1 && github.sha == inputs.reviewed_sha &&
       github.workflow_sha == github.sha) && '["self-hosted","macOS","ARM64","letter-mac-pool-build"]' ||
       (github.event_name != 'workflow_dispatch' && github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
@@ -53,7 +42,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Require local Apple Silicon VM before checkout
-        if: matrix.arch == 'arm64' && github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         shell: bash
         run: |
           set -euo pipefail
@@ -65,14 +54,14 @@ jobs:
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
       - name: Require exactly one execution lane
         env:
-          EXPECTED: ${{ matrix.arch == 'arm64' && 'self-hosted' || 'github-hosted' }}
+          EXPECTED: self-hosted
           ACTUAL: ${{ runner.environment }}
         run: |
           set -euo pipefail
           test "$ACTUAL" = "$EXPECTED"
           test "$RUNNER_ENVIRONMENT" = "$EXPECTED"
       - name: Verify reviewed route and run the pinned sources without checkout
-        if: github.event_name == 'workflow_dispatch' && matrix.arch == 'arm64'
+        if: github.event_name == 'workflow_dispatch'
         env:
           CONTROL_COMMIT: 629cb62c158d2face6808b7ed6c511c0a8e673b2
           VERIFIED_WORKFLOW: ${{ github.workflow_sha }}
@@ -81,7 +70,7 @@ jobs:
           set -euo pipefail
           umask 077
           test "$GITHUB_REPOSITORY" = 'XXTX-TOP/letter-assistant'
-          test "$GITHUB_REF" = 'refs/heads/codex/local-function-dispatch-1224'
+          test "$GITHUB_REF" = 'refs/heads/codex/integrate-105-112-1226'
           test "$RUNNER_OS:$RUNNER_ARCH" = macOS:ARM64
           test "$GITHUB_REPOSITORY_ID" = 1494600358
           test "$GITHUB_ACTOR_ID" = 69441812
@@ -108,20 +97,17 @@ jobs:
             printf '%s  %s\n' "$digest" "$file" | isolated /usr/bin/shasum -a 256 -c -
           done <<'PIN'
           5ef11f54b75fdb1ec080a7517a30c330e804b81df4c5e48e48c8454298c16669 17979 proof.py proof.py
-          8d09dfa6b24b8af8069ccd393d7fab8338dd0fe9ca30b347cb2b98d4fff1414f 8001 lock.json native46.json
+          ca1bb6a4f7fc492ce99e130ef4c20fec6c17775ec6af58413ebaaa315cadf8d2 10201 lock.json native.json
           PIN
           isolated /usr/bin/python3 -I -B proof.py applanguage "$GITHUB_SHA"
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
+        if: github.event_name != 'workflow_dispatch'
         with:
           persist-credentials: false
-      - name: Verify native architecture and select SDK 26 on the disposable VM
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
-        run: bash tests/mac-hosted-sdk.sh "${{ matrix.arch }}"
       - name: Full native app integration compile
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           set -euo pipefail
           test "$(uname -m)" = "$ARCH"
@@ -130,11 +116,11 @@ jobs:
           python3 -B packaging/swift_build.py "$ARCH" --module-cache "$RUNNER_TEMP/language-module-cache" --output "$RUNNER_TEMP/LetterLanguageIntegration"
           test "$(lipo -archs "$RUNNER_TEMP/LetterLanguageIntegration")" = "$ARCH"
       - name: Actual local NaturalLanguage and native controls
-        if: matrix.arch == 'x86_64' || github.event_name != 'workflow_dispatch'
+        if: github.event_name != 'workflow_dispatch'
         env:
-          ARCH: ${{ matrix.arch }}
+          ARCH: arm64
         run: |
           set -euo pipefail
-          swiftc -parse-as-library -target "$ARCH-apple-macos11.0" -D LETTER_TEST_FIXTURES \
+          swiftc -parse-as-library -target "$ARCH-apple-macos26.0" -D LETTER_TEST_FIXTURES \
             packaging/NativeLanguage.swift tests/NativeLanguageTest.swift -o "$RUNNER_TEMP/LanguageChecks"
           "$RUNNER_TEMP/LanguageChecks"

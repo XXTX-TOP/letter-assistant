@@ -9,8 +9,9 @@ const officeFaces=(()=>{
  const fromName=name=>names.get(name);
  const css=id=>get(id)?'LA_'+id+',OriginalSong,"Letter Song",serif':'';
  const name=(id,base)=>get(id)?.cn||base;
- const editable=row=>!!row&&!(row.bits&0x206);
- const displayName=row=>row.bits&2?'仅本机显示，Word 记录字名':row.bits&4?'可预览与打印，Word 记录字名':'可内嵌到可编辑 Word';
+ // Only known installable/editable values, optionally with no subsetting.
+ const editable=row=>!!row&&[0,8,0x100,0x108].includes(row.bits);
+ const displayName=row=>editable(row)?'可内嵌到可编辑 Word':row.bits===4?'可预览与打印，Word 记录字名':'仅本机显示，Word 记录字名';
  const valid=id=>typeof id==='string'&&index.has(id);
  function validate(doc){
   if(doc.typography===undefined)return;

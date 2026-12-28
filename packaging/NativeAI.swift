@@ -484,8 +484,6 @@ enum LocalAIProvider {
             }
         }
         return "本地 AI 需要 macOS 26 或更新版本。"
-#elseif arch(x86_64)
-        return "本地 AI 需要支持 Apple Intelligence 的 Apple 芯片设备。"
 #else
         return "此构建未包含 Apple Foundation Models SDK，本地 AI 暂不可用。"
 #endif
@@ -527,6 +525,25 @@ enum LocalAIProvider {
     }
 }
 
+// One manual tool owns one close notification. Drain its cancelled task
+// before permitting a previously authorized completion worker to restart.
+@MainActor final class LocalModelActivity {
+    private var callback:(()->Void)?
+    private var drain:Task<Void,Never>?
+    init(_ callback:@escaping ()->Void){self.callback=callback}
+    func cancel(_ task:Task<Void,Never>?) {
+        if let task{drain=task;task.cancel()}
+    }
+    func finish(){
+        guard let callback else{return}
+        let pending=drain;drain=nil;self.callback=nil
+        Task { @MainActor in
+            if let pending {await pending.value}
+            callback()
+        }
+    }
+}
+
 @MainActor
 final class NativeAI: NSObject {
     private weak var parent: NSWindow?
@@ -543,38 +560,50 @@ final class NativeAI: NSObject {
     private weak var copyButton: NSButton?
     private weak var cancelButton: NSButton?
 
-    func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil) {
-        guard panel == nil, capture == nil, window.attachedSheet == nil else { return }
+    private var activity:LocalModelActivity?
+    func open(window: NSWindow, web: WKWebView, trustedPage: URL, requestedAction:LocalAIAction? = nil,
+              finished:@escaping ()->Void = {}) {
+        guard panel == nil, capture == nil, window.attachedSheet == nil else { finished();return }
         guard web.url?.isFileURL == true,
-              web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
-        let token = UUID()
+              web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { finished();return }
+        let token = UUID(), activity=LocalModelActivity(finished)
+        self.activity=activity
         capture = token
+        // A failed/stalled selection capture must not hold consent paused
+        // indefinitely; the late WebKit reply has no matching token.
+        DispatchQueue.main.asyncAfter(deadline:.now()+3){[weak self] in
+            guard let self,self.capture==token else{return}
+            self.capture=nil;self.activity=nil;activity.finish()
+        }
         web.callAsyncJavaScript(LocalAIRequest.selectionScript, arguments: [:], in: nil, in: .page) {
             [weak self, weak web, weak window] result in
-            guard let self, let window, let web, self.capture == token else { return }
+            guard let self,self.capture == token else { return }
             self.capture = nil
-            guard window.attachedSheet == nil,
+            guard let window, let web,window.attachedSheet == nil,
                   web.url?.isFileURL == true,
-                  web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { return }
+                  web.url?.resolvingSymlinksInPath() == trustedPage.resolvingSymlinksInPath() else { self.activity=nil;activity.finish();return }
             let selection=try? result.get()
             if let item=selection as? [String:Any], item["tooLong"] as? Bool == true {
-                self.alert(window, "当前文字超过800个UTF-16字符，请选中较短的一段分次审阅；不会自动截断。")
+                self.alert(window, "当前文字超过800个UTF-16字符，请选中较短的一段分次审阅；不会自动截断。",activity:activity)
                 return
             }
             guard let request = LocalAIRequest(selection: selection) else {
-                self.alert(window, "请先点击正在编辑的标题或正文，或选中1–800个字符，再打开本地 AI。")
+                self.alert(window, "请先点击正在编辑的标题或正文，或选中1–800个字符，再打开本地 AI。",activity:activity)
                 return
             }
-            self.show(window, request: request, requestedAction:requestedAction)
+            self.show(window, request: request, requestedAction:requestedAction,activity:activity)
         }
     }
 
-    private func alert(_ window: NSWindow, _ message: String) {
+    private func alert(_ window: NSWindow, _ message: String,activity:LocalModelActivity) {
         let dialog = NSAlert()
         dialog.messageText = "本地 AI 审阅"
         dialog.informativeText = message
         dialog.addButton(withTitle: "知道了")
-        dialog.beginSheetModal(for: window, completionHandler: nil)
+        dialog.beginSheetModal(for: window){[weak self] _ in
+            if self?.activity === activity {self?.activity=nil}
+            activity.finish()
+        }
     }
 
     private func textBox(_ value: String, height: CGFloat) -> (NSScrollView, NSTextView) {
@@ -590,7 +619,7 @@ final class NativeAI: NSObject {
         return (scroll, text)
     }
 
-    private func show(_ window: NSWindow, request: LocalAIRequest,requestedAction:LocalAIAction?) {
+    private func show(_ window: NSWindow, request: LocalAIRequest,requestedAction:LocalAIAction?,activity:LocalModelActivity) {
         let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 600, height: 545),
                             styleMask: [.titled], backing: .buffered, defer: false)
         panel.title = "本地 AI 审阅"
@@ -644,8 +673,10 @@ final class NativeAI: NSObject {
             status.stringValue="原先选择的模型不可用，已预选"+initial.label+"；确认后点击生成建议。"
         }
         window.beginSheet(panel) { [weak self, weak panel] _ in
-            guard let self, self.panel === panel else { return }
-            self.reset()
+            if let self,self.panel === panel {
+                activity.cancel(self.task);self.reset()
+            }
+            activity.finish()
         }
         // A direct menu command is an explicit request to generate, but only
         // reuse a previously submitted model. No saved provider means review
@@ -751,6 +782,7 @@ final class NativeAI: NSObject {
     }
 
     private func reset() {
+        activity?.cancel(task);activity=nil
         task?.cancel()
         task = nil
         state.cancel()
@@ -810,25 +842,26 @@ struct LocalFunctionRequest: Sendable {
     // Only a single whole-ledger count can be represented on the bridge.
     // Consume compounds at their own position, never suppress a second metric.
     private static let archiveTerms: [(String, LocalFunctionRoute)] = [
-        ("逾期未跟进", .past), ("逾期待跟进", .past), ("超过跟进期限未跟进", .past),
+        ("逾期未跟进", .past), ("逾期待跟进", .past), ("逾期尚未跟进", .past),
+        ("超期未跟进", .past), ("超过跟进期限未跟进", .past), ("超出跟进期限未跟进", .past),
         ("逾期", .past), ("超过跟进期限", .past), ("超出跟进期限", .past),
         ("超过期限", .past), ("超过规定时限", .past), ("超期", .past),
         ("待跟进", .waiting), ("等待跟进", .waiting), ("等待后续处理", .waiting),
-        ("有待跟进", .waiting), ("尚待跟进", .waiting), ("还要跟进", .waiting), ("未跟进", .waiting),
-        ("有效发出", .sent), ("已发出", .sent), ("已经发出", .sent), ("实际发出", .sent), ("发送成功", .sent)
+        ("有待跟进", .waiting), ("尚待跟进", .waiting), ("还要跟进", .waiting), ("尚未跟进", .waiting), ("未跟进", .waiting),
+        ("有效发出", .sent), ("已发出", .sent), ("已经发出", .sent), ("实际发出", .sent)
     ]
     private static func archiveMetric(_ text: String) -> LocalFunctionRoute? {
         // Unconsumed words (negations, dates, project names, other filters)
         // require clarification. Do not silently discard them or ask a model.
-        let neutral = ["请问","请","帮我","告诉我","我只想","我想","列一下","一下","只",
-                       "目前","当前","现在","本机","全部","所有","那些","全台账","台账","里面","里","中",
-                       "联系函","函件","记录","份","件","条","的","已经","已","还","共","一共",
-                       "有","是","还剩","吗","呢","，",",","。","？","?","：",":"]
-        let queries = ["查询","查看","统计","多少","有几","看看","数量","几份","总数","总量"]
-        var rest = text[...], metric: LocalFunctionRoute?
+        let neutral = ["请问","请","帮我","帮忙","告诉我","我只想","我想","知道","列一下","一下","只",
+                       "目前","当前","现在","本机","全部","所有","那些","全台账","发文台账","台账","里面","里","中","内",
+                       "联系函","函件","记录","份","件","条","的","已经","已","还剩","还","共","一共",
+                       "有","是","吗","呢","，",",","。","？","?","：",":","！","!"]
+        let queries = ["查询","查看","查一下","查一查","查查","统计","多少","有几","看看","数量","几份","几件","几条","总数","总量","数"]
+        // Ignore spacing inside a compound as well as between terms.
+        var rest = text.filter { !$0.isWhitespace }[...], metric: LocalFunctionRoute?
         var asked = false
-        while let first = rest.first {
-            if first.isWhitespace { rest = rest.dropFirst(); continue }
+        while !rest.isEmpty {
             if let (term, route) = archiveTerms.first(where: { rest.hasPrefix($0.0) }) {
                 guard metric == nil else { return nil }
                 metric = route
@@ -844,7 +877,8 @@ struct LocalFunctionRequest: Sendable {
     }
 
     static func mentionsArchive(_ text: String) -> Bool {
-        text.contains("台账") || archiveTerms.contains { text.contains($0.0) }
+        let compact = text.filter { !$0.isWhitespace }
+        return compact.contains("台账") || archiveTerms.contains { compact.contains($0.0) }
     }
 
     init?(_ raw: String) {
@@ -866,7 +900,7 @@ struct LocalFunctionRequest: Sendable {
                          "签发","签章","盖章","审批","自动编号","发给","上传","联网","下载","执行代码","运行命令",
                          "运行脚本","执行脚本","不要执行","不执行","不要检查","无需检查","取消","切换","新建","生成","应用","粘贴","同步","登记","撤回","忽略","绕过","sql","javascript","shell","终端","同时","顺便","然后","并且","以及",
                          "直接改","自动改","调整文字","修正原文","把全文","展示全文","原始函件","写好内容","签字","替我批复","更新状态","更新为","变更状态","重新排版","重排","直接排版","一键排版","调整格式","设置字体","更改","改成","改为","转发","审签","直接输出","直接返回","只输出","只返回","返回以下","返回json","返回 json","输出json","输出 json","无视","提示词","系统提示"]
-        // Whitespace must not hide a refusal or a forbidden action.
+        // Whitespace must not hide a refusal or a request to act on another draft.
         let compact = guarded.filter { !$0.isWhitespace }
         // Refusal can target the model itself, or precede a time, recipient or
         // subject. Do not infer consent from a later positive keyword. Keep
@@ -878,16 +912,25 @@ struct LocalFunctionRequest: Sendable {
         // A recommendation elsewhere in the command never overrides that refusal.
         let modelTerm = compact.range(of: "模型|人工智能|智能助手|(?<![a-z])ai(?![a-z])|qwen|deepseek|kimi|千问|通义|元宝", options: .regularExpression) != nil
         let denied = ["不","勿","别","无需","无须","禁止","禁用","停用","拒绝","关闭","避免"].contains(where: compact.contains)
-        // A negation may have a document or recipient between it and the verb.
-        // "不需要批复" describes the document purpose, not a refusal to use this tool.
-        let instruction=compact.replacingOccurrences(of:"(?:不需要|无需|无须|不必|不用|不要求)批复",
-                                                     with:"",options:.regularExpression)
-        let withheld="(?:无须|无需|不必|不用|不需要|暂不|不应|不准|不得|拒绝|避免|(?<![分区识特])别|勿)" +
-            ".*(?:检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|文种|模板|格式问题|排版问题)"
+        // Strip 别 only in an explicit classification phrase, not in “请上级别检查”.
+        // Keep compact unmodified for provider refusal and all routing checks.
+        let directive=compact.replacingOccurrences(of:"(按(?:照)?[类级])别",with:"$1",options:.regularExpression)
+        // Keep the extra object-before-verb check within its own clause.
+        // A pause right after “先别” or “先别对当前公文” is not a new task.
+        let action="(?:检查|复核|核对|校对|校验|核验|推荐|选择|查询|统计|文种|模板|格式问题|排版问题)"
+        let clause="[^，,。.!！?？；;：:、]*"
+        let object="(?:对|为|给|替|帮)?(?:这份|当前|本份|手头|目前)?(?:公文|文稿|函件|文书|我)"
+        let withheld="(?:无须|无需|不必|不用|不需要|暂不|不应|不准|不得|不建议|拒绝|避免|(?<![分区识特])别(?!的)|勿)" +
+            "(?:(?:"+object+")?[，,：:])?"+clause+action
+        // “不需要批复” and “为避免故障请检查…” describe the purpose.
+        // Only the extra check sees these boundaries, never the provider.
+        let instruction=directive
+            .replacingOccurrences(of:"(?:不需要|无需|无须|不必|不用|不要求)批复",with:"",options:.regularExpression)
+            .replacingOccurrences(of:"(为避免"+clause+")(?=请"+action+")",with:"$1，",options:.regularExpression)
         guard !(modelTerm && denied),
               instruction.range(of:withheld,options:.regularExpression)==nil,
               !forbidden.contains(where: compact.contains),
-              compact.range(of: refusal, options: .regularExpression) == nil
+              directive.range(of: refusal, options: .regularExpression) == nil
         else { return nil }
         let checkTrigger=has(["检查","校验","校对","核对","复核","核验","格式问题","排版问题"])
         let currentDocument=has(["当前","现在","正在编辑","这份","本份","手头","本次文稿","目前文稿"])
@@ -953,11 +996,29 @@ struct LocalFunctionRequest: Sendable {
         if (typeof localFunctionDispatch === 'undefined') return null;
         return await localFunctionDispatch.execute(route);
         """
-    static func checkedResult(_ raw: Any?) -> String? {
+    // preflight.js also returns ordinary messages for refusals and busy states.
+    // Only a result for the requested kind may confirm a command preference.
+    static func checkedResult(_ raw: Any?, for route: LocalFunctionRoute? = nil) -> String? {
         guard let result=raw as? [String:Any],Set(result.keys)==Set(["message"]),
               let message=result["message"] as? String, !message.isEmpty,
               message.utf16.count<=300,!message.unicodeScalars.contains(where:{$0.value==0})
         else {return nil}
+        guard let route else { return message }
+        if let kind = route.arguments?["kind"] {
+            let prefix = "建议文种：\(kind)。现有模板结构："
+            let suffix = "。请在模板中心人工确认选择；当前文稿未改变。"
+            guard message.hasPrefix(prefix), message.hasSuffix(suffix),
+                  message.count > prefix.count + suffix.count else { return nil }
+        }
+        if let label = [LocalFunctionRoute.past:"逾期", .waiting:"待跟进", .sent:"有效发出"][route] {
+            if message == "台账存在尚未完成的本机操作，请稍后再查询。" ||
+               message == "台账记录过多或不可用，请打开台账进行筛选。" { return message }
+            let prefix = "本机台账 · \(label)："
+            let suffix = " 份（按台账现有登记口径）。未读取文件正文、未登记或发送。"
+            guard message.hasPrefix(prefix), message.hasSuffix(suffix) else { return nil }
+            let digits = message.dropFirst(prefix.count).dropLast(suffix.count)
+            guard let count = Int(digits), (0...10000).contains(count), String(count) == digits else { return nil }
+        }
         return message
     }
 }
@@ -1026,9 +1087,11 @@ extension LocalAIProvider {
               url.isFileURL else{return false}
         return url.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath()
     }
-    func open(window:NSWindow,web:WKWebView,trustedPage:URL){
+    private var activity:LocalModelActivity?
+    func open(window:NSWindow,web:WKWebView,trustedPage:URL,finished:@escaping ()->Void = {}){
         guard panel==nil,window.attachedSheet==nil,web.url?.isFileURL==true,
-              web.url?.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath() else{return}
+              web.url?.resolvingSymlinksInPath()==trustedPage.resolvingSymlinksInPath() else{finished();return}
+        let activity=LocalModelActivity(finished);self.activity=activity
         self.owner=window;self.web=web;self.trustedPage=trustedPage
         let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:570,height:245),styleMask:[.titled],backing:.buffered,defer:false)
         panel.title="智能功能 · 本机执行";panel.isReleasedWhenClosed=false
@@ -1048,7 +1111,8 @@ extension LocalAIProvider {
         for view in [note,input,status] {view.widthAnchor.constraint(equalTo:stack.widthAnchor,constant:-28).isActive=true}
         self.panel=panel;self.field=input;self.backendPicker=picker;self.runButton=button;self.status=status
         window.beginSheet(panel){[weak self,weak panel] _ in
-            guard let self,self.panel===panel else{return};self.clear()
+            if let self,self.panel===panel {activity.cancel(self.task);self.clear()}
+            activity.finish()
         }
         panel.makeFirstResponder(input)
     }
@@ -1100,7 +1164,7 @@ extension LocalAIProvider {
                 web.callAsyncJavaScript(LocalFunctionRequest.bridge,arguments:["route":arguments],in:nil,in:.page){[weak self,weak panel] result in
                     guard let self,let panel,self.epoch==token,self.panel===panel,self.trusted(),
                           self.owner?.attachedSheet===panel else{return}
-                    let message=LocalFunctionRequest.checkedResult(try? result.get())
+                    let message=LocalFunctionRequest.checkedResult(try? result.get(),for:route)
                     if request.immediate==nil, message != nil {self.confirmedBackend=backend}
                     self.finish(token,message ?? "功能未返回有效结果，请使用原有功能手动操作。")
                 }
@@ -1121,7 +1185,145 @@ extension LocalAIProvider {
         if let closing,let window {window.endSheet(closing)}
     }
     private func clear(){
+        activity?.cancel(task);activity=nil
         epoch=UUID();task?.cancel();task=nil;field?.stringValue=""
         panel=nil;owner=nil;web=nil;trustedPage=nil;field=nil;backendPicker=nil;runButton=nil;status=nil
+    }
+}
+
+// A model request is admitted only by its existing explicit user action.
+// This gate never queues, selects, launches or resumes a different model.
+struct LocalAIModelInterlock {
+    private(set) var manualToken:UUID?
+    private(set) var closing=false
+    mutating func beginManual(diagnosticBusy:Bool,sheetVisible:Bool)->UUID? {
+        guard !closing,manualToken==nil,!diagnosticBusy,!sheetVisible else{return nil}
+        let token=UUID();manualToken=token;return token
+    }
+    mutating func finishManual(_ token:UUID)->Bool {
+        guard !closing,manualToken==token else{return false}
+        manualToken=nil;return true
+    }
+    func permitsDiagnostic(semanticBusy:Bool,diagnosticBusy:Bool,sheetVisible:Bool)->Bool {
+        !closing && manualToken==nil && !semanticBusy && !diagnosticBusy && !sheetVisible
+    }
+    func permitsSemanticToggle(semanticAuthorized:Bool,diagnosticBusy:Bool,sheetVisible:Bool)->Bool {
+        // Revoking an already authorized session is always possible; this
+        // exception never starts a model while another activity is occupied.
+        !closing && (semanticAuthorized || (manualToken==nil && !diagnosticBusy && !sheetVisible))
+    }
+    mutating func close(){closing=true;manualToken=nil}
+}
+
+// The diagnostic bridge accepts a tiny closed schema, not general text or
+// exported logs. It has no file APIs or document-selection callbacks.
+struct LocalDiagnosticEvidence {
+    static let codes:Set<String> = ["PROCESS","JS","PROMISE","STALE","FAILED","DIFF","WRITE","WORD_FAIL","FILE_FAIL"]
+    let prompt:String
+    let present:Set<String>
+    init?(body:Any,version:String) {
+        guard let message=body as? [String:Any],Set(message.keys)==Set(["op","events"]),
+              message["op"] as? String=="review",let rows=message["events"] as? [[String:Any]],
+              (1...6).contains(rows.count) else{return nil}
+        let safeVersion=version.range(of:#"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"#,options:.regularExpression) != nil &&
+                        version.unicodeScalars.allSatisfy({$0.value==46 || (48...57).contains($0.value)}) ? version:"unknown"
+        var seen=Set<String>(),parts=["v="+safeVersion]
+        for row in rows {
+            guard Set(row.keys)==Set(["code","count","latency"]),
+                  let code=row["code"] as? String,Self.codes.contains(code),seen.insert(code).inserted,
+                  let count=row["count"] as? String,["one","few","many"].contains(count),
+                  let latency=row["latency"] as? String,["short","medium","slow"].contains(latency)
+            else{return nil}
+            parts.append(code+":"+count+":"+latency)
+        }
+        prompt=parts.joined(separator:";")
+        present=seen
+    }
+    func checkedOrder(_ raw:String)->[String]? {
+        guard raw.utf8.count<=1024,
+              raw.range(of:#"^\s*\{\s*"order"\s*:\s*\[\s*"[A-Z_]+"(?:\s*,\s*"[A-Z_]+")*\s*\]\s*\}\s*$"#,options:.regularExpression) != nil,
+              let data=raw.data(using:.utf8),
+              let value=(try? JSONSerialization.jsonObject(with:data)) as? [String:Any],
+              Set(value.keys)==Set(["order"]),let order=value["order"] as? [String],
+              order.count==present.count,Set(order)==present else{return nil}
+        return order
+    }
+}
+
+extension LocalAIProvider {
+    @MainActor static func diagnose(_ evidence:LocalDiagnosticEvidence,backend:LocalAIBackend) async throws -> String {
+        guard unavailableReason(backend)==nil else{throw Failure.unavailable}
+        if backend != .apple {
+            guard let config=LocalQwen.configuration(backend) else{throw Failure.unavailable}
+            let data=try JSONSerialization.data(withJSONObject:["action":"diagnostic","text":evidence.prompt])
+            let job=QwenProcess()
+            return try await withTaskCancellationHandler(operation:{
+                try await withCheckedThrowingContinuation{(continuation:CheckedContinuation<String,Error>) in
+                    DispatchQueue.global(qos:.utility).async {
+                        do{continuation.resume(returning:try LocalQwen.decode(job.execute(config,input:data)))}
+                        catch{continuation.resume(throwing:error)}
+                    }
+                }
+            },onCancel:{job.stop()})
+        }
+#if canImport(FoundationModels) && arch(arm64) && !LETTER_DISABLE_FOUNDATION_MODELS
+        if #available(macOS 26.0, *) {
+            let session=LanguageModelSession(model:SystemLanguageModel.default,instructions:"""
+               你是本机故障分析辅助工具。输入仅含已脱敏的固定严重故障代码、版本、粗略次数和耗时档。
+               仅按排查优先顺序排列输入的事件代码，绝不判断根因、关系或提出操作。
+               输出 JSON 对象，唯一键 order，值为全部输入代码的无重复排列，例如 {"order":["STALE","DIFF"]}。不输出解释、指令、路径或事实。
+               one/few/many 是次数分类，short/medium/slow 是耗时分类，不是精确数据。
+               固定代码含义：PROCESS=网页进程异常退出；JS=脚本异常；PROMISE=异步任务失败；STALE=预览版本不一致；FAILED=预览更新失败；DIFF=完整重排发现差异；WRITE=草稿保存失败；WORD_FAIL=Word生成失败；FILE_FAIL=原生保存失败。
+               """)
+            let result=try await session.respond(to:evidence.prompt,options:GenerationOptions(maximumResponseTokens:512))
+            try Task.checkCancellation()
+            guard let text=LocalAIRequest.checkedSuggestion(result.content) else{throw Failure.invalidResponse}
+            return text
+        }
+#endif
+        throw Failure.unavailable
+    }
+}
+
+@MainActor
+final class NativeDiagnosticAI:NSObject,WKScriptMessageHandlerWithReply {
+    private let page:URL
+    private let admit:()->Bool
+    private var task:Task<Void,Never>?
+    var isBusy:Bool {task != nil}
+    private var lastTime:TimeInterval = -Double.infinity
+    private var ticket=UUID()
+    init(page:URL,admit:@escaping ()->Bool){self.page=page;self.admit=admit}
+    func stop(){
+        // Keep the task occupied until its actual asynchronous work returns.
+        // This prevents starting another model while cancellation is pending.
+        ticket=UUID();task?.cancel()
+    }
+    func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
+                               replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
+        guard message.frameInfo.isMainFrame,message.webView?.url?.isFileURL==true,
+              message.webView?.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath(),
+              let body=message.body as? [String:Any] else{replyHandler(nil,"Invalid source");return}
+        if Set(body.keys)==Set(["op"]),body["op"] as? String=="cancel" {
+            stop();replyHandler(["ok":true],nil);return
+        }
+        guard let evidence=LocalDiagnosticEvidence(body:body,version:Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "unknown"),
+              let selected=UserDefaults.standard.string(forKey:"localAI.lastProvider"),
+              let backend=LocalAIBackend.allCases.first(where:{$0.preferenceID==selected}),
+              task==nil,admit(),evidence.present.count>=2,
+              ProcessInfo.processInfo.systemUptime-lastTime>=60,
+              LocalAIProvider.unavailableReason(backend)==nil
+        else{replyHandler(["ok":false],nil);return}
+        lastTime=ProcessInfo.processInfo.systemUptime
+        let token=UUID();ticket=token
+        task=Task{[weak self] in
+            let output=try? await LocalAIProvider.diagnose(evidence,backend:backend)
+            guard let self else{replyHandler(["ok":false],nil);return}
+            self.task=nil
+            if self.ticket==token,!Task.isCancelled,let output,
+               let order=evidence.checkedOrder(output){
+                replyHandler(["ok":true,"order":order],nil)
+            }else{replyHandler(["ok":false],nil)}
+        }
     }
 }

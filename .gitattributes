@@ -1,0 +1,3 @@
+# Byte-pinned source notices and catalogues: preserve the original Git blobs on
+# Windows as well as Unix. No normalization before integrity verification.
+data/general-office-lexicon/** -text

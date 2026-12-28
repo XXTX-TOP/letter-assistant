@@ -41,6 +41,8 @@ jobs:
           python3 -B build.py --daily --contract --forms
           python3 -B build.py --macos
           node tests/product-contact.cjs
+      - name: Check page breaks, notice reuse and bitmap lifetime with synthetic geometry
+        run: node tests/layout/prefix-probe.cjs
   word-pane:
     needs: product-contact
     if: ${{ always() && !cancelled() && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs['word-pane'] != 'false') }}
@@ -113,15 +115,34 @@ jobs:
         run: |
           node tests/personal-templates.cjs
           node tests/register.cjs
+          node tests/filing-sqlite.cjs
           node tests/interview.cjs
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
           node tests/letter.cjs
+          node tests/professional-review.cjs
           node tests/live-preview.cjs
+          node tests/ime-committed-draft.cjs
+          node tests/export-identity.cjs
+          node tests/font-availability.cjs
+          node tests/font-permissions.cjs
+          node tests/short-completion.cjs
+          node --test --test-reporter=tap tests/mac-comp-09.cjs tests/mac-commit-queue.cjs tests/mac-comp-09b.cjs tests/mac-comp-06b-ime.cjs tests/inline-right-overlap.cjs tests/inline-reviewed-continuation.cjs tests/mac-perf/form-fields.cjs tests/mac-perf/form-semantic.cjs tests/mac-context-objects.cjs tests/native-suggestion-options.cjs tests/domain-phrase-rank.cjs tests/native-choices-review.cjs tests/native-line-end.cjs tests/domain-work-phrases.cjs tests/mac-perf/workspace-template-ime.cjs tests/mac-perf/workspace-template-routing.cjs tests/mac-context-completion.cjs tests/mac-context-privacy.cjs tests/mac-perf/workspace-completion-handoff.cjs tests/engineering-context.cjs tests/inline-title-context.cjs
+          node --test --test-reporter=tap tests/completion-policy-restricted.cjs tests/mac-context-recall.cjs tests/mac-office-intent.cjs tests/mac-title-continuation.cjs tests/mac-title-priority.cjs tests/mac-perf/semantic-routing.cjs tests/mac-perf/independent-review.cjs tests/mac-title-boundaries.cjs tests/mac-title-slots.cjs tests/mac-writing-slots.cjs tests/mac-office-flow.cjs tests/mac-form-coverage.cjs tests/mac-field-guard-m.cjs tests/mac-reference-continuation.cjs tests/mac-reference-entry.cjs tests/mac-next-object.cjs tests/mac-multi-turn.cjs tests/mac-activity-bridge.cjs
+          node tests/mac-next-word-chain.cjs
+          node tests/mac-office-actions-format.cjs
+          node tests/mac-completion-experience.cjs
+          node tests/mac-comp-g08-audit.cjs --verify > "$RUNNER_TEMP/completion-transitions.json"
+          echo 'Context transitions and negative controls passed'
           node tests/diagnostics.cjs
           node tests/repertoire.cjs
           node tests/project.cjs
           node tests/daily-ledger.cjs
+          node tests/daily-room-scope.cjs
+          node tests/dispatch-notice.cjs
+          node tests/peer-recovery.cjs
+          node tests/peer-media.cjs
+          node tests/peer-pictures.cjs
           node tests/templates160.cjs
           node tests/resident.cjs
           python3 tests/templates.py
@@ -141,8 +162,14 @@ jobs:
         run: |
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome
+          node tests/export-identity-ui.cjs dist/LetterAssistant.html chrome
+          node tests/resize-roundtrip.cjs dist/LetterAssistant.html chrome
+          node tests/short-completion-ui.cjs dist/LetterAssistant.html chrome
+          node tests/daily-room-scope-ui.cjs dist/DailyReport.html chrome
           node tests/local-ai-intent-ui.cjs dist/LetterAssistant.html chrome
           node tests/diagnostics-ui.cjs dist/LetterAssistant.html chrome
+          node tests/diagnostic-interlock-ui.cjs dist/LetterAssistant.html chrome
+          node tests/professional-review-ui.cjs dist/LetterAssistant.html "$RUNNER_TEMP/professional-review-proof"
           node tests/layout/word-host.cjs chrome
           node tests/layout/word-font-ui.cjs dist/LetterAssistant.html chrome
           node tests/layout/size-ui.cjs dist/LetterAssistant.html chrome
@@ -153,6 +180,7 @@ jobs:
           NOTICE_PROOF=notice-proof node tests/notice-ui.cjs dist/LetterAssistant.html chrome
           node tests/export-time.cjs dist/LetterAssistant.html
           NOTICE_PROOF=notice-proof node tests/filing-ui.cjs dist/LetterAssistant.html chrome
+          node tests/filing-sqlite-ui.cjs dist/LetterAssistant.html
           node tests/vault-ui.cjs dist/macos/LetterAssistant.html
           node tests/editor.cjs dist/LetterAssistant.html chrome
           node tests/photo-drafts.cjs dist/LetterAssistant.html chrome

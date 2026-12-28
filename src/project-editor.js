@@ -26,6 +26,7 @@ projectUI=(()=>{
  const controls=Array.from(form.querySelectorAll('[data-doc]'));
  const brandEditor=makeNoticeBrand({input,changedDoc,kind:()=>kind});
  const noticeEditor=makeNoticeEditor({changedDoc,kind:()=>kind});
+ const dispatchEditor=makeDispatchEditor({api,visible,input,changedDoc,sync,kind:()=>kind});
  const teamEditor=makeTeamEditor({changedDoc,get,choose,openDraft});
  let special;
  for(const el of controls)if(api.schema[el.dataset.doc]&&el.type!=='date')el.maxLength=api.schema[el.dataset.doc];
@@ -77,7 +78,7 @@ projectUI=(()=>{
  }
  function reflectCenter(d){
   const resident=notices.kinds.includes(d.kind);
-  const available=resident||(!d.sheet&&!d.contract&&!d.daily&&!d.handover&&!api.isMeeting(d));
+  const available=resident||(!d.dispatch&&!d.sheet&&!d.contract&&!d.daily&&!d.handover&&!api.isMeeting(d));
   visible('centerPicker',available);
   if(!available)return;
   const unit=resident?d.sheet.issuer:d.request?projectRequest.center(d.request):d.issuer;
@@ -127,6 +128,7 @@ projectUI=(()=>{
   for(const name of pins){
    if(items.get(name).group==='工程管理表单'||items.get(name).group===workForms.resident.group)continue;
    const b=button(name===workForms.incident?'突发事件':name===dailyReport.handover.kind?'承接查验汇报':name===dailyReport.handover.group.kind?dailyReport.handover.group.shortcut:name,kind===name,$('quickTypes'),()=>choose(name));
+   b.dataset.templateKind=name; // The displayed pin can be an abbreviation.
    if(name===workForms.incident||dailyReport.handover.matches(name)){b.title=name;b.setAttribute('aria-label',name)}
   }
   const notices=workForms.resident,resident=notices.kinds.includes(kind);
@@ -146,14 +148,14 @@ projectUI=(()=>{
   $('categoryName').textContent=items.get(kind).group+'　/　'+kind;
   $('docName').textContent=kind;
   visible('blankForm',pins.includes(kind)&&active());
-  $('blankForm').title=workForms.records.has(kind)?'生成原版空白表，不带入旧数据、图片或签名。':kind===projectContract.kind?'生成该类合同的标准空白模板，不带入本稿的签约方、条款改动、价格或账户。':'沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。';
+  $('blankForm').title=kind===api.dispatch.kind?'导出空白印发通知，保留版式，清空文号、机关、日期及附注。':workForms.records.has(kind)?'生成原版空白表，不带入旧数据、图片或签名。':kind===projectContract.kind?'生成该类合同的标准空白模板，不带入本稿的签约方、条款改动、价格或账户。':'沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。';
   document.body.classList.toggle('composing',active());form.hidden=!active();
   browse(false);
  }
  function get(){
   const d={format:api.format,kind,rows,headers:names.map(el=>el.value)};
-  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:el.value;
-  special?.get(d);brandEditor.get(d);
+  for(const el of controls)d[el.dataset.doc]=el.type==='checkbox'?el.checked:el.type==='number'?el.valueAsNumber:previewSync.read(el);
+  special?.get(d);brandEditor.get(d);dispatchEditor.get(d);
   return formatUI.collect(d,true);
  }
  function write(d){
@@ -174,7 +176,7 @@ projectUI=(()=>{
   $('meetingEnd').open=!!d.confirmation;
   $('projectOptions').open=!!(!d.rect&&(d.number||d.contact)||d.attachments||d.masthead);
   if(!special)special=makeProjectSections({form,visible,input,changedDoc,choose,getDocument:get,kind:()=>kind});
-  special.write(d);brandEditor.write(d);noticeEditor.write(d);teamEditor.write(d);
+  special.write(d);brandEditor.write(d);noticeEditor.write(d);teamEditor.write(d);dispatchEditor.write(d);
   redrawRows();sync();
  }
  let largeJob=null;
@@ -216,10 +218,35 @@ projectUI=(()=>{
   }
   return true;
  }
- function choose(name,supplied=null,discard=false,variant=''){
+ let opening=0;
+ function choose(name,supplied=null,discard=false,variant='',verified=null,canResume=null){
+  const ticket=++opening;
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
   if(name===kind&&!supplied&&!variant){browse(false);workspace.leave();return true}
+  // Small auto-saves can live in text storage. Decode before touching the
+  // current editor. Superseded restoration must not switch or save a draft.
+  if(!supplied&&name===api.dispatch.kind&&!photoDrafts.active(name)){
+   const raw=read(draftKey(name,''));
+   if(verified&&verified.raw!==raw)return false;
+   if(raw&&!verified){
+    try{
+     const d=api.normalize(JSON.parse(raw));
+     if(d.kind!==name)throw Error('草稿文种不符。');
+     if(d.blocks?.length){
+      const at=stamp,rev=revision;
+      const valid=()=>ticket===opening&&stamp===at&&revision===rev&&!photoDrafts.active(name);
+      const verifiedSwitch=api.dispatch.verifyImages(d,undefined,valid).then(()=>
+       valid()&&(!canResume||canResume())&&choose(name,null,discard,variant,{raw,d})
+      ).catch(e=>{if(ticket===opening)say(e);return false});
+      // Only an awaiting native caller opts in. Other callers still get a
+      // synchronous false while the draft is being verified.
+      return canResume?verifiedSwitch:false;
+     }
+     verified={raw,d};
+    }catch(e){say(e);return false}
+   }
+  }
   if(!discard&&!canSwitch())return false;
   let d=supplied,recovered=false,baseline;
   if(name!==original&&!d){
@@ -227,8 +254,9 @@ projectUI=(()=>{
    if(type&&!projectContract.variants.includes(type))return false;
    baseline=read(draftKey(name,type));
    const s=photoDrafts.active(name)?null:baseline;
+   if(verified&&verified.raw!==s)return false;
    if(s){
-    try{d=api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
+    try{d=verified?verified.d:api.normalize(JSON.parse(s));if(d.kind!==name||type&&d.contract.type!==type)throw Error();recovered=true}
     catch(_){notify('该文种的本机草稿读取失败，请打开已保存的文件。');return false}
    }else{
     d=api.blank(name);
@@ -256,6 +284,8 @@ projectUI=(()=>{
    if(older&&!draftShelf.before(older,d))return false;
    if(!current&&photoDrafts.active(name)&&!confirm('此文种有一份本机带图草稿。打开新稿后可以从最近草稿中找回上份带图稿，下一次带图暂存会将它替换。继续吗？'))return false;
   }
+  // Invalidate callbacks only once all unsaved-draft checks allow departure.
+  globalThis.letterCompletion?.clear?.();
   previewSync.reset();clearTimeout(saveTimer);
   workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
@@ -336,13 +366,13 @@ projectUI=(()=>{
   $('quickClose').textContent=c.ends;visible('quickClose',!!c.ends);
   $('docDate').disabled=!d.showDate;
   $('dayText').textContent=d.weekday&&d.date?api.cnDate(d.date,true).slice(-3):'';
-  special.sync(d);brandEditor.sync();reflectCenter(d);
+  special.sync(d);brandEditor.sync();reflectCenter(d);dispatchEditor.sync(d);
  }
  function renderDoc(target){
   if(!active()||document.body.classList.contains('reading'))return;
   try{
    const d=api.normalize(get()),m=api.model(d);
-   reflectCenter(d);special.update(d);
+   reflectCenter(d);special.update(d);dispatchEditor.update(d);
    const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
    const rows=d.rows.length?d.rows.length+' 行':'选填';
    if($('docCount').textContent!==count)$('docCount').textContent=count;
@@ -362,13 +392,15 @@ projectUI=(()=>{
  }
  previewSync.bind(form,[
   'textarea[data-doc]','input[data-doc][type="text"]','input[data-doc]:not([type])',
-  '#columnNames input','textarea[data-request]','input[data-request]','textarea[data-rect]','input[data-rect]',
+  '#columnNames input','input[data-dispatch]:not([type])','textarea[data-request]','input[data-request]','textarea[data-rect]','input[data-rect]',
   '#jobProject','#govSigner','#govClass','#govReason'
  ].join(','));
  form.onsubmit=e=>e.preventDefault();
  form.oninput=e=>{
+  if(previewSync.held(e))return;
   const el=e.target,name=el.dataset.doc;
   if(el===$('meetDate')){$('docDate').value=el.value;sync();changedDoc('date');return}
+  if(el.dataset.dispatch){changedDoc('number',e);return}
   if(!name)return;
   if(name==='date')$('meetDate').value=el.value;
   if(name==='grid')redrawRows();
@@ -437,7 +469,8 @@ projectUI=(()=>{
   if(rows.length>=200)return notify('明细表最多 200 行。');
   rows.push(['','','']);redrawRows();changedDoc('rows');$('gridRows').lastElementChild.querySelector('input').focus();
  };
- function parseExternal(raw,d){
+ function parseExternal(raw,d,marker){
+  if(d.kind===api.dispatch.kind)return api.normalize(api.dispatch.parse(raw,api.blank(d.kind),marker));
   if(d.sheet)throw Error('请使用专用表单或打开已保存的草稿。');
   if(d.contract)throw Error('请使用合同专用表单或打开合同草稿。');
   if(d.handover)return api.normalize({...api.blank(d.kind),handover:dailyReport.handover.parse(raw)});
@@ -448,6 +481,17 @@ projectUI=(()=>{
   const a=lines(raw);
   if(a.length<2)throw Error('请至少粘贴标题和正文两行。');
   const out={...d,title:a.shift().replace(/^#\s+/,''),body:''};
+  if(d.kind==='通知'&&d.layout==='plain'){
+   // Earlier exports put the number before the title. Only consume a
+   // complete, unambiguous issue next to the title, never a body reference.
+   const before=api.dispatch.parseNumber(out.title),after=api.dispatch.parseNumber(a[0]);
+   if(before&&after)throw Error('发现多条发文字号，请先核对。');
+   if(before||after){
+    out.number=api.dispatch.number(before||after,'');
+    if(before)out.title=a.shift();else a.shift();
+    if(!a.length)throw Error('请补充正文。');
+   }
+  }
   if(api.team.is(d.kind)){
    const next=api.blank(d.kind);
    return api.normalize({...next,embed:d.embed,title:out.title,body:a.join('\n')});
@@ -573,6 +617,7 @@ projectUI=(()=>{
   return [date,serial,Array.from((title||d.kind).replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,65).join('')].filter(Boolean).join('-');
  }
  function readyLogos(){
+  if(active()&&kind===api.dispatch.kind&&!ready())return false;
   if(!active()||!brandEditor.busy)return true;
   notify('正在处理页眉图片，请稍后再试。');return false;
  }
@@ -619,7 +664,8 @@ projectUI=(()=>{
  function receiveEdit(d){
   if(!active()||d.kind!==kind)throw Error('当前文种已变更。');
   const prior=get();
-  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos'];
+  dispatchEditor.captions(d);
+  const complex=['contract','request','job','rect','daily','handover','sheet','rows','headers','noticeLogos','dispatch'];
   // Picture slots are immutable for the room. Keep megabytes of data URLs
   // out of the text comparison and preserve existing preview object URLs.
   const comparable=(value,k)=>k==='sheet'&&value?.photos?{...value,photos:undefined}:value;
