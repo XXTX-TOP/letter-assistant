@@ -25,15 +25,26 @@ private enum NativeSuggestionWindowTest {
               env["GITHUB_ACTIONS"] == "true", env["GITHUB_REPOSITORY_ID"] == "1494600358",
               env["RUNNER_OS"] == "macOS", env["RUNNER_ARCH"] == "ARM64",
               env["RUNNER_ENVIRONMENT"] == "self-hosted", env["LETTER_MAC_ISOLATED"] == "1",
-              name == "letter-mac-arm64-isolated" || name.hasPrefix("letter-mac-arm64-isolated-"),
-              !name.hasPrefix("letter-mac-arm64-isolated-release"),
+              env["GITHUB_EVENT_NAME"] == "pull_request", env["GITHUB_RUN_ATTEMPT"] == "1",
+              ["letter-mac-arm64-isolated-pr-1","letter-mac-arm64-isolated-pr-2"].contains(name),
+              let login = CGSessionCopyCurrentDictionary() as? [String:Any],
+              login["kCGSSessionOnConsoleKey"] as? Bool == true,
+              login["CGSSessionScreenIsLocked"] as? Bool != true,
               inVirtualMac() else {
             fputs("Requires explicit opt-in on the isolated test VM.\n", stderr)
             exit(64)
         }
 
         let app = NSApplication.shared
-        check(app.setActivationPolicy(.accessory), "activation policy")
+        check(app.setActivationPolicy(.regular), "activation policy")
+        let main = NSMenu()
+        let appEntry = main.addItem(withTitle: "App", action: nil, keyEquivalent: "")
+        appEntry.submenu = NSMenu(title: "App")
+        let edit = NSMenu(title: "编辑")
+        main.addItem(withTitle: "编辑", action: nil, keyEquivalent: "").submenu = edit
+        edit.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        app.mainMenu = main
         app.finishLaunching()
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 340, height: 144),
                               styleMask: [.titled], backing: .buffered, defer: false)
@@ -41,14 +52,15 @@ private enum NativeSuggestionWindowTest {
         window.center()
         app.activate()
         window.makeKeyAndOrderFront(nil)
-        wait("key window") { window.isKeyWindow && window.isVisible }
-        defer { window.close() }
+        wait("key window") { app.isActive && window.isKeyWindow && window.isVisible }
         let count = NSPasteboard.general.changeCount // Never read or set system clipboard data.
         for scenario in Scenario.allCases {
             exercise(scenario, in: window)
             check(NSPasteboard.general.changeCount == count, "system clipboard changed")
             print("PASS native suggestion window \(scenario)")
         }
+        window.close()
+        print("PASS native suggestion window finished")
     }
 
     enum Scenario: CaseIterable { case accept, repeatTab, withdraw, escape }
@@ -113,13 +125,14 @@ private enum NativeSuggestionWindowTest {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
 
-        func key(_ code: UInt16, _ characters: String) {
+        func key(_ code: UInt16, _ characters: String, flags: NSEvent.ModifierFlags = []) {
             check(window.isKeyWindow && window.firstResponder === editor, "wrong key target")
-            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            guard let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags,
                 timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
                 context: nil, characters: characters, charactersIgnoringModifiers: characters,
                 isARepeat: false, keyCode: code) else { fatalError("missing key event") }
-            window.sendEvent(event)
+            if flags.contains(.command) { NSApp.sendEvent(event) }
+            else { window.sendEvent(event) }
         }
         func body(_ text: String) {
             check(field.currentValue == text && editor.string == text && last == text &&
@@ -133,6 +146,9 @@ private enum NativeSuggestionWindowTest {
         wait("editor layout") { !editor.visibleRect.isEmpty && window.firstResponder === editor }
         editor.setMarkedText("qing", selectedRange: NSRange(location: 4, length: 0), replacementRange: implicit)
         check(field.isComposing && field.currentValue == seed && edits.isEmpty, "preedit published")
+        let undoItem = NSMenuItem(title: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        let redoItem = NSMenuItem(title: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        check(!editor.validateMenuItem(undoItem) && !editor.validateMenuItem(redoItem), "history during IME")
         editor.insertText("请", replacementRange: implicit)
         wait("committed text") { !field.isComposing && history.groupingLevel == 0 && field.currentValue == prefix }
         body(prefix)
@@ -174,10 +190,14 @@ private enum NativeSuggestionWindowTest {
                 check(exits == ["next"] && edits == [prefix, accepted], "second Tab repeated the suffix")
                 return
             }
-            history.undo()
+            check(NSApp.target(forAction: undoItem.action!, to: nil, from: undoItem) as? NSTextView === editor &&
+                  editor.validateMenuItem(undoItem) && !editor.validateMenuItem(redoItem), "undo routing")
+            key(6, "z", flags: .command)
             body(prefix)
             check(history.canRedo && edits == [prefix, accepted, prefix], "one undo must keep the commit")
-            history.redo()
+            check(NSApp.target(forAction: redoItem.action!, to: nil, from: redoItem) as? NSTextView === editor &&
+                  editor.validateMenuItem(redoItem), "redo routing")
+            key(6, "Z", flags: [.command, .shift])
             body(accepted)
             history.undo()
             body(prefix)
