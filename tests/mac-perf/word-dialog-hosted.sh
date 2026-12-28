@@ -1,5 +1,5 @@
 #!/bin/bash
-# Synthetic input only. Require an isolated local Apple Silicon VM or hosted Intel.
+# Synthetic input only. Require an isolated local Apple Silicon VM.
 set -euo pipefail
 [[ ${RUNNER_OS:-} == macOS ]] || exit 64
 bash "$(dirname "$0")/../mac-ci-runtime.sh" || exit 64

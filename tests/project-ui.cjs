@@ -194,6 +194,47 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
     equal({...short,kind:'对外通知'},'external notice');
    }finally{resetMetrics();projectUI.render()}
   });
+  // Hosted only. Discover templates at runtime, including future additions.
+  // Exercise a native field when present, with a synthetic tail as a sentinel.
+  // Compare page markup AND warnings with a fresh render of that exact input.
+  const covered=await p.evaluate(async()=>{
+   const sheets=$('sheets'),kinds=[];
+   try{
+    for(const [name,def] of projectDocs.catalog.items){
+     if(def.privateLetter)continue; // Separate letter editor, covered in editor.cjs.
+     const draft=projectDocs.normalize(projectDocs.blank(name));
+     const model=projectDocs.model(draft);
+     const tail={type:'p',field:'body',text:'复核甲',size:14,line:520,align:'both',indent:2,before:0,after:0};
+     model.items.push(tail);
+     resetMetrics();sheets.replaceChildren();
+     projectPreview.render(model);
+     await document.fonts.ready;
+     projectPreview.render(model);
+     const body=model.items.find(b=>b!==tail&&b.type==='p'&&b.field==='body')||
+      model.items.find(b=>b!==tail&&b.type==='p');
+     if(body)body.text+='合成段落复验';
+     const grid=model.items.find(b=>b.type==='grid'&&b.rows.length>1);
+     if(grid)grid.rows[1]=grid.rows[1].map((s,j)=>j===1?s+'复验':s);
+     const sheet=model.items.find(b=>b.type==='sheetPage');
+     if(sheet){
+      const cell=sheet.rows.flatMap(r=>r.cells).filter(c=>c.merge!=='continue')
+       .flatMap(c=>c.paras).find(para=>!para.pics);
+      if(cell)cell.text+='合成表格复验';
+     }
+     tail.text='复核乙';
+     const hot=projectPreview.render(model,'docBody'),markup=sheets.innerHTML;
+     resetMetrics();sheets.replaceChildren();
+     const cold=projectPreview.render(model);
+     if(sheets.innerHTML!==markup||JSON.stringify(hot)!==JSON.stringify(cold)||!sheets.textContent.includes('复核乙')){
+      throw Error('incremental preview differs from cold render: '+name);
+     }
+     kinds.push(name);
+    }
+   }finally{resetMetrics();projectUI.render()}
+   return kinds.length;
+  });
+  assert(covered>0);
+  console.log('incremental vs cold preview, project templates:',covered);
   await p.fill('#topicName','关于保养的公告');assert.equal((await draft()).title,'关于保养的公告');await p.fill('#docBody','甲 & 乙 <测试>');await p.fill('#docIssuer','示例中心');
   await p.selectOption('#docStandard','official');await check();
   await p.selectOption('#docStandard','custom');await p.fill('[data-doc=leading]','14');

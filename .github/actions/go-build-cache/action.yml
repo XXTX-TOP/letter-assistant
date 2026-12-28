@@ -13,7 +13,17 @@ runs:
   steps:
     - id: go
       shell: pwsh
+      env:
+        CACHE_TARGET: ${{ inputs.target }}
       run: |
+        if ($IsMacOS -or $env:CACHE_TARGET -match '^(darwin-|peer-tests-macos-)') {
+          if (!$IsMacOS -or $env:RUNNER_ARCH -ne 'ARM64' -or
+              $env:CACHE_TARGET -notin @('darwin-arm64', 'peer-tests-macOS-ARM64') -or
+              [System.Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString() -ne 'Arm64' -or
+              (& go env GOHOSTARCH) -ne 'arm64' -or $LASTEXITCODE -ne 0) {
+            throw 'Mac Go caches require a native Apple Silicon runner, toolchain and target'
+          }
+        }
         $cache = (& go env GOCACHE).Trim()
         $version = (& go env GOVERSION).Trim()
         if (-not $cache -or -not $version -or $LASTEXITCODE -ne 0) { throw 'Cannot resolve Go compiler cache' }

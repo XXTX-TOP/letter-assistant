@@ -3,6 +3,7 @@ import copy
 import io
 import json
 import os
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -33,6 +34,48 @@ def zipped(origin, files=FILES):
         for name, data in files.items():
             z.writestr(name, data)
     return zipfile.ZipFile(io.BytesIO(buf.getvalue()))
+
+
+class RehearsalInputs(unittest.TestCase):
+    def setUp(self):
+        self.replay = runpy.run_path(str(Path(__file__).with_name("rehearse-release.py")))["replay_inputs"]
+
+    def test_versioned_feeds_and_portable_source(self):
+        old, new = "LetterAssistant-Updates.json", "LetterAssistant-Mac26-Updates.json"
+        for version, sha, feed, rebuild in (("1.6.16", gate.HISTORICAL_SHA, old, True),
+                                           ("1.6.18", SHA, old, False), ("1.6.19", SHA, new, False)):
+            plan = dict(version=version, inventory={"sha": sha})
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(gate, "api", return_value={"sha": sha, "tree": {"sha": TREE}}), \
+                    patch.object(build, "build", return_value={}) as assemble, patch.object(gate, "suite") as suite, \
+                    patch.object(gate, "public", return_value=b"synthetic") as download:
+                folder = Path(tmp)
+                if feed == new:
+                    (folder / old).write_bytes(b"pinned")
+                self.replay(plan, folder)
+                self.assertEqual(plan["inventory"]["tree"], TREE)
+                assemble.assert_called_once_with(plan, folder, historical_rehearsal=rebuild)
+                suite.assert_called_once_with(plan, soak=True, historical_rehearsal=True)
+                self.assertEqual([c.args[0] for c in download.call_args_list],
+                                 [f"https://github.com/{gate.REPO}/releases/download/v{version}/{name}"
+                                  for name in (feed, gate.SUMS)])
+                if feed == new:
+                    self.assertEqual((folder / old).read_bytes(), b"pinned")
+
+    def test_wrong_source_or_missing_archive_never_rebuilds(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(gate, "api") as api, \
+                patch.object(build, "build", side_effect=ValueError("expired")) as assemble, \
+                patch.object(gate, "public") as download:
+            plan = dict(version="1.6.19", inventory={"sha": SHA})
+            api.return_value = {"sha": TREE, "tree": {"sha": TREE}}
+            with self.assertRaisesRegex(ValueError, "wrong rehearsal"):
+                self.replay(plan, Path(tmp))
+            assemble.assert_not_called()
+            api.return_value = {"sha": SHA, "tree": {"sha": TREE}}
+            with self.assertRaisesRegex(ValueError, "expired"):
+                self.replay(plan, Path(tmp))
+            assemble.assert_called_once_with(plan, Path(tmp), historical_rehearsal=False)
+            download.assert_not_called()
 
 
 class Portable(unittest.TestCase):

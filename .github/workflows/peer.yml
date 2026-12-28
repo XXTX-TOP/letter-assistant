@@ -41,7 +41,7 @@ jobs:
         os: >-
           ${{ fromJSON(github.event_name == 'workflow_dispatch' &&
           github.ref == 'refs/heads/codex/integrate-105-112-1226' && inputs.focus == 'linux-diagnostic' &&
-          '["ubuntu-24.04"]' || '["ubuntu-24.04","letter-mac-arm64-isolated","macos-15-intel","windows-2025","windows-11-arm"]') }}
+          '["ubuntu-24.04"]' || '["ubuntu-24.04","letter-mac-arm64-isolated","windows-2025","windows-11-arm"]') }}
     runs-on: >-
       ${{ fromJSON(!(matrix.os == 'letter-mac-arm64-isolated') && format('["{0}"]', matrix.os) ||
       (github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&

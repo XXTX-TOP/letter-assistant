@@ -13,6 +13,21 @@ SEAL = "a" * 64
 
 
 class GateTest(unittest.TestCase):
+    def test_arm_only_and_immutable_dual_arch_replay(self):
+        dual = "265fcb0111917f8424f1b63eac97193e70e28082"
+        previous, _ = g.dispatch_matrix(dual, historical_rehearsal=True)
+        self.assertIn("intel", previous["platforms"])
+        self.assertIn("peer (macos-15-intel)", previous["peer"])
+        self.assertIn("peer (letter-mac-arm64-isolated)", previous["peer"])
+        self.assertEqual(g.dispatch_matrix(dual)[0], g.JOBS)
+        self.assertEqual(set(g.JOBS["platforms"]), {"common", "build-arm", "apple-silicon", "windows-arm"})
+        self.assertEqual(set(g.RELEASE_JOBS["platforms"]), {"common", "build-arm", "windows-arm"})
+        self.assertEqual(set(g.JOBS["peer"]), {"peer (letter-mac-arm64-isolated)", "peer (ubuntu-24.04)",
+                                             "peer (windows-11-arm)", "peer (windows-2025)"})
+        self.assertIn("intel-installer", g.origin_bundles("1.6.18")["platforms"])
+        self.assertNotIn("intel-installer", g.origin_bundles("1.6.19")["platforms"])
+        self.assertIn("apple-installer", g.origin_bundles("1.6.19")["platforms"])
+
     def test_unique_runs(self):
         self.assertEqual(g.run_list("1/1,2/1,3/1,4/1,5/1,6/1")["soak"], [6, 1])
         for value in ("1/1,2/1,3/1,4/1,5/1,1/2", "1/1", "1/1,2/2,3/1,4/1,5/1,6/0"):

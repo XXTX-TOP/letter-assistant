@@ -272,13 +272,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
-#if arch(arm64)
-        let diagnosticArch = "arm64"
-#elseif arch(x86_64)
-        let diagnosticArch = "x86_64"
-#else
-        let diagnosticArch = "unknown"
+#if !arch(arm64)
+#error("The Mac application requires Apple Silicon")
 #endif
+        let diagnosticArch = "arm64"
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
