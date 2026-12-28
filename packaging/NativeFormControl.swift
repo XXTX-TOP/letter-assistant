@@ -518,9 +518,37 @@ struct FormSuggestion {
 
 struct FormOffer: Equatable {
     private(set) var generated = Set<String>()
+    // The model can agree with a secondary local choice. Remember that word
+    // for presentation only. The choice stays local and keeps its position.
+    private var agreement: String?
 
     func annotated(_ word: String) -> String {
         generated.contains(word) ? word + " · AI" : word
+    }
+
+    // Show up to two whole words without changing the gray Tab target or
+    // expanded list. If space runs out, keep the original one-word badge.
+    func predictionPreview(fits: (String) -> Bool) -> (examples: [String], label: String)? {
+        guard !expanded, !prefix.isEmpty, !generated.isEmpty, alternatives.count > 1 else { return nil }
+        let rest = alternatives.filter { $0 != prefix && generated.contains($0) }
+        let modelFirst = generated.contains(prefix)
+        let examples: [String]
+        if modelFirst {
+            examples = Array(rest.prefix(2))
+        } else {
+            guard let first = rest.first, let second = agreement ?? rest.dropFirst().first else { return nil }
+            examples = [first, second]
+        }
+        for count in stride(from: examples.count, through: modelFirst ? 1 : 2, by: -1) {
+            let words = Array(examples.prefix(count))
+            let text = "另选  " + (modelFirst ? words : words.map(annotated)).joined(separator: "、")
+            // A fourth, longer prediction can arrive after the first
+            // reply. Drop the count before dropping an already shown word.
+            for end in ["   共\(alternatives.count)项 ⌥↓", "  ⌥↓"] where fits(text + end) {
+                return (words, text + end)
+            }
+        }
+        return nil
     }
 
     var primaryOnly: FormOffer {
@@ -545,6 +573,13 @@ struct FormOffer: Equatable {
         var result = FormOffer(prefix: self == .withdrawn ? list[0] : prefix,
                                alternatives: list.count > 1 ? list : [], previewChoices: previewChoices)
         result.generated = fresh
+        // Only the first answer may pick a shared word. A later completion
+        // must not replace a word the user has already seen.
+        if generated.isEmpty, !prefix.isEmpty, !fresh.contains(prefix) {
+            result.agreement = words.first { $0 != prefix && alternatives.contains($0) }
+        } else {
+            result.agreement = agreement
+        }
         return result
     }
 
@@ -915,6 +950,9 @@ struct FormTailLayout {
         if paged, offer.index == nil, let first = offer.alternatives.first {
             return "预览第一项，" + first + "。" + instructions
         }
+        if !examples.isEmpty, !offer.prefix.isEmpty {
+            return instructions + "其他备选：" + examples.joined(separator: "、") + "。"
+        }
         if !examples.isEmpty {
             let tab = advances ? "Tab 前往下一栏。" : "Tab 收起候选。"
             return "备选：" + examples.joined(separator: "、") + "。尚未选择。" + tab + instructions
@@ -940,8 +978,15 @@ struct FormTailLayout {
     static func fitted(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat, keepPage: Bool = false,
                        placement: (FormTail) -> NSRect?) -> (FormTail, NSRect)? {
         if !keepPage || !offer.expanded {
-            let full = FormTail(offer, font: font, maxWidth: maxWidth)
-            if let box = placement(full) {
+            var full = FormTail(offer, font: font, maxWidth: maxWidth)
+            var position = placement(full)
+            if position == nil, !full.examples.isEmpty, !offer.prefix.isEmpty {
+                // An inline count may still fit next to the caret when a
+                // longer badge cannot be placed above or below the field.
+                full = FormTail(offer, font: font, maxWidth: maxWidth, showPredictions: false)
+                position = placement(full)
+            }
+            if let box = position {
                 guard !offer.expanded, let open = offer.moving(down: true, option: true) else { return (full, box) }
                 if fitted(open, font: font, maxWidth: maxWidth, placement: placement) != nil { return (full, box) }
             }
@@ -959,7 +1004,8 @@ struct FormTailLayout {
         return (page, box)
     }
 
-    init(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat = .greatestFiniteMagnitude, paged: Bool = false) {
+    init(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat = .greatestFiniteMagnitude,
+         paged: Bool = false, showPredictions: Bool = true) {
         self.offer = offer
         self.paged = paged
         func label(_ text: String, _ color: NSColor, small: Bool = false) -> NSAttributedString {
@@ -1045,9 +1091,19 @@ struct FormTailLayout {
                         }
                     }
                 }
-                badgeWidth = badge.size().width
                 let last = NSMutableAttributedString(attributedString: lines.last?.label ?? NSAttributedString(string: ""))
                 last.append(label("  ", .controlAccentColor, small: true))
+                if showPredictions, let suggestion = offer.predictionPreview(fits: { text in
+                    // Never wrap or clip an extra example. Measure the very
+                    // same attributed line we will draw.
+                    let trial = NSMutableAttributedString(attributedString: last)
+                    trial.append(label(text, .controlAccentColor, small: true))
+                    return ceil(trial.size().width) <= maxWidth
+                }) {
+                    preview = suggestion.examples
+                    badge = label(suggestion.label, .controlAccentColor, small: true)
+                }
+                badgeWidth = badge.size().width
                 last.append(badge)
                 if !lines.isEmpty && ceil(last.size().width) <= maxWidth {
                     lines[lines.count - 1] = (last, nil)
