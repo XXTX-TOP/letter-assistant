@@ -123,3 +123,22 @@ test('the inner-word pass respects topic changes, withdrawal and protected field
  for(const lead of ['原安排撤回','暂缓','验收通过后','验收结果为','金额为壹佰元','交付日期','报修人姓名'])
   assert.deepEqual(predict(lead+'更换冷'),[],lead);
 });
+test('checking an object respects maintenance, procurement and a switch of subject',()=>{
+ const commerce=['物资名称','规格型号','供货数量','报价明细','装箱清单'];
+ const fresh=predict('请核对');
+ assert.ok(fresh.length>=2&&!fresh.some(x=>commerce.includes(x)));
+ for(const clause of ['请核对','我们将继续核对']){
+  const service=predict(clause,{history:['关于本次检修']});
+  assert.ok(service.includes('检修记录')&&service.includes('检修计划'));
+  assert.ok(!service.some(x=>commerce.includes(x)));
+  assert.deepEqual(predict(clause,{history:['采购物资','另有一事'],heading:'物资采购'}),fresh);
+  assert.ok(predict(clause,{history:['关于配件采购']}).includes('报价明细'));
+ }
+ assert.ok(predict('请核对检',{history:['检修']}).includes('修记录'));
+ assert.ok(predict('请核对检修',{history:['检修']}).includes('记录'));
+ assert.deepEqual(predict('请核对检修记录',{history:['检修']}),[]);
+ assert.ok(predict('请核对装').includes('箱清单'));
+ assert.ok(predict('请核对报').includes('价明细'));
+ assert.ok(predict('请核对',{history:['设备维修']}).includes('维修工单'));
+ assert.equal(predict('请核对',{history:['防火门检修']})[0],'门体标识');
+});

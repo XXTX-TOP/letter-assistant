@@ -586,3 +586,24 @@ test('semantic intent keeps just the explicit new assignment after revocation',(
   assert.equal(gate(kind,prefix,'原联系人姓名已撤回。\n'+prefix),null);
  }
 });
+test('maintenance checks show useful choices without inserting or importing a purchase list',async()=>{
+ const f=fixture('工作联系函');addExperiment(f).change(true);f.open();
+ for(const left of ['关于本次检修，我们将继续核对','本次检修。请核对','设备检修\n请核对',
+                     '采购物资。另有一事，关于本次检修，我们将继续核对']){
+  f.messages.length=0;f.edit(left);await f.advance(0);
+  const options=f.offers();
+  assert.ok(options.includes('检修记录')&&options.length>=2,left);
+  assert.ok(!options.some(x=>/物资名称|供货数量|报价明细|装箱清单/u.test(x)));
+  assert.equal(f.body.value,left);
+  assert.equal(f.body.selectionStart,left.length);
+  assert.equal(f.body.selectionEnd,left.length);
+  assert.equal(f.payloads().length,0);
+ }
+ for(const [left,expected] of [['采购设备。请核对','报价明细'],['关于电梯检修，请核对','维保记录'],
+  ['变压器检修。请核对','铭牌参数'],['防火门检修。请核对','门体标识']]){
+  f.messages.length=0;f.edit(left);await f.advance(0);
+  assert.ok(f.offers().includes(expected),left);
+ }
+ f.messages.length=0;f.edit('设备检修，暂缓核对');await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+});
