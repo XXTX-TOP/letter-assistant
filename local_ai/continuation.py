@@ -23,6 +23,9 @@ HEADER = frozenset(("id", "scope", "kind", "field", "prefix"))
 LIFETIME = 1.25
 MAX_OPTIONS = 3
 MAX_RUNES = 10
+# The next token, plus the two boundaries from which a word can straddle
+# the caret. Reconstructed from the current prompt, never a prior offer.
+EDGE_ROWS = 3
 PRIVATE = re.compile(
     r"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|"
     r"账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|"
@@ -42,6 +45,12 @@ FACT = re.compile(
 )
 HAN = re.compile(r"[\u3400-\u9fff]{1,10}")
 CROSSING = re.compile("(?=(" + FACT.pattern + "))")
+# Keep this separate. A typo in old text must never hide a longer claim
+# starting at the same character and continuing past the caret.
+BROKEN_RESTORE = re.compile(r"(?=((?:已|已经|未|是否|能否)恢(?!复)[\u3400-\u9fff]))")
+# A committed question can be completed without asserting its answer.
+# No generated interrogative, added clause or approval qualifies.
+QUESTION = re.compile(r"(?:(?:是否|能否)(?:恢复(?:正常)?|正常)|是否异常)$")
 # The model has no inspection evidence. Check only findings extended by this
 # candidate, keeping questions, conditions and requests for a list intact.
 FINDING = re.compile(r"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))")
@@ -68,10 +77,18 @@ def sibling():
     return module
 
 
+# One-to-one spellings used only when checking a Chinese privacy label,
+# assertion or condition. Do not transliterate the request, cache or draft.
+CHECK_FORMS = str.maketrans(
+    "並佈併來個傳價億兩別劃劉動務匯協參叄吳呂員問啓啟單嚴圍圓團執報壞孫實審專對層屬崗帐師帳廢張彙後復應戶戸掛換揮損時暫會棟楊標樣機檔檢權歐歩毀決洩測滲為無爲獲現環畢異發監盧確碼祕稅稱穩簽籤紀約納終組結絡給統經網編緩總繫羅聯職臺與舊萬葉蔣蕭蘇處號術複見規計討訓記設許訴詞詢話該認誤調請論諸諾謝證識譚議負責貳費貼賀賈賬賴趙轉辦迴進過達邊郵鄒鄧鄭銀銷錄錢鍾鐘鑰長門閉開閱閻關陳陸陽隊隨險隱電靈韓響項須預題額類顧風馬馮駁驗魯鮑黃點齊龍龔",
+    "并布并来个传价亿两别划刘动务汇协参叁吴吕员问启启单严围圆团执报坏孙实审专对层属岗账师账废张汇后复应户户挂换挥损时暂会栋杨标样机档检权欧步毁决泄测渗为无为获现环毕异发监卢确码秘税称稳签签纪约纳终组结络给统经网编缓总系罗联职台与旧万叶蒋萧苏处号术复见规计讨训记设许诉词询话该认误调请论诸诺谢证识谭议负责贰费贴贺贾账赖赵转办回进过达边邮邹邓郑银销录钱钟钟钥长门闭开阅阎关陈陆阳队随险隐电灵韩响项须预题额类顾风马冯驳验鲁鲍黄点齐龙龚",
+)
+
+
 def eligible(common, prefix):
     if not isinstance(prefix, str) or not 1 <= len(prefix) <= 120 or not common.TEXT.fullmatch(prefix):
         return False
-    flat = "".join(prefix.split())
+    flat = "".join(prefix.split()).translate(CHECK_FORMS)
     return bool(flat and re.search(r"[\u3400-\u9fff]", flat) and
                 not common.PRIVATE.search(flat) and not PRIVATE.search(flat))
 
@@ -93,15 +110,32 @@ def new_finding(joined, boundary):
     return False
 
 
+def adds_claim(joined, boundary):
+    if "恢" in joined and any(m.end(1) > boundary for m in BROKEN_RESTORE.finditer(joined)):
+        return True
+    for claim in CROSSING.finditer(joined):
+        if claim.end(1) <= boundary:
+            continue
+        if claim[1] not in ("恢复", "正常", "异常"):
+            return True
+        question = QUESTION.search(joined)
+        if not question or question.start() + 2 > min(boundary, claim.start(1)):
+            return True
+    return False
+
+
 def acceptable(prefix, value):
-    if not isinstance(value, str) or not HAN.fullmatch(value) or prefix.endswith(value):
+    if not isinstance(value, str) or not HAN.fullmatch(value):
         return False
-    left = "".join(prefix.split())[-16:]
+    left = "".join(prefix.split())[-16:].translate(CHECK_FORMS)
+    value = value.translate(CHECK_FORMS)
+    if left.endswith(value):
+        return False
     joined = left + value
     neutral = re.sub(r"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)", "文", joined)
     if COUNT.search(neutral[len(left):]) or sibling().PRIVATE.search(joined) or PRIVATE.search(joined):
         return False
-    if new_finding(joined, len(left)) or any(m.end(1) > len(left) for m in CROSSING.finditer(joined)):
+    if new_finding(joined, len(left)) or adds_claim(joined, len(left)):
         return False
     return not re.search(r"(.)\1\1|(..+)\2$|(.{2,4})(?:位置|范围)?[与和及或、]\3$", joined)
 
@@ -218,47 +252,83 @@ class Model:
         # distribution on the *near* side of that edge as well as after it.
         # Use compact scores only, never an extra copy of the model or KV.
         keep = 256
-        size = min(2, len(incoming))
+        size = min(EDGE_ROWS, len(incoming))
         rows = scores[-size:]
         ids = mx.argpartition(-rows, kth=keep-1, axis=-1)[:, :keep]
         weights = mx.take_along_axis(rows, ids, axis=-1)
         mx.eval(ids, weights)
+        self._record_edges(ids.tolist(), weights.tolist())
+        return [token for _, token in self.edges[len(self.ids)][:width]]
+
+    def _record_edges(self, token_rows, score_rows):
         end = len(self.ids)
-        edge = {}
-        if size == 1 and end-1 in self.edges:
-            edge[end-1] = self.edges[end-1]
-        for depth, tokens, values in zip(range(end-size+1, end+1), ids.tolist(), weights.tolist()):
-            edge[depth] = sorted(zip(values, tokens),key=lambda item:(-item[0],item[1]))
+        size = len(token_rows)
+        edge = {depth: row for depth, row in self.edges.items()
+                if end-EDGE_ROWS < depth <= end-size}
+        for depth, tokens, values in zip(range(end-size+1, end+1), token_rows, score_rows):
+            edge[depth] = sorted(zip(values, tokens), key=lambda item: (-item[0], item[1]))
         self.edges = edge
-        return [token for _,token in edge[end][:width]]
+
+    @staticmethod
+    def _spelling(text):
+        # The Chinese word uses 步 in both scripts. Qwen may also score
+        # the Japanese form as a separate token. Fold it before deduping,
+        # not in committed input, token IDs, prompt text or the KV cache.
+        return text.replace("歩", "步")
+
+    def _suggested(self, ids):
+        return self._spelling(self.tokenizer.decode(ids))
 
     def inside_token(self, prefix, direct):
         """Predict the unused part of a full token straddling the caret.
 
-        A spelling is eligible only if the *same model*, on exactly the
-        preceding tokens, scored it more highly than the typed fragment as
-        a standalone token. No document lookup or next-character list.
+        Compare scores only within a single row of the current prompt.
+        A word can lead only if it outranks the first token of its typed
+        part. A longer alternative cannot replace a higher-ranked primary.
         """
-        scores = self.edges.get(len(self.ids)-1)
-        if not scores:
-            return direct
-        token = self.ids[-1]
-        fragment = self.tokenizer.decode([token])
-        if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
-            return direct
         winners = []
-        for score, candidate in scores:
-            if candidate == token:
-                break
-            word = self.tokenizer.decode([candidate])
-            if not word.startswith(fragment) or not HAN.fullmatch(word):
+        alternative = None
+        for width in (1, 2):
+            at = len(self.ids)-width
+            scores = self.edges.get(at)
+            if not scores or at < 1:
                 continue
-            tail = word[len(fragment):]
-            if acceptable(prefix, tail) and tail not in winners:
+            # Each part must already be complete Han. Never join a dangling
+            # byte token across a field label or guess its replacement.
+            fragment = "".join(self.tokenizer.decode([t]) for t in self.ids[at:])
+            if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
+                continue
+            lower = False
+            for rank, (_, candidate) in enumerate(scores):
+                # Limit extra work to the same shortlist as direct decoding.
+                if (lower or width == 2) and rank >= 8:
+                    break
+                if candidate == self.ids[at]:
+                    if width == 2 or len(fragment) < 2 or winners:
+                        break
+                    lower = True
+                    continue
+                word = self.tokenizer.decode([candidate])
+                if not word.startswith(fragment) or not HAN.fullmatch(word):
+                    continue
+                tail = self._spelling(word[len(fragment):])
+                if not acceptable(prefix, tail) or tail in winners:
+                    continue
+                if lower or width == 2:
+                    # Check the join before the most recent character too.
+                    if not acceptable(prefix[:-1], fragment[-1] + tail):
+                        continue
+                if lower:
+                    alternative = tail
+                    break
                 winners.append(tail)
                 if len(winners) == 2:
                     break
+            if winners:
+                break
         if not winners:
+            if alternative and direct:
+                return list(dict.fromkeys(direct[:1] + [alternative] + direct[1:]))[:MAX_OPTIONS]
             return direct
         # Preserve a direct next-token alternative when both routes exist.
         merged = winners[:1] + direct[:1] + winners[1:] + direct[1:]
@@ -273,7 +343,7 @@ class Model:
     def _options(self, prefix, top):
         choices = []
         for token in top:
-            text = self.tokenizer.decode([token])
+            text = self._suggested([token])
             if acceptable(prefix, text) and text not in choices:
                 choices.append(text)
                 if len(choices) == MAX_OPTIONS:
@@ -301,10 +371,13 @@ class Model:
         kept = shared(self.ids, ids)
         if stale():
             return [], [0, 0, 0, 0]
-        # A long backspace or splice can go beyond the two saved score
-        # rows. Replay the missing edge, instead of using an unrelated row.
-        if kept and kept == len(ids)-1 and self.edges and kept not in self.edges:
-            kept -= 1
+        # A deletion or re-tokenisation may move either boundary behind
+        # the saved rows. Replay from the first missing score, not the draft.
+        if kept and self.edges:
+            for depth in range(max(1, len(ids)-EDGE_ROWS+1), kept+1):
+                if depth not in self.edges:
+                    kept = depth-1
+                    break
         # Only count previous input as a cache hit, never the public label.
         start = kept
         saved = None
@@ -347,19 +420,19 @@ class Model:
             return choices, stats()
         # Continue the highest scoring admissible branch only. Word pieces
         # ending mid-byte are decoded together, never as replacement characters.
-        branch = next((t for t in top if choices and self.tokenizer.decode([t]) == choices[0]), top[0])
+        branch = next((t for t in top if choices and self._suggested([t]) == choices[0]), top[0])
         generated = [branch]
         extension = ""
         try:
             for _ in range(4):
-                text = self.tokenizer.decode(generated)
+                text = self._suggested(generated)
                 if stale() or len(text) >= MAX_RUNES or not text:
                     break
                 if not (text.endswith("\ufffd") or acceptable(prefix, text)):
                     break
                 token = self.step([generated[-1]], 1)[0]
                 generated.append(token)
-                text = self.tokenizer.decode(generated)
+                text = self._suggested(generated)
                 if stale():
                     break
                 if acceptable(prefix, text):
@@ -368,7 +441,7 @@ class Model:
                     # Do not leave a dangling fragment of a rejected finding.
                     if extension and HAN.fullmatch(text):
                         left = "".join(prefix.split())[-16:]
-                        if new_finding(left + text, len(left)):
+                        if new_finding((left + text).translate(CHECK_FORMS), len(left)):
                             extension = ""
                     break
         finally:
