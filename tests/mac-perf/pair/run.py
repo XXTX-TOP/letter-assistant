@@ -100,8 +100,15 @@ def execute(command, root, timeout):
 
 
 def prepare(root, base, work, meta):
+    build_programs(root, (("base", base), ("candidate", root)), work)
+    config = {k: meta[k] for k in ("pages", "warmup", "samples", "burst")}
+    (work / "appkit.js").write_text("const pairConfig=" + json.dumps(config) + ";\n"
+                                     + (HERE / "appkit.js").read_text(encoding="utf-8"), encoding="utf-8")
+
+
+def build_programs(root, trees, work):
     require(not any(k.startswith("LETTER_SHARED_EDITOR_") for k in os.environ), "shared editor")
-    for side, tree in (("base", base), ("candidate", root)):
+    for side, tree in trees:
         print("Building", side, flush=True)
         execute([sys.executable, "-B", "build.py", "--macos"], tree, 120)
         target = work / side
@@ -113,9 +120,6 @@ def prepare(root, base, work, meta):
             source = root / "fonts" / font
             require(source.resolve() == source and source.is_file(), "font")
             shutil.copyfile(source, target / font)
-    config = {k: meta[k] for k in ("pages", "warmup", "samples", "burst")}
-    (work / "appkit.js").write_text("const pairConfig=" + json.dumps(config) + ";\n"
-                                     + (HERE / "appkit.js").read_text(encoding="utf-8"), encoding="utf-8")
     print("Compiling PreviewProbe", flush=True)
     execute(["swiftc", "-parse-as-library", "-O", "-D", "LETTER_TEST_FIXTURES",
              "-D", "LETTER_PAIR_PROOF", "-framework", "Cocoa", "-framework", "WebKit",
