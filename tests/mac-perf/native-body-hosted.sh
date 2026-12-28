@@ -84,6 +84,8 @@ test -s "$out/finding-narrow.png"
 test -s "$out/review-center.png"
 test -s "$out/suggestion-sheet.png"
 test -s "$out/suggestion-split.png"
+test -s "$out/choices-sheet.png"
+test -s "$out/choices-split.png"
 # Link the actual app separately, without adding test hooks or test-only flags.
 python3 -B - "$dir" <<'PY'
 from pathlib import Path

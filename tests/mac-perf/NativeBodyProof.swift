@@ -51,6 +51,40 @@ import WebKit
         return panel.isKeyWindow && panel.firstResponder === input
     }
 
+    private func key(_ input: NativeBodyInput, _ code: UInt16, _ text: String,
+                     _ flags: NSEvent.ModifierFlags = []) -> Bool {
+        guard let panel = input.window, panel.isKeyWindow, panel.firstResponder === input else { return false }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                    context: nil, characters: text, charactersIgnoringModifiers: text,
+                    isARepeat: false, keyCode: code) else { return false }
+            NSApp.sendEvent(event)
+        }
+        return panel.firstResponder === input
+    }
+
+    // Hit the painted overlay inside this window, without posting HID events.
+    private func click(_ tail: FormTail, _ target: FormTailPointer.Target) -> Bool {
+        guard let panel=tail.window, let root=panel.contentView, panel.isKeyWindow else { return false }
+        for y in stride(from: CGFloat(1), to: tail.bounds.height, by: 3) {
+            for x in stride(from: CGFloat(1), to: tail.bounds.width, by: 3) {
+                let point=NSPoint(x:x,y:y)
+                guard tail.target(at:point)==target else { continue }
+                let location=tail.convert(point,to:nil)
+                guard root.hitTest(root.superview?.convert(location,from:nil) ?? location) === tail else { return false }
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    guard let event=NSEvent.mouseEvent(with:type,location:location,modifierFlags:[],
+                         timestamp:ProcessInfo.processInfo.systemUptime,windowNumber:panel.windowNumber,
+                         context:nil,eventNumber:1,clickCount:1,pressure:1) else { return false }
+                    panel.sendEvent(event)
+                }
+                return true
+            }
+        }
+        return false
+    }
+
     private func snapshot(_ view: NSView, _ name: String) -> Bool {
         view.layoutSubtreeIfNeeded()
         view.displayIfNeeded()
@@ -95,7 +129,7 @@ import WebKit
             replyHandler(!bridge.presented && parent.attachedSheet == nil, nil)
             return
         }
-        if operation == "hint-ready", !bridge.presented { replyHandler(false, nil); return }
+        if (operation == "hint-ready" || operation == "choices-ready"), !bridge.presented { replyHandler(false, nil); return }
         guard let input = bridge.fixtureView, let panel = bridge.fixtureSheet, panel.sheetParent === parent,
               let find = bridge.fixtureFinder,
               let history = input.undoManager, input.textLayoutManager != nil else {
@@ -113,6 +147,9 @@ import WebKit
             input.breakUndoCoalescing()
             input.insertText(text, replacementRange: current)
             input.breakUndoCoalescing()
+        }
+        func liveChoices() -> FormTail? {
+            panel.contentView?.subviews.compactMap { $0 as? FormTail }.first { input.isCurrent($0) }
         }
         // Measure the real controls, not a fixed raster crop. Status length
         // must not move the primary button, even at the minimum sheet width.
@@ -151,6 +188,47 @@ import WebKit
                           "input": panel.firstResponder === input,
                           "controls": trailing(find.show) && trailing(bridge.fixtureDoneButton)], nil)
             return
+        case "choices-ready":
+            replyHandler(panel.isKeyWindow && panel.firstResponder === input && input.canLeave &&
+                         input.string == "维保人员计划更换" && !history.canUndo, nil)
+            return
+        case "choices-commit":
+            input.setMarkedText("leng",selectedRange:NSRange(location:4,length:0),replacementRange:current)
+            guard input.hasMarkedText(), input.hintToken == nil, liveChoices() == nil else { replyHandler(false,nil); return }
+            input.insertText("冷",replacementRange:current)
+            ok = input.string == "维保人员计划更换冷" && !input.hasMarkedText()
+        case "choices-visible":
+            guard let tail=liveChoices() else { replyHandler(false,nil); return }
+            replyHandler(tail.examples == ["却塔","冻水"] && tail.offer.insertion == nil &&
+                tail.help.contains("尚未选择") && !tail.help.contains("下一栏"), nil)
+            return
+        case "choices-dismiss":
+            guard let tail=liveChoices(), tail.offer.insertion == nil else { replyHandler(false,nil); return }
+            if bridge.fixtureSplit { input.cancelOperation(nil) } else { input.insertTab(nil) }
+            input.clicked(.expand,in:tail)
+            ok = input.string == "维保人员计划更换冷" && input.hintToken == nil && liveChoices() == nil
+        case "choices-erase":
+            input.deleteBackward(nil)
+            ok = input.string == "维保人员计划更换" && input.hintToken == nil
+        case "choices-expand":
+            guard let tail=liveChoices() else { replyHandler(false,nil); return }
+            let opened = bridge.fixtureSplit ? click(tail,.expand) : key(input,125,"\u{f701}",[.option,.numericPad,.function])
+            ok = opened && input.string == "维保人员计划更换冷" && liveChoices()?.offer.expanded == true &&
+                liveChoices()?.offer.insertion == nil
+        case "choices-accept":
+            guard let tail=liveChoices(), tail.offer.expanded, let root=panel.contentView else { replyHandler(false,nil); return }
+            if bridge.fixtureSplit {
+                ok = snapshot(root,"choices-split") && click(tail,.row(1)) &&
+                    input.string == "维保人员计划更换冷冻水" && input.hintToken == nil
+            } else {
+                ok = key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "却塔" &&
+                     key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "冻水" &&
+                     snapshot(root,"choices-sheet") && key(input,48,"\t") &&
+                     input.string == "维保人员计划更换冷冻水" && input.hintToken == nil
+            }
+        case "choices-undo":
+            ok = history.canUndo && replay(input,redo:false,keyboard:true) && history.canRedo &&
+                input.string == "维保人员计划更换冷" && input.hintToken == nil
         case "hint-ready":
             let parser = NativeBodyBridge.receipt
             let damaged: [Any] = [true, "malformed offer"]

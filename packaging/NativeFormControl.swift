@@ -521,10 +521,13 @@ struct FormOffer: Equatable {
         return next
     }
 
-    var help: String {
+    var help: String { help(tabAdvances: true) }
+
+    func help(tabAdvances: Bool) -> String {
         if expanded {
             guard let index else {
-                return "共\(alternatives.count)项。尚未选择。请先用上下键选择再按 Tab 采纳，或直接点击候选。直接按 Tab 前往下一栏，Esc 收起。"
+                let tab = tabAdvances ? "前往下一栏" : "收起候选"
+                return "共\(alternatives.count)项。尚未选择。请先用上下键选择再按 Tab 采纳，或直接点击候选。直接按 Tab \(tab)，Esc 收起。"
             }
             let current = "第\(index + 1)项，\(alternatives[index])。"
             return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，或直接点击候选，Esc 收起。"
@@ -768,19 +771,32 @@ struct FormTailLayout {
     }
 }
 
+// The same overlay can belong to an embedded field or a standalone body.
+// Only the owner can verify the live edit and apply an explicit selection.
+@available(macOS 14.0, *)
+@MainActor protocol FormTailOwner: AnyObject {
+    var tabAdvancesField: Bool { get }
+    func isCurrent(_ candidate: FormTail) -> Bool
+    func clicked(_ action: FormTailPointer.Target, in candidate: FormTail)
+    func dismissOnScroll()
+}
+
 @available(macOS 14.0, *)
 @MainActor final class FormTail: NSView {
     let offer: FormOffer
     let measured: NSSize
     let paged: Bool
     var help: String {
+        let advances = editor?.tabAdvancesField ?? true
+        let instructions = offer.help(tabAdvances: advances)
         if paged, offer.index == nil, let first = offer.alternatives.first {
-            return "预览第一项，" + first + "。" + offer.help
+            return "预览第一项，" + first + "。" + instructions
         }
         if !examples.isEmpty {
-            return "备选：" + examples.joined(separator: "、") + "。尚未选择。Tab 前往下一栏。" + offer.help
+            let tab = advances ? "Tab 前往下一栏。" : "Tab 收起候选。"
+            return "备选：" + examples.joined(separator: "、") + "。尚未选择。" + tab + instructions
         }
-        return offer.help
+        return instructions
     }
     let examples: [String]
     private let rows: [(label: NSAttributedString, index: Int?)]
@@ -788,7 +804,7 @@ struct FormTailLayout {
     private let rowHeight: CGFloat
     private let targets: [(FormTailPointer.Target, NSRect)]
     private var pointer = FormTailPointer()
-    fileprivate weak var editor: FormTextView?
+    weak var editor: (NSTextView & FormTailOwner)?
     var strip = false
     private var coverage = FormTailLayout()
     var painted: Bool { coverage.painted }
@@ -976,14 +992,14 @@ struct FormTailLayout {
     private func hit(_ event: NSEvent) -> (FormTailPointer.Target, NSRect)? {
         guard let window, event.window === window, event.buttonNumber == 0,
               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-              let editor, window.firstResponder === editor, !editor.composing,
+              let editor, window.firstResponder === editor, editor.isCurrent(self),
               let target = target(at: convert(event.locationInWindow, from: nil)) else { return nil }
         return (target, window.convertToScreen(convert(bounds, to: nil)))
     }
 
     override func mouseDown(with event: NSEvent) {
         cancelPress()
-        guard event.clickCount == 1, let (target, box) = hit(event), editor?.isCurrent(self) == true else { return }
+        guard event.clickCount == 1, let (target, box) = hit(event) else { return }
         pointer.begin(target, screen: box)
     }
 
@@ -1004,7 +1020,7 @@ struct FormTailLayout {
         let receiver = editor.enclosingScrollView ?? superview
         if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
             cancelPress()
-            editor.discardSuggestion()
+            editor.dismissOnScroll()
         }
         receiver?.scrollWheel(with: event)
     }
@@ -1040,7 +1056,9 @@ struct FormTailLayout {
 }
 
 @available(macOS 14.0, *)
-@MainActor private final class FormTextView: NSTextView {
+@MainActor private final class FormTextView: NSTextView, FormTailOwner {
+    var tabAdvancesField: Bool { true }
+    func dismissOnScroll() { discardSuggestion() }
     private var request: FormSuggestion?
     var cancelHint: ((String, Int) -> Void)?
     private var tail: FormTail?

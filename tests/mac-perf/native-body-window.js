@@ -1,5 +1,5 @@
 // Real TextKit sheet and WebKit editor on a disposable Mac VM.
-// No system events. The responder models input, with process-local AppKit events for undo and redo.
+// No system events. Text input uses the responder. Keys and clicks stay in this test app.
 const report = {passed:false, visibleWebView:false, physicalDisplay:null, systemIME:null,
  input:'NSTextInputClient / TextKit 2', phases:[]};
 let phase='init';
@@ -174,6 +174,46 @@ try{
   check(intact(9,seed+'消防水泵')&&!opener.disabled,'closing changed the body');
   report.phases.push((split?'split':'sheet')+' confirmed only, stale mark, scroll, Esc, Tab, undo, redo, menu undo');
  }
+ // The settings belong to this page only. Neither surface may quietly
+ // choose the first alternative or change the preview before acceptance.
+ function experiment(enabled){
+  $('letterLearnSettings').click();
+  const toggle=$('letterExploreToggle');
+  check(toggle&&toggle.checked!==enabled,'experiment starts in expected state');
+  toggle.click();$('letterLearnClose').click();
+  check(letterFormFields.experimentEnabled()===enabled,'experiment toggled');
+ }
+ experiment(true);
+ for(const split of [false,true]){
+  load();
+  const seed='维保人员计划更换',opener=split?$('nativeBodySide'):button;
+  field.value=seed;field.setSelectionRange(seed.length,seed.length);
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  const base=revision,mark=changes.length;
+  const intact=(n,text)=>revision===base+n&&changes.length===mark+n&&field.value===text&&
+   same(getDraft(),text)&&saved(text)&&painted(text);
+  await wait(()=>intact(0,seed),'establish choice draft');
+  opener.click();await wait(()=>opener.disabled,'choices body opened');
+  await wait(()=>native('choices-ready'),'choices editor ready');
+  async function verifyChoices(n,end,preview=false){
+   await wait(async()=>{
+    const status=await native('sync');
+    check(!status.blocked,'multi-choice blocked editing');
+    return status.settled&&status.n===n&&intact(n,seed+end)&&(!preview||await native('choices-visible'));
+   },'choices field, preview and local draft '+n);
+  }
+  await run('choices-commit');await verifyChoices(1,'冷',true);
+  await run('choices-dismiss');await verifyChoices(1,'冷');
+  await run('choices-erase');await verifyChoices(2,'');
+  await run('choices-commit');await verifyChoices(3,'冷',true);
+  await run('choices-expand');await verifyChoices(3,'冷');
+  await run('choices-accept');await verifyChoices(4,'冷冻水');
+  await run('choices-undo');await verifyChoices(5,'冷');
+  await run('done');await wait(()=>native('closed'),'choices editor closed');
+  check(intact(5,seed+'冷')&&!opener.disabled,'choices close kept draft');
+  report.phases.push(split?'split choices: Escape, badge, click second, undo':'sheet choices: unselected Tab, arrows, Tab second, undo');
+ }
+ experiment(false);
  // A sheet must refuse to overwrite an independently changed document.
  load();await open();
  field.value='已切换的合成稿';field.dispatchEvent(new Event('input',{bubbles:true}));
