@@ -114,6 +114,47 @@ const {execFileSync}=require('node:child_process');
     input.value='实验室设备台';
     input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
    }
+   // A confirmed IME replacement can reach the print boundary before
+   // either its input notification or the next event-loop turn.
+   {
+    const initial={subject:'关于资料核查的函',to:'示例单位',seq:'8',body:'请核实设备台帐记录。'};
+    const begin=()=>{
+     restore(initial);input.focus();input.setSelectionRange(6,7);
+     input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+     input.setRangeText('zhang',6,7,'end');
+     input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText',data:'zhang'}));
+    };
+    const end=()=>input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'账'}));
+    const settle=()=>input.setRangeText('账',6,11,'end');
+    const echo=()=>input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromComposition',data:'账'}));
+    const snapshotNow=expected=>{
+     window.dispatchEvent(new Event('beforeprint'));
+     try{
+      check(sheets.textContent.includes(expected)&&!sheets.textContent.includes('zhang')&&getDraft().body===expected,'IME print snapshot '+expected);
+     }finally{window.dispatchEvent(new Event('afterprint'))}
+    };
+    begin();const start=revision;settle();end();
+    snapshotNow('请核实设备台账记录。');snapshotNow('请核实设备台账记录。');echo();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    check(revision===start+1&&input.selectionStart===7,'print and final IME input must commit once');
+    begin();end();snapshotNow(initial.body);
+    check(input.value==='请核实设备台zhang记录。','late IME value must remain untouched');
+    settle();echo();snapshotNow('请核实设备台账记录。');
+    begin();settle();end();restore({...initial,body:'下一份合成稿。'});
+    snapshotNow('下一份合成稿。');
+    // The Mac PDF bridge consumes the checked layout without a beforeprint event.
+    begin();settle();end();
+    const host=window.webkit;
+    let sent=false;
+    try{
+     window.webkit={messageHandlers:{printDoc:{postMessage(){sent=sheets.textContent.includes('请核实设备台账记录。')}}}};
+     await $('printPdf').onclick();
+     check(sent&&getDraft().body==='请核实设备台账记录。','PDF bridge must see the complete IME edit');
+    }finally{
+     filing.finishPDF(false);
+     if(host===undefined)delete window.webkit;else window.webkit=host;
+    }
+   }
    // Selection controls and native status are live, but repeating their
    // existing values should not wake the observer for every key.
    restore({subject:'状态回归',body:'合成输入。'});
