@@ -35,9 +35,9 @@ const macPredictiveExperiment=(()=>{
    if(!map.has(key))map.set(key,[]);
    map.get(key).push(row);
   }
-  function add(text,role,topics=null,root=0){
+  function add(text,role,topics=null,root=0,explicitNoun=false){
    if(text.length<2||text.length>16||!han.test(text)||unsafe(text))return;
-   const row={text,role,topics,root};
+   const row={text,role,topics,root,explicitNoun};
    if(role==='verb')actions.add(text);
    if(role!=='verb'&&role!=='root')complete.add(text);
    put(starts,text[0],row);
@@ -52,7 +52,13 @@ const macPredictiveExperiment=(()=>{
   }
   for(const [verb,objects] of office.actions){
    add(verb,'verb');
-   for(const object of objects){add(verb+object,'action',null,verb.length);add(object,'noun')}
+   // The 核对 row in office.actions is a purchasing list. It is useful
+   // after an explicit noun prefix but a bare verb supplies no such cue.
+   const domain=verb==='核对'?['采购','询价','报价','供货','装箱','比价','物资','到货']:null;
+   for(const object of objects){
+    add(verb+object,'action',domain,verb.length,!!domain);
+    add(object,'noun');
+   }
   }
   for(const [verbs,objects,cues] of office.verbObjects){
    const topics=cues[0]==='*'?null:cues.filter(cue=>!unsafe(cue));
@@ -81,12 +87,20 @@ const macPredictiveExperiment=(()=>{
   const cues=[...new Set([...byCue.keys(),...checks.keys()])].sort((a,b)=>b.length-a.length);
   return {starts,byCue,checks,complete,actions,pattern:cues.length?new RegExp(cues.join('|'),'gu'):null};
  }
- function topic({pattern},history,heading){
+ function topic({pattern,checks,byCue},history,heading){
   if(!pattern)return '';
   for(const part of [history.at(-1),history.at(-2),heading]){
    if(!part)continue;
    const segments=part.split(switchTopic);
-   const cue=segments.at(-1).match(pattern)?.at(-1);
+   const section=segments.at(-1),words=section.match(pattern);
+   let cue=words?.at(-1);
+   // Preserve the named device in 防火门检修. A separate, newer clause
+   // about repairs must still supersede an earlier procurement topic.
+   if(words?.length>1&&/^(?:检修|维修|返修)$/u.test(cue)&&
+      section.slice(0,section.lastIndexOf(cue)).endsWith(words.at(-2))){
+    const named=words.at(-2);
+    if(checks.has(named)||byCue.get(named)?.some(row=>row.role==='relation'&&checked.test(row.text)))cue=named;
+   }
    if(cue||segments.length>1)return cue||'';
   }
   return '';
@@ -113,17 +127,24 @@ const macPredictiveExperiment=(()=>{
    const {text,role,topics}=row;
    const noun=isNoun(role);
    if(!text.startsWith(part)||text.length<=part.length)return;
-   if(topics&&!topics.includes(subject))return;
+   const scoped=topics?.includes(subject);
+   if(topics&&!scoped&&!(row.explicitNoun&&part.length>row.root))return;
    if(title&&!noun&&role!=='link')return;
    if((!inside&&lead&&!title&&noun)||(role==='link'&&part.length<2))return;
+   // A link like 核对报价明 + 细 can also reconstruct the purchasing
+   // row. Require a noun initial before using this spelling shortcut.
+   if(role==='link'&&part.length===2&&checked.test(part))return;
    if(!inside&&role==='phrase'&&part!==clause)return;
    if(!part&&!topics)return;
    if(!title&&/参会|会议/u.test(text)&&part.length<2&&!/会议|例会|会务/u.test(kind))return;
    const tail=text.slice(part.length);
    if(clause.endsWith(tail)||(lead&&role!=='phrase'&&text.startsWith(lead)))return;
    if(tail.length>room){tooLong=true;return}
-   let score=topics?(role==='relation'?90:80):role==='phrase'?60:
+   let score=scoped?(role==='relation'?90:80):role==='phrase'?60:
     role==='verb'?42:noun?(title?45:33):role==='action'?36:34;
+   // This row is an exact verb-object pairing. addChecks also admits
+   // checks shared with other verbs and should rank just below it.
+   if(scoped&&row.explicitNoun)score+=4;
    if(voice?.test(text))score+=12;
    if(noun&&rankedHeading.includes(text))score+=8;
    score+=boost;
