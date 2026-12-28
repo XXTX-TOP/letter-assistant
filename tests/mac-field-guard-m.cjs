@@ -529,3 +529,60 @@ test('experimental opt-out retires a queued offer before its first turn',async()
  };
  for(const [name,run] of Object.entries(tests))test('clipped experiment / '+name,run);
 }
+
+for(const prefix of ['请先调取消防验收底稿，','请调取传感器失效报告：']){
+ test('semantic disambiguation keeps the exact committed prefix '+prefix,async()=>{
+  const f=fixture(),id=f.semantic.registration();
+  assert.match(id,/^[0-9a-f]{32}$/);
+  const context=()=>f.semantic.providerContext('工作联系函',prefix,prefix);
+  assert.equal(context(),null); // registration alone cannot enable this route
+  assert.equal(f.semantic.setReady(true,id),id);
+  f.open();f.edit(prefix,prefix.length,true);await f.advance(0);
+  assert.deepEqual(f.offers(),[]);
+  assert.deepEqual(f.payloads(),[{prefix,recent:undefined}]);
+  const recent='图样另附。';
+  assert.equal(f.semantic.providerContext('工作联系函',prefix,recent+'\n'+prefix)?.recent,recent);
+  assert.equal(f.body.value,prefix);
+  f.semantic.setReady(false,id);
+  assert.equal(context(),null);
+  assert.equal(f.requests.at(-1).action,'cancel');
+  assert.equal(f.requests.at(-1).id,f.requests[0].id);
+ });
+}
+test('semantic disambiguation preserves real stops, private fields and cut word boundaries',()=>{
+ const f=fixture(),kind='工作联系函',gate=f.semantic.providerContext;
+ f.semantic.setReady(true,f.semantic.registration());
+ for(const prefix of ['请先协调取消防汛安排，','空调取消防冻设置，','请勿调取消防验收底稿，',
+  '请调取消防底稿，取消报送，','请调取消','请调取消火','传感器失效，原函已失效。',
+  '设备失效，通知已作废。','联系人姓名待核，请调取消防底稿，','请调取传感器失效报告，金额待核，',
+  '收件人待核，请调取消防验收底稿，','请勿先调取消防验收底稿，']){
+  assert.equal(gate(kind,prefix,prefix),null,prefix);
+ }
+ for(const prefix of ['请先调取消防验收底稿，','请调取传感器失效报告：']){
+  assert.equal(gate(kind,prefix,'原任务已取消。\n材料另附。\n'+prefix),null);
+ }
+ const cut='调取消防汛安排，';
+ assert.equal(gate(kind,cut,'请协调取消防汛安排，'),null);
+});
+
+test('semantic intent cannot mask document status split by whitespace',()=>{
+ const f=fixture(),kind='工作联系函',gate=f.semantic.providerContext;
+ f.semantic.setReady(true,f.semantic.registration());
+ for(const prefix of ['请调取消防底稿，原通知已撤 回。','传感器失效，相关函件已作　废。',
+  '消防检查已取消，请调取消防底稿，','请调取消防报告，原安排已终 止。',
+  '请调 取消防汛安排，传感器失效。']){
+  assert.equal(gate(kind,prefix,prefix),null,prefix);
+ }
+});
+
+test('semantic intent keeps just the explicit new assignment after revocation',()=>{
+ const f=fixture(),kind='工作联系函',gate=f.semantic.providerContext;
+ f.semantic.setReady(true,f.semantic.registration());
+ for(const prefix of ['另就本项请先调取消防验收底稿，','现改为查验传感器失效原因，']){
+  const left='原停水通知已撤回。\n'+prefix;
+  const offer=gate(kind,prefix,left);
+  assert.equal(offer?.prefix,prefix);
+  assert.equal(offer.recent,undefined);
+  assert.equal(gate(kind,prefix,'原联系人姓名已撤回。\n'+prefix),null);
+ }
+});

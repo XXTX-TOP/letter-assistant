@@ -111,3 +111,10 @@ test('a detached endpoint settles without offering text or blocking a fresh gran
  assert.equal(p.requests.filter(r=>r.action==='suggest').length,2);
  await p.reply('新建议。');assert.equal(p.hints().at(-1).suffix,'新建议。');
 });
+test('semantic disambiguation stays off without the Mac context module',()=>{
+ const p=page({local:false}),gate=p.c.letterSemanticCompletion.providerContext;
+ assert.equal(typeof p.c.letterCompletion.nativeFallback(),'function');
+ for(const prefix of ['请先调取消防验收底稿，','请调取传感器失效报告：']){
+  assert.equal(gate('工作联系函',prefix,prefix),null);
+ }
+});
