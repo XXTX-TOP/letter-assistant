@@ -77,6 +77,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   assert(eighthSaved.includes('实验室设备台')&&!eighthSaved.includes('实验室设备台账'));
   const eighthPrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(eighthPrinted.includes('实验室设备台')&&!eighthPrinted.includes('实验室设备台账'));
+  assert(!eighthPrinted.includes('水泵出水'),'prior edit leaked into the new print snapshot');
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'实验室设备台账');await undo();assert.equal(await field.inputValue(),'实验室设备台');
   await say('办公设备');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');
   assert.deepEqual(new Set(await hint.locator('.letterCompletionAlternatives button').allTextContents()),new Set(['报废','调拨','领用']));

@@ -96,6 +96,24 @@ const {execFileSync}=require('node:child_process');
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
    }
+   // No animation frame can run between the edit and beforeprint here.
+   // A just-opened IME session must not replace the last committed value.
+   restore({subject:'打印同步',body:'打印前的旧段落'});
+   input.focus();
+   input.value='实验室设备台';
+   input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:input.value}));
+   input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   input.value+='zhang';
+   input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText',data:'zhang'}));
+   window.dispatchEvent(new Event('beforeprint'));
+   try{
+    check(sheets.textContent.includes('实验室设备台')&&!/打印前的旧段落|实验室设备台账|zhang/.test(sheets.textContent),'print committed editing frame');
+    check(input.value==='实验室设备台zhang','print must not commit or erase marked input');
+   }finally{
+    window.dispatchEvent(new Event('afterprint'));
+    input.value='实验室设备台';
+    input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+   }
    // Selection controls and native status are live, but repeating their
    // existing values should not wake the observer for every key.
    restore({subject:'状态回归',body:'合成输入。'});
