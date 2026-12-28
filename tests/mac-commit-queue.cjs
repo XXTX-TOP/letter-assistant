@@ -23,12 +23,12 @@ scripts.unshift(new vm.Script('delete webkit.messageHandlers.letterSemantic'));
 const native=host('mac-field-guard-m','fixture');
 
 const base='关于项目事项，',final=base+'仍待商议',late='过期答案。',fresh='请协助核实。';
-function editor(project=false){
+function editor(project=false,enabled=()=>true){
  const s=session(project),jobs=[];
  // Ignore cancellation on purpose: an AbortSignal alone is not proof that
  // the underlying provider has stopped. Settle only when the test says so.
  assert.equal(s.scope.letterCompletion.registerProvider({
-  enabled:()=>true,
+  enabled,
   suggest(context,signal){
    return new Promise((resolve,reject)=>jobs.push({context,signal,resolve,reject}));
   }
@@ -43,6 +43,26 @@ function editor(project=false){
  }
  return {...s,jobs,prefixes,hint,advance};
 }
+
+test('an edit made while disabled is not replayed when a busy provider is enabled again',async()=>{
+ let enabled=true;
+ const s=editor(false,()=>enabled);
+ s.edit(base);await s.advance();
+ assert.deepEqual(s.prefixes(),[base]);
+ enabled=false;
+ s.edit(final);await s.advance();
+ assert.equal(s.jobs[0].signal.aborted,true);
+ enabled=true;
+ s.jobs[0].resolve(late);await s.advance();
+ assert.deepEqual(s.prefixes(),[base]);
+ assert.equal(s.visible(),false);
+ await s.advance(800); // Let the independent preview and autosave timers flush.
+ assert.deepEqual(s.prefixes(),[base]);s.verify(final);
+ s.edit(final+'中');await s.advance();
+ assert.deepEqual(s.prefixes(),[base,final+'中']);
+ s.jobs[1].resolve(null);await s.advance();
+ assert.equal(s.writes.length,0);
+});
 
 test('each committed character updates the local strip with no idle interval',async()=>{
  const s=editor();

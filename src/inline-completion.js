@@ -314,6 +314,9 @@
    return;
   }
   if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){clear();return}
+  // An edit made without permission must not reserve the provider slot or
+  // become eligible later. Recheck when a queued request actually starts.
+  try{if(!provider.enabled())return clear()}catch{return clear()}
   const c=new AbortController();controller=c;
   const live=()=>!c.signal.aborted&&token===generation&&state===s;
   return requestLatest(c.signal,async()=>{
