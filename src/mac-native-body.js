@@ -195,7 +195,7 @@ function contextFor(field){
 }
 // Keep the original boolean API for older hosts. Exactly one ordinary
 // apply, including one input event. A missing or bad offer cannot undo it.
-function applyWithOffer(d){
+function applyWithOffer(d,choices=false){
  const ok=apply(d);
  if(!ok)return ok;
  try{
@@ -215,18 +215,25 @@ function applyWithOffer(d){
     if(prefix&&prefix.length<=120)hint=engine.nativeOptions?.(field,prefix,room);
    }
    if(!hint||hint.complete)return ok;
-   // Return only a validated single suggestion, ranked first choice or
-   // shared prefix. Do not guess a primary for a list with no common part.
+   // Older editors can display only the primary suffix or a shared prefix.
+   // A choices-capable editor can also show a list with no default insertion.
    const {suffix,alternatives,ranked}=hint;
    const fits=x=>letterCompletionPolicy.validSuffix(x)&&x.length<=room;
-   if(!fits(suffix))return ok;
+   const listOnly=choices===true&&suffix===''&&alternatives!==undefined;
+   if(!listOnly&&!fits(suffix))return ok;
+   const response={session:String(s.id),seq:s.seq,start,suffix};
    if(alternatives!==undefined){
     if(!Array.isArray(alternatives)||alternatives.length<2||alternatives.length>5||
        !alternatives.every(fits)||new Set(alternatives).size!==alternatives.length||
        !(ranked===undefined?alternatives.every(x=>x.startsWith(suffix)):ranked===true&&alternatives[0]===suffix))return ok;
+    if(choices===true){
+     response.alternatives=alternatives.slice();
+     if(ranked===true)response.ranked=true;
+     if(listOnly&&hint.exploratory===true&&form.experimentEnabled?.()===true)response.previewChoices=true;
+    }
    }else if(ranked!==undefined)return ok;
    if(contextFor(field)!==context||!current(s))return ok;
-   return [true,{session:String(s.id),seq:s.seq,start,suffix}];
+   return [true,response];
   }finally{resolving=null}
  }catch{return ok}
 }

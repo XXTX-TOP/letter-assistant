@@ -191,6 +191,30 @@ function fixture(value='甲𠮷旧稿乙'){
   assert.equal(r.contextFor(f),null);assert.deepEqual(seen,[]);
   assert.equal(f.value,'查阅');assert.equal(x.ctx.revision,14);assert(r.finish(1,1,d.start,0));
  }
+ for(const [hint,expected] of [
+  [{suffix:'',alternatives:['图纸','说明']},{suffix:'',alternatives:['图纸','说明']}],
+  [{suffix:'材料',alternatives:['材料清单','材料说明']},{suffix:'材料',alternatives:['材料清单','材料说明']}],
+  [{suffix:'',alternatives:['资料','材料'],ranked:true},null],
+  [{suffix:'',alternatives:['资料','资料']},null],
+  [{suffix:'',alternatives:['资料',false]},null],
+  [{suffix:'',alternatives:['资料','']},null],
+  [{suffix:'',alternatives:['甲','乙','丙','丁','戊','己']},null],
+  [{suffix:'',alternatives:['甲','乙'.repeat(65)]},null],
+  [{suffix:'',alternatives:['甲','乙'],ranked:1},null]
+ ]){
+  const {r,d,x,f}=await offerCase();
+  x.ctx.letterCompletion.nativeContinuation=()=>hint;
+  const result=r.applyWithOffer(d,true);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),expected?[true,{session:'1',seq:1,start:d.start,...expected}]:true);
+  assert.equal(f.value,'查阅');assert.equal(x.ctx.revision,14);
+  assert.equal(r.applyWithOffer(d,true),false);assert(r.finish(1,1,d.start,0));
+ }
+ {
+  const {r,d,x}=await offerCase(true,'甲'.repeat(49996)+'查');
+  x.ctx.letterCompletion.nativeContinuation=()=>({suffix:'',alternatives:['资料','登记资料']});
+  assert.equal(r.applyWithOffer(d,true),true,'each alternative must fit the remaining UTF-16 capacity');
+  assert(r.finish(1,1,d.start,0));
+ }
  for(const limit of [
   x=>x.ctx.activeSaves=1,x=>x.ctx.photoDrafts.busy=true,x=>x.ctx.document.hidden=true,
   x=>x.ctx.letterVault={busy:true},x=>delete x.ctx.letterFormFields,x=>delete x.ctx.letterCompletion

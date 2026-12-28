@@ -2,7 +2,7 @@ import AppKit
 
 /// Opt-in plain-text view. The host owns focus, mounting and transport.
 /// Use a fresh, strictly increasing session for every document activation.
-@MainActor final class NativeBodyInput: NSTextView {
+@MainActor final class NativeBodyInput: NSTextView, FormTailOwner {
     private struct Composition {
         let selection: NSRange
         let replaced: NSRange
@@ -24,6 +24,7 @@ import AppKit
     private var hintStart = 0
     private var tail: FormTail?
     private var tabs = FormTabSequence()
+    private let arrows = FormArrowSequence()
     private var pasting = false
     private var accepting = false
     private let history = SuggestionUndoManager()
@@ -126,19 +127,33 @@ import AppKit
         guard hintToken == token, tail == nil else { return }
         defer { if tail == nil && hintToken == token { discardHint() } }
         guard let message, canLeave, let mailbox,
-              mailbox.confirmed == revision, let storage = textStorage, let font,
-              let host = window?.contentView, visibleRect.width > 12 else { return }
-        // The resolved suffix has already been collapsed on the page. Use
-        // remaining capacity in UTF-16 units without materializing .string.
+              mailbox.confirmed == revision, let storage = textStorage else { return }
+        // Check every suffix against the remaining UTF-16 capacity without
+        // materializing the document. A list can have no default insertion.
         let request = FormSuggestion(session: String(mailbox.session), seq: revision, value: "", start: hintStart)
         guard let offer = request.offer(message, limit: NativeBodyDelta.bodyLimit - storage.length),
-              offer.alternatives.isEmpty, offer.insertion != nil else { return }
-        let candidate = FormTail(offer, font: font, maxWidth: floor(visibleRect.width) - 12)
-        guard let box = placement(candidate, token: token) else { return }
+              offer.insertion != nil || !offer.alternatives.isEmpty else { return }
+        _ = present(offer, token: token)
+    }
+
+    private func present(_ offer: FormOffer, token: UUID) -> Bool {
+        let width = floor(visibleRect.width) - 12
+        guard width > 0, let host = window?.contentView, let font,
+              let (candidate, box) = FormTail.fitted(offer, font: font, maxWidth: width,
+                  keepPage: tail?.paged == true, placement: { placement($0, token: token) }),
+              hintToken == token else { return false }
+        tail?.removeFromSuperview()
+        candidate.editor = self
         candidate.frame = box
         tail = candidate
         host.addSubview(candidate, positioned: .above, relativeTo: nil)
+        if offer.expanded { candidate.displayIfNeeded() }
         setAccessibilityHelp(candidate.help)
+        if offer.expanded {
+            NSAccessibility.post(element: self, notification: .announcementRequested,
+                                 userInfo: [.announcement: candidate.help, .priority: NSAccessibilityPriorityLevel.medium.rawValue])
+        }
+        return true
     }
 
     private var visibleHint: FormOffer? {
@@ -146,6 +161,39 @@ import AppKit
               tail.superview === window?.contentView, !tail.isHiddenOrHasHiddenAncestor,
               tail.visibleRect.contains(tail.bounds), placement(tail, token: token) == tail.frame else { return nil }
         return tail.offer
+    }
+
+    var tabAdvancesField: Bool { false }
+    func dismissOnScroll() { discardHint() }
+
+    func isCurrent(_ candidate: FormTail) -> Bool {
+        tail === candidate && visibleHint != nil
+    }
+
+    func clicked(_ action: FormTailPointer.Target, in candidate: FormTail) {
+        guard let token = hintToken, isCurrent(candidate) else { return }
+        let offer = candidate.offer
+        switch action {
+        case .expand:
+            guard let next = offer.moving(down: true, option: true) else { return }
+            _ = present(next, token: token)
+        case .nextPage:
+            if let next = offer.nextPage() { _ = present(next, token: token) }
+        case .row(let row):
+            guard let text = offer.clickedSuffix(at: row) else { return }
+            acceptHint(text)
+        }
+    }
+
+    // Intercept only navigation that the input method forwarded to the field.
+    override func doCommand(by selector: Selector) {
+        if arrows.consume(selector, in: self, select: { event in
+            guard let token = hintToken, let tail,
+                  let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
+                  isCurrent(tail) else { return false }
+            return present(next, token: token)
+        }) { return }
+        super.doCommand(by: selector)
     }
 
 #if LETTER_TEST_FIXTURES
@@ -383,11 +431,16 @@ import AppKit
         let displayed = tail != nil
         let offer = visibleHint
         if let event = NSApp.currentEvent, event.window === window, tabs.ignores(event, offer: offer) { return }
-        discardHint()
         guard let text = offer?.insertion else {
+            discardHint()
             if !displayed { super.insertTab(sender) }
             return
         }
+        acceptHint(text)
+    }
+
+    private func acceptHint(_ text: String) {
+        discardHint()
         accepting = true
         defer { accepting = false }
         FormSuggestion.insertAsOneEdit(text, into: self)
