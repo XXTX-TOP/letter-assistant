@@ -518,19 +518,30 @@ struct FormSuggestion {
 
 struct FormOffer: Equatable {
     private(set) var generated = Set<String>()
+    // The model can agree with a secondary local choice. Remember that word
+    // for presentation only. The choice stays local and keeps its position.
+    private var agreement: String?
 
     func annotated(_ word: String) -> String {
         generated.contains(word) ? word + " · AI" : word
     }
 
-    // Preview at most two complete alternatives when the gray Tab target
-    // already comes from the model. Preserve wire order and all menu items.
+    // Show up to two whole words without changing the gray Tab target or
+    // expanded list. If space runs out, keep the original one-word badge.
     func predictionPreview(fits: (String) -> Bool) -> (examples: [String], label: String)? {
-        guard !expanded, generated.contains(prefix), alternatives.count > 1 else { return nil }
+        guard !expanded, !prefix.isEmpty, !generated.isEmpty, alternatives.count > 1 else { return nil }
         let rest = alternatives.filter { $0 != prefix && generated.contains($0) }
-        for count in stride(from: min(2, rest.count), through: 1, by: -1) {
-            let words = Array(rest.prefix(count))
-            let text = "另选  " + words.joined(separator: "、")
+        let modelFirst = generated.contains(prefix)
+        let examples: [String]
+        if modelFirst {
+            examples = Array(rest.prefix(2))
+        } else {
+            guard let first = rest.first, let second = agreement ?? rest.dropFirst().first else { return nil }
+            examples = [first, second]
+        }
+        for count in stride(from: examples.count, through: modelFirst ? 1 : 2, by: -1) {
+            let words = Array(examples.prefix(count))
+            let text = "另选  " + (modelFirst ? words : words.map(annotated)).joined(separator: "、")
             // A fourth, longer prediction can arrive after the first
             // reply. Drop the count before dropping an already shown word.
             for end in ["   共\(alternatives.count)项 ⌥↓", "  ⌥↓"] where fits(text + end) {
@@ -562,6 +573,13 @@ struct FormOffer: Equatable {
         var result = FormOffer(prefix: self == .withdrawn ? list[0] : prefix,
                                alternatives: list.count > 1 ? list : [], previewChoices: previewChoices)
         result.generated = fresh
+        // Only the first answer may pick a shared word. A later completion
+        // must not replace a word the user has already seen.
+        if generated.isEmpty, !prefix.isEmpty, !fresh.contains(prefix) {
+            result.agreement = words.first { $0 != prefix && alternatives.contains($0) }
+        } else {
+            result.agreement = agreement
+        }
         return result
     }
 

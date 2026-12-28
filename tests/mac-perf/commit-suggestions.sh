@@ -39,6 +39,6 @@ done
     "$app" --args --isolated-suggestion-window
 cat "$work/out" "$work/err"
 # Launch Services reports launch, not the application's exit status.
-for proof in accept repeatTab withdraw escape previewTab predictionTab finished; do
+for proof in accept repeatTab withdraw escape previewTab predictionTab mixedTab finished; do
     grep -Fxq "PASS native suggestion window $proof" "$work/out"
 done

@@ -272,6 +272,29 @@ import AppKit
         precondition(more.alternatives.count == 9 && more.alternatives.starts(with: existing))
         precondition(more.insertion == local.insertion && !more.generated.contains("核查范围"))
         precondition(!paint(local).showsGeneratedWord && paint(more, width: 290).showsGeneratedWord)
+        do {
+            // A locally listed word can also be the model's top prediction.
+            // It should not be lost when the model's duplicate is removed.
+            let names = ["箱", "室", "系统", "设备", "专业人员"]
+            let base = FormOffer(prefix: "箱", alternatives: names)
+            let first = base.appendingPrediction(["系统", "设备", "中心"])!
+            let result = first.appendingPrediction(["系统", "设备", "中心", "系统中"])!
+            let full = paint(result, width: 460)
+            precondition(full.examples == ["中心", "系统"] && full.help.contains("系统"))
+            precondition(paint(first, width: 460).examples == full.examples)
+            precondition(result.insertion == "箱" && result.alternatives == names + ["中心", "系统中"])
+            precondition(result.generated == ["中心", "系统中"] && result.annotated("系统") == "系统")
+            precondition(paint(result, width: 116).examples.isEmpty)
+            let open = result.moving(down: true, option: true)!
+            precondition(open.insertion == nil && open.clickedSuffix(at: 2) == "系统")
+            precondition(open.appendingPrediction(["迟到"]) == nil)
+            let late = base.appendingPrediction(["治理", "情况"])!
+            let done = late.appendingPrediction(["治理", "情况", "系统", "登记"])!
+            precondition(paint(done, width: 460).examples == ["治理", "情况"])
+            let none = FormOffer(prefix: "", alternatives: ["登记","核实"], previewChoices: true)
+            let neutral = none.appendingPrediction(["核实","转交","分发"])!
+            precondition(neutral.insertion == nil && paint(neutral, width: 460).examples.isEmpty)
+        }
         let browsing = mixed.moving(down:true, option:true)!
         precondition(browsing.appendingPrediction(["后续安排如下"]) == nil)
         precondition(browsing.insertion == nil && browsing.clickedSuffix(at:5) == "后续安排")
