@@ -1,19 +1,39 @@
-<img align="left" width="72" height="72" src="packaging/brand.png" alt="工作联系函助手">
+<div align="center">
+  <img src="packaging/brand.png" width="108" height="108" alt="工作联系函助手">
+  <h1>工作联系函助手</h1>
+  <p><strong>面向高频标准化办公的专业公文编制与排版工作台</strong></p>
+  <p>离线编制 · 统一版式 · 规范校验 · 可编辑 Word · 草稿与台账</p>
+  <p><a href="https://xxtx-top.github.io/letter-assistant/">产品官网</a> · <a href="https://github.com/XXTX-TOP/letter-assistant/releases/latest">下载稳定版</a> · <a href="https://xxtx-top.github.io/letter-assistant/editor/">网页体验</a> · <a href="GUIDE.md">使用手册</a> · <a href="TEMPLATES.md">模板目录</a></p>
+  <p><sub>稳定版 v1.6.18 ｜ Linux 独立测试版 v1.6.18-linux.1 ｜ <a href="LICENSE">源码公开、限非商业使用</a></sub></p>
+</div>
 
-# 工作联系函助手
-
-**源码公开 · 限非商业使用 · 允许插件二次开发**　[查看许可](LICENSE)
-
-面向高频、标准化文书场景的**离线公文编制与排版工具**。从选择文种、填写结构化内容到版式预览、导出和留档，把重复的格式操作交给模板和排版引擎，让经办人把精力放在事实、内容与审核上。
-
-**统一文书格式，不必每次从空白文档重新排版。**
-
-**[下载最新稳定版](https://github.com/XXTX-TOP/letter-assistant/releases/latest)**　·　[使用手册](GUIDE.md)　·　[模板目录](TEMPLATES.md)　·　[修改已有 Word](WORD-IMPORT.md)　·　[反馈问题](https://github.com/XXTX-TOP/letter-assistant/issues)
+> 统一文书格式，不必每次从空白文档重新排版。面向机关企事业单位、行政办公与工程管理等高频文书场景，专注发文前编制、复核与文件交付，不替代审批、签章和 OA 流转。
 
 ![工作联系函助手完整离线编辑器：左侧模板库与结构化填写区，右侧显示带文号、主送单位、标题层级和落款的通用函。](docs/readme-screenshots/01-document-overview.webp)
 
 *真实软件界面：从文种和格式开始，到左侧输入、右侧实时看稿，再导出可编辑的 Word 文件。本文新增截图取自 v1.6.16 主线源码（提交 `57c326dc`）构建的完整离线编辑器（云端 Chromium），均使用虚构单位、事项、编号和演示统计；未使用真实业务资料、公章或企业标识。截图环境使用随附的开源备用字体，页脚的字体状态如实保留，不代表本机安装了原字库。*
 
+
+## 产品能力一览
+
+| 工作环节 | 主要能力 |
+| --- | --- |
+| 编制 | 148 个用途入口、13 类模板体系；从结构化填写到实时预览 |
+| 排版 | 统一标题、正文、页边距、段落层级、附件、日期及落款 |
+| 校验 | 文种、格式、字体和发送前检查，按不同文种规则提示 |
+| 交付 | 可编辑 DOCX、原生端 PDF、离线 HTML；保留草稿 |
+| 管理 | 模板复用、文号与发文台账，按实际工作状态登记 |
+| 平台 | macOS、Windows、离线编辑器、Word 加载项；Linux 独立预发布 |
+
+## 版本与研发状态
+
+| 状态 | 内容 |
+| --- | --- |
+| 正式发行 | [v1.6.18](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.18)：以稳定发行文件、发行说明和实际平台能力为准 |
+| 独立测试 | [v1.6.18-linux.1](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.18-linux.1)：四种架构的 Debian 安装包，非正式信创认证 |
+| 主线研发（尚未发版） | 逐字触发、取消过期建议、独立真实本地模型预测测试 [#128](https://github.com/XXTX-TOP/letter-assistant/pull/128)，以及维护语境规则修正 [#129](https://github.com/XXTX-TOP/letter-assistant/pull/129)；不等同已发布的模型自由生成能力 |
+
+**阅读导航：** [安装与下载](#安装) · [Linux 与信创环境](#linux-与信创环境独立预发布) · [在 Word 内直接填写](#在-word-内直接填写) · [发送前检查](#发送前检查) · [第一次使用](#第一次使用) · [问题反馈](https://github.com/XXTX-TOP/letter-assistant/issues)
 
 ## 开发初衷与产品定位
 
@@ -81,7 +101,7 @@
 
 安装前可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/SHA256SUMS.txt) 核对文件。Mac 应用使用临时签名，安装包尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。请从本仓库的 [Releases](https://github.com/XXTX-TOP/letter-assistant/releases) 下载，遵循所在单位的安装要求。
 
-首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。1.6.18 及以前的应用内更新使用同架构的基础包。自 1.6.19 起，应用内更新和手动安装均使用同一份 Setup 包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
+首次安装 Mac 版请使用上表带 `Setup` 的安装包，可在安装时查看字体说明。1.6.18 及以前的应用内更新使用同架构的基础包。计划自 1.6.19 起，应用内更新和手动安装均使用同一份 Setup 包。模板、预览和导出使用随附的可分发字体。要求严格还原原稿时请检查字体名称，并核对替代字体和换行。
 
 本版共 17 个文件，另提供 [Word 与 WPS 工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-LayoutLab.zip)、[离线脚本工具包](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18/LetterAssistant-1.6.18-Dot.zip)和[完整清单说明](ENGINEERING.md)。
 
@@ -95,7 +115,7 @@
 | PDF 输出 | 应用内生成 | 应用内生成 | 浏览器打印 / 另存 PDF |
 | 内置文种复用 | 本机模板库、模板文件 | 模板文件 | 本机模板库、模板文件 |
 | 导入普通 DOCX / DOTX，并按原稿修改或制作填写模板 | 支持 | 请使用完整编辑器 | 支持 |
-| 图文附件 | 支持 | 请使用完整编辑器 | 支持 |
+| 图文附件 | 支持 | 支持带图工作联系函；其他文种按版本核对 | 支持 |
 | 成品查找与台账 | 发文登记、历史与跟进 | 本机归档目录及文件核验；实际发出和跟进另记 | 发文登记、历史与跟进 |
 | 局域网合写 | 兼容文字、表格；Mac 之间支持带图稿件 | 兼容文字、表格 | 不支持 |
 | 断网填写、预览、导出 DOCX | 支持 | 支持 | 保存离线 HTML 后支持 |
@@ -104,18 +124,18 @@ Word 加载项是另一种**在已有 Word 文档中填写和核对**的工作�
 
 ## Linux 与信创环境（独立预发布）
 
-本项目另有 Linux 桌面测试渠道，与 Windows/macOS 正式发行和自动更新通道隔离。此前已发布 [1.6.16-linux.2](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16-linux.2)，提供如下 Debian 安装包：
+本项目另有 Linux 桌面测试渠道，与 Windows/macOS 正式发行和自动更新通道隔离。当前独立预发布为 [v1.6.18-linux.1](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.18-linux.1)。
 
-| 架构 | 对应环境 |
-| --- | --- |
-| `amd64` | 64 位 x86（Intel / AMD） |
-| `arm64` | 64 位 ARM（aarch64） |
-| `loongarch64` | 龙芯旧世界，须符合对应 ABI 及动态库条件 |
-| `loong64` | 龙芯新世界，须符合对应 ABI、动态库及指令集条件 |
+| 架构 | 对应环境 | 安装包 |
+| --- | --- | --- |
+| `amd64` | 64 位 x86（Intel / AMD） | [下载 DEB](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/letter-assistant-preview_1.6.18+preview.1798353927.ca277d240_amd64.deb) |
+| `arm64` | 64 位 ARM（aarch64） | [下载 DEB](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/letter-assistant-preview_1.6.18+preview.1798353927.ca277d240_arm64.deb) |
+| `loongarch64` | 龙芯旧世界；核对 ABI 及动态库 | [下载 DEB](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/letter-assistant-preview_1.6.18+preview.1798353927.ca277d240_loongarch64.deb) |
+| `loong64` | 龙芯新世界；核对 ABI、动态库及指令集 | [下载 DEB](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/letter-assistant-preview_1.6.18+preview.1798353927.ca277d240_loong64.deb) |
 
-信创方向面向统信 UOS、银河麒麟等国产 Debian 系桌面环境的适配需求，现有公开 Linux 包为独立测试版，并非正式商用发行或信创认证。已进行的托管测试、QEMU 仿真与真实国产办公环境的兼容性须分别判断；统信 UOS、银河麒麟、Deepin 等具体发行版、真实设备、输入法、系统字体和 WPS 实际复排仍需依据对应运行与现场验证。不保证所有国产机型均可直接使用。
+请按 [Linux-README.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/Linux-README.txt) 核对平台、系统依赖和安装方法，下载后比对 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.18-linux.1/SHA256SUMS.txt)。也可查看[对应源码的 Linux 部署文档](https://github.com/XXTX-TOP/letter-assistant/blob/ca277d240613342d7012722b0b2dee6b2cbacf6d/docs/linux.md)。
 
-请先查看 [Linux 离线部署和自检说明（对应 linux.2 源码）](https://github.com/XXTX-TOP/letter-assistant/blob/b5b852781f8cc65bb1b7328574e6affbc2d188da/docs/linux.md)，按 `dpkg --print-architecture`、加载器和系统依赖选择安装包。旧世界与新世界不可混装；旧世界运行时已超出上游支持周期，只适合隔离验证。预览版的开放字库 OFD 校样仅覆盖规定的文字和表格内容，不等同于全功能 OFD 或验签、签章能力。请使用独立阅读器检查，不在测试版输入生产、涉密或个人敏感资料。
+该渠道面向统信 UOS、银河麒麟、Deepin 等国产桌面环境的适配需求，但不意味着所有发行版和设备均已实测、稳定运行或取得信创认证。龙芯新旧世界不得混装；旧世界所用 Electron 运行时已经超出上游支持周期，仅建议隔离验证。当前预发布不包含 DTK 原生集成；输入法、系统字体和 WPS 实际复排仍需按具体环境验证。
 
 ## 在 Word 内直接填写
 
