@@ -76,3 +76,5 @@ jobs:
             ${{ runner.temp }}/native-body-proof/result.json
             ${{ runner.temp }}/native-body-proof/suggestion-sheet.png
             ${{ runner.temp }}/native-body-proof/suggestion-split.png
+            ${{ runner.temp }}/native-body-proof/choices-sheet.png
+            ${{ runner.temp }}/native-body-proof/choices-split.png

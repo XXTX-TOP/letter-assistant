@@ -521,10 +521,13 @@ struct FormOffer: Equatable {
         return next
     }
 
-    var help: String {
+    var help: String { help(tabAdvances: true) }
+
+    func help(tabAdvances: Bool) -> String {
         if expanded {
             guard let index else {
-                return "共\(alternatives.count)项。尚未选择。请先用上下键选择再按 Tab 采纳，或直接点击候选。直接按 Tab 前往下一栏，Esc 收起。"
+                let tab = tabAdvances ? "前往下一栏" : "收起候选"
+                return "共\(alternatives.count)项。尚未选择。请先用上下键选择再按 Tab 采纳，或直接点击候选。直接按 Tab \(tab)，Esc 收起。"
             }
             let current = "第\(index + 1)项，\(alternatives[index])。"
             return "共\(alternatives.count)项。"+current+"上下键选择，Tab 采纳，或直接点击候选，Esc 收起。"
@@ -532,6 +535,32 @@ struct FormOffer: Equatable {
         let hint = prefix.isEmpty ? "" : "建议补全“" + prefix + "”。按 Tab 采纳。"
         let more = alternatives.isEmpty ? "" : "有\(alternatives.count)个候选，点击标志或按 Option 加下方向键展开。"
         return hint + more + "按 Esc 收起。"
+    }
+}
+
+// At a line break one Option-Down can produce moveForward: followed by
+// moveToEndOfParagraph:. Let the input method dispatch commands first.
+// Swallow the second command only if this very event opened a visible list.
+@MainActor final class FormArrowSequence {
+    private weak var openedBy: NSEvent?
+
+    func consume(_ command: Selector, in editor: NSTextView, select: (NSEvent) -> Bool) -> Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown,
+              let window = editor.window, event.window === window else { return false }
+        let end = command == #selector(NSResponder.moveToEndOfParagraph(_:))
+        if end, event === openedBy {
+            openedBy = nil
+            return true
+        }
+        let forward = command == #selector(NSResponder.moveForward(_:))
+        if forward {
+            guard event.keyCode == 125,
+                  event.modifierFlags.intersection([.command,.shift,.control,.option]) == .option else { return false }
+        } else if !end && command != #selector(NSResponder.moveDown(_:)) &&
+                          command != #selector(NSResponder.moveUp(_:)) { return false }
+        guard select(event) else { return false }
+        if forward { openedBy = event }
+        return true
     }
 }
 
@@ -768,19 +797,32 @@ struct FormTailLayout {
     }
 }
 
+// The same overlay can belong to an embedded field or a standalone body.
+// Only the owner can verify the live edit and apply an explicit selection.
+@available(macOS 14.0, *)
+@MainActor protocol FormTailOwner: AnyObject {
+    var tabAdvancesField: Bool { get }
+    func isCurrent(_ candidate: FormTail) -> Bool
+    func clicked(_ action: FormTailPointer.Target, in candidate: FormTail)
+    func dismissOnScroll()
+}
+
 @available(macOS 14.0, *)
 @MainActor final class FormTail: NSView {
     let offer: FormOffer
     let measured: NSSize
     let paged: Bool
     var help: String {
+        let advances = editor?.tabAdvancesField ?? true
+        let instructions = offer.help(tabAdvances: advances)
         if paged, offer.index == nil, let first = offer.alternatives.first {
-            return "预览第一项，" + first + "。" + offer.help
+            return "预览第一项，" + first + "。" + instructions
         }
         if !examples.isEmpty {
-            return "备选：" + examples.joined(separator: "、") + "。尚未选择。Tab 前往下一栏。" + offer.help
+            let tab = advances ? "Tab 前往下一栏。" : "Tab 收起候选。"
+            return "备选：" + examples.joined(separator: "、") + "。尚未选择。" + tab + instructions
         }
-        return offer.help
+        return instructions
     }
     let examples: [String]
     private let rows: [(label: NSAttributedString, index: Int?)]
@@ -788,7 +830,7 @@ struct FormTailLayout {
     private let rowHeight: CGFloat
     private let targets: [(FormTailPointer.Target, NSRect)]
     private var pointer = FormTailPointer()
-    fileprivate weak var editor: FormTextView?
+    weak var editor: (NSTextView & FormTailOwner)?
     var strip = false
     private var coverage = FormTailLayout()
     var painted: Bool { coverage.painted }
@@ -976,14 +1018,14 @@ struct FormTailLayout {
     private func hit(_ event: NSEvent) -> (FormTailPointer.Target, NSRect)? {
         guard let window, event.window === window, event.buttonNumber == 0,
               event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty,
-              let editor, window.firstResponder === editor, !editor.composing,
+              let editor, window.firstResponder === editor, editor.isCurrent(self),
               let target = target(at: convert(event.locationInWindow, from: nil)) else { return nil }
         return (target, window.convertToScreen(convert(bounds, to: nil)))
     }
 
     override func mouseDown(with event: NSEvent) {
         cancelPress()
-        guard event.clickCount == 1, let (target, box) = hit(event), editor?.isCurrent(self) == true else { return }
+        guard event.clickCount == 1, let (target, box) = hit(event) else { return }
         pointer.begin(target, screen: box)
     }
 
@@ -1004,7 +1046,7 @@ struct FormTailLayout {
         let receiver = editor.enclosingScrollView ?? superview
         if event.scrollingDeltaX != 0 || event.scrollingDeltaY != 0 {
             cancelPress()
-            editor.discardSuggestion()
+            editor.dismissOnScroll()
         }
         receiver?.scrollWheel(with: event)
     }
@@ -1040,13 +1082,16 @@ struct FormTailLayout {
 }
 
 @available(macOS 14.0, *)
-@MainActor private final class FormTextView: NSTextView {
+@MainActor private final class FormTextView: NSTextView, FormTailOwner {
+    var tabAdvancesField: Bool { true }
+    func dismissOnScroll() { discardSuggestion() }
     private var request: FormSuggestion?
     var cancelHint: ((String, Int) -> Void)?
     private var tail: FormTail?
     private var replaying = false
     private var choices = FormChoiceHistory()
     private var tabSequence = FormTabSequence()
+    private let arrows = FormArrowSequence()
 
     // A replay still synchronizes its value. Keep its initial bridge message
     // ineligible for suggestions, before any asynchronous cancellation.
@@ -1197,12 +1242,12 @@ struct FormTailLayout {
     // Let the input context handle the physical keystroke first. Only
     // intercept arrow commands that AppKit actually forwards to the editor.
     override func doCommand(by selector: Selector) {
-        if !composing, let tail, let event = NSApp.currentEvent, event.type == .keyDown,
-           event.window === window,
-           selector == #selector(moveDown(_:)) || selector == #selector(moveUp(_:)) ||
-           selector == #selector(moveToEndOfParagraph(_:)),
-           let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
-           visibleOffer() != nil, present(next) { return }
+        if arrows.consume(selector, in: self, select: { event in
+            guard !composing, let tail,
+                  let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
+                  visibleOffer() != nil else { return false }
+            return present(next)
+        }) { return }
         super.doCommand(by: selector)
     }
 
