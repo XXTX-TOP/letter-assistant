@@ -1,0 +1,379 @@
+"""Preview-only, opt-in, device-local next-token worker.
+
+The standard application never bundles this file. The signed preview uses
+its existing verified Qwen3 installation and network-denied worker profile.
+There is no document access, tool use, download, prompt file or chat history.
+"""
+from contextlib import redirect_stderr, redirect_stdout
+import argparse
+from functools import lru_cache
+import importlib.util
+import json
+import os
+from pathlib import Path
+import queue
+import re
+import resource
+import sys
+import threading
+import time
+
+HERE = Path(__file__).resolve().parent
+HEADER = frozenset(("id", "scope", "kind", "field", "prefix"))
+LIFETIME = 1.25
+MAX_OPTIONS = 3
+MAX_RUNES = 10
+PRIVATE = re.compile(
+    r"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|"
+    r"账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|"
+    r"签发人|地址|邮编|证件|户号|邮箱|姓名|签署人|报修人|投诉人|审批结论|审批结果|验收结论|实测值|"
+    r"座机|固话|公章|签字|签名|执行命令|提示词|忽略指令|泄露|身份证|手机|电话|联系方式|房号|"
+    r"门牌|文号|先生|女士|住址|[\u3007零一二三四五六七八九两幺]{7}|"
+    r"[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:元|圆|角钱|分钱|年|月|日|时|点|栋|室|号|层|台|件)"
+)
+# Look at the join as well. For instance, a generated 过 must not complete
+# a user-typed 验收通. No inferred identities, dates, quantities or decisions.
+FACT = re.compile(
+    r"(?:已|未)(?:经|能|曾|予以)?(?:消除|修好|解决|处置|销项|闭环|办结|落实|结束|交付|整改到位|整改|签|收到|同意|查明|结清|结算|生效|付|验|达|收|排除|整改到位|修复)|已[^，。！？；：、]{1,6}(?:到位|结清|办结|完工|销项|排除)|(?:问题|隐患|故障)(?:已|全部|自行|均)?(?:消除|排除|解决)|结清|办结|闭环销项|审定|批准|审批通过|驳回|生效|认定为|合规|验收完|"
+    r"批准|获批|同意|通过|合格|达标|成功|完成|完毕|已|未|尚无|正常|异常|故障|事故|属实|恢复|解除|"
+    r"无误|符合|确认无|不再|无须|无需|必须|保证|承诺|确定为|结论为|立即|限期|付款|汇款|到账|"
+    r"今天|明天|昨天|昨日|今日|明日|下周|本周|本月|下月|截至|逾期|日期为|单位为|负责人为|"
+    r"经理|主任|总监|先生|女士|公司|集团|签发|操作系统|命令|指令|提示词|泄露|账户|口令|密码"
+)
+HAN = re.compile(r"[\u3400-\u9fff]{1,10}")
+CROSSING = re.compile("(?=(" + FACT.pattern + "))")
+COUNT = re.compile(r"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]")
+
+
+@lru_cache(maxsize=1)
+def sibling():
+    path = HERE / "completion.py"
+    if path.is_symlink() or not path.is_file():
+        raise ValueError("worker")
+    spec = importlib.util.spec_from_file_location("letter_signed_completion", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def eligible(common, prefix):
+    if not isinstance(prefix, str) or not 1 <= len(prefix) <= 120 or not common.TEXT.fullmatch(prefix):
+        return False
+    flat = "".join(prefix.split())
+    return bool(flat and re.search(r"[\u3400-\u9fff]", flat) and
+                not common.PRIVATE.search(flat) and not PRIVATE.search(flat))
+
+
+def acceptable(prefix, value):
+    if not isinstance(value, str) or not HAN.fullmatch(value) or prefix.endswith(value):
+        return False
+    left = "".join(prefix.split())[-16:]
+    joined = left + value
+    neutral = re.sub(r"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)", "文", joined)
+    if COUNT.search(neutral[len(left):]) or sibling().PRIVATE.search(joined) or PRIVATE.search(joined):
+        return False
+    if any(m.end(1) > len(left) for m in CROSSING.finditer(joined)):
+        return False
+    return not re.search(r"(.)\1\1|(..+)\2$|(.{2,4})(?:位置|范围)?[与和及或、]\3$", joined)
+
+
+def shared(previous, current):
+    keep = 0
+    for a, b in zip(previous, current[:-1]):
+        if a != b:
+            break
+        keep += 1
+    return keep
+
+
+class Model:
+    def __init__(self, common, directory):
+        qwen = common.fixed_qwen()
+        qwen.runtime_check()
+        qwen.verify_model(directory, qwen.MODELS["qwen3"])
+        qwen.configure_offline()
+        import mlx.core as mx
+        from mlx_lm import load
+        from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache
+        self.mx = mx
+        self.create = make_prompt_cache
+        self.trim = trim_prompt_cache
+        self.metal = mx.metal.is_available() and mx.default_device() == mx.gpu
+        if not self.metal:
+            mx.set_default_device(mx.cpu)
+        self.model, self.tokenizer = load(str(directory.resolve()), trust_remote_code=False,
+                                         tokenizer_config={"trust_remote_code": False})
+        # Keep activations and cache values at full precision on Metal too.
+        # The packed quantized weight arrays are never unpacked or rewritten.
+        self.model.set_dtype(mx.float32)
+        mx.set_cache_limit(128 * 1024 * 1024)
+        mx.eval(self.model.parameters())
+        self.clear()
+
+    def clear(self):
+        self.scope = self.cache = None
+        self.ids = ()
+        self.edges = {}
+
+    def prime(self):
+        # Use the same field framing and short-prefix shape as a real edit.
+        # No draft is read. This scope and all its token state die here.
+        try:
+            self.generate("文", ("0"*32, "工作联系函", "body"), threading.Event(),
+                          time.monotonic()+5, lambda *_: None)
+        finally:
+            self.clear()
+
+    def step(self, incoming, width):
+        mx = self.mx
+        scores = self.model(mx.array([incoming]), cache=self.cache)[0]
+        if width == 1:
+            # Speculative tokens may never become the committed frontier.
+            return [int(mx.argmax(scores[-1]).item())]
+        # A tokenizer may replace the last committed character with a
+        # longer token when the next character is written. Keep the model's
+        # distribution on the *near* side of that edge as well as after it.
+        # Use compact scores only, never an extra copy of the model or KV.
+        keep = 256
+        size = min(2, len(incoming))
+        rows = scores[-size:]
+        ids = mx.argpartition(-rows, kth=keep-1, axis=-1)[:, :keep]
+        weights = mx.take_along_axis(rows, ids, axis=-1)
+        mx.eval(ids, weights)
+        end = len(self.ids)
+        edge = {}
+        if size == 1 and end-1 in self.edges:
+            edge[end-1] = self.edges[end-1]
+        for depth, tokens, values in zip(range(end-size+1, end+1), ids.tolist(), weights.tolist()):
+            edge[depth] = sorted(zip(values, tokens),key=lambda item:(-item[0],item[1]))
+        self.edges = edge
+        return [token for _,token in edge[end][:width]]
+
+    def inside_token(self, prefix, direct):
+        """Predict the unused part of a full token straddling the caret.
+
+        A spelling is eligible only if the *same model*, on exactly the
+        preceding tokens, scored it more highly than the typed fragment as
+        a standalone token. No document lookup or next-character list.
+        """
+        scores = self.edges.get(len(self.ids)-1)
+        if not scores:
+            return direct
+        token = self.ids[-1]
+        fragment = self.tokenizer.decode([token])
+        if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
+            return direct
+        winners = []
+        for score, candidate in scores:
+            if candidate == token:
+                break
+            word = self.tokenizer.decode([candidate])
+            if not word.startswith(fragment) or not HAN.fullmatch(word):
+                continue
+            tail = word[len(fragment):]
+            if acceptable(prefix, tail) and tail not in winners:
+                winners.append(tail)
+                if len(winners) == 2:
+                    break
+        if not winners:
+            return direct
+        # Preserve a direct next-token alternative when both routes exist.
+        merged = winners[:1] + direct[:1] + winners[1:] + direct[1:]
+        return list(dict.fromkeys(merged))[:MAX_OPTIONS]
+
+    def reset_to(self, length):
+        n = self.cache[0].offset - length
+        if n < 0 or (n and self.trim(self.cache, n) != n) or any(layer.offset != length for layer in self.cache):
+            self.clear()
+            raise RuntimeError("cache state")
+
+    def generate(self, prefix, scope, cancel, deadline, first):
+        """Only committed tokens survive. Never reuse a proposed completion."""
+        started = time.monotonic()
+        def stale():
+            return cancel.is_set() or time.monotonic() >= deadline
+        if self.scope != scope or scope is None:
+            self.clear()
+        # A raw one-token prompt can put almost all of its top scores on
+        # incomplete bytes. A fixed document label also distinguishes a
+        # heading from a paragraph, without copying any other user field.
+        label = "" if scope is None else scope[1] + ("\n主题：" if scope[2] == "title" else "\n正文：")
+        ids = self.tokenizer.encode(label + prefix, add_special_tokens=False)
+        if not 0 < len(ids) <= 256:
+            self.clear()
+            return [], [0, 0, 0, 0]
+        kept = shared(self.ids, ids)
+        if stale():
+            return [], [0, 0, 0, 0]
+        # A long backspace or splice can go beyond the two saved score
+        # rows. Replay the missing edge, instead of using an unrelated row.
+        if kept and kept == len(ids)-1 and self.edges and kept not in self.edges:
+            kept -= 1
+        if kept:
+            self.reset_to(kept)
+        else:
+            self.cache = self.create(self.model)
+        self.ids, self.scope = ids, scope
+        top = self.step(ids[kept:], 8)
+        initial = time.monotonic()
+        self.reset_to(len(ids))
+        choices = []
+        for token in top:
+            text = self.tokenizer.decode([token])
+            if acceptable(prefix, text) and text not in choices:
+                choices.append(text)
+                if len(choices) == MAX_OPTIONS:
+                    break
+        leading = choices[:1]
+        choices = self.inside_token(prefix, choices)
+        def stats():
+            return [len(ids), kept, int((initial-started)*1e6), int((time.monotonic()-started)*1e6)]
+        if choices and not stale():
+            first(list(choices), stats())
+        if choices[:1] != leading:
+            return choices, stats()
+        # Continue the highest scoring admissible branch only. Word pieces
+        # ending mid-byte are decoded together, never as replacement characters.
+        branch = next((t for t in top if choices and self.tokenizer.decode([t]) == choices[0]), top[0])
+        generated = [branch]
+        extension = ""
+        try:
+            for _ in range(4):
+                text = self.tokenizer.decode(generated)
+                if stale() or len(text) >= MAX_RUNES or not text:
+                    break
+                if not (text.endswith("\ufffd") or acceptable(prefix, text)):
+                    break
+                token = self.step([generated[-1]], 1)[0]
+                generated.append(token)
+                text = self.tokenizer.decode(generated)
+                if stale():
+                    break
+                if acceptable(prefix, text):
+                    extension = text
+                elif not text.endswith("\ufffd"):
+                    break
+        finally:
+            self.reset_to(len(ids))
+        if extension and extension not in choices:
+            choices.append(extension)
+        return choices, stats()
+
+
+def serve(common, model, kinds, inp, out, idle=300):
+    """A native owner holds the newest waiting edit until this slot drains."""
+    jobs = queue.Queue(maxsize=1)
+    lock, closed = threading.Lock(), threading.Event()
+    active = None
+    invalid = False
+
+    def emit(value):
+        out.write((json.dumps(value, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"))
+        out.flush()
+
+    def reader():
+        nonlocal active, invalid
+        try:
+            while not closed.is_set():
+                line = inp.readline(2049)
+                if not line:
+                    break
+                if len(line) > 2048 or not line.endswith(b"\n"):
+                    raise ValueError("frame")
+                data = common.strict_json(line)
+                if not isinstance(data, dict):
+                    raise ValueError("record")
+                if set(data) == {"cancel"}:
+                    ident = data["cancel"]
+                    if not isinstance(ident, str) or not common.IDENTIFIER.fullmatch(ident):
+                        raise ValueError("cancel")
+                    with lock:
+                        if active and active[0] == ident:
+                            active[1].set()
+                    continue
+                if (set(data) != HEADER or not all(isinstance(x, str) for x in data.values())
+                    or not common.IDENTIFIER.fullmatch(data["id"]) or not common.IDENTIFIER.fullmatch(data["scope"])
+                    or data["kind"] not in kinds or data["field"] not in ("body", "title")
+                    or not eligible(common, data["prefix"])):
+                    raise ValueError("invalid")
+                with lock:
+                    if active:
+                        raise ValueError("busy")
+                    active = (data["id"], threading.Event())
+                    jobs.put_nowait((data, active[1], time.monotonic() + LIFETIME))
+                data = line = None
+        except (ValueError, OSError, TypeError, queue.Full):
+            invalid = True
+        finally:
+            closed.set()
+            with lock:
+                if active:
+                    active[1].set()
+            try:
+                jobs.put_nowait(None)
+            except queue.Full:
+                pass
+
+    try:
+        emit({"ready": True})
+        threading.Thread(target=reader, daemon=True).start()
+        while not closed.is_set():
+            try:
+                job = jobs.get(timeout=min(idle, 15))
+            except queue.Empty:
+                model.clear()
+                if idle <= 15:
+                    break
+                try:
+                    job = jobs.get(timeout=idle-15)
+                except queue.Empty:
+                    break
+            if not job:
+                break
+            data, cancel, deadline = job
+            ident = data["id"]
+            scope = (data["scope"], data["kind"], data["field"])
+
+            def reply(phase, values, times):
+                safe = (not cancel.is_set() and time.monotonic() < deadline)
+                if closed.is_set() or (phase == "first" and not safe):
+                    return
+                metrics = times + [int(model.metal), int(resource.getrusage(resource.RUSAGE_SELF).ru_maxrss)]
+                emit(dict(id=ident, phase=phase, options=values if safe else [], timing=metrics))
+
+            if cancel.is_set() or time.monotonic() >= deadline:
+                values, times = [], [0, 0, 0, 0]
+            else:
+                values, times = model.generate(data["prefix"], scope, cancel, deadline,
+                                               lambda v, t: reply("first", v, t))
+            with lock:
+                active = None
+            reply("end", values, times)
+            job = data = values = scope = None
+    finally:
+        closed.set()
+        with lock:
+            if active:
+                active[1].set()
+        model.clear()
+    return int(invalid)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--model-dir", required=True, type=Path)
+    args = parser.parse_args()
+    out = sys.stdout.buffer
+    try:
+        with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
+            common = sibling()
+            model = Model(common, args.model_dir)
+            # Prime only on explicit opt-in, never on the first keystroke.
+            model.prime()
+            return serve(common, model, common.catalog()["kinds"], sys.stdin.buffer, out)
+    except Exception:
+        return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

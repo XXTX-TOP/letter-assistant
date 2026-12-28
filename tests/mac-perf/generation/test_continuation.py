@@ -1,0 +1,274 @@
+"""Synthetic, offline worker checks. No model load, UI, subprocess or document."""
+import importlib.util
+import json
+from pathlib import Path
+import queue
+import socket
+import subprocess
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+
+ROOT = Path(__file__).resolve().parents[3]
+SPEC = importlib.util.spec_from_file_location("continuation", ROOT / "local_ai/continuation.py")
+worker = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(worker)
+common = worker.sibling()
+KIND = "工作联系函"
+SCOPE = ("a" * 32, KIND, "body")
+
+
+def job(number, **changes):
+    return dict({"id": f"{number:032x}", "scope": SCOPE[0], "kind": KIND,
+                 "field": "body", "prefix": "请核对"}, **changes)
+
+
+class TokenModel(worker.Model):
+    """Exercise the real generation loop and cache ownership, replacing MLX only."""
+    def __init__(self):
+        self.metal = False
+        self.model = None
+        self.tokenizer = self
+        self.prompts = []
+        self.trims = []
+        self.top = [90, 91, 90, 92]
+        self.clear()
+
+    def encode(self, text, *, add_special_tokens):
+        if add_special_tokens:
+            raise AssertionError("special prompt tokens")
+        assert text.startswith(("工作联系函\n正文：","工作联系函\n主题：","通知\n主题："))
+        text = text.split("：",1)[1]
+        # Extending 核 to 核对 changes a token that was already encoded.
+        return {"请": [1], "请核": [1, 2], "请核对": [1, 3],
+                "请核对稿": [1, 3, 4]}.get(text, [7, 8])
+
+    def decode(self, ids):
+        if ids == [98, 99]:
+            return "资料"
+        return "".join({90: "目录", 91: "资料", 92: "已完成", 93: "内容",
+                        94: "。", 98: "\ufffd", 99: "。"}[t] for t in ids)
+
+    def create(self, model):
+        return [SimpleNamespace(offset=0, tokens=[]) for _ in range(2)]
+
+    def trim(self, cache, count):
+        self.trims.append(count)
+        for layer in cache:
+            del layer.tokens[-count:]
+            layer.offset -= count
+        return count
+
+    def step(self, incoming, width):
+        if width == 8:
+            self.prompts.append((list(self.cache[0].tokens), list(incoming)))
+        for layer in self.cache:
+            layer.tokens.extend(incoming)
+            layer.offset += len(incoming)
+        if width == 8:
+            return self.top
+        return [{90: 93, 98: 99}.get(incoming[-1], 94)]
+
+
+class Pipe:
+    """The real reader thread waits for each end before seeing the next input."""
+    def __init__(self, *records):
+        self.input = queue.Queue()
+        self.records = iter(records)
+        self.output = []
+
+    def feed(self, record):
+        self.input.put(b"" if record is None else (json.dumps(record) + "\n").encode())
+
+    def readline(self, limit):
+        try:
+            return self.input.get(timeout=2)
+        except queue.Empty as exc:
+            raise OSError("test channel stalled") from exc
+
+    def write(self, line):
+        if not line.endswith(b"\n") or line.count(b"\n") != 1:
+            raise AssertionError("one JSON frame per write")
+        item = json.loads(line)
+        self.output.append(item)
+        if item.get("ready") or item.get("phase") == "end":
+            self.feed(next(self.records, None))
+        return len(line)
+
+    def flush(self):
+        pass
+
+
+class ContinuationTests(unittest.TestCase):
+    def setUp(self):
+        # In this fixture a load or outbound call is a failure, even if caught.
+        for obj, attr in ((common, "fixed_qwen"), (socket, "socket"), (socket, "getaddrinfo"),
+                          (socket, "create_connection"), (subprocess, "Popen")):
+            stub = patch.object(obj, attr, side_effect=AssertionError(attr))
+            spy = stub.start()
+            self.addCleanup(stub.stop)
+            self.addCleanup(spy.assert_not_called)
+
+    def run_worker(self, model, pipe, status=0):
+        self.assertEqual(worker.serve(common, model, {KIND, "通知"}, pipe, pipe, idle=3), status)
+        self.assertEqual(pipe.output[0], {"ready": True})
+        self.assertEqual((model.scope, model.cache, model.ids), (None, None, ()))
+        for item in pipe.output[1:]:
+            self.assertEqual(set(item), {"id", "phase", "options", "timing"})
+            timing = item["timing"]
+            self.assertEqual(len(timing), 6)
+            self.assertTrue(all(type(x) is int and x >= 0 for x in timing))
+            self.assertLessEqual(timing[1], max(0, timing[0] - 1))
+            self.assertLessEqual(timing[2], timing[3])
+            self.assertEqual(timing[4], 0)
+        return [(x["id"], x["phase"], x["options"]) for x in pipe.output[1:]]
+
+    def test_retokenize_delete_repeat_and_discard_speculation(self):
+        model = TokenModel()
+        for prefix, kept, incoming in [("请核", [], [1, 2]), ("请核对", [1], [3]),
+                                        ("请核对稿", [1, 3], [4]), ("请核对", [1], [3]),
+                                        ("请核对", [1], [3]), ("请", [], [1])]:
+            first = []
+            options, metrics = model.generate(prefix, SCOPE, threading.Event(), float("inf"),
+                                              lambda words, _: first.append(words))
+            self.assertEqual(first, [["目录", "资料"]])
+            self.assertEqual(options, ["目录", "资料", "目录内容"])
+            self.assertEqual(model.prompts[-1], (kept, incoming))
+            self.assertEqual(metrics[:2], [len(kept + incoming), len(kept)])
+            for layer in model.cache:
+                self.assertEqual(layer.tokens, kept + incoming)
+                self.assertEqual(layer.offset, len(model.ids))
+        self.assertIn(2, model.trims)
+
+    def test_caret_inside_a_higher_scoring_token(self):
+        model = TokenModel()
+        model.ids = [110, 111]
+        pieces = {110:"现场", 111:"清", 112:"清点", 113:"清理", 114:"清扫", 115:"估计",
+                  116:"清单编号", 117:"清单", 118:"清单已确认", 119:"清单。"}
+        model.tokenizer = SimpleNamespace(decode=lambda ids: pieces[ids[0]])
+        model.edges = {1:[(11,115), (10,112), (9,113), (8,111), (7,114)]}
+        direct = ["洁", "除"]
+        self.assertEqual(model.inside_token("现场清",direct), ["点","洁","理"])
+        self.assertEqual(model.inside_token("现场核",direct), direct)
+        model.edges[1] = [(11,111), (10,112)]
+        self.assertEqual(model.inside_token("现场清",direct), direct)
+        model.edges[1] = [(11,116), (10,118), (9,119), (8,117)]
+        self.assertEqual(model.inside_token("现场清",direct), ["单","洁","除"])
+        model.clear()
+        self.assertEqual(model.edges,{})
+        self.assertEqual(model.inside_token("现场清",direct),direct)
+
+    def test_reset_on_inconsistent_cache_layer(self):
+        model = TokenModel()
+        model.generate("请核对", SCOPE, threading.Event(), float("inf"), lambda *_: None)
+        model.cache[1].offset += 1
+        with self.assertRaises(RuntimeError):
+            model.reset_to(1)
+        self.assertEqual((model.scope, model.cache, model.ids), (None, None, ()))
+
+    def test_scope_kind_field_changes_start_cold(self):
+        model = TokenModel()
+        records = [job(1), job(2), job(3, scope="b"*32), job(4, scope="b"*32, field="title"),
+                   job(5, scope="b"*32, field="title", kind="通知"), job(6)]
+        pipe = Pipe(*records)
+        actual = self.run_worker(model, pipe)
+        expected = [(r["id"], phase, words) for r in records for phase, words in
+                    (("first", ["目录", "资料"]), ("end", ["目录", "资料", "目录内容"]))]
+        self.assertEqual(actual, expected)
+        self.assertEqual([t[0] for t in model.prompts], [[], [1], [], [], [], []])
+
+    def test_partial_character_only_replies_at_end(self):
+        model = TokenModel()
+        model.top = [98]
+        self.assertEqual(self.run_worker(model, Pipe(job(1))), [(job(1)["id"], "end", ["资料"])])
+
+    def test_withdraw_in_flight_then_accept_next_after_end(self):
+        pipe, model = Pipe(job(1), job(3, prefix="请核对稿")), TokenModel()
+        seen = []
+        original = model.generate
+
+        def blocked(prefix, scope, cancel, deadline, first):
+            seen.append(prefix)
+            if len(seen) == 1:
+                pipe.feed({"cancel": job(1)["id"]})
+                self.assertTrue(cancel.wait(1))
+                # A slow kernel may finish anyway. Neither callback may leak it.
+                first(["旧词"], [2, 0, 1, 2])
+                return ["旧词"], [2, 0, 1, 3]
+            return original(prefix, scope, cancel, deadline, first)
+
+        model.generate = blocked
+        self.assertEqual(self.run_worker(model, pipe),
+                         [(job(1)["id"], "end", []), (job(3)["id"], "first", ["目录", "资料"]),
+                          (job(3)["id"], "end", ["目录", "资料", "目录内容"])])
+        self.assertEqual(seen, ["请核对", "请核对稿"])
+
+    def test_deadline_after_first_discards_extension(self):
+        model = TokenModel()
+        clock = SimpleNamespace(now=1.0)
+        clock.monotonic = lambda: clock.now
+        step = model.step
+
+        def delayed(tokens, width):
+            if width == 1:
+                clock.now += worker.LIFETIME + 1
+            return step(tokens, width)
+
+        model.step = delayed
+        with patch.object(worker, "time", clock):
+            self.assertEqual(self.run_worker(model, Pipe(job(1))),
+                             [(job(1)["id"], "first", ["目录", "资料"]), (job(1)["id"], "end", [])])
+
+    def test_reject_concurrent_second_job(self):
+        # Swift owns the latest waiting edit. A second worker submission is invalid.
+        model, pipe = TokenModel(), Pipe(job(1))
+
+        def blocked(prefix, scope, cancel, deadline, first):
+            pipe.feed(job(2))
+            self.assertTrue(cancel.wait(1))
+            return ["弃用"], [2, 0, 1, 2]
+
+        model.generate = blocked
+        self.assertEqual(self.run_worker(model, pipe, status=1), [])
+
+    def test_clear_on_inference_error(self):
+        model, pipe = TokenModel(), Pipe(job(1))
+
+        class KernelFailure(RuntimeError):
+            pass
+
+        def fail(tokens, width):
+            model.cache[0].offset = len(tokens)
+            raise KernelFailure("synthetic error")
+
+        model.step = fail
+        try:
+            status = worker.serve(common, model, {KIND}, pipe, pipe, idle=3)
+        except KernelFailure:
+            status = 1
+        finally:
+            pipe.feed(None)
+        self.assertNotEqual(status, 0)
+        self.assertEqual(pipe.output, [{"ready": True}])
+        self.assertEqual((model.scope, model.cache, model.ids), (None, None, ()))
+
+    def test_private_input_never_reaches_inference(self):
+        model = TokenModel()
+        self.assertEqual(self.run_worker(model, Pipe(job(1, prefix="请核对开户行")), status=1), [])
+        self.assertEqual(model.prompts, [])
+
+    def test_no_private_label_or_decision_created_at_join(self):
+        for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),
+                            ("烦请核对开户", "行"), ("请复核相关", "收款银行")]:
+            with self.subTest(left=left):
+                self.assertTrue(worker.eligible(common, left))
+                model = TokenModel()
+                model.decode = lambda ids: right if len(ids) == 1 else "。"
+                self.assertEqual(self.run_worker(model, Pipe(job(1, prefix=left))),
+                                 [(job(1)["id"], "end", [])])
+
+
+if __name__ == "__main__":
+    unittest.main()

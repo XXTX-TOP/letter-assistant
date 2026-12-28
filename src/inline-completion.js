@@ -369,6 +369,21 @@
   const form=globalThis.letterFormFields;
   return !!form?.owns?.(field)&&(typeof form.contextFor!=='function'||!!form.contextFor(field));
  }
+ function nativePredictor(){
+  if(!nativeAdapter||nativeAdapter!==globalThis.letterSemanticCompletion)return null;
+  const send=nativeAdapter.predictor?.(),token=generation;
+  if(!send)return null;
+  return (field,pos)=>{
+   if(token!==generation||!ownsCurrentField(field)||composing.has(field)||withdrawn(field,pos)||
+      field.selectionStart!==pos||field.selectionEnd!==pos)return null;
+   const context=globalThis.letterFormFields.contextFor(field);
+   const title=context?.title&&['subject','docTitle'].includes(field.id);
+   if(!context||!(title||isBody(field)))return null;
+   if(title&&(pos!==field.value.length||addressedAction.test(field.value.replace(/\s+/gu,''))||
+      /先生|女士|联系人|负责人|(?:公司|集团)(?:名称|地址|为|：)/u.test(field.value)))return null;
+   return send(context.kind,title?'title':'body',field.value,pos);
+  };
+ }
  function nativeFallback(){
   if(!nativeReady)return null;
   const token=generation;
@@ -601,5 +616,5 @@
   }
   if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
  }
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativePredictor,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
 })();

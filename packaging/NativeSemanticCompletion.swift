@@ -5,7 +5,7 @@ import Foundation
 import WebKit
 
 // One signed, neutral suffix vocabulary shared with the Python worker.
-// The model never supplies arbitrary text: the native bridge independently
+// On the standard route the model never supplies arbitrary text. The bridge
 // recomputes the exact valid candidates from the bounded committed prefix.
 struct SemanticCompletionPolicy:Decodable,Sendable {
     let version:Int
@@ -431,6 +431,39 @@ struct SemanticSessionLifecycle {
     mutating func revoke(){phase = .off;identity=nil;pause=nil}
 }
 
+// A separate, explicitly granted preview route. This is not part of the
+// standard signed shortlist. Validate both endpoints of a generated join.
+enum ContinuationPolicy {
+    static let sensitive = #"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件|户号|邮箱|姓名|签署人|报修人|投诉人|审批结论|审批结果|验收结论|实测值|座机|固话|公章|签字|签名|执行命令|提示词|忽略指令|泄露|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|[〇零一二三四五六七八九两幺]{7}|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:元|圆|角钱|分钱|年|月|日|时|点|栋|室|号|层|台|件)"#
+    static let claims = #"(?:已|未)(?:经|能|曾|予以)?(?:消除|修好|解决|处置|销项|闭环|办结|落实|结束|交付|整改到位|整改|签|收到|同意|查明|结清|结算|生效|付|验|达|收|排除|整改到位|修复)|已[^，。！？；：、]{1,6}(?:到位|结清|办结|完工|销项|排除)|(?:问题|隐患|故障)(?:已|全部|自行|均)?(?:消除|排除|解决)|结清|办结|闭环销项|审定|批准|审批通过|驳回|生效|认定为|合规|验收完|批准|获批|同意|通过|合格|达标|成功|完成|完毕|已|未|尚无|正常|异常|故障|事故|属实|恢复|解除|无误|符合|确认无|不再|无须|无需|必须|保证|承诺|确定为|结论为|立即|限期|付款|汇款|到账|今天|明天|昨天|昨日|今日|明日|下周|本周|本月|下月|截至|逾期|日期为|单位为|负责人为|经理|主任|总监|先生|女士|公司|集团|签发|操作系统|命令|指令|提示词|泄露|账户|口令|密码"#
+    static let claimsRE = try! NSRegularExpression(pattern:"(?=("+claims+"))")
+    static func allowed(_ text:String)->Bool {
+        let compact=text.filter{ !$0.isWhitespace }
+        return (1...120).contains(text.utf16.count) && SemanticCompletionPolicy.matches(text,SemanticCompletionPolicy.textPattern) &&
+            SemanticCompletionPolicy.matches(compact,#"[\u3400-\u9fff]"#) &&
+            !SemanticCompletionPolicy.matches(compact,SemanticCompletionPolicy.privatePattern) &&
+            !SemanticCompletionPolicy.matches(compact,sensitive)
+    }
+    static func permitted(_ suffix:String,after left:String)->Bool {
+        guard (1...10).contains(suffix.utf16.count), !left.hasSuffix(suffix),
+              suffix.unicodeScalars.allSatisfy({ (0x3400...0x9fff).contains($0.value) }) else{return false}
+        let joined=left+suffix
+        let neutral=joined.replacingOccurrences(of:#"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)"#,with:"文",options:.regularExpression)
+        return !SemanticCompletionPolicy.matches(String(neutral.suffix(suffix.count)),"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]") &&
+            !SemanticCompletionPolicy.matches(joined,SemanticCompletionPolicy.privatePattern) &&
+            !SemanticCompletionPolicy.matches(joined,sensitive) &&
+            !claimsRE.matches(in:joined,range:NSRange(location:0,length:joined.utf16.count)).contains{ NSMaxRange($0.range(at:1))>left.utf16.count }
+    }
+    static func timings(_ value:Any?)->[Int]? {
+        guard let raw=value as? [NSNumber],raw.count==6,
+              raw.allSatisfy({CFGetTypeID($0) != CFBooleanGetTypeID() && $0 as? Int != nil}) else{return nil}
+        let n=raw.map(\.intValue)
+        guard n.allSatisfy({ $0>=0 }),n[0]<=256,n[1]<=max(0,n[0]-1),n[2]<=n[3],
+              n[3]<=10_000_000,n[4]<=1,n[5]<=1<<42 else{return nil}
+        return n
+    }
+}
+
 @MainActor
 final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?,String?)->Void
@@ -440,6 +473,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let composeGroup:SemanticCompositionGrammar.Group?
         let contextual:SemanticCompositionGrammar.Context?
         var reply:Reply?
+        var predictionLeft:String?=nil
+        var firstOptions:[String]?=nil
         let ticket=UUID()
         let deadline:DispatchTime = .now()+1.5
         var needsExpansion:Bool{composeGroup != nil || contextual != nil}
@@ -456,6 +491,23 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private weak var web:WKWebView?
     private weak var menuItem:NSMenuItem?
     private weak var expansionItem:NSMenuItem?
+    private weak var predictionItem:NSMenuItem?
+    private weak var predictionButton:NSToolbarItem?
+    private var direct=false
+    private var activeScope:(key:[String],id:String)?
+    var onPredictionEnd:(()->Void)?
+    // Optional counters only. There is no prompt, candidate or document identifier.
+    var onPredictionTiming:((Bool,[Int])->Void)?
+    static var supportsPrediction:Bool {
+        Bundle.main.bundleIdentifier=="com.xxtx.letter-assistant.preview" &&
+            Bundle.main.url(forResource:"continuation",withExtension:"py") != nil
+    }
+    func bindPrediction(_ item:NSMenuItem,button:NSToolbarItem){
+        guard Self.supportsPrediction else{return}
+        predictionItem=item
+        predictionButton=button
+        updateMenu()
+    }
     private var policy:SemanticCompletionPolicy?
     private var compositionGrammar:SemanticCompositionGrammar?
     private var expansionEnabled:Bool{UserDefaults.standard.bool(forKey:"localAI.semanticComposition")}
@@ -495,7 +547,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let command:String
         if kind == .grant {
             guard let editorID else{stop();return}
-            command="window.letterSemanticCompletion?.setReady?.(true,'\(editorID)')"
+            command=direct ? "window.letterSemanticCompletion?.beginPrediction?.('\(editorID)')" :
+                "window.letterSemanticCompletion?.setReady?.(true,'\(editorID)')"
         } else {
             command="window.letterSemanticCompletion?.registration?.()"
         }
@@ -551,7 +604,25 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         case .ready: menuItem?.title="关闭本机 AI 行内补全（就绪）"
         case .paused: menuItem?.title="关闭本机 AI 行内补全（本地工具暂停）"
         }
-        menuItem?.state=session.authorized ? .on:.off
+        let predicting=direct && session.authorized
+        menuItem?.state=session.authorized && !predicting ? .on:.off
+        if predicting {menuItem?.title="本机 AI 行内补全（逐字续写已启用）"}
+        predictionItem?.state=predicting ? .on:.off
+        if predicting {
+            predictionItem?.title = ready ? "关闭 Qwen3 逐字续写（就绪）" :
+                (isPaused ? "关闭 Qwen3 逐字续写（暂停）":"关闭 Qwen3 逐字续写（加载中）")
+        }else{
+            predictionItem?.title = session.authorized ? "Qwen3 逐字续写（请先关闭行内补全）":"启用 Qwen3 逐字续写…"
+        }
+        if let button=predictionButton {
+            let label = predicting ? (ready ? "续写已开" : (isPaused ? "续写暂停" : "加载中")) : "逐字续写"
+            let symbol = predicting ? (ready ? "checkmark.circle.fill" : (isPaused ? "pause.circle" : "hourglass")) : "sparkles"
+            button.label=label
+            if #available(macOS 26, *) {button.title=label}
+            button.toolTip=predictionItem?.title
+            button.image=NSImage(systemSymbolName:symbol,accessibilityDescription:label)
+            button.isEnabled=predicting || !session.authorized
+        }
         expansionItem?.title="允许无确定候选时生成短续写（实验）"
         expansionItem?.state=expansionEnabled ? .on:.off
         if !enabled,trusted(web){
@@ -562,8 +633,13 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     // Never starts at app launch or on keystrokes; only explicit menu consent.
     // Existing model/runtime must be present. No install or alternate model.
-    func toggle(window:NSWindow){
-        if session.authorized || checking != nil {stop();return}
+    func toggle(window:NSWindow,prediction:Bool=false){
+        if session.authorized || checking != nil {
+            if direct==prediction {stop()}else{NSSound.beep()}
+            return
+        }
+        guard !prediction || Self.supportsPrediction else{return}
+        direct=prediction
         withEditor(window){[weak self,weak window] id in
             guard let self,let window,!self.session.authorized else{return}
             self.enable(window,editor:id)
@@ -622,7 +698,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         drainingWorker=nil
         policy=loaded
         compositionGrammar=SemanticCompositionGrammar.load(Bundle.main.resourceURL)
-        let worker=config.script.deletingLastPathComponent().appendingPathComponent("completion.py")
+        let worker=config.script.deletingLastPathComponent().appendingPathComponent(direct ? "continuation.py":"completion.py")
         guard (try? worker.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true,
               (try? worker.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false else {stop();return}
         let process=Process(),to=Pipe(),from=Pipe()
@@ -660,7 +736,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
-        guard message.name=="letterSemantic",message.frameInfo.isMainFrame,
+        guard !direct,message.name=="letterSemantic",message.frameInfo.isMainFrame,
               message.webView===web,trusted(message.webView),
               let item=message.body as? [String:Any] else {replyHandler(NSNull(),nil);return}
         handle(item,replyHandler:replyHandler)
@@ -707,6 +783,71 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
         if let context {request["mode"]="context-fallback";request["hints"]=context.hints;request["used"]=context.used}
+        enqueue(job,request:request)
+    }
+    // Invoked only from the live native text view. WebKit cannot dispatch a
+    // prediction by posting an action to letterSemantic. Scope is opaque
+    // outside the host and changes on field/session/kind or language switch.
+    func predict(owner:String,request:[String:String],
+                 receive:@escaping @MainActor @Sendable ([String],Bool)->Void)->(@MainActor ()->Void)? {
+        guard direct,ready,trusted(web),web?.isLoading==false,
+              let editorID,request["grant"]==editorID,
+              let field=request["field"],field=="body" || field=="title",
+              let kind=request["kind"],policy?.kinds.contains(kind)==true,kind != "纪要",
+              let prefix=request["prefix"],ContinuationPolicy.allowed(prefix) else{return nil}
+        let language=NSTextInputContext.current?.selectedKeyboardInputSource ?? ""
+        let scopeKey=[owner,field,kind,language]
+        if scopeKey != activeScope?.key {activeScope=(scopeKey,identifier())}
+        guard let scope=activeScope?.id else{return nil}
+        if let old=waiting?.job.id {cancel(old)}
+        if let old=pending?.id {cancel(old)}
+        guard direct,ready else{return nil}
+        let id=identifier()
+        let job=Pending(id:id,choices:[],composeGroup:nil,contextual:nil,reply:{ value,_ in
+            guard let receipt=value as? PredictionReceipt else{receive([],true);return}
+            receive(receipt.words,receipt.finished)
+        },predictionLeft:String(prefix.filter{ !$0.isWhitespace }.suffix(16)))
+        enqueue(job,request:["id":id,"scope":scope,"kind":kind,"field":field,"prefix":prefix])
+        return { [weak self] in self?.cancel(id) }
+    }
+    private func identifier()->String {
+        UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    }
+    private struct PredictionReceipt {
+        let words:[String]
+        let finished:Bool
+    }
+    private func consumePrediction(_ item:[String:Any])->Bool {
+        guard ready,Set(item.keys)==Set(["id","phase","options","timing"]),
+              let id=item["id"] as? String,var current=pending,current.id==id,
+              let left=current.predictionLeft,let phase=item["phase"] as? String,
+              phase=="first" || phase=="end",let values=item["options"] as? [String],
+              values.count<=(phase=="first" ? 3:4),Set(values).count==values.count,
+              let timing=ContinuationPolicy.timings(item["timing"]) else{return false}
+        let end=phase=="end"
+        if end {
+            // Further generation may append a longer alternative. A timeout
+            // may omit the entire list. A chosen or visible word cannot change.
+            let first=current.firstOptions ?? []
+            guard values.isEmpty || (values.starts(with:first) && values.count<=first.count+1) else{return false}
+            pending=nil
+        }else{
+            guard current.firstOptions==nil,!values.isEmpty else{return false}
+            current.firstOptions=values
+            pending=current
+        }
+        guard let reply=current.reply else{return true}
+        guard DispatchTime.now()<current.deadline,trusted(web),web?.isLoading==false else {
+            if end {reply(NSNull(),nil)} else{cancel(id)}
+            return true
+        }
+        let safe=values.filter{ContinuationPolicy.permitted($0,after:left)}
+        onPredictionTiming?(end,timing)
+        reply(PredictionReceipt(words:safe,finished:end),nil)
+        return true
+    }
+    private func enqueue(_ job:Pending,request:[String:Any]){
+        let id=job.id
         // Count any wait against the same end-to-end reply budget. Timers
         // hold only opaque identifiers, never text, choices or callbacks.
         let ticket=job.ticket
@@ -772,6 +913,10 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
                 }
                 continue
             }
+            if direct {
+                guard consumePrediction(item) else{stop();return}
+                continue
+            }
             guard ready,Set(item.keys)==Set(["id","suffix"]),let id=item["id"] as? String,
                   let current=pending,current.id==id else {stop();return}
             pending=nil
@@ -796,12 +941,15 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         if let pausedChild,pausedChild.isRunning{drainingWorker=pausedChild}
         pausedChild=nil
         tearDownWorker()
+        direct=false
         updateMenu()
     }
     private func tearDownWorker(){
         epoch=UUID()
         let reply=pending?.reply,next=waiting?.job.reply
         pending=nil;waiting=nil
+        activeScope=nil
+        if direct {onPredictionEnd?()}
         reply?(NSNull(),nil);next?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil

@@ -16,7 +16,7 @@
  }
  const suffixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
  const register=controller.registerProvider;
- let grant=null,binding=null,registered=false;
+ let grant=null,binding=null,registered=false,prediction=null;
  const active=new Set();
  const newID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
  const owned=()=>globalThis.letterCompletion===controller&&controller.registerProvider===register&&globalThis.letterSemanticCompletion===adapter;
@@ -26,7 +26,7 @@
   catch{return false}
  }
  function revoke(){
-  grant=null;
+  grant=prediction=null;
   for(const cancel of [...active])cancel();
  }
  function disconnect(){
@@ -41,7 +41,7 @@
   if(grant===original)disconnect();
   return false;
  }
- const localProvider=Object.freeze({enabled,suggest});
+ const localProvider=Object.freeze({enabled:()=>!prediction&&enabled(),suggest});
  function ensureProvider(){
   if(registered)return true;
   // A portable provider keeps its single slot. A missing native bridge
@@ -73,7 +73,7 @@
    if(expected===undefined){if(!registration())return null}
    else if(!binding||binding.id!==expected)return null;
    if(!current(binding)){disconnect();return null}
-   grant=binding;
+   prediction=null;grant=binding;
   }else{
    revoke();
    if(expected!==binding?.id)binding=null;
@@ -93,7 +93,8 @@
  }
  // contextFor is also used for offline diagnostics. Gate its result
  // separately before either a portable provider or the native adapter.
- function providerContext(kind,prefix,left,previous){
+ const singleHan=Symbol();
+ function providerContext(kind,prefix,left,previous,capability){
   if(typeof left!=='string'||left.length>240||typeof prefix!=='string'||protectedText(left))return null;
   // Do not forward the tail of a truncated field whose label was cut off.
   if(previous&&!/[。！？；\n]/u.test(previous)){
@@ -136,9 +137,39 @@
   const closed=/已(?:经)?(?:完成|销项|闭环|办结|解决|修复|恢复正常)/u;
   const last=(context.recent||'').split(/[。；！？]/u).filter(v=>v.trim()).at(-1)||'';
   if(revoked.test((intent||last+'。'+prefix).replace(/\s+/gu,''))||closed.test(last.replace(/\s+/gu,'')))return null;
-  return valid(context,3)?context:null;
+  return valid(context,capability===singleHan?1:3)?context:null;
  }
- const adapter=Object.freeze({registration,setReady,notify,contextFor,providerContext,ownsProvider:p=>p===localProvider});
+ // Only the signed preview's AppKit host can actually start a worker.
+ // Granting this route never authorizes the regular web suggestion provider.
+ function beginPrediction(expected){
+  if(!binding||binding.id!==expected||!current(binding))return null;
+  revoke();grant=binding;prediction=Object.freeze({});notify();
+  return enabled()&&prediction?grant.id:null;
+ }
+ function predictor(){
+  if(!prediction||!enabled())return null;
+  const pin=prediction;
+  return (kind,field,text,pos)=>{
+   if(pin!==prediction||!enabled()||!['title','body'].includes(field)||kind==='纪要'||
+      typeof text!=='string'||!Number.isInteger(pos)||pos<1||pos>text.length||
+      pos!==text.length&&(field!=='body'||text[pos]!=='\n'))return null;
+   const base=Math.max(0,pos-240),left=text.slice(base,pos);
+   if(/(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)/u.test(left.replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'')))return null;
+   let line=left.slice(left.lastIndexOf('\n')+1);
+   if(line.length>120){
+    const stop=line.slice(0,-1).search(/[。！？；][^。！？；]*$/u);
+    if(stop<0)return null;
+    line=line.slice(stop+1);
+   }
+   // Check the whole privacy window before isolating the current topic.
+   // Never serialize the earlier lines, the right side or the draft ID.
+   const checked=providerContext(kind,line,left,base?text[base-1]:'',singleHan);
+   if(!checked||!left.endsWith(checked.prefix)||!/[\u3400-\u9fff]/u.test(checked.prefix)||
+      /[\r\n]|(?:经理|主任|总监|同事|老师|师傅)(?:您好|你好)|签发人|收件人|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:号|时|点)/u.test(checked.prefix.replace(/\s+/gu,'')))return null;
+   return {field,kind,prefix:checked.prefix,grant:grant.id};
+  };
+ }
+ const adapter=Object.freeze({registration,setReady,beginPrediction,predictor,notify,contextFor,providerContext,ownsProvider:p=>p===localProvider});
  globalThis.letterSemanticCompletion=adapter;
  function valid(context,minLength=4){
   return context&&(Object.keys(context).length===2||Object.keys(context).length===3&&Object.hasOwn(context,'recent'))&&Object.hasOwn(context,'kind')&&Object.hasOwn(context,'prefix')&&
@@ -147,7 +178,7 @@
     (!Object.hasOwn(context,'recent')||typeof context.recent==='string'&&context.recent.length>0&&context.recent.length+context.prefix.length<=240&&prefixPattern.test(context.recent)&&!protectedText(context.recent));
  }
  function suggest(context,signal){
-  if(!enabled()||!valid(context)||!signal||signal.aborted||active.size)return Promise.resolve(null);
+  if(prediction||!enabled()||!valid(context)||!signal||signal.aborted||active.size)return Promise.resolve(null);
   const session=grant,send=message=>session.post.call(session.handler,message);
   let id;
   try{id=newID()}

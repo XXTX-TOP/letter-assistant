@@ -2,6 +2,27 @@ import Foundation
 
 @main struct NativeSemanticCompletionTest {
     @MainActor static func main() async {
+        // Independent native checks, including joins at the input boundary.
+        precondition(!NativeSemanticCompletion.supportsPrediction)
+        for input in ["门禁口令", "电话", "项目负责人", "值班长王某", "请联系赵某", "确认金额"] {
+            precondition(!ContinuationPolicy.allowed(input))
+        }
+        for input in ["我","请张贴安全提示","关于消防管网的函","请核对门禁卡领用记录"] {
+            precondition(ContinuationPolicy.allowed(input))
+        }
+        for (left,right) in [("消防值班","长陈某"),("工程部","李工"),("通知","欧阳"),("审查通","过"),
+                             ("请协调","三台"),("本次已修","复"),("确认","确认"),("请","核对。")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("值班","长安排"),("请张","贴提示"),("请核","对"),("请统","一安排")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
+        let timing:[NSNumber]=[11,9,1700,3000,1,123]
+        precondition(ContinuationPolicy.timings(timing)==[11,9,1700,3000,1,123])
+        for invalid:[NSNumber] in [[11,11,1700,3000,1,123], [11,9,3001,3000,1,123],
+                                   [11,9,1700,3000,NSNumber(value:true),123], [-1,0,0,0,1,1]] {
+            precondition(ContinuationPolicy.timings(invalid)==nil)
+        }
         let q=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
         let alternate=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen25",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
         let changed=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"changed-python",script:"fixture-qwen",model:"fixture-model")

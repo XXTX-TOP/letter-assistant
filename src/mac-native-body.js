@@ -214,14 +214,17 @@ function applyWithOffer(d,choices=false){
     const prefix=s.source.slice(Math.max(0,start-121),start).split('\n').at(-1);
     if(prefix&&prefix.length<=120)hint=engine.nativeOptions?.(field,prefix,room);
    }
-   if(!hint||hint.complete)return ok;
+   if(hint?.complete)return ok;
+   const prediction=choices===true&&engine.nativePredictor?.()?.(field,start);
+   if(!hint&&!prediction)return ok;
    // Older editors can display only the primary suffix or a shared prefix.
    // A choices-capable editor can also show a list with no default insertion.
-   const {suffix,alternatives,ranked}=hint;
+   const {suffix,alternatives,ranked}=hint||{suffix:''};
    const fits=x=>letterCompletionPolicy.validSuffix(x)&&x.length<=room;
    const listOnly=choices===true&&suffix===''&&alternatives!==undefined;
-   if(!listOnly&&!fits(suffix))return ok;
+   if(!listOnly&&!fits(suffix)&&!(prediction&&!hint))return ok;
    const response={session:String(s.id),seq:s.seq,start,suffix};
+   if(prediction)response.prediction=prediction;
    if(alternatives!==undefined){
     if(!Array.isArray(alternatives)||alternatives.length<2||alternatives.length>5||
        !alternatives.every(fits)||new Set(alternatives).size!==alternatives.length||

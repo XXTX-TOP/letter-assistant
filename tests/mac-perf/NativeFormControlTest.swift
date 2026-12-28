@@ -242,6 +242,20 @@ import AppKit
         func paint(_ offer: FormOffer, width: CGFloat = .greatestFiniteMagnitude) -> FormTail {
             drawView(FormTail(offer, font: .systemFont(ofSize: 15), maxWidth: width))
         }
+        // Generated options may extend the five existing local actions.
+        // They never change a visible Tab target or reorder an open list.
+        let existing = ["核查范围","核查情况","核查明细","核查过程","核查措施"]
+        let local = FormOffer(prefix: "核查范围", alternatives: existing)
+        let direct = FormOffer.withdrawn.appendingPrediction(["整理","联系"])!
+        precondition(direct.insertion == "整理" && paint(direct).showsGeneratedWord)
+        let mixed = local.appendingPrediction(["核查范围","后续安排","登记表","情况说明"])!
+        let more = mixed.appendingPrediction(["后续安排","登记表","情况说明","后续安排如下"])!
+        precondition(more.alternatives.count == 9 && more.alternatives.starts(with: existing))
+        precondition(more.insertion == local.insertion && !more.generated.contains("核查范围"))
+        precondition(!paint(local).showsGeneratedWord && paint(more, width: 290).showsGeneratedWord)
+        let browsing = mixed.moving(down:true, option:true)!
+        precondition(browsing.appendingPrediction(["后续安排如下"]) == nil)
+        precondition(browsing.insertion == nil && browsing.clickedSuffix(at:5) == "后续安排")
         checkPagedOffers(drawView)
         let long = "请于约定时间前完成现场复核，并将问题清单和后续处理安排一并反馈。"
         let width: CGFloat = 236

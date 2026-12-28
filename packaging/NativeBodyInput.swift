@@ -23,6 +23,7 @@ import AppKit
     private(set) var hintToken: UUID?
     private var hintStart = 0
     private var tail: FormTail?
+    private let prediction = FormPrediction()
     private var tabs = FormTabSequence()
     private let arrows = FormArrowSequence()
     private var pasting = false
@@ -95,6 +96,7 @@ import AppKit
 
     func discardHint() {
         hintToken = nil
+        prediction.invalidate()
         if let tail {
             tail.removeFromSuperview()
             self.tail = nil
@@ -125,15 +127,24 @@ import AppKit
 
     func presentHint(_ message: [String: Any]?, token: UUID, revision: Int) {
         guard hintToken == token, tail == nil else { return }
-        defer { if tail == nil && hintToken == token { discardHint() } }
+        defer { if tail == nil && !prediction.armed && hintToken == token { discardHint() } }
         guard let message, canLeave, let mailbox,
               mailbox.confirmed == revision, let storage = textStorage else { return }
         // Check every suffix against the remaining UTF-16 capacity without
         // materializing the document. A list can have no default insertion.
         let request = FormSuggestion(session: String(mailbox.session), seq: revision, value: "", start: hintStart)
-        guard let offer = request.offer(message, limit: NativeBodyDelta.bodyLimit - storage.length),
-              offer.insertion != nil || !offer.alternatives.isEmpty else { return }
-        _ = present(offer, token: token)
+        let room = NativeBodyDelta.bodyLimit - storage.length
+        guard let offer = request.offer(message, limit: room) else { return }
+        if offer != .withdrawn { _ = present(offer, token: token) }
+        else if message["suffix"] as? String != "" || message["alternatives"] != nil || message["ranked"] != nil { return }
+        if message["prediction"] != nil {
+            prediction.start(message, request: request, field: "body", text: storage.mutableString,
+                             room: room, editor: self, replay: { [weak self] words in
+                guard let self, self.hintToken == token, self.mailbox?.confirmed == revision,
+                      self.canLeave, let next = (self.tail?.offer ?? .withdrawn).appendingPrediction(words) else { return false }
+                return self.present(next, token: token) && self.tail?.offer.generated.isEmpty == false
+            }, remove: { [weak self] in self?.discardHint() })
+        }
     }
 
     private func present(_ offer: FormOffer, token: UUID) -> Bool {

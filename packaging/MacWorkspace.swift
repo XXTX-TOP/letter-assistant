@@ -38,7 +38,10 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private let themeMenu = NSMenu(title: "外观")
     private let actionTitles = ["open":"返回草稿","export":"另存 Word"]
 
-    init(window: NSWindow, web: WKWebView, menu: NSMenu) {
+    private let predictionButton: NSToolbarItem?
+
+    init(window: NSWindow, web: WKWebView, menu: NSMenu, prediction: NSToolbarItem? = nil) {
+        predictionButton = prediction
         self.web = web
         self.window = window
         super.init()
@@ -259,11 +262,16 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         [ID("format"), ID("document")]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
-        [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
+        var items: [ID] = [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
          ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
          .space,ID("reviewCenter"),ID("format"),ID("document")]
+        if let predictionButton, let index = items.firstIndex(of: ID("reviewCenter")) {
+            items.insert(predictionButton.itemIdentifier, at: index)
+        }
+        return items
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
+        if id == predictionButton?.itemIdentifier { return predictionButton }
         if id.rawValue == "reviewCenter" {
             let item = NSToolbarItem(itemIdentifier:id)
             item.label = "审阅中心"
