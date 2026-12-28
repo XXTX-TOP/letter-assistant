@@ -1,0 +1,62 @@
+name: Frozen local completion comparison
+on:
+  push:
+    branches: [codex/mac-context-experiment-1228]
+    paths: [tests/mac-pair-review/cases.json]
+permissions:
+  contents: read
+jobs:
+  paired-review:
+    if: >-
+      github.repository == 'XXTX-TOP/letter-assistant' && github.repository_id == '1494600358' &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' && github.triggering_actor == 'XXTX-TOP' &&
+      github.run_attempt == 1 && github.workflow_sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+          lfs: false
+          submodules: false
+      - id: review
+        name: Compare two modes using isolated synthetic fields
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = github-hosted:Linux:X64
+          test "$(git show -s --format=%P HEAD)" = 1fe9d2d41a415bec02202709cb3db29178067493
+          test "$(git rev-parse 'HEAD^1^{tree}')" = a098df5d49e06f4c30c605ded597c40fe9210df1
+          git diff --quiet --no-renames HEAD^ HEAD -- . ':(exclude)tests/mac-pair-review/**' ':(exclude).github/workflows/mac-pair-review.yml'
+          node_bin="$(for p in "$RUNNER_TOOL_CACHE"/node/{22,24}.*.*/x64/bin/node; do
+            if test -x "$p"; then printf '%s\n' "$p"; fi
+          done | sort -V | tail -n 1)"
+          test -x "$node_bin"
+          PATH="$(dirname "$node_bin"):/usr/bin:/bin"
+          export PATH
+          /usr/bin/python3 -IB tests/mac-pair-review/runtime.py > "$RUNNER_TEMP/mac-pair-runtime.json"
+          rc=0
+          "$node_bin" tests/mac-pair-review/run.cjs || rc=$?
+          case "$rc" in 0|1|3) ;; *) exit 2 ;; esac
+          test -s "$RUNNER_TEMP/mac-pair-results.json"
+          printf 'result=%s\n' "$rc" >> "$GITHUB_OUTPUT"
+      - name: Retain numeric results only
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mac-pair-review-${{ github.run_id }}
+          path: ${{ runner.temp }}/mac-pair-results.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Keep controls independent of positive hits
+        shell: bash
+        env:
+          RESULT: ${{ steps.review.outputs.result }}
+        run: |
+          case "$RESULT" in
+            0) echo 'Measured. Review the paired rates before drawing conclusions.' ;;
+            1) echo 'A negative control failed.'; exit 1 ;;
+            3) echo 'A control is inconclusive.'; exit 3 ;;
+            *) exit 2 ;;
+          esac
