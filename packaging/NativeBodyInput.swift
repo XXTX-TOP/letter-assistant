@@ -26,7 +26,7 @@ import AppKit
     private var tabs = FormTabSequence()
     private var pasting = false
     private var accepting = false
-    private let history = UndoManager()
+    private let history = SuggestionUndoManager()
     override var undoManager: UndoManager? { history }
 
     // The window has a different undo manager. Resolve the Edit menu on
@@ -255,6 +255,7 @@ import AppKit
                 return false
             }
         }
+        history.beforeEdit()
         return super.shouldChangeText(in: range, replacementString: value)
     }
 
