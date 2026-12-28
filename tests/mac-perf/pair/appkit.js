@@ -186,7 +186,20 @@ async function verify(ctx){
 if(pairConfig.stages===true){
  const rows=await inputStages({input,now,tick,fixture,setup,edit,verify,check,verifyInput,
   samples,warmup,setStage:label=>{stage=label}});
- return JSON.stringify({schema:1,observations:rows,...probeClock(now)});
+ // Recheck the unwrapped product, independent of the single-input samples.
+ // Neither a burst nor a marked-text commit may lose a character or a page.
+ const controls=[];
+ input.blur();
+ const f=fixture(100);
+ for(const [mode,count] of [['burst',20],['composition',1]]){
+  stage='100p '+mode;
+  const ctx=await setup(f,100,'end');
+  await edit(ctx,mode,count);
+  const proof=await verify(ctx);
+  check(proof.pagesAfter===100,'physical page count changed');
+  controls.push({mode,count,...proof});
+ }
+ return JSON.stringify({schema:2,observations:rows,controls,...probeClock(now)});
 }
 for(const pages of targets){
  stage=pages+'p fixture';

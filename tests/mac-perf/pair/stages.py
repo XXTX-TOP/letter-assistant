@@ -15,7 +15,7 @@ require, capture = common["require"], common["capture"]
 N = 20
 METRICS = ("event", "queue", "paint", "throughPaint", "frame", "next", "inputToDOM", "inputToFrame")
 PROOFS = ("caretMatch", "previewMatch", "draftMatch", "fullMatch")
-POLICIES = ("original", "message", "microtask")
+POLICIES = ("product", "timer", "message", "microtask")
 SCENARIOS = ((50, "end"), (100, "end"), (100, "middle"))
 
 
@@ -50,11 +50,11 @@ def source(root):
 
 def validate(raw):
     """Whitelist shapes, recheck phase arithmetic, and discard all host-specific fields."""
-    require(raw.get("schema") == 1 and raw.get("hosted") is True and not raw.get("failure")
+    require(raw.get("schema") == 2 and raw.get("hosted") is True and not raw.get("failure")
             and raw.get("runnerEnvironment") == "self-hosted", "response")
     rows = raw["observations"]
-    plan = [(pages, position, i+1, POLICIES[(i+j) % 3]) for pages, position in SCENARIOS
-            for i in range(3) for j in range(3)]
+    plan = [(pages, position, i+1, POLICIES[(i+j) % len(POLICIES)]) for pages, position in SCENARIOS
+            for i in range(len(POLICIES)) for j in range(len(POLICIES))]
     require(isinstance(rows, list) and len(rows) == len(plan), "missing observation")
     for row, spec in zip(rows, plan):
         require(set(row) == {"pages", "position", "round", "policy", "values", "editPage", "pagesAfter", *PROOFS}
@@ -68,19 +68,26 @@ def validate(raw):
                     and all(type(item[k]) in (int, float) and math.isfinite(item[k])
                             and 0 <= item[k] <= 30000 for k in METRICS)
                     and all(type(item[k]) is bool for k in ("prompt", "forced"))
-                    and (not item["forced"] or (item["prompt"] and row["policy"] != "original"))
+                    and (not item["forced"] or (item["prompt"] and row["policy"] in ("message", "microtask")))
                     and math.isclose(sum(item[k] for k in ("event", "queue", "paint")),
                                      item["throughPaint"], abs_tol=1e-6)
                     and item["throughPaint"] <= item["frame"] <= item["next"]
                     and item["inputToDOM"] <= item["inputToFrame"] <= item["frame"], "phase")
+    controls = raw.get("controls")
+    require(isinstance(controls, list) and len(controls) == 2, "missing control")
+    for row, (mode, count) in zip(controls, (("burst", 20), ("composition", 1))):
+        require(isinstance(row, dict) and set(row) == {"mode", "count", "editPage", "pagesAfter", *PROOFS}
+                and row["mode"] == mode and type(row["count"]) is int and row["count"] == count
+                and all(type(row[k]) is int and row[k] == 100 for k in ("editPage", "pagesAfter"))
+                and all(row[k] is True for k in PROOFS), "control")
     steps = raw["clockStepsMs"]
     require(isinstance(steps, list) and len(steps) <= 8
             and all(type(x) in (int, float) and math.isfinite(x) and 0 < x < 30000 for x in steps), "clock")
-    return dict(observations=rows, clockStepsMs=steps)
+    return dict(observations=rows, controls=controls, clockStepsMs=steps)
 
 
 def program():
-    config = dict(stages=True, pages=[50, 100], samples=N, warmup=2, burst=0)
+    config = dict(stages=True, pages=[50, 100], samples=N, warmup=2, burst=20)
     return ("const pairConfig=" + json.dumps(config) + ";\n" + (HERE / "stages.js").read_text("utf8")
             + (HERE / "appkit.js").read_text("utf8"))
 
@@ -100,9 +107,10 @@ def main():
         cmd = [work / "probe", work / "candidate" / "LetterAssistant.html", work / "appkit.js", raw]
         common["measure"](cmd, out / "probe.resources.json")
         safe = validate(json.loads(raw.read_bytes()))
-        common["save"](out / "stages.json", dict(schema=1, diagnosisOnly=True, **revision,
+        common["save"](out / "stages.json", dict(schema=2, diagnosisOnly=True, **revision,
                        programSHA256=common["program_id"](cmd), **safe))
-        print("Timing diagnostics only. All 27 restores and 540 samples verified, no performance verdict.")
+        count = len(safe["observations"])
+        print(f"Timing diagnostics only. {count} restores, {N*count} samples, burst and composition verified.")
 
 
 if __name__ == "__main__":

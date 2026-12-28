@@ -4,9 +4,10 @@ const fs=require('node:fs'),assert=require('node:assert/strict'),vm=require('nod
 const src=fs.readFileSync(__dirname+'/stages.js','utf8');
 const appkit=fs.readFileSync(__dirname+'/appkit.js','utf8');
 const AsyncFunction=Object.getPrototypeOf(async()=>{}).constructor;
-new AsyncFunction('hosted','const pairConfig={stages:true,pages:[50,100],samples:20,warmup:2,burst:0};\n'+src+appkit);
+new AsyncFunction('hosted','const pairConfig={stages:true,pages:[50,100],samples:20,warmup:2,burst:20};\n'+src+appkit);
 assert.doesNotMatch(src,/dispatchEvent|execCommand|setRangeText|\.value\s*=(?!=)|postMessage\(['"]/);
 async function synthetic(fault){
+ const delivered=[];
  let clock=1,scheduled=null,late=null,closed=0,active=0,flushed=0,condition='';
  const check=(ok,why)=>assert(ok,why);
  function events(){
@@ -24,7 +25,10 @@ async function synthetic(fault){
    this.port2={postMessage:id=>{late=()=>this.port1.onmessage({data:id})},close(){closed++}};
   }
  }
- function request(fn){assert.equal(scheduled,null);scheduled=fn}
+ function request(fn,target,prompt,event){
+  assert.equal(scheduled,null);scheduled=fn;
+  delivered.push(event?.target===input);
+ }
  function drain(){
   const fn=scheduled;scheduled=null;if(fn)fn();
  }
@@ -35,7 +39,7 @@ async function synthetic(fault){
   const e={target:input,isTrusted:true,isComposing:false};
   input.fire(e);
   const fn=()=>{clock++};
-  previewSync.request(fn,'body',fault!=='ordinary');
+  previewSync.request(fn,'body',fault!=='ordinary',e);
   const held=scheduled;
   if(late){late();late=null;assert.equal(held,scheduled,'stale task used the new ticket')}
   if(fault!=='missing')window.fire(e);
@@ -48,8 +52,10 @@ async function synthetic(fault){
  try{
   const rows=await run({now:()=>clock++,tick:async()=>{},input,check,edit,fixture,setup,verify,
    samples:1,warmup:0,setStage(){},verifyInput(){}});
-  assert.equal(rows.length,27);
-  assert.equal(flushed,fault==='ordinary'?0:fault==='message'?18:9);
+  assert.equal(rows.length,48);
+  assert.equal(rows.filter(x=>x.policy==='product').length,12);
+  assert.deepEqual(delivered,Array.from(rows,x=>x.policy==='product'));
+  assert.equal(flushed,fault==='ordinary'?0:fault==='message'?24:12);
   assert.equal(rows.filter(row=>row.values[0].forced).length,flushed);
  }catch(e){condition=e.message}
  finally{

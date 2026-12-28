@@ -46,27 +46,30 @@ async function inputStages({input,now,tick,fixture,setup,edit,verify,check,verif
  try{
   input.addEventListener('input',capture,true);
   window.addEventListener('input',bubble);
-  previewSync.request=function(paint,target,prompt){
+  previewSync.request=function(paint,target,prompt,...extra){
    const item=pending;
-   if(!item||target!=='body')return request.call(this,paint,target,prompt);
+   if(!item||target!=='body')return request.call(this,paint,target,prompt,...extra);
    item.calls++;
    item.prompt=Boolean(prompt);
+   // Only the product path forwards the exact trusted event. The three
+   // controls keep the pre-change timer/RAF schedule; two also race it.
+   if(item.policy!=='product')extra=[];
    return request.call(this,function(...args){
     item.paints++;item.painted=now();
     try{return paint.apply(this,args)}
     finally{item.finished=now()}
-   },target,prompt);
+   },target,prompt,...extra);
   };
-  const policies=['original','message','microtask'];
+  const policies=['product','timer','message','microtask'];
   // Rotate the first policy. The 2+20 edits are applied to the very same
   // two-character anchor after each completely independent restore.
   for(const [pages,position] of [[50,'end'],[100,'end'],[100,'middle']]){
    setStage(pages+'p fixture');
    input.blur();
    const f=fixture(pages);
-   for(let round=0;round<3;round++){
-    for(let j=0;j<3;j++){
-     const policy=policies[(round+j)%3];
+   for(let round=0;round<policies.length;round++){
+    for(let j=0;j<policies.length;j++){
+     const policy=policies[(round+j)%policies.length];
      setStage(pages+'p '+position+' '+policy);
      input.blur();
      const ctx=await setup(f,pages,position),values=[];

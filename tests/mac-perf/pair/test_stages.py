@@ -16,9 +16,10 @@ rejected = mod["common"]["Rejected"]
 def fixture():
     series = []
     for n, pos in ((50, "end"), (100, "end"), (100, "middle")):
-        for i, order in enumerate((("original", "message", "microtask"),
-                                   ("message", "microtask", "original"),
-                                   ("microtask", "original", "message"))):
+        for i, order in enumerate((("product", "timer", "message", "microtask"),
+                                   ("timer", "message", "microtask", "product"),
+                                   ("message", "microtask", "product", "timer"),
+                                   ("microtask", "product", "timer", "message"))):
             for policy in order:
                 values = [dict(prompt=True, forced=policy == "microtask", event=1, queue=1, paint=1,
                                throughPaint=3, frame=16, next=32, inputToDOM=3, inputToFrame=16)
@@ -26,15 +27,33 @@ def fixture():
                 series.append(dict(pages=n, position=pos, round=i+1, policy=policy, values=values,
                                    editPage=n if pos == "end" else 49, pagesAfter=n,
                                    fullMatch=True, draftMatch=True, previewMatch=True, caretMatch=True))
-    return dict(schema=1, hosted=True, runnerEnvironment="self-hosted", observations=series,
+    controls = [dict(mode=kind, count=n, pagesAfter=100, editPage=100, fullMatch=True,
+                     draftMatch=True, previewMatch=True, caretMatch=True)
+                for kind, n in (("burst", 20), ("composition", 1))]
+    return dict(schema=2, controls=controls, hosted=True, runnerEnvironment="self-hosted", observations=series,
                 clockStepsMs=[1, 1, 1], untrusted="never export this")
 
 
 class StageChecks(unittest.TestCase):
     def test_only_measured_fields(self):
         safe = check(fixture())
-        self.assertEqual(set(safe), {"observations", "clockStepsMs"})
-        self.assertEqual(sum(len(x["values"]) for x in safe["observations"]), 540)
+        self.assertEqual(set(safe), {"observations", "clockStepsMs", "controls"})
+        self.assertEqual(sum(len(x["values"]) for x in safe["observations"]), 960)
+
+    def test_unwrapped_product_checks(self):
+        for key, value in (("count", 1), ("mode", "composition"), ("editPage", 99), ("pagesAfter", 99),
+                           ("draftMatch", False), ("caretMatch", 1), ("previewMatch", False), ("leak", 1)):
+            broken = fixture()
+            broken["controls"][0][key] = value
+            with self.subTest(key=key), self.assertRaises(rejected):
+                check(broken)
+        for i in (0, 1):
+            broken = fixture()
+            broken["observations"][i]["values"][0]["forced"] = True
+            with self.assertRaises(rejected):
+                check(broken)
+        with self.assertRaises(rejected):
+            check({**fixture(), "controls": []})
 
     def test_broken_proofs(self):
         original = fixture()
@@ -60,7 +79,7 @@ class StageChecks(unittest.TestCase):
 
     def test_order_and_stale_claim(self):
         broken = fixture()
-        broken["observations"][2]["values"][0]["prompt"] = False
+        broken["observations"][3]["values"][0]["prompt"] = False
         with self.assertRaises(rejected):
             check(broken)
         broken = fixture()

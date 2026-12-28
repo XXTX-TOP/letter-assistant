@@ -10,8 +10,14 @@ function createLivePreview(){
   globalThis.letterTrace?.cancel();unschedule();
   if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
  }
+ function retireInput(ticket){
+  if(!ticket.bubble)return;
+  window.removeEventListener('input',ticket.bubble);
+  ticket.bubble=null;
+ }
  function unschedule(){
   if(!pending)return;
+  retireInput(pending);
   if(pending!==advanced)cancelAnimationFrame(pending.frame);
   clearTimeout(pending.timer);pending=null;
  }
@@ -54,13 +60,14 @@ function createLivePreview(){
   advanced=ticket;
   flush(ticket);
  }
- function request(paint,target,prompt=false){
+ function request(paint,target,prompt=false,event=null){
   if(pending){
+   retireInput(pending);
    pending.target=target;pending.paint=paint;return;
   }
   const ticket=pending={paint,target};
   // Give a small committed Mac edit a chance to reach the next paint
-  // instead of waiting for that frame to start. Use the same two callbacks.
+  // instead of waiting for that frame to start. Preserve both fallbacks.
   // After an early paint, the outstanding frame only reopens the budget.
   // Subsequent input coalesces under the ordinary frame / 64 ms schedule.
   const early=prompt&&!advanced;
@@ -68,6 +75,20 @@ function createLivePreview(){
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
+  // For a trusted, short Mac body insertion only, paint after this input
+  // bubbles, before WebKit's next timer turn. One bounded listener, released
+  // on coalescing, cancellation or either fallback even if bubbling stops.
+  if(!early||target!=='body'||event?.target?.id!=='body'||event.inputType!=='insertText'||!event.data||
+     !promptInput(event)||/[\r\n]/.test(event.data)||typeof queueMicrotask!=='function')return;
+  const field=event.target;
+  ticket.bubble=e=>{
+   if(e!==event)return;
+   queueMicrotask(()=>{
+    if(ticket.bubble&&pending===ticket&&field.isConnected&&document.activeElement===field&&
+       !active(field)&&markedBody.get(field)!==generation)advance(ticket);
+   });
+  };
+  window.addEventListener('input',ticket.bubble);
  }
  // The native control owns the marked text. Keep a single committed string
  // for queued paints, autosaves and other reads, including selection replacement.
