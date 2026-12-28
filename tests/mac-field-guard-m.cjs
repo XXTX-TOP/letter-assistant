@@ -354,6 +354,37 @@ test('experimental titles keep distinct continuations and respect IME, selection
  assert.deepEqual(f.offers(),[]);
  assert.deepEqual(f.payloads(),[]);
 });
+// Use a title with an established, identical continuation in both modes.
+// Silence in the control would make this a vacuous composition test.
+test('title composition cancels an otherwise visible offer in each mode',async()=>{
+ const prefix='关于组织开展园区安全隐';
+ for(const enabled of [false,true]){
+  for(const marked of [false,true]){
+   const f=fixture();
+   addExperiment(f).change(enabled);
+   f.open(f.title);
+   const {session}=f.messages.at(-1);
+   f.edit(prefix);
+   if(marked)f.emit('compositionstart',f.title);
+   await f.advance(0);
+   if(!marked)assert.equal(f.offers()[0],'患');
+   await f.advance(1100);
+   if(marked){
+    assert.equal(f.bridge.owns(f.title),false);
+    assert.deepEqual(f.messages.filter(m=>m.op==='invalidate').map(m=>m.session),[session]);
+    assert.deepEqual(f.offers(),[]);
+    assert.deepEqual(f.payloads(),[]);
+   }else{
+    assert.equal(f.bridge.owns(f.title),true);
+    assert.equal(f.offers()[0],'患');
+   }
+   assert.equal(f.title.value,prefix);
+   assert.equal(f.title.selectionStart,prefix.length);
+   assert.equal(f.title.selectionEnd,prefix.length);
+   assert.equal(f.body.value,'');
+  }
+ }
+});
 test('experimental Tab preview presents only the common Han prefix',async()=>{
  const f=fixture();addExperiment(f).change(true);f.open();f.edit('为保');await f.advance(0);
  const m=f.messages.find(m=>m.op==='suggest');
