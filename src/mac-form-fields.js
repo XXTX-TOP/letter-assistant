@@ -226,12 +226,13 @@ function topicHint(s,hint){
  return choices.length>=2&&(hint.suffix===''||fits(hint.suffix))?
   {suffix:hint.suffix,alternatives:choices}:null;
 }
-function suggest(s,suffix,alternatives,ranked){
+function suggest(s,suffix,alternatives,ranked,exploratory){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
   if(alternatives)message.alternatives=alternatives;
   if(ranked===true)message.ranked=true;
+  if(explore&&exploratory===true&&alternatives&&!suffix)message.previewChoices=true;
   post(message);s.offered=!!(suffix||alternatives);
  }catch{}
 }
@@ -285,7 +286,7 @@ function queueHint(s,changed,length,atExistingBreak){
   }catch{}
   if(s.request!==request)return;
   s.request=null;
-  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked);
+  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory);
  },source.localDelay);
 }
 function finish(s){

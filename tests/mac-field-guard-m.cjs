@@ -310,6 +310,7 @@ for(const kind of ['工作联系函','对外通知']){
   f.edit(typed);normal.edit(typed);await f.advance(0);await normal.advance(0);
   const message=f.messages.find(m=>m.op==='suggest');
   assert.equal(message.suffix,'');assert.equal(message.ranked,undefined);
+  assert.equal(message.previewChoices,true);
   assert.equal(message.alternatives[0],kind==='工作联系函'?'工作联系函':'通知正文');
   assert.equal(normal.offers().length,0);assert.equal(f.payloads().length,0);
   assert.equal(f.body.value,typed);
@@ -352,6 +353,13 @@ test('experimental titles keep distinct continuations and respect IME, selection
  f.edit('请查阅');f.env.document.activeElement=null;f.emit('focusout',f.body);await f.advance(0);
  assert.deepEqual(f.offers(),[]);
  assert.deepEqual(f.payloads(),[]);
+});
+test('experimental Tab preview presents only the common Han prefix',async()=>{
+ const f=fixture();addExperiment(f).change(true);f.open();f.edit('为保');await f.advance(0);
+ const m=f.messages.find(m=>m.op==='suggest');
+ assert.equal(m.suffix,'障');assert.equal(m.ranked,undefined);assert.equal(m.previewChoices,undefined);
+ assert.ok(m.alternatives.length>=2&&m.alternatives.every(x=>x.startsWith(m.suffix)));
+ assert.equal(f.body.value,'为保');
 });
 test('experimental opt-out retires a queued offer before its first turn',async()=>{
  const f=fixture(),q=addExperiment(f);q.change(true);f.open();

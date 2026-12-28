@@ -420,7 +420,12 @@ struct FormSuggestion {
         } else {
             guard options.allSatisfy({ $0.hasPrefix(suffix) }) else { return .withdrawn }
         }
-        return FormOffer(prefix: suffix, alternatives: options)
+        // This display hint has no authority over the default or insertion.
+        let flag = message["previewChoices"] as? NSNumber
+        let preview = suffix.isEmpty && flag.map {
+            CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue
+        } == true
+        return FormOffer(prefix: suffix, alternatives: options, previewChoices: preview)
     }
 }
 
@@ -439,9 +444,11 @@ struct FormOffer: Equatable {
     private(set) var alternatives: [String]
     private(set) var expanded = false
     private(set) var index: Int?
-    init(prefix: String, alternatives: [String] = []) {
+    let previewChoices: Bool
+    init(prefix: String, alternatives: [String] = [], previewChoices: Bool = false) {
         self.prefix = prefix
         self.alternatives = alternatives
+        self.previewChoices = previewChoices && prefix.isEmpty && alternatives.count > 1
     }
 
     func promoting(_ suffix: String) -> Self {
@@ -748,8 +755,12 @@ struct FormTailLayout {
         if paged, offer.index == nil, let first = offer.alternatives.first {
             return "预览第一项，" + first + "。" + offer.help
         }
+        if !examples.isEmpty {
+            return "备选：" + examples.joined(separator: "、") + "。尚未选择。Tab 前往下一栏。" + offer.help
+        }
         return offer.help
     }
+    let examples: [String]
     private let rows: [(label: NSAttributedString, index: Int?)]
     var canDrawInline: Bool { !offer.expanded && rows.count == 1 }
     private let rowHeight: CGFloat
@@ -794,6 +805,7 @@ struct FormTailLayout {
             FormTailLayout.fragments(text, maxWidth: maxWidth) { ceil($0.size().width) }
         }
         var lines: [(label: NSAttributedString, index: Int?)] = []
+        var preview: [String] = []
         var badgeWidth: CGFloat = 0
         var pageButton: NSSize?
         var pageRows = 0
@@ -836,7 +848,22 @@ struct FormTailLayout {
                 lines = wrap(label(offer.prefix, .secondaryLabelColor)).map { ($0, nil) }
             }
             if !offer.alternatives.isEmpty {
-                let badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
+                var badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
+                if offer.previewChoices {
+                    // Fit a single expand target to the column. No clipped
+                    // fragments, fake highlights, or clickable silent defaults.
+                    for count in (1...min(3, offer.alternatives.count)).reversed() {
+                        let words = Array(offer.alternatives.prefix(count))
+                        let more = count < offer.alternatives.count ? " …" : ""
+                        let text = "可选  " + words.joined(separator: " · ") + more + "  ⌥↓"
+                        let candidate = label(text, .controlAccentColor, small: true)
+                        if ceil(candidate.size().width) <= maxWidth {
+                            preview = words
+                            badge = candidate
+                            break
+                        }
+                    }
+                }
                 badgeWidth = badge.size().width
                 let last = NSMutableAttributedString(attributedString: lines.last?.label ?? NSAttributedString(string: ""))
                 last.append(label("  ", .controlAccentColor, small: true))
@@ -848,6 +875,7 @@ struct FormTailLayout {
                 }
             }
         }
+        examples = preview
         rows = lines
         let sizes = lines.map { $0.label.size() }
         let height = ceil(max(pageHeight, sizes.map(\.height).max() ?? 0)) + (offer.expanded ? 6 : 0)

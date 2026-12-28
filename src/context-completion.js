@@ -871,7 +871,14 @@ const letterContextCompletion=(()=>{
    const options=macPredictiveExperiment.suggest({clause,history:recent,heading:safeHeading,kind,title,room});
    const result=ranked(options,room);
    if(!result)return null;
-   if(result.alternatives)return {suffix:'',alternatives:result.alternatives,exploratory:true};
+   if(result.alternatives){
+    // Only the part literally shared by every alternative may be accepted
+    // without choosing a row. A disagreement at the first character yields
+    // a preview with no implicit insertion, even if Tab is pressed.
+    let prefix=result.suffix;
+    while(prefix&&!result.alternatives.every(x=>x.startsWith(prefix)))prefix=prefix.slice(0,-1);
+    return {suffix:prefix,alternatives:result.alternatives,exploratory:true};
+   }
    return {...result,exploratory:true};
   }
   let activity;
