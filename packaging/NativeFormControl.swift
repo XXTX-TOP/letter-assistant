@@ -184,7 +184,7 @@ import CoreText
     var ownsInputFocus: Bool {
         guard let editor, let window, !ending, send != nil else { return false }
         return window.isKeyWindow && window.isVisible && window.attachedSheet == nil &&
-            window.firstResponder === editor && !editor.composing && editor.isEditable &&
+            window.firstResponder === editor && editor.canRequestSuggestion && editor.isEditable &&
             !editor.isHiddenOrHasHiddenAncestor
     }
 
@@ -998,12 +998,18 @@ struct FormTailLayout {
     private var choices = FormChoiceHistory()
     private var tabSequence = FormTabSequence()
 
+    // A replay still synchronizes its value. Keep its initial bridge message
+    // ineligible for suggestions, before any asynchronous cancellation.
+    var canRequestSuggestion: Bool {
+        !replaying && !composing && selectedRanges.count == 1 && !history.isUndoing && !history.isRedoing
+    }
+
     func track(session: String, seq: Int, value: String, selection: NSRange) {
         choices.track(session)
         // The next apply already withdraws its predecessor in the page.
         discardSuggestion(notify: false)
         guard selection.length == 0, selection.location > 0, selection.location <= value.utf16.count else { return }
-        guard !replaying, !composing, selectedRanges.count == 1, !history.isUndoing, !history.isRedoing else {
+        guard canRequestSuggestion else {
             // Undo/redo can publish a changed value without arming a native hint.
             cancelHint?(session, seq)
             return

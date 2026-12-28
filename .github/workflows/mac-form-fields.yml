@@ -12,6 +12,12 @@ on:
       - 'tests/mac-perf/NativeFormTopicBoundaryTest.swift'
       - 'tests/mac-perf/n4-topic-boundary.json'
       - 'tests/mac-perf/form-controls.sh'
+      - 'tests/mac-perf/commit-suggestions.sh'
+      - 'tests/mac-perf/NativeSuggestionWindowTest.swift'
+      - 'tests/NativeSemanticCompletionTest.swift'
+      - 'packaging/NativeSemanticCompletion.swift'
+      - 'src/inline-completion.js'
+      - 'src/semantic-completion.js'
 permissions:
   contents: read
 jobs:
@@ -42,3 +48,6 @@ jobs:
       - name: Exercise the controls with synthetic text and marked input
         shell: bash
         run: bash tests/mac-perf/form-controls.sh
+      - name: Verify late model replies and real TextKit suggestion acceptance
+        shell: bash
+        run: bash tests/mac-perf/commit-suggestions.sh

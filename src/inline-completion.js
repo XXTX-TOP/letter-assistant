@@ -88,7 +88,7 @@
  const attached=new Map();
  let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
- let generation=0,timer=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
+ let generation=0,timer=null,queuedCaret=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
  const beforeIME=new WeakMap();
  function panel(field){
   if(attached.has(field))return attached.get(field);
@@ -233,7 +233,7 @@
  function clear(){
   generation++;
   cancelNative?.(true);
-  clearTimeout(timer);timer=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
+  clearTimeout(timer);timer=null;queuedCaret=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
   if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.alternatives.replaceChildren();p.alternatives.hidden=true;p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
@@ -313,39 +313,45 @@
    else showGeneral(s,decision);
    return;
   }
-  // Never load a model for each key.
-  // Deterministic suggestions may appear after 75ms, but keep the existing
-  // semantic eligibility at 120ms and provider invocation at >=600ms idle.
-  // A committed burst that pauses only between 75 and 120ms never calls
-  // provider.enabled() or suggest(). Keep one cancellable timer and token.
-  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3){clear();return}
-  const arm=setTimeout(()=>{
-   if(timer!==arm||token!==generation||state!==s)return;
-   timer=null;if(!same(s))return clear();
-   if(!provider){clear();return}
-   try{if(!provider.enabled()){clear();return}}catch(_){clear();return}
-   const semantic=setTimeout(async()=>{
-    if(timer!==semantic||token!==generation||state!==s)return;
-    timer=null;if(!same(s))return clear();
-    const c=new AbortController();controller=c;
-    try{
-     if(!provider.enabled())return clear();
-     const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
-     if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
-     const suffix=await provider.suggest(context,c.signal);
-     if(token!==generation||c.signal.aborted||state!==s)return;
-     if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
-     show(s,suffix,'semantic');
-    }catch(_){if(token===generation)clear()}
-    finally{if(controller===c)controller=null;}
-   },SEMANTIC_IDLE_MS-SEMANTIC_ARM_MS);
-   timer=semantic;
-  },SEMANTIC_ARM_MS-DETERMINISTIC_IDLE_MS);
-  timer=arm;
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){clear();return}
+  const c=new AbortController();controller=c;
+  const live=()=>!c.signal.aborted&&token===generation&&state===s;
+  return requestLatest(c.signal,async()=>{
+   try{
+    if(!live())return;
+    if(!same(s)||!provider.enabled())return clear();
+    const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
+    if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
+    if(!live())return;
+    const suffix=await provider.suggest(context,c.signal);
+    if(!live())return;
+    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+    show(s,suffix,'semantic');
+   }catch(_){if(live())clear()}
+   finally{if(controller===c)controller=null}
+  });
  }
- // Resolve deterministic dictionaries only on committed text after a brief
- // pause. Semantic model eligibility/invocation retain their old totals.
- const DETERMINISTIC_IDLE_MS=75,SEMANTIC_ARM_MS=120,SEMANTIC_IDLE_MS=600;
+ // Yield the input stack to finish syncing the current edit. No typing pause
+ // is required. Dictionary hits never queue behind a slow local model.
+ const COMMIT_DELAY_MS=0;
+ // An abort may only request cancellation. Keep the slot until the provider
+ // settles, replacing any waiting edit rather than building a Promise chain.
+ let running=false,pending=null;
+ function requestLatest(signal,run){
+  if(signal.aborted)return;
+  if(running){
+   const next={signal,run};
+   pending=next;
+   signal.addEventListener('abort',()=>{if(pending===next)pending=null},{once:true});
+   return;
+  }
+  running=true;
+  return run().finally(()=>{
+   running=false;
+   const next=pending;pending=null;
+   if(next&&!next.signal.aborted)requestLatest(next.signal,next.run);
+  });
+ }
  function semanticContext(kind,prefix,value,pos){
   const start=Math.max(0,pos-240);
   return globalThis.letterSemanticCompletion?.providerContext?.(kind,prefix,value.slice(start,pos),value[start-1]);
@@ -381,7 +387,7 @@
        line.slice(0,boundary+1).split(/[。！？；]/u).length<=4))prefix=sentence;
    }
    if(prefix.trim().length<4||prefix.length>120)return null;
-   let abort=null,offered=false;
+   const abort=new AbortController();let offered=false;
    const valid=()=>cancelNative===cancel&&token===generation&&nativeReady&&
     nativeAdapter===globalThis.letterSemanticCompletion&&
     ownsCurrentField(field)&&
@@ -389,10 +395,11 @@
     field.selectionStart===pos&&field.selectionEnd===pos&&live()&&provider.enabled();
    function cancel(retract=false){
     if(cancelNative!==cancel)return;
-    cancelNative=null;clearTimeout(idle);abort?.abort();
+    cancelNative=null;abort.abort();
     if(retract&&offered)deliver('');
    }
-   const idle=setTimeout(async()=>{
+   cancelNative=cancel;
+   requestLatest(abort.signal,async()=>{
     try{
      if(!valid())return;
      // A deterministic result that did not fit is not a model invitation.
@@ -406,13 +413,11 @@
      const context=semanticContext(kind,prefix,value,pos);
      if(!context||!valid())return;
      if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;
-     abort=new AbortController();
      const suffix=await provider.suggest(context,abort.signal);
      if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room||local())return;
      offered=true;deliver(suffix);
     }catch{}finally{if(!offered)cancel()}
-   },SEMANTIC_IDLE_MS-DETERMINISTIC_IDLE_MS);
-   cancelNative=cancel;
+   });
    return cancel;
   };
  }
@@ -477,19 +482,20 @@
  }
  function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
  function queue(field,localOnly=false){
-  const token=generation;
-  // Bind the debounce to this edit, without loading a dictionary in input.
+  const token=generation,registered=provider;
+  // Capture this edit before yielding. Any intermediate caret move retires it.
   // A programmatic restore or selection change need not fire another input.
   const pos=field.selectionStart,value=field.value,kind=activeKind(field);
   const stamp=field.id==='body'?revision:projectUI.stamp;
   if(pos!==field.selectionEnd)return;
+  queuedCaret={field,pos};
   const queued=setTimeout(()=>{
    if(timer!==queued||token!==generation)return;
-   timer=null;
+   timer=null;queuedCaret=null;
    if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
       stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
-   schedule(field,localOnly);
-  },DETERMINISTIC_IDLE_MS);
+   return schedule(field,localOnly||provider!==registered);
+  },COMMIT_DELAY_MS);
   timer=queued;
  }
  function accept(field,selected=null){
@@ -536,7 +542,7 @@
   // The existing preview bind's capture listener queues its recovery
   // input/commit at 0ms. As a document bubble listener, enqueue AFTER it;
   // never predict from marked pinyin, and never synthesize another input.
-  const token=generation;commitWait={field};
+  const token=generation;commitWait={field,pos:field.selectionStart};
   commitTimer=setTimeout(()=>{
    commitWait=null;commitTimer=null;
    if(token!==generation||document.activeElement!==field||composing.has(field)||
@@ -572,7 +578,11 @@
   }
   if(state||timer||commitWait)clear();
  },true);
- document.addEventListener('selectionchange',()=>{if(state&&!same(state))clear()});
+ document.addEventListener('selectionchange',()=>{
+  const captured=queuedCaret||commitWait;
+  if(captured&&(captured.pos!==captured.field.selectionStart||captured.pos!==captured.field.selectionEnd))return clear();
+  if(state&&!same(state))clear();
+ });
  document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
  document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
@@ -585,5 +595,5 @@
   }
   if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
  }
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:DETERMINISTIC_IDLE_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
 })();

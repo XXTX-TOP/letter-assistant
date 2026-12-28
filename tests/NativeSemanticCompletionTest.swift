@@ -118,6 +118,7 @@ import Foundation
         precondition(!grammar.acceptsContext("核实供电情况。",context:weak))
         #if LETTER_SEMANTIC_RECEIPTS
         NativeSemanticCompletion.checkLateReceipts(root,grammar,weak)
+        NativeSemanticCompletion.checkWaiting(root,grammar,policy,weak)
         #endif
         guard let sameObject=grammar.contextual(kind:"函",prefix:"有关事项，敬请",recent:"消防检查需要统筹，核实消防设施。",policy:policy) else{fatalError("expected context")}
         precondition(!grammar.acceptsContext("检查消防设施。",context:sameObject))
@@ -132,6 +133,107 @@ import Foundation
 // Same-file test extension. No web view, model, preferences writes or child process.
 // The test command supplies the disabled expansion flag in the argument domain.
 extension NativeSemanticCompletion {
+    // Only synthetic messages and a pipe. No WebKit instance or worker.
+    // Replay a valid receipt and a same-page check separately on the happy
+    // path. Actual receive() without a bound page must refuse the handoff.
+    static func checkWaiting(_ root:URL,_ grammar:SemanticCompositionGrammar,
+                             _ policy:SemanticCompletionPolicy,_ weak:SemanticCompositionGrammar.Context){
+        let fake=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"fake",script:"fake",model:"fake")
+        let a=String(repeating:"a",count:32),b=String(repeating:"b",count:32),c=String(repeating:"c",count:32)
+        let bridge=NativeSemanticCompletion(page:root)
+        var replies=[String]()
+        func start()->Pipe {
+            precondition(bridge.session.authorize(fake) && bridge.session.verified())
+            bridge.compositionGrammar=grammar
+            bridge.policy=policy
+            let pipe=Pipe()
+            bridge.input=pipe.fileHandleForWriting
+            replies.removeAll()
+            return pipe
+        }
+        func submit(_ id:String,_ prefix:String="请协助核",recent:String?=nil){
+            var item=["action":"suggest","id":id,"kind":"函","prefix":prefix]
+            item["recent"]=recent
+            bridge.handle(item){value,error in
+                precondition(error==nil && (value is NSNull || value is String))
+                replies.append(String(id.prefix(1))+(value as? String ?? "-"))
+            }
+        }
+        func cancel(_ id:String){
+            var acknowledged=false
+            bridge.handle(["action":"cancel","id":id]){value,error in
+                precondition(!acknowledged && error==nil && value as? Bool==true)
+                acknowledged=true
+            }
+            precondition(acknowledged)
+        }
+        func receipt(_ id:String,_ suffix:Any)->Data{
+            var line=try! JSONSerialization.data(withJSONObject:["id":id,"suffix":suffix])
+            line.append(10)
+            return line
+        }
+        func finish(_ pipe:Pipe)->[[String:String]]{
+            bridge.stop()
+            precondition(bridge.pending==nil && bridge.waiting==nil && !bridge.isAuthorized)
+            return pipe.fileHandleForReading.readDataToEndOfFile().split(separator:10).map {
+                try! JSONSerialization.jsonObject(with:Data($0)) as! [String:String]
+            }
+        }
+        let sent=[["id":a,"kind":"函","prefix":"请协助核"],["cancel":a]]
+        let first=start()
+        submit(a)
+        submit(b) // concurrent caller without cancellation cannot displace A
+        precondition(replies==["b-"] && bridge.pending?.id==a && bridge.waiting==nil)
+        cancel(a)
+        submit(a) // cancelled id is still owned until the worker replies
+        submit(b,"姓名请协助核")
+        precondition(replies==["b-","a-","a-","b-"] && bridge.waiting==nil)
+        submit(b)
+        precondition(bridge.waiting?.job.id==b && bridge.pending?.reply==nil)
+        cancel(b);cancel(b)
+        submit(c,"现请协助核",recent:"前一段文字。")
+        cancel(a);cancel(b)
+        precondition(bridge.waiting?.job.id==c && replies==["b-","a-","a-","b-","b-"])
+        let old=receipt(a,"实。")
+        bridge.receive(Data(old.dropLast()))
+        precondition(bridge.pending?.id==a && bridge.waiting?.job.id==c)
+        bridge.consume(Data([10]))
+        bridge.resumeWaiting(pageTrusted:true)
+        precondition(bridge.pending?.id==c && bridge.waiting==nil && replies.count==5)
+        bridge.receive(receipt(c,"实。"))
+        precondition(replies==["b-","a-","a-","b-","b-","c实。"])
+        precondition(finish(first)==sent+[["id":c,"kind":"函","prefix":"现请协助核"]])
+
+        for reason in ["cancel","page","deadline","revoked","stop","invalid","mismatch","trailing"] {
+            let pipe=start()
+            submit(a);cancel(a);submit(b)
+            precondition(replies==["a-"] && bridge.waiting?.job.id==b)
+            switch reason {
+            case "cancel":cancel(b);bridge.receive(receipt(a,NSNull()))
+            case "page":bridge.receive(receipt(a,NSNull()))
+            case "deadline":
+                bridge.consume(receipt(a,NSNull()))
+                bridge.resumeWaiting(pageTrusted:true,now:.distantFuture)
+            case "revoked":
+                // Model an expansion that was eligible at enqueue, then
+                // revoked before the worker was available. No defaults writes.
+                precondition(!bridge.expansionEnabled)
+                let job=Pending(id:b,choices:[],composeGroup:nil,contextual:weak,reply:bridge.waiting?.job.reply)
+                bridge.waiting=Waiting(job:job,payload:["id":b])
+                bridge.consume(receipt(a,NSNull()))
+                bridge.resumeWaiting(pageTrusted:true)
+            case "stop":bridge.stop()
+            case "invalid":bridge.receive(receipt(a,"任意内容。"))
+            case "mismatch":bridge.receive(receipt(b,NSNull()))
+            default:bridge.receive(receipt(a,NSNull())+Data([123]))
+            }
+            precondition(bridge.waiting==nil && bridge.pending==nil && replies==["a-","b-"],reason)
+            precondition(bridge.ready==["cancel","page","deadline","revoked"].contains(reason),reason)
+            precondition(finish(pipe)==sent && replies.count==2,reason)
+        }
+        print("PASS one active worker, latest committed request, cancellation, deadline, page loss and invalid receipts")
+    }
+
     static func checkLateReceipts(_ root:URL,_ grammar:SemanticCompositionGrammar,
                                   _ weak:SemanticCompositionGrammar.Context){
         let bridge=NativeSemanticCompletion(page:root)
