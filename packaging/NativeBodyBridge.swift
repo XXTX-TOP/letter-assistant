@@ -2,7 +2,7 @@ import AppKit
 import WebKit
 
 /// One plain body, one attached editor, one in-flight WebKit revision.
-/// Registered only for the local desktop page on macOS 14 or newer.
+/// Registered only for the trusted local desktop page.
 @MainActor final class NativeBodyBridge: NSObject, WKScriptMessageHandlerWithReply, NSWindowDelegate, NSMenuItemValidation {
     private let page: URL
     private weak var host: WKWebView?
@@ -177,6 +177,7 @@ import WebKit
         editor.font = .systemFont(ofSize: 17)
         editor.textColor = .textColor
         editor.backgroundColor = .textBackgroundColor
+        editor.inlinePredictionType = .no
         editor.isAutomaticQuoteSubstitutionEnabled = false
         editor.isAutomaticDashSubstitutionEnabled = false
         editor.isAutomaticTextReplacementEnabled = false
@@ -226,6 +227,7 @@ import WebKit
         parent.beginSheet(panel)
         panel.makeFirstResponder(editor)
         editor.scrollRangeToVisible(editor.selectedRange())
+        editor.observeViewport(scroll.contentView)
     }
 
     private func status(_ text: String, warning: Bool = false) {
@@ -233,8 +235,18 @@ import WebKit
         note.stringValue = text
     }
 
-    private func call(_ body: String, _ args: [String: Any], then: @escaping (Bool) -> Void) {
-        guard let web, accepts(web) else { then(false); return }
+    // Only an edit can negotiate a suggestion. Completion is optional
+    // metadata; never retry an edit or turn a malformed hint into a failure.
+    static func receipt(_ value: Any?, offers: Bool) -> (ok: Bool, hint: [String: Any]?) {
+        let pair = offers ? value as? [Any] : nil
+        guard pair == nil || pair?.count == 2, let flag = (pair?.first ?? value) as? NSNumber,
+              CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue else { return (false, nil) }
+        return (true, pair?[1] as? [String: Any])
+    }
+
+    private func call(_ body: String, _ args: [String: Any], offers: Bool = false,
+                      then: @escaping (Bool, [String: Any]?) -> Void) {
+        guard let web, accepts(web) else { then(false, nil); return }
         let current = token
         let op = UUID()
         operation = op
@@ -243,17 +255,16 @@ import WebKit
             do { try await Task.sleep(nanoseconds: 10_000_000_000) } catch { return }
             guard let self, current == token, operation == op else { return }
             operation = nil
-            then(false)
+            then(false, nil)
         }
         web.callAsyncJavaScript(body, arguments: args, in: nil, in: .page) { [weak self] result in
             guard let self, current == token, operation == op else { return }
             operation = nil
             deadline?.cancel()
             deadline = nil
-            if case .success(let value) = result, let flag = value as? NSNumber,
-               CFGetTypeID(flag) == CFBooleanGetTypeID(), flag.boolValue, accepts(web) {
-                then(true)
-            } else { then(false) }
+            guard case .success(let value) = result, accepts(web) else { then(false, nil); return }
+            let receipt = Self.receipt(value, offers: offers)
+            then(receipt.ok, receipt.hint)
         }
     }
     private var operation: UUID?
@@ -262,14 +273,22 @@ import WebKit
         guard !blocked, !finishing, pending == nil, let seq = delta["revision"] as? Int,
               seq == revision + 1, delta["id"] as? Int == id else { stop(); return }
         pending = seq
-        call("return globalThis.letterNativeBody.apply(delta)", ["delta": delta]) { [weak self] ok in
+        let request = input?.hintToken
+        let script = request == nil ? "return globalThis.letterNativeBody.apply(delta)" : """
+        const api=globalThis.letterNativeBody;
+        return typeof api.applyWithOffer==='function' ? api.applyWithOffer(delta) : api.apply(delta)===true;
+        """
+        call(script, ["delta": delta], offers: request != nil) { [weak self] ok, hint in
             guard let self, !blocked else { return }
             guard ok, pending == seq, let input else { stop(); return }
             pending = nil
             revision = seq
             // Acknowledge may synchronously publish a queued second edit.
             guard input.acknowledge(session: id, revision: seq) else { stop(); return }
-            if closeRequested && pending == nil { finish() }
+            if closeRequested && pending == nil { finish(); return }
+            guard !blocked, !finishing, !closeRequested, pending == nil, revision == seq,
+                  let request else { return }
+            input.presentHint(hint, token: request, revision: seq)
         }
     }
 
@@ -284,6 +303,7 @@ import WebKit
     }
 
     private func stop() {
+        input?.discardHint()
         blocked = true
         closeRequested = false
         finishing = false
@@ -308,6 +328,7 @@ import WebKit
 
     @objc private func finish() {
         guard !finishing, let input, let sheet else { return }
+        input.discardHint()
         if blocked {
             let alert = NSAlert()
             alert.messageText = "关闭原生编辑窗口？"
@@ -330,7 +351,7 @@ import WebKit
         done.isEnabled = false
         let selection = input.selectedRange()
         call("return globalThis.letterNativeBody.finish(sid, seq, start, count)",
-             ["sid": id, "seq": revision, "start": selection.location, "count": selection.length]) { [weak self] ok in
+             ["sid": id, "seq": revision, "start": selection.location, "count": selection.length]) { [weak self] ok, _ in
             if ok { self?.close() } else { self?.stop() }
         }
     }
@@ -339,7 +360,7 @@ import WebKit
         guard blocked, !finishing else { return }
         finishing = true
         done.isEnabled = false
-        call("return globalThis.letterNativeBody.detach(sid)", ["sid": id]) { [weak self] _ in self?.close() }
+        call("return globalThis.letterNativeBody.detach(sid)", ["sid": id]) { [weak self] _, _ in self?.close() }
     }
 
     private func close() {
@@ -358,6 +379,8 @@ import WebKit
         web = nil
     }
 
+    func windowDidResignKey(_ notification: Notification) { input?.discardHint() }
+    func windowDidResize(_ notification: Notification) { input?.discardHint() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { finish(); return false }
 
     #if LETTER_TEST_FIXTURES
@@ -365,6 +388,7 @@ import WebKit
     var fixtureFinder: NativeBodyFindBar? { finder }
     var fixtureView: NativeBodyInput? { input }
     var fixtureSheet: NSPanel? { sheet }
+    var fixtureSplit: Bool { side }
     var fixtureRevision: Int { revision }
     var fixtureBlocked: Bool { blocked }
     func fixtureDone() { done.performClick(nil) }

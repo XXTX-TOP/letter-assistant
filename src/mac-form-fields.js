@@ -191,7 +191,10 @@ function focused(s){
 }
 function contextFor(field){
  const s=active;
- if(!s||field!==s.el||s.applying||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
+ // A sheet or split editor may lend its field to the local resolver only
+ // during the synchronous acknowledgement of its own committed edit.
+ if(!s)return globalThis.letterNativeBody?.contextFor?.(field)??null;
+ if(field!==s.el||s.applying||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
  const purpose=role(s);
  if(!purpose||!writer(s.documentKind))return null;
  const title=purpose==='title'||purpose==='topic';
@@ -478,5 +481,6 @@ document.addEventListener('keydown',e=>{
 },true);
 new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns:el=>!!active&&active.el===el})});
+const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns})});
 })();

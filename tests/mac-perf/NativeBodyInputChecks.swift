@@ -81,6 +81,7 @@ import AppKit
         }
         edit { mark("xin"); insert("新") }
         check(view.string == "甲𠮷新乙" && !view.hasMarkedText() && sent.count == 1)
+        check(view.hintToken != nil)
         check(sent[0]["id"] as? Int == 7 && sent[0]["revision"] as? Int == 1 &&
               sent[0]["location"] as? Int == 3 && sent[0]["removed"] as? String == "旧稿" &&
               sent[0]["inserted"] as? String == "新" && sent[0]["start"] as? Int == 4)
@@ -91,33 +92,53 @@ import AppKit
         mark("gao")
         check(view.acknowledge(session: 7, revision: 1))
         check(!view.canLeave && sent.count == 1)
+        check(view.hintToken == nil && view.fixtureHint == nil)
         insert("")
         check(history.canUndo && !history.canRedo)
         check(view.canLeave && view.string == "甲𠮷新乙" && sent.count == 1)
+        // Stale actions sent specifically to an inactive editor must not
+        // consume a valid group, even when its history can still be replayed.
+        func inactive(_ selector: String) {
+            let action = NSSelectorFromString(selector)
+            let entry = NSMenuItem(title: "", action: action, keyEquivalent: "")
+            check(view.window == nil && view.responds(to: action) && !view.validateMenuItem(entry))
+            check(view.tryToPerform(action, with: entry))
+        }
+        inactive("undo:")
+        check(view.string == "甲𠮷新乙" && sent.count == 1 && history.canUndo && !history.canRedo)
         history.undo()
         check(view.string == original && sent.count == 2 && sent[1]["inserted"] as? String == "旧稿")
         // Provisional composition between undo and redo cannot consume redo.
         mark("shi")
         view.cancelOperation(nil)
         check(view.string == original && history.canRedo && sent.count == 2)
+        inactive("redo:")
+        check(view.string == original && history.canRedo && sent.count == 2)
         history.redo()
         check(!view.canLeave && view.string == "甲𠮷新乙" && sent.count == 2)
         check(view.acknowledge(session: 7, revision: 2) && sent.count == 3)
         check(!view.acknowledge(session: 7, revision: 2) && !view.canLeave)
         check(view.acknowledge(session: 7, revision: 3) && view.canLeave)
+        check(view.hintToken == nil && view.fixtureHint == nil)
         check(!open(7, "别稿", NSRange()) && !open(8, original, NSRange(location: 2, length: 0)))
         check(open(8, "别稿", NSRange()) && !history.canUndo && !history.canRedo)
         edit { insert("文") }
         check(!view.acknowledge(session: 7, revision: 1) && !view.canLeave)
         check(view.acknowledge(session: 8, revision: 1) && view.canLeave && sent.count == 4)
         check(view.window == nil && view.failure == nil)
+        check(view.hintToken != nil)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        check(view.hintToken == nil)
         // Two distant edits while awaiting the same acknowledgement. The
         // original controller sent 3,001 characters for this case.
         check(open(9, String(repeating: "核查", count: 19000), NSRange()))
+        check(view.hintToken == nil)
         edit { insert("始") }
+        let outdated = view.hintToken
         edit {
             view.setSelectedRange(NSRange(location: 400, length: 1))
             insert("改")
+            check(outdated != nil && view.hintToken != nil && outdated != view.hintToken)
             view.setSelectedRange(NSRange(location: 3400, length: 1))
             insert("终")
         }

@@ -9,7 +9,10 @@ case "$GITHUB_ACTIONS:$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH:$arch:$mode" i
 esac
 echo "$arch TextKit 2 / $(sw_vers -productVersion) / $GITHUB_SHA"
 case "$mode" in
-  window) node tests/mac-perf/native-body-bridge.cjs ;;
+  window)
+    node tests/mac-perf/native-body-bridge.cjs
+    node tests/mac-perf/native-body-completion.cjs
+    ;;
   profile) ;;
   *) exit 64 ;;
 esac
@@ -22,14 +25,14 @@ swift=(xcrun swiftc -parse-as-library -O -target "$arch-apple-macos26.0" -D PREV
 if [[ "$mode" == window ]]; then
   "${swift[@]}" packaging/NativeBodyDelta.swift tests/mac-perf/NativeDeltaChecks.swift -o "$dir/delta"
   "$dir/delta"
-  "${swift[@]}" packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift \
+  "${swift[@]}" packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeFormControl.swift \
     tests/mac-perf/NativeBodyInputChecks.swift -o "$dir/input"
   "$dir/input"
 fi
 # Exercise the ordinary Mac page inside a disposable VM. No installed app is modified.
 python3 -B build.py --macos
 cp dist/macos/LetterAssistant.html fonts/{LetterFang,Song}.ttf "$dir/"
-native=(packaging/NativeBody{Delta,Input,Bridge}.swift)
+native=(packaging/NativeBody{Delta,Input,Bridge}.swift packaging/NativeForm{Control,Bridge}.swift)
 if [[ "$mode" == profile ]]; then
   swift+=(-D LETTER_BODY_PROFILE)
   cat tests/mac-perf/appkit.js tests/mac-perf/native-body-profile.js > "$dir/native-body-profile.js"
@@ -43,11 +46,44 @@ if [[ "$mode" == profile ]]; then
   python3 -IB tests/mac-perf/native-body-report.py "$out/result.json" "$out/comparison.json"
   exit 0
 fi
-"$dir/probe" "$dir/LetterAssistant.html" "$PWD/tests/mac-perf/native-body-window.js" "$out/result.json"
+# The Edit menu and its keyboard equivalents require a foreground app on the
+# guest's unlocked desktop. Only the window test uses Launch Services.
+app="$dir/BodyWindow.app"
+mkdir -p "$app/Contents/MacOS"
+mv "$dir/probe" "$app/Contents/MacOS/BodyWindow"
+cat >"$app/Contents/Info.plist" <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleName</key><string>BodyWindow</string>
+<key>CFBundleIdentifier</key><string>com.xxtx.letter.qa.body-window</string>
+<key>CFBundleExecutable</key><string>BodyWindow</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>NSSupportsAutomaticTermination</key><false/>
+</dict></plist>
+PLIST
+identity=()
+for name in GITHUB_ACTIONS GITHUB_REPOSITORY_ID RUNNER_ARCH RUNNER_ENVIRONMENT \
+            RUNNER_OS LETTER_MAC_ISOLATED; do
+    identity+=(--env "$name=${!name}")
+done
+/usr/bin/open -n -W "${identity[@]}" --stdout "$dir/out" --stderr "$dir/err" \
+    "$app" --args "$dir/LetterAssistant.html" "$PWD/tests/mac-perf/native-body-window.js" "$out/result.json"
+cat "$dir/out" "$dir/err"
+python3 -IB - "$out/result.json" <<'PY'
+import json, sys
+with open(sys.argv[1]) as source:
+    result = json.load(source)
+if not (all(result.get(k) is True for k in ('passed','hosted','visibleWebView'))
+        and result.get('runnerEnvironment') == 'self-hosted'):
+    raise SystemExit('Missing successful visible guest window evidence')
+PY
 test -s "$out/committed.png"
 test -s "$out/finding.png"
 test -s "$out/finding-narrow.png"
 test -s "$out/review-center.png"
+test -s "$out/suggestion-sheet.png"
+test -s "$out/suggestion-split.png"
 # Link the actual app separately, without adding test hooks or test-only flags.
 python3 -B - "$dir" <<'PY'
 from pathlib import Path

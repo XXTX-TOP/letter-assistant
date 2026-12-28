@@ -1,5 +1,5 @@
 // Real TextKit sheet and WebKit editor on a disposable Mac VM.
-// No keyboard injection. The NSResponder calls below model an input client.
+// No system events. The responder models input, with process-local AppKit events for undo and redo.
 const report = {passed:false, visibleWebView:false, physicalDisplay:null, systemIME:null,
  input:'NSTextInputClient / TextKit 2', phases:[]};
 let phase='init';
@@ -134,6 +134,46 @@ try{
  await closeLetter();
  check(revision===menuRevision&&field.value===original&&field.selectionStart===3&&field.selectionEnd===5,
        'split menu changed the draft');
+ // Exercise the production sheet and the same TextKit body in the
+ // split column. Suggestions remain overlays until a deliberate Tab.
+ for(const split of [false,true]){
+  const seed='合成稿。\n'.repeat(42)+'档案中有消防水泵运行记录。\n请先调取';
+  load();
+  field.value=seed;field.setSelectionRange(seed.length,seed.length);
+  field.dispatchEvent(new Event('input',{bubbles:true}));
+  const base=revision,mark=changes.length;
+  const intact=(n,text)=>revision===base+n&&changes.length===mark+n&&field.value===text&&
+   same(getDraft(),text)&&saved(text)&&
+   [...paper.querySelectorAll('[data-offset]')].map(node=>node.textContent).join('')===text.replaceAll('\n','');
+  await wait(()=>intact(0,seed),'establish synthetic completion draft');
+  const opener=split?$('nativeBodySide'):button;
+  opener.click();await wait(()=>opener.disabled,'hint body opened');
+  await wait(()=>native('hint-ready'),'hint key editor and strict receipt shape');
+  async function synced(n,end,suffix='',marked=false){
+   await wait(async()=>{
+    const s=await native('sync');
+    check(!s.blocked,'offer disrupted normal synchronization');
+    return s.n===n&&s.settled===!marked&&intact(n,seed+end)&&await native('hint-visible')===suffix;
+   },'confirmed body, preview, draft and visible suffix '+n);
+  }
+  await run('hint-late');await synced(1,'消','',true);
+  await run('hint-cancel-late');await synced(1,'消');
+  await run('hint-start');await synced(2,'');
+  await run('hint-commit');await synced(3,'消','防水泵运行记录');
+  await run('hint-escape');await synced(3,'消');
+  await run('hint-next');await synced(4,'消防','水泵运行记录');
+  await run('hint-scroll');await synced(4,'消防');
+  await run('hint-final');await synced(5,'消防水泵','运行记录');
+  await run(split?'hint-split-picture':'hint-sheet-picture');
+  await run('hint-tab');await synced(6,'消防水泵运行记录');
+  await run('hint-undo');await synced(7,'消防水泵');
+  await run('hint-inactive');await synced(7,'消防水泵');
+  await run('hint-redo');await synced(8,'消防水泵运行记录');
+  await run('hint-menu-undo');await synced(9,'消防水泵');
+  await run('done');await wait(()=>native('closed'),'hint sheet closed');
+  check(intact(9,seed+'消防水泵')&&!opener.disabled,'closing changed the body');
+  report.phases.push((split?'split':'sheet')+' confirmed only, stale mark, scroll, Esc, Tab, undo, redo, menu undo');
+ }
  // A sheet must refuse to overwrite an independently changed document.
  load();await open();
  field.value='已切换的合成稿';field.dispatchEvent(new Event('input',{bubbles:true}));
