@@ -200,21 +200,21 @@ try{
   await wait(()=>intact(0,seed),'establish choice draft');
   opener.click();await wait(()=>opener.disabled,'choices body opened');
   await wait(()=>native('choices-ready'),'choices editor ready');
-  async function verifyChoices(n,end,preview=false){
+  async function verifyChoices(n,end,view){
    await wait(async()=>{
     const status=await native('sync');
     check(!status.blocked,'multi-choice blocked editing');
-    return status.settled&&status.n===n&&intact(n,seed+end)&&(!preview||await native('choices-visible'));
-   },'choices field, preview and local draft '+n);
+    return status.settled&&status.n===n&&intact(n,seed+end)&&(!view||await native(view));
+   },'choices field, preview and local draft '+n+' '+(view||''));
   }
-  await run('choices-commit');await verifyChoices(1,'冷',true);
+  await run('choices-commit');await verifyChoices(1,'冷','choices-visible');
   if(split){
-   await run('choices-arrow-before-break');await verifyChoices(1,'冷');
+   await run('choices-arrow-before-break');await verifyChoices(1,'冷','choices-expanded');
   }
   await run('choices-dismiss');await verifyChoices(1,'冷');
   await run('choices-erase');await verifyChoices(2,'');
-  await run('choices-commit');await verifyChoices(3,'冷',true);
-  await run('choices-expand');await verifyChoices(3,'冷');
+  await run('choices-commit');await verifyChoices(3,'冷','choices-visible');
+  await run('choices-expand');await verifyChoices(3,'冷','choices-expanded');
   await run('choices-accept');await verifyChoices(4,'冷冻水');
   await run('choices-undo');await verifyChoices(5,'冷');
   await run('done');await wait(()=>native('closed'),'choices editor closed');

@@ -230,16 +230,24 @@ import WebKit
                 tail.help.contains("尚未选择") && !tail.help.contains("下一栏"), nil)
             return
         case "choices-arrow-before-break", "choices-expand":
-            guard let tail=liveChoices(), !tail.offer.expanded,
+            guard let tail=liveChoices(), !tail.offer.expanded, let token=input.hintToken,
                   operation != "choices-arrow-before-break" || bridge.fixtureSplit else { replyHandler(false,nil); return }
             let pointer = bridge.fixtureSplit && operation == "choices-expand"
             Task { @MainActor in
                 let opened: Bool
                 if pointer { opened = self.click(tail, .expand) }
                 else { opened = await self.key(input,125,"\u{f701}",[.option,.numericPad,.function]) }
-                replyHandler(opened && choiceText("维保人员计划更换冷") &&
-                             liveChoices()?.offer.expanded == true && liveChoices()?.offer.insertion == nil, nil)
+                // A mouse-up can replace the badge before AppKit paints the
+                // menu. Check this transition once, then observe the new view
+                // without sending a second click or accepting an unpainted row.
+                replyHandler(opened && input.hintToken == token && tail.superview == nil &&
+                             choiceText("维保人员计划更换冷"), nil)
             }
+            return
+        case "choices-expanded":
+            guard let tail=liveChoices() else { replyHandler(false,nil); return }
+            replyHandler(tail.offer.expanded && tail.offer.insertion == nil &&
+                         tail.offer.alternatives == ["却塔","冻水"] && choiceText("维保人员计划更换冷"), nil)
             return
         case "choices-dismiss":
             guard let tail=liveChoices(), tail.offer.insertion == nil else { replyHandler(false,nil); return }
