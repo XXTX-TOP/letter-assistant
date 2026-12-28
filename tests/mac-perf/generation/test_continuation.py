@@ -125,6 +125,48 @@ class ContinuationTests(unittest.TestCase):
             self.assertEqual(timing[4], 0)
         return [(x["id"], x["phase"], x["options"]) for x in pipe.output[1:]]
 
+    def test_public_frame_is_consumed_once_and_not_user_reuse(self):
+        class Framed(TokenModel):
+            def encode(self, text, *, add_special_tokens):
+                label, body = text.split("：", 1)
+                frame = [81 if label.endswith("正文") else 82, 83]
+                if body == "并":
+                    return [frame[0], 84]  # new token absorbs the final separator
+                return frame + [ord(letter) for letter in body]
+
+        for field, symbol in (("title", 82), ("body", 81)):
+            model = Framed()
+            model.prime()
+            self.assertIsNone(model.scope)
+            self.assertIsNone(model.cache)
+            current = (SCOPE[0], KIND, field)
+            got, times = model.generate("核", current, threading.Event(), float("inf"), lambda *_: None)
+            self.assertEqual(model.prompts[-1], ([symbol, 83], [ord("核")]))
+            self.assertEqual(times[:2], [3, 0])
+            self.assertEqual(got, ["目录", "资料", "目录内容"])
+            self.assertEqual(model.cache[0].tokens, [symbol, 83, ord("核")])
+            _, times = model.generate("核对", current, threading.Event(), float("inf"), lambda *_: None)
+            self.assertEqual(times[:2], [4, 3])
+            for other in (("b"*32, KIND, field), ("b"*32, KIND, "body" if field=="title" else "title")):
+                model.generate("请", other, threading.Event(), float("inf"), lambda *_: None)
+                self.assertEqual(model.prompts[-1][0], [])
+
+        for reason in ("expiry", "retokenize", "other kind", "cancelled"):
+            model = Framed()
+            model.prime()
+            cancel = threading.Event()
+            if reason == "expiry":
+                model.clear()
+            if reason == "cancelled":
+                cancel.set()
+                got, _ = model.generate("核", SCOPE, cancel, float("inf"), lambda *_: None)
+                self.assertFalse(got)
+                cancel.clear()
+            text = "并" if reason=="retokenize" else "请"
+            ctx = (SCOPE[0], "通知", "body") if reason=="other kind" else SCOPE
+            model.generate(text, ctx, cancel, float("inf"), lambda *_: None)
+            self.assertEqual(model.prompts[-1][0], [], reason)
+
     def test_retokenize_delete_repeat_and_discard_speculation(self):
         model = TokenModel()
         for prefix, kept, incoming in [("请核", [], [1, 2]), ("请核对", [1], [3]),

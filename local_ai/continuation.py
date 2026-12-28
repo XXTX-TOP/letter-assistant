@@ -94,8 +94,9 @@ class Model:
         qwen.configure_offline()
         import mlx.core as mx
         from mlx_lm import load
-        from mlx_lm.models.cache import make_prompt_cache, trim_prompt_cache
+        from mlx_lm.models.cache import KVCache, make_prompt_cache, trim_prompt_cache
         self.mx = mx
+        self._dense_kv = KVCache
         self.create = make_prompt_cache
         self.trim = trim_prompt_cache
         self.metal = mx.metal.is_available() and mx.default_device() == mx.gpu
@@ -114,15 +115,40 @@ class Model:
         self.scope = self.cache = None
         self.ids = ()
         self.edges = {}
+        self._initial = {}
+
+    @staticmethod
+    def _label(kind, field):
+        return kind + ("\n主题：" if field == "title" else "\n正文：")
 
     def prime(self):
-        # Use the same field framing and short-prefix shape as a real edit.
-        # No draft is read. This scope and all its token state die here.
+        self.clear()
+        # Prepare only public, fixed labels after the explicit preview opt-in.
+        # Move one into the first request instead of copying a mutable KV array.
+        # Neither template may be retained once any field has received input.
+        initial = {}
         try:
-            self.generate("文", ("0"*32, "工作联系函", "body"), threading.Event(),
-                          time.monotonic()+5, lambda *_: None)
+            for field in ("body", "title"):
+                label = self._label("工作联系函", field)
+                self.ids = self.tokenizer.encode(label, add_special_tokens=False)
+                if not 0 < len(self.ids) < 256:
+                    continue
+                self.cache = self.create(self.model)
+                for layer in self.cache:
+                    # The pinned MLX KVCache grows in blocks. Two 256-token
+                    # reservations for six public tokens would cost 112 MiB.
+                    if type(layer) is getattr(self, "_dense_kv", None) and layer.step == 256:
+                        layer.step = 16
+                self.step(self.ids, 8)
+                if field == "body":
+                    # Warm the one-token path with the public separator only.
+                    self.step(self.ids[-1:], 1)
+                self.reset_to(len(self.ids))
+                initial[label] = (self.ids, self.cache, self.edges)
+                self.clear()
         finally:
             self.clear()
+        self._initial = initial
 
     def step(self, incoming, width):
         mx = self.mx
@@ -192,12 +218,15 @@ class Model:
         started = time.monotonic()
         def stale():
             return cancel.is_set() or time.monotonic() >= deadline
+        initial, self._initial = self._initial, {}
         if self.scope != scope or scope is None:
             self.clear()
         # A raw one-token prompt can put almost all of its top scores on
         # incomplete bytes. A fixed document label also distinguishes a
         # heading from a paragraph, without copying any other user field.
-        label = "" if scope is None else scope[1] + ("\n主题：" if scope[2] == "title" else "\n正文：")
+        label = "" if scope is None else self._label(scope[1], scope[2])
+        seed = initial.get(label)
+        del initial
         ids = self.tokenizer.encode(label + prefix, add_special_tokens=False)
         if not 0 < len(ids) <= 256:
             self.clear()
@@ -209,12 +238,20 @@ class Model:
         # rows. Replay the missing edge, instead of using an unrelated row.
         if kept and kept == len(ids)-1 and self.edges and kept not in self.edges:
             kept -= 1
+        # Only count previous input as a cache hit, never the public label.
+        start = kept
         if kept:
             self.reset_to(kept)
+        elif seed is not None and len(seed[0]) < len(ids) and ids[:len(seed[0])] == seed[0]:
+            # A different tokenization across the separator requires a full run.
+            # Keep the last label score row for a token spanning the next key.
+            frame, self.cache, self.edges = seed
+            start = len(frame)
         else:
             self.cache = self.create(self.model)
+            self.edges = {}
         self.ids, self.scope = ids, scope
-        top = self.step(ids[kept:], 8)
+        top = self.step(ids[start:], 8)
         initial = time.monotonic()
         self.reset_to(len(ids))
         choices = []
