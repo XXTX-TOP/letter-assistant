@@ -66,7 +66,7 @@ private enum NativeSuggestionWindowTest {
         print("PASS native suggestion window finished")
     }
 
-    enum Scenario: CaseIterable { case accept, repeatTab, withdraw, escape }
+    enum Scenario: CaseIterable { case accept, repeatTab, withdraw, escape, previewTab }
 
     static func check(_ ok: Bool, _ label: String, line: Int = #line) {
         if !ok {
@@ -164,7 +164,12 @@ private enum NativeSuggestionWindowTest {
         }
         reply(suffix, request - 1)
         noOffer()
-        reply(suffix, request)
+        if scenario == .previewTab {
+            field.suggest(["op":"suggest", "session":session, "seq":request, "start":prefix.utf16.count,
+                           "suffix":"", "alternatives":[suffix,"检查。","留意。"], "previewChoices":true])
+        } else {
+            reply(suffix, request)
+        }
         wait("visible native overlay") {
             window.displayIfNeeded()
             guard root.subviews.count == 2, let tail = root.subviews.last, tail !== field else { return false }
@@ -180,6 +185,17 @@ private enum NativeSuggestionWindowTest {
         }
 
         switch scenario {
+        case .previewTab:
+            guard let tail = root.subviews.last as? FormTail else {
+                check(false, "missing alternatives view"); return
+            }
+            check(tail.painted && tail.examples == [suffix,"检查。","留意。"], "examples not drawn")
+            check(tail.offer.insertion == nil && editor.accessibilityHelp()?.contains("尚未选择") == true,
+                  "preview must not silently choose a row")
+            key(48, "\t")
+            noOffer()
+            check(exits == ["next"] && edits == [prefix], "unselected preview took Tab")
+            body(prefix)
         case .accept, .repeatTab:
             // The control itself rejects Tab until the overlay has been drawn.
             key(48, "\t")

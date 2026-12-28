@@ -7,7 +7,49 @@ import WebKit
     let menu = NSMenu(title: "编辑")
     private let review = NativeReviewProof()
     let bridge: NativeBodyBridge
-    init(_ bridge: NativeBodyBridge) { self.bridge = bridge }
+    private let edit = NSMenu(title: "编辑")
+    init(_ bridge: NativeBodyBridge) {
+        self.bridge = bridge
+        super.init()
+        #if !LETTER_BODY_PROFILE
+        // Match main.swift. Neither menu command gets a hard-coded target.
+        let main = NSMenu(), first = NSMenuItem(), entry = NSMenuItem()
+        main.addItem(first)
+        first.submenu = NSMenu(title: "Probe")
+        main.addItem(entry)
+        entry.submenu = edit
+        edit.addItem(withTitle: "撤销", action: NSSelectorFromString("undo:"), keyEquivalent: "z")
+        edit.addItem(withTitle: "重做", action: NSSelectorFromString("redo:"), keyEquivalent: "Z")
+        NSApp.mainMenu = main
+        #endif
+    }
+
+    // Local AppKit events only. Never post to the system or call the
+    // history object as a fallback when the responder chain is broken.
+    private func replay(_ input: NativeBodyInput, redo: Bool, keyboard: Bool) -> Bool {
+        let index = redo ? 1 : 0
+        guard let panel = input.window, panel.isKeyWindow, panel.firstResponder === input,
+              let item = edit.item(at: index), let action = item.action, item.target == nil,
+              NSApp.target(forAction: action, to: nil, from: item) as? NativeBodyInput === input,
+              input.validateMenuItem(item) else { return false }
+        if keyboard {
+            let key = redo ? "Z" : "z"
+            for type in [NSEvent.EventType.keyDown, .keyUp] {
+                guard panel.isKeyWindow, panel.firstResponder === input,
+                      let event = NSEvent.keyEvent(with: type, location: .zero,
+                          modifierFlags: redo ? [.command, .shift] : .command,
+                          timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                          context: nil, characters: key, charactersIgnoringModifiers: key,
+                          isARepeat: false, keyCode: 6) else { return false }
+                NSApp.sendEvent(event)
+            }
+        } else {
+            edit.update()
+            guard item.isEnabled else { return false }
+            edit.performActionForItem(at: index)
+        }
+        return panel.isKeyWindow && panel.firstResponder === input
+    }
 
     private func snapshot(_ view: NSView, _ name: String) -> Bool {
         view.layoutSubtreeIfNeeded()
@@ -53,6 +95,7 @@ import WebKit
             replyHandler(!bridge.presented && parent.attachedSheet == nil, nil)
             return
         }
+        if operation == "hint-ready", !bridge.presented { replyHandler(false, nil); return }
         guard let input = bridge.fixtureView, let panel = bridge.fixtureSheet, panel.sheetParent === parent,
               let find = bridge.fixtureFinder,
               let history = input.undoManager, input.textLayoutManager != nil else {
@@ -108,6 +151,96 @@ import WebKit
                           "input": panel.firstResponder === input,
                           "controls": trailing(find.show) && trailing(bridge.fixtureDoneButton)], nil)
             return
+        case "hint-ready":
+            let parser = NativeBodyBridge.receipt
+            let damaged: [Any] = [true, "malformed offer"]
+            replyHandler(panel.isKeyWindow && panel.firstResponder === input && input.canLeave &&
+                         parser(true, true).ok && parser(true, false).ok &&
+                         parser(damaged, true).ok && parser(damaged, true).hint == nil &&
+                         !parser(damaged, false).ok && !parser([false, [:]], true).ok &&
+                         !parser([1, [:]], true).ok && !parser(1, true).ok &&
+                         input.string.hasSuffix("请先调取") && !history.canUndo, nil)
+            return
+        case "hint-late":
+            insert("消")
+            input.setMarkedText("fang", selectedRange: NSRange(location: 4, length: 0), replacementRange: current)
+            ok = input.hasMarkedText() && input.hintToken == nil && input.fixtureHint == nil
+        case "hint-cancel-late":
+            guard input.hasMarkedText(), bridge.fixtureRevision == 1 else { replyHandler(false, nil); return }
+            // A stale enabled item must not consume an undo group during composition.
+            let before = input.string, marked = input.markedRange()
+            guard history.canUndo, let undo = edit.items.first, let action = undo.action,
+                  !input.validateMenuItem(undo), NSApp.sendAction(action, to: input, from: undo)
+            else { replyHandler(false, nil); return }
+            guard input.hasMarkedText(), input.string == before, input.markedRange() == marked,
+                  history.canUndo, !history.canRedo else { replyHandler(false, nil); return }
+            input.cancelOperation(nil)
+            ok = input.canLeave && input.string.hasSuffix("请先调取消") && input.fixtureHint == nil && input.hintToken == nil
+        case "hint-start":
+            guard history.canUndo else { replyHandler(false, nil); return }
+            history.undo()
+            ok = input.string.hasSuffix("请先调取") && input.hintToken == nil
+        case "hint-commit":
+            input.setMarkedText("xiao", selectedRange: NSRange(location: 4, length: 0), replacementRange: current)
+            guard input.hasMarkedText(), input.fixtureHint == nil else { replyHandler(false, nil); return }
+            input.insertText("消", replacementRange: current)
+            ok = !input.hasMarkedText() && input.string.hasSuffix("请先调取消")
+        case "hint-visible":
+            replyHandler(input.fixtureHint ?? "", nil)
+            return
+        case "hint-sheet-picture", "hint-split-picture":
+            let split = operation == "hint-split-picture"
+            guard let content = panel.contentView, split == bridge.fixtureSplit,
+                  input.fixtureHint == "运行记录", input.string.hasSuffix("请先调取消防水泵")
+            else { replyHandler(false, nil); return }
+            ok = snapshot(content, split ? "suggestion-split" : "suggestion-sheet")
+        case "hint-escape":
+            guard input.fixtureHint == "防水泵运行记录" else { replyHandler(false, nil); return }
+            input.cancelOperation(nil)
+            ok = input.fixtureHint == nil && input.string.hasSuffix("请先调取消") && bridge.fixtureRevision == 3
+        case "hint-next":
+            input.insertText("防", replacementRange: current)
+            ok = input.string.hasSuffix("请先调取消防")
+        case "hint-scroll":
+            guard input.fixtureHint == "水泵运行记录", let scroll = input.enclosingScrollView,
+                  input.visibleRect.minY > 0 else { replyHandler(false, nil); return }
+            let oldY = input.visibleRect.minY
+            scroll.contentView.scroll(to: .zero)
+            scroll.reflectScrolledClipView(scroll.contentView)
+            let cleared = input.visibleRect.minY < oldY && input.hintToken == nil && input.fixtureHint == nil
+            input.scrollRangeToVisible(input.selectedRange())
+            ok = cleared && input.fixtureHint == nil && input.string.hasSuffix("请先调取消防")
+        case "hint-final":
+            // Intentionally no breakUndoCoalescing helper here. Acceptance
+            // must separate itself from the preceding confirmed text.
+            input.insertText("水泵", replacementRange: current)
+            ok = input.string.hasSuffix("请先调取消防水泵")
+        case "hint-tab":
+            guard input.fixtureHint == "运行记录" else { replyHandler(false, nil); return }
+            input.insertTab(nil)
+            ok = input.string.hasSuffix("请先调取消防水泵运行记录") && input.fixtureHint == nil
+        case "hint-undo", "hint-menu-undo":
+            ok = history.canUndo && replay(input, redo: false, keyboard: operation == "hint-undo") &&
+                 history.canRedo && input.string.hasSuffix("请先调取消防水泵") &&
+                 input.hintToken == nil && input.fixtureHint == nil
+        case "hint-inactive":
+            // A queued action from a previously active text view must be
+            // revalidated even if the view is still mounted with a redo group.
+            let before = input.string
+            find.show.performClick(nil)
+            guard let field = find.query.currentEditor() as? NSTextView,
+                  panel.firstResponder === field, history.canRedo,
+                  let redo = edit.items.last, let action = redo.action,
+                  NSApp.target(forAction: action, to: nil, from: redo) as? NativeBodyInput !== input,
+                  !input.validateMenuItem(redo), NSApp.sendAction(action, to: input, from: redo),
+                  input.string == before, history.canRedo, input.canLeave
+            else { replyHandler(false, nil); return }
+            field.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            ok = find.query.isHidden && panel.firstResponder === input && history.canRedo
+        case "hint-redo":
+            ok = history.canRedo && replay(input, redo: true, keyboard: true) &&
+                 history.canUndo && !history.canRedo && input.string.hasSuffix("请先调取消防水泵运行记录") &&
+                 input.hintToken == nil && input.fixtureHint == nil
         case "ready":
             ok = !bridge.validateMenuItem(menu.items[0]) && panel.isVisible && panel.firstResponder === input && input.string == original &&
                  input.selectedRange() == selected && input.canLeave && !history.canUndo &&
@@ -185,9 +318,7 @@ import WebKit
             history.undo()
             ok = input.string == original
         case "redo":
-            guard history.canRedo else { replyHandler(false, nil); return }
-            history.redo()
-            ok = input.string == committed
+            ok = history.canRedo && replay(input, redo: true, keyboard: false) && input.string == committed
         case "double":
             insert("一")
             insert("二")

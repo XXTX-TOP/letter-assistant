@@ -340,6 +340,24 @@ private func formNavigation(_ event: NSEvent) -> String? {
     }
 }
 
+// Both TextKit editors own their history. Several bridge callbacks may run
+// in one AppKit turn, even after TextKit has stopped coalescing keystrokes.
+// Split only at a real edit. An empty group after Tab would eat the first
+// Undo, and closing the event group without replacing it unbalances AppKit.
+@MainActor final class SuggestionUndoManager: UndoManager {
+    private var boundary = false
+
+    func separateNextEdit() { boundary = true }
+
+    func beforeEdit() {
+        guard boundary, isUndoRegistrationEnabled, !isUndoing, !isRedoing else { return }
+        boundary = false
+        guard groupsByEvent, groupingLevel == 1 else { return }
+        endUndoGrouping()
+        beginUndoGrouping()
+    }
+}
+
 // Captured only when the bridge sends an apply. No ranges or text from a
 // reply are ever used to replace a selection or reconstruct the original.
 struct FormSuggestion {
@@ -349,10 +367,14 @@ struct FormSuggestion {
     let start: Int
 
     @MainActor static func insertAsOneEdit(_ text: String, into editor: NSTextView) {
-        guard !editor.hasMarkedText(), editor.selectedRanges.count == 1, editor.selectedRange().length == 0 else { return }
+        guard !text.isEmpty, !editor.hasMarkedText(), editor.selectedRanges.count == 1,
+              editor.selectedRange().length == 0 else { return }
+        let history = editor.undoManager as? SuggestionUndoManager
         editor.breakUndoCoalescing()
+        history?.separateNextEdit()
         editor.insertText(text, replacementRange: editor.selectedRange())
         editor.breakUndoCoalescing()
+        history?.separateNextEdit()
     }
 
     func matches(_ text: String, selection: NSRange, focused: Bool, composing: Bool) -> Bool {
@@ -420,7 +442,12 @@ struct FormSuggestion {
         } else {
             guard options.allSatisfy({ $0.hasPrefix(suffix) }) else { return .withdrawn }
         }
-        return FormOffer(prefix: suffix, alternatives: options)
+        // This display hint has no authority over the default or insertion.
+        let flag = message["previewChoices"] as? NSNumber
+        let preview = suffix.isEmpty && flag.map {
+            CFGetTypeID($0) == CFBooleanGetTypeID() && $0.boolValue
+        } == true
+        return FormOffer(prefix: suffix, alternatives: options, previewChoices: preview)
     }
 }
 
@@ -439,9 +466,11 @@ struct FormOffer: Equatable {
     private(set) var alternatives: [String]
     private(set) var expanded = false
     private(set) var index: Int?
-    init(prefix: String, alternatives: [String] = []) {
+    let previewChoices: Bool
+    init(prefix: String, alternatives: [String] = [], previewChoices: Bool = false) {
         self.prefix = prefix
         self.alternatives = alternatives
+        self.previewChoices = previewChoices && prefix.isEmpty && alternatives.count > 1
     }
 
     func promoting(_ suffix: String) -> Self {
@@ -748,8 +777,12 @@ struct FormTailLayout {
         if paged, offer.index == nil, let first = offer.alternatives.first {
             return "预览第一项，" + first + "。" + offer.help
         }
+        if !examples.isEmpty {
+            return "备选：" + examples.joined(separator: "、") + "。尚未选择。Tab 前往下一栏。" + offer.help
+        }
         return offer.help
     }
+    let examples: [String]
     private let rows: [(label: NSAttributedString, index: Int?)]
     var canDrawInline: Bool { !offer.expanded && rows.count == 1 }
     private let rowHeight: CGFloat
@@ -794,6 +827,7 @@ struct FormTailLayout {
             FormTailLayout.fragments(text, maxWidth: maxWidth) { ceil($0.size().width) }
         }
         var lines: [(label: NSAttributedString, index: Int?)] = []
+        var preview: [String] = []
         var badgeWidth: CGFloat = 0
         var pageButton: NSSize?
         var pageRows = 0
@@ -836,7 +870,22 @@ struct FormTailLayout {
                 lines = wrap(label(offer.prefix, .secondaryLabelColor)).map { ($0, nil) }
             }
             if !offer.alternatives.isEmpty {
-                let badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
+                var badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
+                if offer.previewChoices {
+                    // Fit a single expand target to the column. No clipped
+                    // fragments, fake highlights, or clickable silent defaults.
+                    for count in (1...min(3, offer.alternatives.count)).reversed() {
+                        let words = Array(offer.alternatives.prefix(count))
+                        let more = count < offer.alternatives.count ? " …" : ""
+                        let text = "可选  " + words.joined(separator: " · ") + more + "  ⌥↓"
+                        let candidate = label(text, .controlAccentColor, small: true)
+                        if ceil(candidate.size().width) <= maxWidth {
+                            preview = words
+                            badge = candidate
+                            break
+                        }
+                    }
+                }
                 badgeWidth = badge.size().width
                 let last = NSMutableAttributedString(attributedString: lines.last?.label ?? NSAttributedString(string: ""))
                 last.append(label("  ", .controlAccentColor, small: true))
@@ -848,6 +897,7 @@ struct FormTailLayout {
                 }
             }
         }
+        examples = preview
         rows = lines
         let sizes = lines.map { $0.label.size() }
         let height = ceil(max(pageHeight, sizes.map(\.height).max() ?? 0)) + (offer.expanded ? 6 : 0)
@@ -1163,7 +1213,7 @@ struct FormTailLayout {
     var multiline = false
     var cap = Int.max
     var report: ((String) -> Void)?
-    private let history = UndoManager()
+    private let history = SuggestionUndoManager()
     override var undoManager: UndoManager? { history }
     // The Edit menu sends undo:/redo: along the responder chain. Without a
     // local target those actions reach NSWindow and its unrelated document
@@ -1281,6 +1331,7 @@ struct FormTailLayout {
                 return false
             }
         }
+        history.beforeEdit()
         guard super.shouldChangeText(in: range, replacementString: text) else { return false }
         if !changing { choices.editing(from: range.location) }
         return true

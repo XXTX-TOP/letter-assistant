@@ -275,3 +275,128 @@ test('an equipment count never masks adjacent protected content or grants model 
  const ordinary='现有两台风机需要重新核对';
  assert.equal(f.semantic.providerContext('工作联系函',ordinary,ordinary),null);
 });
+
+// Use the same native bridge and real packed catalogues as the other fields.
+// Only the checkbox surface is synthetic; a switch never edits a draft.
+function addExperiment(t){
+ const byId=new Map();
+ function node(tag){
+  const listeners={};
+  return {tag,children:[],append(...kids){this.children.push(...kids);if(this.id)byId.set(this.id,this);for(const k of kids)if(k.id)byId.set(k.id,k)},
+   setAttribute(k,v){this[k]=v},addEventListener(k,fn){listeners[k]=fn},change(checked){this.checked=checked;listeners.change()}};
+ }
+ const doc=t.env.document;
+ doc.createElement=node;doc.createTextNode=text=>({text});
+ const dialog=node('dialog');dialog.querySelector=q=>byId.get(q.slice(1));
+ t.bridge.mountSuggestionPreferences(dialog);
+ t.bridge.mountSuggestionPreferences(dialog);
+ assert.equal(dialog.children.length,2);
+ const toggle=byId.get('letterExploreToggle');
+ assert.equal(toggle.checked,false);
+ assert.equal(t.bridge.experimentEnabled(),false);
+ return toggle;
+}
+for(const kind of ['工作联系函','对外通知']){
+ test('experimental opt-in fills native gaps immediately and is window-local: '+kind,async()=>{
+  const f=fixture(kind),toggle=addExperiment(f),normal=fixture(kind);
+  f.open();normal.open();
+  const typed='请起草';
+  f.edit(typed);await f.advance(0);assert.deepEqual(f.offers(),[]);
+  toggle.change(true);
+  assert.equal(f.bridge.experimentEnabled(),true);assert.equal(normal.bridge.experimentEnabled(),false);
+  assert.equal(f.body.value,typed);
+  f.edit('请起');await f.advance(0);
+  f.messages.length=0;
+  f.edit(typed);normal.edit(typed);await f.advance(0);await normal.advance(0);
+  const message=f.messages.find(m=>m.op==='suggest');
+  assert.equal(message.suffix,'');assert.equal(message.ranked,undefined);
+  assert.equal(message.previewChoices,true);
+  assert.equal(message.alternatives[0],kind==='工作联系函'?'工作联系函':'通知正文');
+  assert.equal(normal.offers().length,0);assert.equal(f.payloads().length,0);
+  assert.equal(f.body.value,typed);
+  toggle.change(false);
+  assert.equal(f.messages.at(-1).suffix,'');
+  f.messages.length=0;f.edit('请起');await f.advance(0);
+  assert.deepEqual(f.offers(),[]);assert.equal(f.body.value,'请起');
+ });
+}
+test('experimental alternatives survive a longer word match without displacing its primary',async()=>{
+ const f=fixture(),normal=fixture();addExperiment(f).change(true);
+ f.open();normal.open();
+ const prefix='管道在检查。请核对';
+ for(const lead of ['','管','管道','管道接','管道接口']){
+  const value=prefix+lead;
+  f.messages.length=0;f.edit(value);await f.advance(0);
+  if(lead.length<4)assert.ok(f.offers().includes('管道接口'.slice(lead.length)),lead);
+  else assert.deepEqual(f.offers(),[]);
+  assert.ok(!f.offers().includes('物资名称'));
+  if(lead==='管道'){
+   normal.edit(value);await normal.advance(0);
+   assert.equal(f.offers()[0],normal.offers()[0]);
+  }
+  assert.equal(f.body.value,value);
+ }
+});
+test('experimental titles keep distinct continuations and respect IME, selection and withdrawal',async()=>{
+ const f=fixture();addExperiment(f).change(true);f.open(f.title);f.edit('关于会');await f.advance(0);
+ assert.ok(f.offers().includes('议')&&f.offers().includes('计'));
+ assert.equal(f.title.value,'关于会');
+ f.open();f.messages.length=0;f.edit('请起草');f.emit('compositionstart',f.body);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ assert.equal(f.bridge.owns(f.body),false);
+ f.emit('compositionend',f.body);await f.advance(0);f.open();f.messages.length=0;
+ f.edit('请起草',1,true);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ for(const raw of ['请勿起草','请不要起草','关于周末班车调整通','联系人手机号请起草','发票金额壹万元请起草']){
+  f.messages.length=0;f.edit(raw);await f.advance(0);assert.deepEqual(f.offers(),[],raw);
+ }
+ f.edit('请查阅');f.env.document.activeElement=null;f.emit('focusout',f.body);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ assert.deepEqual(f.payloads(),[]);
+});
+// Use a title with an established, identical continuation in both modes.
+// Silence in the control would make this a vacuous composition test.
+test('title composition cancels an otherwise visible offer in each mode',async()=>{
+ const prefix='关于组织开展园区安全隐';
+ for(const enabled of [false,true]){
+  for(const marked of [false,true]){
+   const f=fixture();
+   addExperiment(f).change(enabled);
+   f.open(f.title);
+   const {session}=f.messages.at(-1);
+   f.edit(prefix);
+   if(marked)f.emit('compositionstart',f.title);
+   await f.advance(0);
+   if(!marked)assert.equal(f.offers()[0],'患');
+   await f.advance(1100);
+   if(marked){
+    assert.equal(f.bridge.owns(f.title),false);
+    assert.deepEqual(f.messages.filter(m=>m.op==='invalidate').map(m=>m.session),[session]);
+    assert.deepEqual(f.offers(),[]);
+    assert.deepEqual(f.payloads(),[]);
+   }else{
+    assert.equal(f.bridge.owns(f.title),true);
+    assert.equal(f.offers()[0],'患');
+   }
+   assert.equal(f.title.value,prefix);
+   assert.equal(f.title.selectionStart,prefix.length);
+   assert.equal(f.title.selectionEnd,prefix.length);
+   assert.equal(f.body.value,'');
+  }
+ }
+});
+test('experimental Tab preview presents only the common Han prefix',async()=>{
+ const f=fixture();addExperiment(f).change(true);f.open();f.edit('为保');await f.advance(0);
+ const m=f.messages.find(m=>m.op==='suggest');
+ assert.equal(m.suffix,'障');assert.equal(m.ranked,undefined);assert.equal(m.previewChoices,undefined);
+ assert.ok(m.alternatives.length>=2&&m.alternatives.every(x=>x.startsWith(m.suffix)));
+ assert.equal(f.body.value,'为保');
+});
+test('experimental opt-out retires a queued offer before its first turn',async()=>{
+ const f=fixture(),q=addExperiment(f);q.change(true);f.open();
+ f.edit('如有其');q.change(false);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ q.change(true);f.edit('如有');f.edit('如有其');await f.advance(0);
+ assert.deepEqual(f.offers(),['他疑问']);
+ assert.equal(f.body.value,'如有其');
+});

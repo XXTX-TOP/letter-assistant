@@ -280,6 +280,22 @@ import AppKit
         let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,
                                     "suffix":"","alternatives":["核对。","核实。"]]
         let compact = paint(suggestion.offer(message, limit: 4)!)
+        precondition(compact.examples.isEmpty)
+        let trial = suggestion.offer(message.merging(["previewChoices":true]) { _, new in new }, limit: 4)!
+        let peek = paint(trial, width: 260)
+        precondition(peek.measured.width <= 260 && peek.examples == ["核对。","核实。"])
+        precondition(peek.help.contains("核对。") && peek.help.contains("尚未选择"))
+        precondition(peek.offer.insertion == nil && peek.offer.clickedSuffix(at: 0) == nil)
+        precondition(peek.target(at: NSPoint(x: 12, y: peek.bounds.midY)) == .expand)
+        let expanded = paint(peek.optionForArrow(125, flags: .option)!, width: 260)
+        precondition(expanded.examples.isEmpty && expanded.offer.insertion == nil)
+        precondition(expanded.optionForArrow(125, flags: [])?.insertion == "核对。")
+        let narrow = paint(FormOffer(prefix: "", alternatives: [long,"核实。"], previewChoices: true), width: 112)
+        precondition(narrow.examples.isEmpty && narrow.measured.width <= 112 && narrow.offer.insertion == nil)
+        let fake = message.merging(["previewChoices":1]) { _, new in new }
+        precondition(suggestion.offer(fake, limit: 4)?.previewChoices == false)
+        let rankedTrial = message.merging(["previewChoices":true, "ranked":true, "suffix":"核对。"]) { _, new in new }
+        precondition(suggestion.offer(rankedTrial, limit: 4)?.previewChoices == false)
         precondition(compact.optionForArrow(125, flags: []) == nil)
         precondition(compact.optionForArrow(125, flags: [.option,.control]) == nil)
         let list = paint(compact.optionForArrow(125, flags: [.option,.function,.numericPad])!)
@@ -581,6 +597,28 @@ import AppKit
         precondition(events.last?.0 == "cancel" && events.last?.1 == "甲\n乙")
         lines.retire()
         events.removeAll()
+        // Do not yield to a new event or force a coalescing break here. In a
+        // busy editor these inputs can share the same automatic undo group.
+        for following in ["", "。"] {
+            let rapid = make("multiline", "请调取", 40, 3)!
+            let editor = input(rapid)
+            let undo = editor.undoManager!
+            editor.insertText("消防水泵", replacementRange: implicit)
+            FormSuggestion.insertAsOneEdit("运行记录", into: editor)
+            if !following.isEmpty { editor.insertText(following, replacementRange: implicit) }
+            precondition(rapid.currentValue == "请调取消防水泵运行记录" + following)
+            if !following.isEmpty {
+                undo.undo()
+                precondition(rapid.currentValue == "请调取消防水泵运行记录")
+            }
+            undo.undo()
+            precondition(rapid.currentValue == "请调取消防水泵" && events.last?.1 == rapid.currentValue)
+            precondition(undo.canUndo && undo.canRedo)
+            undo.redo()
+            precondition(rapid.currentValue == "请调取消防水泵运行记录" && events.last?.1 == rapid.currentValue)
+            rapid.retire()
+            events.removeAll()
+        }
         let letter = make("multiline", "请", 20, 1)!
         let field = input(letter)
         let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,"suffix":"核实。"]
