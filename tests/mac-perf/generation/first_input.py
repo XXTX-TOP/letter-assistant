@@ -57,10 +57,36 @@ def check_boundaries(worker, common, model):
     return rows
 
 
+def start_plan(model, kind, field, text):
+    """Classify a public fixture without retaining any extra model state."""
+    label = model._label(kind, field)
+    ids, _, _, starts = model._initial[label]
+    seq = model.tokenizer.encode(label + text, add_special_tokens=False)
+    exact = len(seq) == len(ids)+1 and seq[:-1] == ids and model.tokenizer.decode(seq[-1:]) == text
+    sizes = [len(frame[3]) for frame in model._initial.values()]
+    if len(sizes) != 2 or max(sizes) > 8:
+        raise RuntimeError("unexpected public lookahead size")
+    return dict(singleToken=exact, precomputed=exact and seq[-1] in starts,
+                publicRows=sum(sizes), fieldRows=len(starts))
+
+
+def verify_replay(model, worker, text, scope, first, result):
+    """Re-run from empty KV; neither reply may depend on public precomputation."""
+    model.clear()
+    seen = []
+    cold, timing = model.generate(text, scope, threading.Event(), time.monotonic()+worker.LIFETIME,
+                                  lambda options, _: seen.append(options))
+    if (timing[1] or [first] != seen or cold != result or
+            any(layer.offset != timing[0] for layer in model.cache)):
+        raise RuntimeError("first-word replay mismatch")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--model-dir", required=True, type=Path)
-    parser.add_argument("--check-boundaries", action="store_true")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--check-boundaries", action="store_true")
+    group.add_argument("--phrases", action="store_true")
     parser.add_argument("--pause-ms", type=int, choices=(850, 1310, 1950), default=850)
     args = parser.parse_args()
     if not (sys.flags.isolated and sys.dont_write_bytecode and platform.machine() == "arm64" and
@@ -83,7 +109,8 @@ def main():
     loaded = time.perf_counter_ns()
     initial_bytes = model.mx.get_active_memory()
     samples = []
-    for i, text in enumerate(("我", "请", "检", "核")):
+    fixtures = ("关于", "我们", "根据", "请在", "现场", "各位") if args.phrases else ("我", "请", "检", "核")
+    for i, text in enumerate(fixtures):
         for field in (("title", "body") if i % 2 else ("body", "title")):
             model.clear()
             before = time.perf_counter_ns()
@@ -92,6 +119,7 @@ def main():
             if model.scope is not None or model.ids or not worker.eligible(common, text):
                 raise RuntimeError("unexpected scope after warm-up")
             prefix_bytes = model.mx.get_active_memory() - initial_bytes
+            plan = start_plan(model, "工作联系函", field, text) if args.phrases else {}
             time.sleep(args.pause_ms / 1000)  # emulate reaching the first confirmed key
             scope = (f"{len(samples)+1:032x}", "工作联系函", field)
             frames = []
@@ -107,7 +135,9 @@ def main():
             answer = hashlib.sha256(json.dumps([seen, choices]).encode("ascii")).hexdigest()
             samples.append(dict(field=field, case=i, digest=answer, tokens=timing[0],
                                 prefixBytes=prefix_bytes, peakBytes=model.mx.get_peak_memory(),
-                                readyUs=(ready-before)//1000, firstUs=first, endUs=timing[3]))
+                                readyUs=(ready-before)//1000, firstUs=first, endUs=timing[3], **plan))
+            if args.phrases:
+                verify_replay(model, worker, text, scope, seen, choices)
     model.clear()
     usage = resource.getrusage(resource.RUSAGE_SELF)
     print(json.dumps(dict(worker=hashlib.sha256(script.read_bytes()).hexdigest(),
