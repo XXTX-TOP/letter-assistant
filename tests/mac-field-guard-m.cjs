@@ -275,3 +275,257 @@ test('an equipment count never masks adjacent protected content or grants model 
  const ordinary='现有两台风机需要重新核对';
  assert.equal(f.semantic.providerContext('工作联系函',ordinary,ordinary),null);
 });
+
+// Use the same native bridge and real packed catalogues as the other fields.
+// Only the checkbox surface is synthetic; a switch never edits a draft.
+function addExperiment(t){
+ const byId=new Map();
+ function node(tag){
+  const listeners={};
+  return {tag,children:[],append(...kids){this.children.push(...kids);if(this.id)byId.set(this.id,this);for(const k of kids)if(k.id)byId.set(k.id,k)},
+   setAttribute(k,v){this[k]=v},addEventListener(k,fn){listeners[k]=fn},change(checked){this.checked=checked;listeners.change()}};
+ }
+ const doc=t.env.document;
+ doc.createElement=node;doc.createTextNode=text=>({text});
+ const dialog=node('dialog');dialog.querySelector=q=>byId.get(q.slice(1));
+ t.bridge.mountSuggestionPreferences(dialog);
+ t.bridge.mountSuggestionPreferences(dialog);
+ assert.equal(dialog.children.length,2);
+ const toggle=byId.get('letterExploreToggle');
+ assert.equal(toggle.checked,false);
+ assert.equal(t.bridge.experimentEnabled(),false);
+ return toggle;
+}
+for(const kind of ['工作联系函','对外通知']){
+ test('experimental opt-in fills native gaps immediately and is window-local: '+kind,async()=>{
+  const f=fixture(kind),toggle=addExperiment(f),normal=fixture(kind);
+  f.open();normal.open();
+  const typed='请起草';
+  f.edit(typed);await f.advance(0);assert.deepEqual(f.offers(),[]);
+  toggle.change(true);
+  assert.equal(f.bridge.experimentEnabled(),true);assert.equal(normal.bridge.experimentEnabled(),false);
+  assert.equal(f.body.value,typed);
+  f.edit('请起');await f.advance(0);
+  f.messages.length=0;
+  f.edit(typed);normal.edit(typed);await f.advance(0);await normal.advance(0);
+  const message=f.messages.find(m=>m.op==='suggest');
+  assert.equal(message.suffix,'');assert.equal(message.ranked,undefined);
+  assert.equal(message.previewChoices,true);
+  assert.equal(message.alternatives[0],kind==='工作联系函'?'工作联系函':'通知正文');
+  assert.equal(normal.offers().length,0);assert.equal(f.payloads().length,0);
+  assert.equal(f.body.value,typed);
+  toggle.change(false);
+  assert.equal(f.messages.at(-1).suffix,'');
+  f.messages.length=0;f.edit('请起');await f.advance(0);
+  assert.deepEqual(f.offers(),[]);assert.equal(f.body.value,'请起');
+ });
+}
+test('experimental alternatives survive a longer word match without displacing its primary',async()=>{
+ const f=fixture(),normal=fixture();addExperiment(f).change(true);
+ f.open();normal.open();
+ const prefix='管道在检查。请核对';
+ for(const lead of ['','管','管道','管道接','管道接口']){
+  const value=prefix+lead;
+  f.messages.length=0;f.edit(value);await f.advance(0);
+  if(lead.length<4)assert.ok(f.offers().includes('管道接口'.slice(lead.length)),lead);
+  else assert.deepEqual(f.offers(),[]);
+  assert.ok(!f.offers().includes('物资名称'));
+  if(lead==='管道'){
+   normal.edit(value);await normal.advance(0);
+   assert.equal(f.offers()[0],normal.offers()[0]);
+  }
+  assert.equal(f.body.value,value);
+ }
+});
+test('experimental titles keep distinct continuations and respect IME, selection and withdrawal',async()=>{
+ const f=fixture();addExperiment(f).change(true);f.open(f.title);f.edit('关于会');await f.advance(0);
+ assert.ok(f.offers().includes('议')&&f.offers().includes('计'));
+ assert.equal(f.title.value,'关于会');
+ f.open();f.messages.length=0;f.edit('请起草');f.emit('compositionstart',f.body);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ assert.equal(f.bridge.owns(f.body),false);
+ f.emit('compositionend',f.body);await f.advance(0);f.open();f.messages.length=0;
+ f.edit('请起草',1,true);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ for(const raw of ['请勿起草','请不要起草','关于周末班车调整通','联系人手机号请起草','发票金额壹万元请起草']){
+  f.messages.length=0;f.edit(raw);await f.advance(0);assert.deepEqual(f.offers(),[],raw);
+ }
+ f.edit('请查阅');f.env.document.activeElement=null;f.emit('focusout',f.body);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ assert.deepEqual(f.payloads(),[]);
+});
+// Use a title with an established, identical continuation in both modes.
+// Silence in the control would make this a vacuous composition test.
+test('title composition cancels an otherwise visible offer in each mode',async()=>{
+ const prefix='关于组织开展园区安全隐';
+ for(const enabled of [false,true]){
+  for(const marked of [false,true]){
+   const f=fixture();
+   addExperiment(f).change(enabled);
+   f.open(f.title);
+   const {session}=f.messages.at(-1);
+   f.edit(prefix);
+   if(marked)f.emit('compositionstart',f.title);
+   await f.advance(0);
+   if(!marked)assert.equal(f.offers()[0],'患');
+   await f.advance(1100);
+   if(marked){
+    assert.equal(f.bridge.owns(f.title),false);
+    assert.deepEqual(f.messages.filter(m=>m.op==='invalidate').map(m=>m.session),[session]);
+    assert.deepEqual(f.offers(),[]);
+    assert.deepEqual(f.payloads(),[]);
+   }else{
+    assert.equal(f.bridge.owns(f.title),true);
+    assert.equal(f.offers()[0],'患');
+   }
+   assert.equal(f.title.value,prefix);
+   assert.equal(f.title.selectionStart,prefix.length);
+   assert.equal(f.title.selectionEnd,prefix.length);
+   assert.equal(f.body.value,'');
+  }
+ }
+});
+test('experimental Tab preview presents only the common Han prefix',async()=>{
+ const f=fixture();addExperiment(f).change(true);f.open();f.edit('为保');await f.advance(0);
+ const m=f.messages.find(m=>m.op==='suggest');
+ assert.equal(m.suffix,'障');assert.equal(m.ranked,undefined);assert.equal(m.previewChoices,undefined);
+ assert.ok(m.alternatives.length>=2&&m.alternatives.every(x=>x.startsWith(m.suffix)));
+ assert.equal(f.body.value,'为保');
+});
+test('experimental opt-out retires a queued offer before its first turn',async()=>{
+ const f=fixture(),q=addExperiment(f);q.change(true);f.open();
+ f.edit('如有其');q.change(false);await f.advance(0);
+ assert.deepEqual(f.offers(),[]);
+ q.change(true);f.edit('如有');f.edit('如有其');await f.advance(0);
+ assert.deepEqual(f.offers(),['他疑问']);
+ assert.equal(f.body.value,'如有其');
+});
+
+// Exercise the full form bridge, including its 640-unit window and stale replies.
+{
+ const anchor='展厅小册进入二校。\n请起草';
+ const letter='工作联系函',notice='对外通知';
+ function padded(n,tail=anchor){
+  const size=n-tail.length-1;assert.ok(size>0,'bad synthetic length');
+  return '卷首预留图版位置。'.repeat(Math.ceil(size/9)).slice(0,size)+'\n'+tail;
+ }
+ const segment=padded(640),long='附'+segment;
+ assert.ok(segment.length===640&&long.length===641&&long.slice(-640)===segment,'boundary setup');
+ const keep='\n下一段仅作右文，不可改写。';
+ const safeText=s=>typeof s==='string'&&s.length<=64&&/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]*$/u.test(s);
+ function wire(messages,open,start){
+  const result=[];
+  for(const m of messages){
+   if(m.op!=='suggest')continue;
+   assert.ok(m.session===open.session&&m.seq===1&&m.start===start,'stale or wrong offer');
+   assert.ok(safeText(m.suffix),'malformed primary');
+   const alt=m.alternatives;
+   if(alt!==undefined){
+    assert.ok(Array.isArray(alt)&&alt.length>=2&&alt.length<=5&&new Set(alt).size===alt.length&&alt.every(t=>t&&safeText(t)),'malformed menu');
+    assert.ok(m.ranked===undefined?alt.every(x=>x.startsWith(m.suffix)):m.ranked===true&&!!m.suffix&&alt[0]===m.suffix,'invalid prefix');
+   }else assert.ok(m.ranked===undefined,'rank without menu');
+   if(m.previewChoices!==undefined)assert.ok(m.previewChoices===true&&!m.suffix&&!!alt&&!m.ranked,'invalid preview');
+   if(m.suffix||alt)result.push({primary:m.suffix,menu:alt||[m.suffix],preview:!!m.previewChoices});
+  }
+  return result;
+ }
+
+ async function edit(left,options={}){
+  const {kind=letter,enabled=true,after='',bulk=false,selection=0,ime=false,title='',privacy=false}=options;
+  const f=fixture(kind),toggle=addExperiment(f);
+  if(enabled)toggle.change(true);
+  assert.ok(f.bridge.experimentEnabled()===enabled,'preference readback');
+  if(privacy){f.semantic.setReady(true);assert.ok(typeof f.api.nativeFallback()==='function','semantic sink not armed')}
+  const field=f.body,value=left+after,start=left.length-selection;
+  const before=Array.from(left).slice(0,-1).join('')+(bulk?'':after);
+  field.value=before;field.setSelectionRange(left.length-1,left.length-1);
+  f.title.value=title;f.open();
+  const open=f.messages.at(-1);
+  assert.ok(open?.op==='open'&&open.value===before&&open.start===left.length-1&&open.length===0,'initial host state');
+  assert.ok(open.kind==='multiline'&&open.limit===50000&&f.bridge.owns(field),'wrong body field');
+  assert.ok(f.bridge.apply({action:'change',session:open.session,seq:1,value,start,length:selection,nativeFocused:true})===true,'commit rejected');
+  if(ime)f.emit('compositionstart',field,{isComposing:true,data:''});
+  function intact(){
+   assert.ok(field.value===value&&field.selectionStart===start&&field.selectionEnd===start+selection,'unexpected text or caret');
+   assert.ok(f.title.value===title&&f.bridge.experimentEnabled()===enabled,'unrequested title or preference change');
+   assert.ok(f.payloads().length===0,'unexpected semantic request');
+  }
+  intact();await f.advance(0);intact();
+  const initial=wire(f.messages,open,start);
+  await f.advance(1100);intact();
+  const final=wire(f.messages,open,start);
+  assert.ok(initial.length===final.length&&final.length<=1,'duplicate or delayed offer');
+  const invalid=f.messages.filter(m=>m.op==='invalidate');
+  if(ime)assert.ok(invalid.length===1&&invalid[0].session===open.session&&!f.bridge.owns(field),'missing IME invalidation');
+  else assert.ok(!invalid.length&&f.bridge.owns(field),'lost editor');
+  if(final.length)assert.ok(f.messages.filter(m=>m.op==='suggest').length===1,'offer withdrawn');
+  return final[0]||null;
+ }
+ function active(o,scope){
+  assert.ok(!!o&&o.menu.length>=2&&o.preview&&o.primary==='','no unselected live menu at '+scope);
+  return o;
+ }
+ function equivalent(a,b,scope){
+  active(a,'matched short control');active(b,scope);
+  assert.deepEqual(a,b,'unmatched continuation at '+scope);
+ }
+ async function silent(left,options,label){
+  const o=await edit(left,options);
+  assert.ok(o===null,'unexpected visible candidate at '+label);
+ }
+ const memo=new Map();
+ async function once(k,fn){if(!memo.has(k))memo.set(k,fn());return memo.get(k)}
+ function short(){return once('short',async()=>active(await edit(anchor),'short'))}
+ function live(){return once('live',async()=>active(await edit(long),'641'))}
+ const tests={
+  async edge(){
+   const s=await short();
+   await silent(long,{enabled:false},'disabled');
+   equivalent(s,await edit(segment),'640');
+   equivalent(s,await live(),'641');
+  },
+  async surrogate(){
+   const subject='𠮷'+padded(639);
+   assert.ok(subject.length===641&&[...subject].length===640&&subject.charCodeAt(1)>=0xdc00,'UTF-16 setup');
+   equivalent(await edit(anchor,{kind:notice}),await edit(subject,{kind:notice}),'notice at split surrogate');
+  },
+  async line(){
+   equivalent(await short(),await edit(padded(1830),{after:keep}),'pre-existing newline');
+  },
+  async unbounded(){
+   // A comma alone in a truncated sentence must never create trusted history.
+   await silent('拟'.repeat(777)+'，请起草',{},'clipped sentence');
+  },
+  async detached(){
+   const tail='。下一项议题为图书编排。\n请起草',rows='夜间照明巡查。\n'.repeat(100);
+   const draft=first=>'前'+first+rows.slice(0,640-first.length-tail.length)+tail;
+   const clean=draft('适用说明。'),marked=draft('电话占位。');
+   assert.equal(clean.length,641);
+   equivalent(await edit(clean),await edit(marked),'unrelated discarded heading');
+   await silent('拟'.repeat(640)+'座机电话零零零零零零零零。请起草',{},'same row with telephone');
+  },
+  async phone(){
+   const row='座机电话零零零零零零零零，请起草';
+   await silent(padded(1027,row),{privacy:true},'synthetic telephone');
+  },
+  async money(){
+   const row='留档金额贰仟叁佰元整，请起草';
+   await silent(padded(2510,row),{privacy:true},'synthetic amount');
+  },
+  async withdraw(){
+   await silent(padded(2048,'编印通知已撤回。\n请核对'),{privacy:true},'revoked task');
+  },
+  async fresh(){
+   const now='下一项议题为图书编排。\n请起草';
+   const old='前一议题涉及消防水泵检测。\n';
+   const a=await edit(now),b=await edit(padded(3140,old+now),{title:'关于消防巡检的函'});
+   equivalent(a,b,'fresh topic');
+   assert.ok(!b.menu.some(s=>/消防|水泵|巡检|检测/u.test(s)),'prior topic resurfaced');
+  },
+  async selection(){await silent(long,{selection:1},'selection');await live()},
+  async middle(){await silent(long,{after:'后一小句仍在原处。'},'inside line');await live()},
+  async bulk(){await silent(long,{after:keep,bulk:true},'newly inserted newline');await live()},
+  async ime(){await silent(long,{ime:true},'marked text');await live()}
+ };
+ for(const [name,run] of Object.entries(tests))test('clipped experiment / '+name,run);
+}

@@ -28,7 +28,7 @@
   const other=projectUI.active;
   const kind=other?projectUI.kind:'工作联系函';
   const bridge=globalThis.letterFormFields;
-  let title,heading;
+  let title,heading,experimental=false;
   if(bridge?.owns?.(field)&&typeof bridge.contextFor==='function'){
    // Only the active AppKit field knows the purpose of a table cell or
    // a short topic input. An ineligible or stale field has no fallback.
@@ -36,6 +36,8 @@
    if(!info||info.kind!==kind||typeof info.title!=='boolean'||typeof info.heading!=='string')return null;
    title=info.title;
    heading=info.heading.slice(0,180);
+   experimental=bridge.experimentEnabled?.()===true&&field.id===(title?
+    (other?'docTitle':'subject'):(other?'docBody':'body'));
   }else{
    title=other?field.id==='docTitle'&&field.dataset.doc==='title':field.id==='subject';
    if(!title&&field.id!==(other?'docBody':'body'))return null;
@@ -47,7 +49,7 @@
   if(pos>value.length||(pos!==value.length&&(title||value[pos]!=='\n')))return null;
   const left=value.slice(Math.max(0,pos-640),pos);
   const decide=letterContextCompletion.resolve||letterContextCompletion.suggest;
-  return decide({left,heading,kind,title,room,truncated:pos>640});
+  return decide({left,heading,kind,title,room,truncated:pos>640,experimental});
  }
  function nativeContinuation(field,pos,room){
   if(!globalThis.letterFormFields?.owns?.(field))return null;
@@ -57,6 +59,7 @@
   if(!title&&!['body','docBody'].includes(field.id))return result;
   const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
   if(!title){
+   if(result.exploratory)return nativeOptions(field,prefix,room)||result;
    // A one-character slot must not trump a recognised longer noun.
    // Keep richer contextual actions when the user has started a request.
    if(!(result.fromSlot||result.rootTie)||prefix.length>120)return result;

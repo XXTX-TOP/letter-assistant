@@ -1,36 +1,35 @@
-"""Isolated Apple Silicon VM preview-only detection. A missing App Shortcut is NOT a pass."""
+"""Check only the built preview's launch. Shortcut discovery is a separate observation."""
 import argparse
+import os
 from pathlib import Path
 import platform
+import plistlib
 import subprocess
-import time
+import tempfile
 
 parser = argparse.ArgumentParser()
-parser.add_argument("--app", required=True)
+parser.add_argument("--app", type=Path, required=True)
 args = parser.parse_args()
 if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
     raise SystemExit("System shortcut detection requires native Apple Silicon.")
 subprocess.run(["/bin/bash", Path(__file__).resolve().parents[2] / "tests/mac-ci-runtime.sh"], check=True)
-executable = Path(args.app) / "Contents/MacOS/LetterIntentsPreview"
+app = args.app.resolve(strict=True)
+base = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+if app != base / "letter-intents-proof/Build/LetterIntentsPreview.app":
+    raise SystemExit("Unexpected preview location.")
+executable = app / "Contents/MacOS/LetterIntentsPreview"
+if not executable.is_file() or executable.resolve(strict=True) != executable:
+    raise SystemExit("Unexpected preview executable location.")
 if subprocess.check_output(["/usr/bin/lipo", "-archs", executable], text=True).strip() != "arm64":
     raise SystemExit("Unexpected App Intents preview architecture.")
-subprocess.run(["open", "-n", args.app], check=True, timeout=15)
-time.sleep(5)
-activation = subprocess.run(["pgrep", "-x", "LetterIntentsPreview"], capture_output=True)
-if activation.returncode == 0:
-    print("Preview app process active after system open.")
-else:
-    print("Preview app activation was not observed.")
-try:
-    listing = subprocess.run(["shortcuts", "list"], capture_output=True, text=True, timeout=20)
-except subprocess.TimeoutExpired:
-    print("System Shortcuts listing timed out; actual discovery unverified.")
-    raise SystemExit(0)
-# The CLI may list user workflows but not app actions. The isolated VM might
-# also lack the logged-in user/session needed for discovery.
-if listing.returncode != 0 or "工作联系函模板" not in listing.stdout.splitlines():
-    print("App shortcut not observed in the isolated Shortcuts CLI. Metadata was built; system discovery/activation remains unverified.")
-    raise SystemExit(0)
-# A title-only result could be an unrelated user's shortcut. Do not
-# invoke it by name without a trustworthy app-action identity.
-print("Matching title observed, but App Intent identity is not established by the CLI. Actual shortcut invocation remains unverified.")
+info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+if (info.get("CFBundleIdentifier") != "com.xxtx.letter-assistant.intents-preview" or
+        info.get("CFBundleExecutable") != executable.name):
+    raise SystemExit("Unexpected application identity.")
+subprocess.run(["/usr/bin/codesign", "--verify", "--strict", "--deep", str(app)], check=True)
+with tempfile.TemporaryDirectory(dir=base) as temp:
+    driver = Path(temp) / "preview-launch"
+    subprocess.run(["xcrun", "swiftc", "-parse-as-library", "-target", "arm64-apple-macos26.0",
+                    str(Path(__file__).with_name("LaunchPreview.swift")),
+                    "-o", str(driver)], check=True)
+    subprocess.run([str(driver), str(app)], check=True, timeout=65)

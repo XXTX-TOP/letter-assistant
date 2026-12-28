@@ -127,7 +127,9 @@ const letterAdaptiveCompletion=(()=>{
   status=document.createElement('p');status.id='letterLearnStatus';status.setAttribute('role','status');
   clearButton=document.createElement('button');clearButton.type='button';clearButton.id='letterLearnClear';clearButton.textContent='清空已学习次数';
   const close=document.createElement('button');close.type='button';close.id='letterLearnClose';close.textContent='关闭';
-  dialog.append(title,explain,label,status,clearButton,close);document.body.append(dialog);
+  dialog.append(title,explain,label,status,clearButton);
+  globalThis.letterFormFields?.mountSuggestionPreferences?.(dialog);
+  dialog.append(close);document.body.append(dialog);
   close.addEventListener('click',()=>{if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open')});
   checkbox.addEventListener('change',()=>{reset();prefs.setEnabled(checkbox.checked);refresh();globalThis.letterCompletion?.clear()});
   clearButton.addEventListener('click',()=>{reset();prefs.clear();refresh();globalThis.letterCompletion?.clear()});

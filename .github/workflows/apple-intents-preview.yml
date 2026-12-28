@@ -33,7 +33,7 @@ jobs:
           test "$(/usr/bin/uname -m)" = arm64
           case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
           echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4
         with:
           persist-credentials: false
       - name: Verify project generation and fixed editor bridge
@@ -51,7 +51,7 @@ jobs:
         run: python3 -B prototypes/app-intents/check_system.py --app "$RUNNER_TEMP/letter-intents-proof/Build/LetterIntentsPreview.app"
       - name: Preserve preview build diagnostic log only
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: apple-intents-build-log
           path: ${{ runner.temp }}/letter-intents-proof/build.log

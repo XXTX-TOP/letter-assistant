@@ -226,12 +226,13 @@ function topicHint(s,hint){
  return choices.length>=2&&(hint.suffix===''||fits(hint.suffix))?
   {suffix:hint.suffix,alternatives:choices}:null;
 }
-function suggest(s,suffix,alternatives,ranked){
+function suggest(s,suffix,alternatives,ranked,exploratory){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
   if(alternatives)message.alternatives=alternatives;
   if(ranked===true)message.ranked=true;
+  if(explore&&exploratory===true&&alternatives&&!suffix)message.previewChoices=true;
   post(message);s.offered=!!(suffix||alternatives);
  }catch{}
 }
@@ -285,7 +286,7 @@ function queueHint(s,changed,length,atExistingBreak){
   }catch{}
   if(s.request!==request)return;
   s.request=null;
-  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked);
+  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory);
  },source.localDelay);
 }
 function finish(s){
@@ -481,6 +482,26 @@ document.addEventListener('keydown',e=>{
 },true);
 new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true,attributes:true,
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
+// This switch belongs to the current window, independently of the optional
+// dictionary-learning preference. It never enables a model or saves text.
+let explore=false;
+function mountSuggestionPreferences(dialog){
+ if(!dialog||dialog.querySelector('#letterExploreToggle'))return;
+ const label=document.createElement('label'),toggle=document.createElement('input');
+ toggle.type='checkbox';toggle.id='letterExploreToggle';toggle.checked=explore;
+ label.append(toggle,document.createTextNode(' 主动续写更多词句（实验）'));
+ const help=document.createElement('p');help.id='letterExploreHelp';
+ help.textContent='仅本窗口生效。原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。';
+ toggle.setAttribute('aria-describedby',help.id);
+ toggle.addEventListener('change',()=>{
+  explore=toggle.checked;
+  withdraw(active);
+  globalThis.letterCompletion?.clear();
+ });
+ dialog.append(label,help);
+}
+const experimentEnabled=()=>explore;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns})});
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns,
+ experimentEnabled,mountSuggestionPreferences})});
 })();
