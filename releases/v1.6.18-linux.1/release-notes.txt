@@ -1,0 +1,7 @@
+工作联系函助手 v1.6.18-linux.1 为 Linux 非商业测试版，提供 AMD64、ARM64、龙芯旧世界和龙芯新世界四种安装包。安装前请阅读 Linux-README.txt，按 dpkg 架构和加载器选择安装包并核对 SHA256SUMS.txt。龙芯新旧世界不能仅凭 uname -m 区分。
+
+AMD64 和 ARM64 在 GitHub 托管环境完成原生安装与社区系统验证。龙芯在 Loongnix 20 和 25 的 QEMU 全系统环境验证。旧世界 Electron 31.7.7 已过上游维护期，仅在隔离环境中使用可信合成稿测试。新世界须核实 LSX。统信 UOS、银河麒麟具体版本、国产处理器实体机、实际中文输入法和 WPS 重排仍待验证。请勿处理生产数据。DTK 原生试验版单独开发，本次不包含。
+
+Linux-Source: ca277d240613342d7012722b0b2dee6b2cbacf6d
+Linux-Tree: f593551a7749d6e7a9cf0aaf04bd4cd38ab7f6f3
+Linux-Run: 52070743005/1

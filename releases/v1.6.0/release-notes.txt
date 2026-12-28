@@ -1,0 +1,26 @@
+## 下载安装
+
+| 电脑 | 选择文件 |
+| --- | --- |
+| Apple Silicon Mac（M1 至 M5） | `LetterAssistant-1.6.0-macOS-arm64.pkg` |
+| Intel Mac | `LetterAssistant-1.6.0-macOS-x86_64.pkg` |
+| Windows 11 ARM64 | `LetterAssistant-1.6.0-Win10-11-ARM64.msi` |
+| Windows 10 / 11 常规电脑 | `LetterAssistant-1.6.0-Win10-11-Setup.exe` |
+| Windows 7 / 8 / 8.1 兼容包 | `LetterAssistant-1.6.0-Win7-8-Setup.exe` |
+
+按架构选一个安装包。Mac 需要 macOS 11 或更高版本，26 以上可使用原生液态玻璃工具栏与边栏。Windows 使用实色界面，需本机兼容浏览器。旧版 Windows 和 Windows 10 ARM64 未实机验证。Mac 包没有 Developer ID 签名或 Apple 公证，Windows 安装包未做 Authenticode 签名。安装前请核对 `SHA256SUMS.txt` 并遵守本机安装管理要求。
+
+## 这次更新
+
+- 重新安排模板库、填写区与实时预览。支持跟随系统、浅色和深色，纸面始终保持白色。可粘贴整篇函件，选中文字加粗、标红、加下划线和更改字体。
+- 增加年度清掏、集水井清掏、水泵采购安装三种项目合同，独立核对范围、税额、分期及质保金。
+- 增加突发事件记录、七张工程管理表和工作报事单。保留签字位置，未核实事项可留空。
+- 增加电梯保养、全域消杀、节假日停工、装修用水防渗漏和单户装修提示。支持选择紫境雅苑或融泽府客户服务中心，复制微信文字和导出正式 Word。
+- 支持按文件导入个人字体，按嵌入权限处理。本机使用已导入的个人仿宋_GB2312，缺少原字库时，随包提供基于朱雀仿宋和 Noto Serif SC 的两套 SIL OFL 备用字体。个人字库不随本次更新分发。保留原稿编辑、另存副本、日报自动销项率及旧草稿。
+- 减少长函输入时的重复计算。个人 Mac 可启用私有仓库更新，后台核验签名并在正常退出时更新。更新清单由软件读取，无需手工打开。
+
+## 离线文件与验证
+
+`Offline.html` 是完整离线编辑器，`Daily.html` 为日报直达入口。`Dot.zip` 供有脚本运行能力的云端助手使用。请保存自己的草稿和附件，不要将内部材料转给无权限人员。
+
+[模板说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.0/TEMPLATES.md) · [性能与版式](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.0/PERFORMANCE.md) · [托管测试记录](https://github.com/XXTX-TOP/letter-assistant/actions)

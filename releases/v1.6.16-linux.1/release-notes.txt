@@ -1,0 +1,22 @@
+## 工作联系函助手 v1.6.16 信创双架构测试版
+
+本版与 [v1.6.16 桌面正式版](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.16) 配套，独立安装，仅供非商业测试。沿用[项目许可](https://github.com/XXTX-TOP/letter-assistant/blob/c8d7cf77eaf834c63b291a79ac5467bd6a58301b/LICENSE)。Mac 和 Windows 的正式更新通道保持不变。
+
+按系统架构下载一个 `.deb` 安装包，同时下载 `Linux-README.txt` 和 `SHA256SUMS.txt`。升级前请先另存草稿、备份台账。
+
+| 系统架构 | 安装包名结尾 |
+|---|---|
+| x86_64 或 amd64 | `_amd64.deb` |
+| aarch64 或 arm64 | `_arm64.deb` |
+
+程序自带编辑运行环境，无需另装浏览器或 Office。请通过本发行版同架构的可信软件源补齐系统依赖。精简系统请留意 X11 桥接库、用户命名空间和图形组件。可运行 `letter-assistant-preview --preflight` 查看启动条件。安装包未提供发行版软件源签名。
+
+[GitHub 托管检查](https://github.com/XXTX-TOP/letter-assistant/actions/runs/51029886092) 覆盖两种架构的安装、重装、四图草稿重开及导出版式。社区系统与旧版系统仅验证了用户空间，使用托管机内核和虚拟显示器。
+
+统信 UOS V20、银河麒麟 V10，海光、兆芯、鲲鹏、飞腾四种处理器真机，真实中文输入法、WPS 复排和从已公开的 v1.6.12-linux.2 迁移均待验证。这些检查结果不代表信创认证或涉密适用。请使用虚构样稿，避免导入敏感资料。
+
+试用时可编辑一封带四张附图的长函，保存草稿后重开，核对图序和图注，再导出 Word 或 PDF。支持的党政公文可生成未签章 OFD 校样，正式签章和归档需另行办理。
+
+Linux-Source: c8d7cf77eaf834c63b291a79ac5467bd6a58301b
+Linux-Tree: 8546002173b9d0dbb084abae80e087e00fea22c4
+Linux-Run: 51029886092/1

@@ -1,0 +1,43 @@
+**这是局域网协作预发布版。** 请参加合写的同事都使用本版。在应用列表中打开“工作联系函助手协作版”（Mac）或“工作联系函助手 · 协作版”（Windows）。安装和本机数据目录均与正式版分开。不会替换正式版、更新 Word 加载项或切换正式版的更新渠道。
+
+### 下载安装
+
+| 电脑 | 安装包 |
+|---|---|
+| Mac · Apple 芯片 | [下载](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/LetterAssistant-1.6.11-lan.1-macOS-arm64.pkg) |
+| Mac · Intel | [下载](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/LetterAssistant-1.6.11-lan.1-macOS-x86_64.pkg) |
+| Windows 10 / 11 · Intel 或 AMD 64 位 | [下载](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/LetterAssistant-1.6.11-lan.1-Native-Windows-x64-Setup.exe) |
+| Windows 11 · ARM64 | [下载](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/LetterAssistant-1.6.11-lan.1-Native-Windows-arm64-Setup.exe) |
+| Windows 10 · 32 位 | [下载](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/LetterAssistant-1.6.11-lan.1-Native-Windows-x86-Setup.exe) |
+
+Mac 协作功能需要 macOS 12 或更新版本。Mac 应用采用本地临时签名，安装包没有 Developer ID 签名，尚未通过苹果公证。Gatekeeper 可能阻止从网上下载的安装包。Windows 安装包也没有发布者证书。请遵守所在单位的安装策略，勿关闭系统安全防护。安装包不附带字库。文件完整性可对照 [SHA256SUMS.txt](https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.11-lan.1/SHA256SUMS.txt) 核对。
+
+### 两台电脑开始合写
+
+1. 接入同一局域网，分别另存需要保留的草稿。Mac 在工具栏点“同网协作”，macOS 26 原生工作区也可按 ⌘J。Windows 原生版按 Ctrl+J。
+2. 填写显示名，发起人在可编辑的模板草稿中点“共享当前文稿”。其他人点“查找同网邀请”，从自动发现的列表中选房间。Mac 可选下次打开面板时自动查找。
+3. 双方通过熟悉的渠道核对身份与屏幕上的数字，一致后各自点“核对一致，允许”。发起人须保持应用和房间开启。无需部署独立服务器，文稿通过局域网加密传输。
+4. 在参与者列表查看谁在填哪一项。打开修改记录查看前后内容。Mac 可定位蓝色字段并按人筛选、另存修改摘要。相同位置发生冲突时，先保留双方副本，再逐项决定。
+5. 断线后先另存本机稿，保持会话等待重连。确认名单、每台电脑的已应用版本和待处理冲突，再各自保存。结束共享前，如有在线电脑还未确认，系统会提醒发起人。
+
+“对方已应用 2/3”表示另外三台在线电脑中有两台的编辑器已载入当前版本。掉线人员不计在内。阅读、落盘保存、签收和审批都需另行确认。近期修改摘要随会话结束关闭，重要记录请提前另存。
+
+### 适用范围
+
+- Mac 与 Windows 原生版可合写兼容模板内的文字、表格。附页及照片仅支持 Mac 之间共享，照片与点位顺序在协作期间固定。参加者可保留共享副本。请仅选择获准共享的材料。
+- 使用同网段 IPv4 自动发现。没有搜到时先核对网络权限、访客隔离与组播设置，点“刷新网络”。Word 原件、历史草稿、个人台账不会随当前共享自动发送。没有启用手机或公网协作。
+- Windows 7/8、浏览器版和 Word 侧栏不支持本次同网合写。正式版用户如要沿用原稿，请先从原应用另存草稿，再在协作版打开兼容草稿。请保留原稿备份。
+
+### 验证记录
+
+[本次源码 d90538c](https://github.com/XXTX-TOP/letter-assistant/tree/d90538ce05792061ce8bc54cb8a614c58ab78282)。Apple 芯片包在本机从这个提交打包，Intel Mac 和三种 Windows 包由 GitHub 托管构建生成。公开下载的两个 Mac 包都已在对应架构的托管 Mac 上再次安装和启动。下列补充测试没有替换安装文件。
+
+| 项目 | 结果 |
+|---|---|
+| [协作、断线重连与 Mac 构建](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49531776304) | 三个进程在隔离网络合写。一个离线改正文，另一人改收文单位，重连后三方的完整内容和已应用版本一致。 |
+| [12 人合写和冲突处理](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49534808599) | 12 个进程从同一稿件各改一项，逐端核对位置、改前改后和修改人。两位同名参与者可以分别撤销自己的改动。同一段冲突时需要人工选择保留内容。被移出的设备未收到后续修改。 |
+| [公开 Mac 包下载安装](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49533983999) | Apple 芯片和 Intel 包分别核对校验值、安装、启动，应用打开时没有自动开启共享。 |
+| [Windows 三种架构安装](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49531764576) | 安装、打开原生窗口、Word 与 PDF 导出和卸载检查通过。 |
+| [公开文件清单](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49533539723)、[Mac](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49533539417)、[Windows](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49533539737) | 从预发布页重新下载并校验五份安装包的摘要、Mac 应用标识和架构、Windows 版本信息。 |
+
+多人联测使用 GitHub 托管环境中的独立进程、隔离网络和合成文稿。实际办公 Wi-Fi 下的 Mac 与 Windows 两台实体机尚未对测。命令行安装成功并不保证单位安全策略或系统下载审查允许安装。

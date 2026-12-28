@@ -1,0 +1,24 @@
+## 从 1.6.9 直接升级
+
+本版合并了 1.6.10 阶段的改进，可直接从 1.6.9 更新。初次安装时，Apple 芯片选择 `macOS-arm64-Setup.pkg`，Intel Mac 选择 `macOS-x86_64-Setup.pkg`。Windows 10 / 11 原生版请选择对应架构的 `Native-Windows-…-Setup.exe`。需要导入 Word 原稿、处理照片和完整跟进台账时，请用 Mac 或 `Offline.html` 完整编辑器。[所有版本的安装说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.11/README.md#安装)
+
+## Word 文书助手
+
+- 打开旧函，选择“文书助手 → 填写”。识别文种和可编辑字段，修改正文时自动分段和缩进。写入前复核关联房号、主送和日报明细行，冲突时暂停。
+- “新建文书”可从模板、已有文件或“按对象起草”开始。致地产、致业主和内部安排分别生成。户内整改日报允许指定施工单位及工种、加急户、分专业明细行数。
+- 选择“排版检查 → 发送前检查”，查看批注、修订、隐藏声明、外部关系、字体与图片体积、段落样式来源和各节页边距。先检查修改稿，再选择原稿，可定位文字、内嵌图片顺序、尺寸和图注变化。旧版符号字体绘制的勾选框（如紧急程度）、实际分页、签章及复杂图形请人工复核。
+- Mac 正式版可从“帮助 → 安装或更新 Word 文书助手…”更新清单。保存工作并完全退出 Word 后重新打开以刷新功能区。加载项联网载入组件，打开的文档在本机处理。[加载项说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.11/office/word/README.md)
+
+## 桌面版与离线工具
+
+- 完整编辑器可替换符合条件的单张原稿附图，逐项还原改动。导出后在发文台账比较归档版本、查看今日跟进、按项目备份。文稿、图片、自定义标识和原收文对象分开核对。生成成品不自动计为发出或销项。
+- 日报区分加急销项和整户销户，核对已售、未售及单位工种明细。空白与已确认的零分开处理。沿用报告和切换日期时提醒核对旧数据。
+- Windows 原生版新增“文件 → 发文台账”，可查询、校验选中记录和定位归档目录。加强多窗口草稿、历史和暂存目录保护。
+- 图文帮助、更新记录、字体提示及精简嵌字。公开包使用两款可分发字体。精简嵌字适用于定稿，补字和跨设备打印前请再次核对字体。
+- 解压 `LayoutLab.zip`，双击 `Word-Check.html` 即可离线检查普通 DOCX 和对比原稿。只需这一份 HTML，无需运行开发脚本。
+
+## 使用与验证
+
+[操作手册](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.11/GUIDE.md)　·　[文档回归](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49530082754)　·　[平台安装](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49530092352)　·　[Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49530100248)　·　[同网协作](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49530119310)
+
+请按 `SHA256SUMS.txt` 核对下载文件。Mac 自动更新清单采用独立签名，安装包尚未完成 Developer ID 签名和公证，Windows 安装包尚无 Authenticode 签名。Windows 7 / 8 兼容包需兼容浏览器，旧系统真机仍待验证。授权范围见随包 LICENSE.txt。

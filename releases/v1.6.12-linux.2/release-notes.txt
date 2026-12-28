@@ -1,0 +1,36 @@
+## 工作联系函助手 v1.6.12-linux.2
+
+这是面向统信 UOS V20、银河麒麟 V10 的 Linux 双架构测试版，仅供非商业试用。Mac 和 Windows 用户请继续使用 [v1.6.12 正式版](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.12)。
+
+### 本次修复
+
+在部分精简桌面环境中，上一版可能安装成功却打不开。原因是程序启动时需要 X11 桥接库 `libX11-xcb.so.1`，安装包漏列了提供该库的 `libx11-xcb1`。本版已补上依赖声明，并在自检结果中增加 `x11_bridge`，方便定位缺少的库。
+
+### 选择安装包
+
+先备份草稿和台账。在终端运行 `dpkg --print-architecture`，按结果下载一份安装包，同时下载 `Linux-README.txt` 和 `SHA256SUMS.txt`。
+
+| 系统架构 | 文件名结尾 | 目标处理器 |
+| --- | --- | --- |
+| amd64（x86_64） | `_amd64.deb` | 海光、兆芯 |
+| arm64（aarch64） | `_arm64.deb` | 鲲鹏、飞腾 |
+
+请按安装说明核对文件名和 SHA-256。本版面向 Debian 系桌面环境，未提供发行版软件源签名。**系统依赖须从本机所用发行版的可信软件源或配套离线介质备齐。** 离线电脑请提前准备，勿从其他发行版拷贝系统库或强行安装。
+
+### 安装后自检
+
+以普通桌面用户身份运行 `letter-assistant-preview --preflight`。如果显示 `x11_bridge=ok`，表示自检已找到可读的桥接库。若显示 `x11_bridge=unresolved`，请先停止启动，交系统管理员核对当前架构的 `libx11-xcb1`。其他依赖或权限检查未通过时，请按随包说明处理。
+
+### 验证范围
+
+[本次托管构建和检查](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50600655201)覆盖 Ubuntu 22.04 的 amd64 和 arm64，以及 deepin 23、openKylin 2.0 的两种架构和 openKylin 1.0.1 的 amd64 用户空间。社区系统检查使用 GitHub 托管机内核和虚拟显示器。
+
+**统信 UOS V20、银河麒麟 V10 真机，海光、兆芯、鲲鹏、飞腾四类处理器，真实中文输入法及 WPS 复排均待验证。** 请使用虚构样稿试用，勿导入涉密资料。本次测试不代表获得信创认证。
+
+### 构建记录
+
+```text
+Linux-Source: 34d24bdb022811c31f9ec807ada8ca193ca2122b
+Linux-Tree: 8dce48b7310ccdd748b112a91f5208c2516de391
+Linux-Run: 50600655201/1
+```

@@ -1,0 +1,44 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><title>工作联系函助手 1.6.0 · 项目文书与原生 Mac 工作区｜工作联系函助手</title><meta name="description" content="正式公开版本 v1.6.0 的完整发布说明和原始发行文件。"><link rel="canonical" href="https://xxtx-top.github.io/letter-assistant/releases/v1.6.0/"><link rel="icon" href="/letter-assistant/portal-assets/brand.png"><link rel="stylesheet" href="/letter-assistant/portal-assets/site.css"></head><body><a class="skip" href="#main">跳到正文</a><header><div class="wrap nav-row"><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><nav class="nav" aria-label="主导航"><a href="/letter-assistant/">首页</a><a href="/letter-assistant/features/">功能</a><a href="/letter-assistant/technology/">技术与性能</a><a href="/letter-assistant/download/">软件下载</a><a href="/letter-assistant/help/">帮助中心</a><a href="/letter-assistant/releases/" aria-current="page">更新日志</a></nav><div class="header-cta"><a class="button small primary" href="/letter-assistant/editor/">在线体验</a></div></div></header><main id="main"><section class="subhero"><div class="wrap"><span class="eyebrow">RELEASE / v1.6.0</span><h1>工作联系函助手 1.6.0 · 项目文书与原生 Mac 工作区</h1><p>完整原始发布说明，2026-12-13 公开。正式发行记录。</p><div class="release-meta"><span class="mini-title old">历史正式版</span><p>版本 v1.6.0 · 2026-12-13（北京时间） · 10 个发行文件</p></div></div></section><section class="section slim"><div class="wrap docs-layout"><article class="doc-article"><nav class="breadcrumb"><a href="/letter-assistant/releases/">全部更新日志</a> / v1.6.0</nav><div class="notice"><strong>历史版本 / 测试版本</strong><p>需要日常使用请优先选择当前正式版；测试包按对应说明和系统架构安装，不用于生产或涉密材料。</p><a href="/letter-assistant/download/">查看当前安装版本 →</a></div><div class="prose"><h2 dir="auto" id="下载安装">下载安装</h2>
+<div class="table-scroll"><table role="table">
+<thead>
+<tr>
+<th>电脑</th>
+<th>选择文件</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Apple Silicon Mac（M1 至 M5）</td>
+<td><code class="notranslate">LetterAssistant-1.6.0-macOS-arm64.pkg</code></td>
+</tr>
+<tr>
+<td>Intel Mac</td>
+<td><code class="notranslate">LetterAssistant-1.6.0-macOS-x86_64.pkg</code></td>
+</tr>
+<tr>
+<td>Windows 11 ARM64</td>
+<td><code class="notranslate">LetterAssistant-1.6.0-Win10-11-ARM64.msi</code></td>
+</tr>
+<tr>
+<td>Windows 10 / 11 常规电脑</td>
+<td><code class="notranslate">LetterAssistant-1.6.0-Win10-11-Setup.exe</code></td>
+</tr>
+<tr>
+<td>Windows 7 / 8 / 8.1 兼容包</td>
+<td><code class="notranslate">LetterAssistant-1.6.0-Win7-8-Setup.exe</code></td>
+</tr>
+</tbody>
+</table></div>
+<p dir="auto">按架构选一个安装包。Mac 需要 macOS 11 或更高版本，26 以上可使用原生液态玻璃工具栏与边栏。Windows 使用实色界面，需本机兼容浏览器。旧版 Windows 和 Windows 10 ARM64 未实机验证。Mac 包没有 Developer ID 签名或 Apple 公证，Windows 安装包未做 Authenticode 签名。安装前请核对 <code class="notranslate">SHA256SUMS.txt</code> 并遵守本机安装管理要求。</p>
+<h2 dir="auto" id="这次更新">这次更新</h2>
+<ul dir="auto">
+<li>重新安排模板库、填写区与实时预览。支持跟随系统、浅色和深色，纸面始终保持白色。可粘贴整篇函件，选中文字加粗、标红、加下划线和更改字体。</li>
+<li>增加年度清掏、集水井清掏、水泵采购安装三种项目合同，独立核对范围、税额、分期及质保金。</li>
+<li>增加突发事件记录、七张工程管理表和工作报事单。保留签字位置，未核实事项可留空。</li>
+<li>增加电梯保养、全域消杀、节假日停工、装修用水防渗漏和单户装修提示。支持选择紫境雅苑或融泽府客户服务中心，复制微信文字和导出正式 Word。</li>
+<li>支持按文件导入个人字体，按嵌入权限处理。本机使用已导入的个人仿宋_GB2312，缺少原字库时，随包提供基于朱雀仿宋和 Noto Serif SC 的两套 SIL OFL 备用字体。个人字库不随本次更新分发。保留原稿编辑、另存副本、日报自动销项率及旧草稿。</li>
+<li>减少长函输入时的重复计算。个人 Mac 可启用私有仓库更新，后台核验签名并在正常退出时更新。更新清单由软件读取，无需手工打开。</li>
+</ul>
+<h2 dir="auto" id="离线文件与验证">离线文件与验证</h2>
+<p dir="auto"><code class="notranslate">Offline.html</code> 是完整离线编辑器，<code class="notranslate">Daily.html</code> 为日报直达入口。<code class="notranslate">Dot.zip</code> 供有脚本运行能力的云端助手使用。请保存自己的草稿和附件，不要将内部材料转给无权限人员。</p>
+<p dir="auto"><a href="https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.0/TEMPLATES.md">模板说明</a> · <a href="https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.0/PERFORMANCE.md">性能与版式</a> · <a href="https://github.com/XXTX-TOP/letter-assistant/actions">托管测试记录</a></p></div><hr class="section-divider"><h2 id="assets">原始发行文件</h2><p>下载文件来自对应 GitHub Release，校验按该版本清单核对。</p><ul class="load-list"><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Win10-11-ARM64.msi">LetterAssistant-1.6.0-Win10-11-ARM64.msi</a><span>11.6 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-macOS-arm64.pkg">LetterAssistant-1.6.0-macOS-arm64.pkg</a><span>12.4 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-macOS-x86_64.pkg">LetterAssistant-1.6.0-macOS-x86_64.pkg</a><span>12.4 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Win10-11-Setup.exe">LetterAssistant-1.6.0-Win10-11-Setup.exe</a><span>10.9 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Win7-8-Setup.exe">LetterAssistant-1.6.0-Win7-8-Setup.exe</a><span>10.9 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Daily.html">LetterAssistant-1.6.0-Daily.html</a><span>25.8 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Offline.html">LetterAssistant-1.6.0-Offline.html</a><span>25.8 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-1.6.0-Dot.zip">LetterAssistant-1.6.0-Dot.zip</a><span>11.6 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/LetterAssistant-Updates.json">LetterAssistant-Updates.json</a><span>0.5 KiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.0/SHA256SUMS.txt">SHA256SUMS.txt</a><span>0.9 KiB</span></li></ul><div class="link-strip"><a href="/letter-assistant/releases/v1.6.0/release-notes.txt">完整发布说明原始文本</a><a href="https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.0">GitHub 原始发布记录（来源）</a></div></article><aside class="doc-nav" aria-label="版本导航"><h2>版本导航</h2><a href="/letter-assistant/releases/">全部 36 个公开版本</a><a href="/letter-assistant/releases/v1.6.18/">当前正式版 v1.6.18</a><a href="/letter-assistant/releases/v1.6.18-linux.1/">当前 Linux 测试版</a><a href="#assets">本版本全部发行文件</a><a href="/letter-assistant/download/">软件下载</a></aside></div></section></main><footer class="footer"><div class="wrap footer-grid"><div><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><p>专业文书编制与规范化管理工具。源码公开，限非商业使用。</p></div><div><h3>产品</h3><a href="/letter-assistant/features/">功能与场景</a><br><a href="/letter-assistant/technology/">技术与性能</a><br><a href="/letter-assistant/download/">下载</a></div><div><h3>支持</h3><a href="/letter-assistant/help/">帮助中心</a><br><a href="/letter-assistant/releases/">更新日志</a><br><a href="https://github.com/XXTX-TOP/letter-assistant/issues">问题反馈</a></div><div><h3>关于</h3><a href="https://github.com/XXTX-TOP/letter-assistant">GitHub 源码</a><br><a href="/letter-assistant/LICENSE.txt">使用许可</a><br><a href="/letter-assistant/overview.html">旧版全景</a></div></div></footer></body></html>

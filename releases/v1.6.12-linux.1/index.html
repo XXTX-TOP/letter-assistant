@@ -1,0 +1,34 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><title>工作联系函助手 v1.6.12-linux.1 · Linux 双架构测试版｜工作联系函助手</title><meta name="description" content="正式公开版本 v1.6.12-linux.1 的完整发布说明和原始发行文件。"><link rel="canonical" href="https://xxtx-top.github.io/letter-assistant/releases/v1.6.12-linux.1/"><link rel="icon" href="/letter-assistant/portal-assets/brand.png"><link rel="stylesheet" href="/letter-assistant/portal-assets/site.css"></head><body><a class="skip" href="#main">跳到正文</a><header><div class="wrap nav-row"><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><nav class="nav" aria-label="主导航"><a href="/letter-assistant/">首页</a><a href="/letter-assistant/features/">功能</a><a href="/letter-assistant/technology/">技术与性能</a><a href="/letter-assistant/download/">软件下载</a><a href="/letter-assistant/help/">帮助中心</a><a href="/letter-assistant/releases/" aria-current="page">更新日志</a></nav><div class="header-cta"><a class="button small primary" href="/letter-assistant/editor/">在线体验</a></div></div></header><main id="main"><section class="subhero"><div class="wrap"><span class="eyebrow">RELEASE / v1.6.12-linux.1</span><h1>工作联系函助手 v1.6.12-linux.1 · Linux 双架构测试版</h1><p>完整原始发布说明，2026-12-20 公开。预发布/测试版，非正式稳定渠道。</p><div class="release-meta"><span class="mini-title preview">独立预发布 / 测试</span><p>版本 v1.6.12-linux.1 · 2026-12-20（北京时间） · 4 个发行文件</p></div></div></section><section class="section slim"><div class="wrap docs-layout"><article class="doc-article"><nav class="breadcrumb"><a href="/letter-assistant/releases/">全部更新日志</a> / v1.6.12-linux.1</nav><div class="notice"><strong>历史版本 / 测试版本</strong><p>需要日常使用请优先选择当前正式版；测试包按对应说明和系统架构安装，不用于生产或涉密材料。</p><a href="/letter-assistant/download/">查看当前安装版本 →</a></div><div class="prose"><h2 dir="auto" id="工作联系函助手-v1612-linux1">工作联系函助手 v1.6.12-linux.1</h2>
+<p dir="auto">这是面向统信 UOS V20、银河麒麟 V10 的 Linux 桌面测试版，仅供非商业试用。Mac 和 Windows 用户请继续使用 <a href="/letter-assistant/releases/v1.6.12/">v1.6.12 正式版</a>。</p>
+<h3 dir="auto" id="选择安装包">选择安装包</h3>
+<p dir="auto">在终端运行 <code class="notranslate">dpkg --print-architecture</code> 查看本机架构，下载下表对应的一份安装包，另存 <code class="notranslate">Linux-README.txt</code> 和 <code class="notranslate">SHA256SUMS.txt</code>。</p>
+<div class="table-scroll"><table role="table">
+<thead>
+<tr>
+<th>本机架构</th>
+<th>文件名结尾</th>
+<th>目标处理器</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>amd64（x86_64）</td>
+<td><code class="notranslate">_amd64.deb</code></td>
+<td>海光、兆芯</td>
+</tr>
+<tr>
+<td>arm64（aarch64）</td>
+<td><code class="notranslate">_arm64.deb</code></td>
+<td>鲲鹏、飞腾</td>
+</tr>
+</tbody>
+</table></div>
+<p dir="auto">仅适用于满足依赖要求的 Debian 系桌面环境。请先阅读安装说明。对单个包运行 <code class="notranslate">sha256sum 文件名</code>，将结果与校验表中的同名记录逐字核对。若同时下载了两个包和说明，可在下载目录运行 <code class="notranslate">sha256sum -c SHA256SUMS.txt</code>。本次未提供发行版软件源签名。</p>
+<h3 dir="auto" id="试用范围">试用范围</h3>
+<p dir="auto">用虚构的工作联系函检查文字输入、实时预览、四张附图及图注。保存草稿后重新打开，再核对导出的 Word 和 PDF。支持的党政公文内容可导出未签章的 OFD 校样。请先备份草稿，勿导入涉密资料。</p>
+<p dir="auto">本次<a href="https://github.com/XXTX-TOP/letter-assistant/actions/runs/50593866186">双架构托管验证</a>使用 Ubuntu 22.04。**统信 UOS V20、银河麒麟 V10 实机和海光、兆芯、鲲鹏、飞腾四类处理器，以及真实中文输入法、WPS 复排均待验证。**本次试用不代表获得信创认证或可用于正式签章。</p>
+<h3 dir="auto" id="构建记录">构建记录</h3>
+<pre lang="text" class="notranslate"><code class="notranslate">Linux-Source: 63b9a5fce7b007fc13d571cedec633d8c0ed59f2
+Linux-Tree: e8fd59e6c1d722929d33e70e5324ebb8573a7b78
+Linux-Run: 50593866186/1
+</code></pre></div><hr class="section-divider"><h2 id="assets">原始发行文件</h2><p>下载文件来自对应 GitHub Release，校验按该版本清单核对。</p><ul class="load-list"><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.12-linux.1/letter-assistant-preview_1.6.12%2Bpreview.1797749886.63b9a5fce_arm64.deb">letter-assistant-preview_1.6.12+preview.1797749886.63b9a5fce_arm64.deb</a><span>104.4 MiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.12-linux.1/Linux-README.txt">Linux-README.txt</a><span>3.6 KiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.12-linux.1/SHA256SUMS.txt">SHA256SUMS.txt</a><span>0.3 KiB</span></li><li><a href="https://github.com/XXTX-TOP/letter-assistant/releases/download/v1.6.12-linux.1/letter-assistant-preview_1.6.12%2Bpreview.1797749886.63b9a5fce_amd64.deb">letter-assistant-preview_1.6.12+preview.1797749886.63b9a5fce_amd64.deb</a><span>109.5 MiB</span></li></ul><div class="link-strip"><a href="/letter-assistant/releases/v1.6.12-linux.1/release-notes.txt">完整发布说明原始文本</a><a href="https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.12-linux.1">GitHub 原始发布记录（来源）</a></div></article><aside class="doc-nav" aria-label="版本导航"><h2>版本导航</h2><a href="/letter-assistant/releases/">全部 36 个公开版本</a><a href="/letter-assistant/releases/v1.6.18/">当前正式版 v1.6.18</a><a href="/letter-assistant/releases/v1.6.18-linux.1/">当前 Linux 测试版</a><a href="#assets">本版本全部发行文件</a><a href="/letter-assistant/download/">软件下载</a></aside></div></section></main><footer class="footer"><div class="wrap footer-grid"><div><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><p>专业文书编制与规范化管理工具。源码公开，限非商业使用。</p></div><div><h3>产品</h3><a href="/letter-assistant/features/">功能与场景</a><br><a href="/letter-assistant/technology/">技术与性能</a><br><a href="/letter-assistant/download/">下载</a></div><div><h3>支持</h3><a href="/letter-assistant/help/">帮助中心</a><br><a href="/letter-assistant/releases/">更新日志</a><br><a href="https://github.com/XXTX-TOP/letter-assistant/issues">问题反馈</a></div><div><h3>关于</h3><a href="https://github.com/XXTX-TOP/letter-assistant">GitHub 源码</a><br><a href="/letter-assistant/LICENSE.txt">使用许可</a><br><a href="/letter-assistant/overview.html">旧版全景</a></div></div></footer></body></html>

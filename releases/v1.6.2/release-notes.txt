@@ -1,0 +1,18 @@
+**限非商业使用，允许非商业二次开发和插件分享。** 使用前请阅读 [完整许可](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.2/LICENSE)。在插件中使用本项目代码须保留署名和许可说明。发布附件中的 `LICENSE.txt` 适用于本版各平台程序，脚本插件包内也有一份。第三方软件、字体及标识分别按原许可或授权使用。
+
+## 户内整改日报可以按户、按专业跟进
+
+- **加急户主要未整改内容** 支持逐户填写或按行粘贴房号、条数和问题。相同房号按一户识别，条数缺失或房号重复时提示核对。
+- **分专业整改进度** 可以一次加入地坪漆、燃气、消防、弱电、强电，也可以自定义专业，分别填写点位、未整改条数、主要问题和进展。未添加专业时仍沿用六段式日报。
+- **统计与复用** 保留未销项和销项率自动计算。加急明细和专业明细可能交叉，均不另加到总体。旧草稿可继续使用，沿用本日明细时请按当天情况核对数据。
+- **Windows 原生版** 同步支持加急户和专业明细，以及粘贴、修改和草稿重开。
+
+## 选择下载文件
+
+- Mac 用带 `macOS` 的 PKG。M 系列选 `arm64`，Intel 选 `x86_64`。
+- Windows 10 或 11 的 Intel 和 AMD 电脑一般选 `Native-Windows-x64`。其他架构可选 `arm64` 或 `x86`。需要导入已有 DOCX、添加照片或管理发文台账时，选 `Win10-11` 完整编辑器。旧系统兼容包尚未在 Windows 7 和 8 实机验证。
+- 免安装可下载 `Offline.html`。只填日报可下载 `Daily.html`。将文件保存到本机再打开。`Dot.zip` 用于具备脚本执行能力的环境。
+
+更新前请先保存草稿和已导出的成品。安装包校验值见 `SHA256SUMS.txt`。Mac 应用使用临时签名，PKG 尚未做 Developer ID 签名和公证。Windows 安装包尚未做 Authenticode 签名。自动更新清单单独签名。
+
+[安装说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.2/README.md#安装) · [日报填写指南](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.2/TEMPLATES.md#户内整改日报) · [版本验证](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.2/ENGINEERING.md)

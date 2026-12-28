@@ -1,0 +1,22 @@
+## 按电脑选择安装包
+
+- Apple Silicon Mac 使用 **macOS-arm64.pkg**，Intel Mac 使用 **macOS-x86_64.pkg**。已安装 1.6.0 的个人 Mac 可用“检查更新”，需要有权读取本仓库的 GitHub CLI 会话。离线编辑不依赖 GitHub。
+- Windows 普通 64 位电脑使用 **Native-Windows-x64-Setup.exe**，32 位使用 **Native-Windows-x86-Setup.exe**，Windows 11 ARM 使用 **Native-Windows-arm64-Setup.exe**。原生版自带编辑器、排版和导出支持，使用安装包内的开源字库。无需另外装浏览器、Office、字体和开发环境。适合填写、预览、另存草稿和导出 Word、PDF。
+- 需要原 Word 导入、图文附页、完整发文台账和预览选区编辑时，请用 Mac 版或 **Offline.html**。文件名不含 Native 的 Windows 安装包为使用现有浏览器的兼容入口。不同版本的本地草稿和台账彼此独立，请用“保存草稿”转移可兼容文稿。
+- Mac 包使用本地签名，未做 Apple 公证。Windows 安装包没有商业代码签名。请从本私有仓库下载并核对 SHA256SUMS.txt。Windows 7、8、8.1 和 Windows 10 ARM 未在相应实体旧系统上验收。
+
+## 本次更新
+
+- 新增人员分工、工作日报、会议通知、电梯周检查、月度安全调度纪要和月度维保安排。分工转日报保留人员与计划，实际完成、异常和证据留待填写。
+- 户内整改日报由累计值计算未销项、未整户销项、加急未销项和销项率。续写次日稿时保留累计口径，清空当日工作。通知、公告自动补标题，可改成自定义标题。
+- Mac 和完整离线编辑器新增发文台账、筛选、跟进记录、历史成品和草稿复用。导出、复制、送达与复查完成分别记录。原生 Windows 版目前使用本机成品存档目录。
+- Mac 修正暗色侧栏和表单布局。预览可对支持的正文选区加粗、下划线或标红。可复用物业通知与整改话术，增减注意事项。
+- 共用 Word 文件生成和排版规则，开源字库可重复使用压缩数据。个人字库不随包分发，Windows 原生版对图片附页和未覆盖字形会给出明确提示。原件请另行备份。
+
+## 验证范围
+
+[Windows 原生版构建、安装、导出与卸载](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49142018504) 检查了 x86、x64 和 ARM64，包含 144 种空白表单及变体的初始化、保存再开和分页。三类合成样稿另验 Word 文件部件与 PDF 字形，未逐份填写全部文种。
+
+[Mac 双架构、升级恢复及 Windows ARM 兼容版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49140639110) 和 [编辑器回归与性能对照](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49140639036) 对应 bc0c266。发布提交 155d153 在该版本之上仅改动 windows-native 目录和对应测试工作流。打包时已分别比对程序内的编辑器、字库、资源和版本。
+
+本次未取得该版两小时稳定性测试结果。局域网共同编辑、跨设备云备份和后续字体度量试验不包含在此发布中。

@@ -1,0 +1,16 @@
+## 1.3.1 维改报告及其他文书的 Word 导出优化
+
+- 1.3.0 的项目模板和草稿可直接打开。要续写维改报告，可打开上一期草稿，点“另起一期”，确认统计截止日，再填本期各板块的数字、进展与督办事项。
+- 减少导出后重复保留的字体数据。同机交替测试三轮，每轮生成 31 份带内嵌字体的报告。Mac 测试宿主和 WebKit 相关进程合计物理内存占用中位数从 224.05 MiB 降至 198.47 MiB。
+- 加入并发、切换字体、失败重试、无压缩接口的回归测试。复查 27 份草稿，导出 Word 的 314 个内部部件与上一版逐字节相同。六种常用表单继续支持“空白 Word”。
+- 个人资料、原件、住户及项目数据均未作为测试样本写入发布包。
+
+[项目模板填写指南](https://github.com/XXTX-TOP/letter-assistant/blob/v1.3.1/TEMPLATES.md) · [Word 原稿导入](https://github.com/XXTX-TOP/letter-assistant/blob/v1.3.1/WORD-IMPORT.md) · [性能与版式复核](https://github.com/XXTX-TOP/letter-assistant/blob/v1.3.1/PERFORMANCE.md)
+
+## 下载与兼容性
+
+- Mac Apple Silicon 安装 macOS-arm64.pkg。桌面版使用系统 WebKit，应用使用本机临时签名，安装包未做 Developer ID 签名及 Apple 公证。
+- Windows 10/11 与 Windows 7/8 分别选对应的 Setup.exe。需要兼容的现有浏览器，旧系统目标为 Firefox 115 ESR。Windows 7、8、8.1 仍待实机验证。安装程序未做 Authenticode 签名。
+- 小熊离线包 Dot.zip 需要支持该工具的运行环境。项目文书使用 Node.js 20 以上，Python 备用版用于普通文字工作联系函。安装到个人账号须在对应平台另行验证。
+
+请核对 SHA256SUMS.txt。内容和附件仅供授权范围使用。

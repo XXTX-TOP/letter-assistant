@@ -1,0 +1,137 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Word 原稿导入｜工作联系函助手</title><meta name="description" content="正式发行 v1.6.18 的完整Word 原稿导入。"><link rel="canonical" href="https://xxtx-top.github.io/letter-assistant/help/word-import/"><link rel="icon" href="/letter-assistant/portal-assets/brand.png"><link rel="stylesheet" href="/letter-assistant/portal-assets/site.css"></head><body><a class="skip" href="#main">跳到正文</a><header><div class="wrap nav-row"><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><nav class="nav" aria-label="主导航"><a href="/letter-assistant/">首页</a><a href="/letter-assistant/features/">功能</a><a href="/letter-assistant/technology/">技术与性能</a><a href="/letter-assistant/download/">软件下载</a><a href="/letter-assistant/help/" aria-current="page">帮助中心</a><a href="/letter-assistant/releases/">更新日志</a></nav><div class="header-cta"><a class="button small primary" href="/letter-assistant/editor/">在线体验</a></div></div></header><main id="main"><section class="subhero"><div class="wrap"><span class="eyebrow">HELP / v1.6.18</span><h1>Word 原稿导入</h1><p>固定于正式发行标签；历史工程结果仅对应所列验证版本。</p></div></section><section class="section slim"><div class="wrap docs-layout"><article class="doc-article"><nav class="breadcrumb" aria-label="当前位置"><a href="/letter-assistant/help/">帮助中心</a> / Word 原稿导入</nav><div class="prose"><h2 dir="auto" id="导入-word-并修订">导入 Word 并修订</h2>
+<p dir="auto"><strong>员工考核双联表</strong>　优先用草稿继续编辑。对于本软件导出的考核单和警告通知书，导入 DOCX 时会核对表头、两联的员工信息、日期、内容和签批栏。遇到两联不同、附签字或额外内容，请在原稿模式保留并另存。套用模板会按当前模板重排，页眉标识和手动排版可能变化。</p>
+<p dir="auto"><strong>约谈记录表</strong>　打开由 1.6.4 生成的 DOCX，确认表头、正文和签署区后，可用“套用约谈记录表模板”恢复结构化内容。以当前可见文字为准，样式重新按模板排版。含签字、盖章、额外行或已丢失栏目书签的文档，请在原稿模式下另存副本。旧式 DOC 文件请先用 Word 或 WPS 另存为 DOCX，并保留原件。</p>
+<p dir="auto">适用于 1.6.8 的 Mac 应用与完整离线编辑器。Windows 原生版打开的是兼容草稿，需要编辑既有 DOCX 时请使用完整编辑器。</p>
+<h2 dir="auto" id="保留原来的版式做填写模板">保留原来的版式做填写模板</h2>
+<p dir="auto">通过“导入 Word”选择普通 DOCX 或 DOTX。进入“制作模板”，从“识别填写项”中确认空白横线、日期、相邻标签和序号表的明细。建议可取消勾选或改名。若原文中的项目名、地点和编号只有部分需要变化，选中需要改的一处并点“设为填写项”，逐一勾选关联位置。其余文字保留。存入本机模板库或另存 DOTX，不覆盖原件。</p>
+<p dir="auto">在 Word 中也可以直接输入 <code class="notranslate">{{项目名称}}</code>、<code class="notranslate">{{会议时间}}</code> 等标记，再导入。按同名联动。点“查看位置”可定位原稿。用“修改模板”返回设置时会放弃未导出的填写内容。模板标记由本助手识别，直接在 Word 中打开可能看到花括号。</p>
+<ul dir="auto">
+<li>单份最多 100 个不同名称、500 个位置。一个位置需在普通段落或普通表格单元格的同一连续文字块内。可以跨不同格式的文字段，插入文字沿用选区起始位置的格式。不能跨图片、换行、制表符或受保护控件。</li>
+<li>每项最多 5,000 个字符，重复展开后合计最多 20 万个字符。编号按文字填入，可保留前导零。输出为 DOCX 填报副本，已填内容不会写回模板。长内容可能改变原稿分页。</li>
+<li>页眉页脚、批注、域等位置不设置变化项。请使用不含宏、编辑保护、嵌入对象或数字签名的可复用原稿。固定文字、元数据与图片保留，转交前需核对脱敏。手签、审核和审批留给相应人员处理。</li>
+<li>内置文种支持<a href="/letter-assistant/help/guide/#%E6%88%91%E7%9A%84%E6%A8%A1%E6%9D%BF">另外保存为模板文件</a>，用于增删明细和自动汇总。普通原稿不会自动增加销项率、金额公式或审批逻辑。</li>
+</ul>
+<p dir="auto">签字、审核等手签空位即使以制表符和标签隔开，也不应作为普通填写项。确认自动建议时请再核对。纵向合并表格只在首格设置填写项，续格如有标记请先在 Word 中调整。空单元格中只有一个带样式的普通空文字段时，填写内容可沿用该处字体、加粗和下划线。带签批、复杂域或图片的原稿应核对原件和输出副本。</p>
+<h2 dir="auto" id="只改选中内容">只改选中内容</h2>
+<ol dir="auto">
+<li>导入普通 DOCX。用鼠标在右侧预览中划选一次要改的文字，点 <strong>只改选中内容</strong>。左侧原稿输入框选中文字也可以使用同名按钮。</li>
+<li>对照原文、段落和预估页位，填入新文字后确认。把替换内容清空会删除选中的文字。<strong>撤销上次选区修改</strong> 可撤回刚才的一处改动。选区限同一个可编辑文本块，不能跨图片、换行控制符或表格单元格。</li>
+<li>同一句出现多次时，只有选中处会变化。点 <strong>已改</strong> 检查本次所有修改，再 <strong>另存 Word</strong>。页位按连续预览高度估算，增删文字可能影响后页。请在 Word 或 WPS 确认实际换页。</li>
+</ol>
+<p dir="auto">户内整改日报可用 <strong>套用户内整改日报模板</strong> 将单位工种表读回表单。保持七列表头、编号和小计结构，核对数量和比例。若已在 Word 中改过部分数字，建议打开对应草稿修改原始数量后重新计算。缺列、重复表或计算不一致时保留原稿编辑。</p>
+<h2 dir="auto" id="复核本次修改">复核本次修改</h2>
+<p dir="auto">原稿编辑有改动后，点 <strong>修改清单</strong>。清单按原稿顺序对照导入时和当前的文字、段落样式与附图，每组最多 10 项。已另存的修改仍在清单里，直到还原、关闭或重新导入。清单只在当前窗口内使用，不写入 Word 或草稿。</p>
+<ul dir="auto">
+<li><strong>已改</strong> 按修改过的段落和附图计数，<strong>修改清单</strong> 分项列出。同一段改两处时，两边计数可能不同。原稿查找框和分组不限制清单范围。</li>
+<li>用 <strong>只改选中内容</strong> 做的独立修改，可点 <strong>定位</strong> 选中改后的文字，删除时定位到删除处。清单按段落、表格行列及文字块内的位置定位，不标注推测页码。点 <strong>还原此处</strong> 并确认，可撤回这一处，保留同块的其他独立修改。</li>
+<li>直接输入、重叠替换、混合字符格式或同块超过 100 处时，按文字块对照。<strong>还原此块</strong> 会一起恢复该块的文字和字符格式，保留其他文字块、段落样式和附图。<strong>还原段落样式</strong> 和 <strong>还原附图</strong> 各自只恢复对应项。左侧的 <strong>还原这段</strong> 作用于整段文字和样式。</li>
+<li>还原只改变当前编辑内容。上次另存的副本不会改变，需要留存还原结果时请再次另存。</li>
+</ul>
+<h2 dir="auto" id="只替换选定附图">只替换选定附图</h2>
+<p dir="auto">在普通 DOCX 原稿中，有可替换的图片时，左侧会提示“点预览中可选的正文附图”。点右侧附图，选择同格式、同宽高比的新图。对照两张图、段落位置和像素尺寸，核实不涉及签字、印章或标识，再勾选确认并点 <strong>确认替换附图</strong>。新图带绿色边框，<strong>还原附图</strong> 可单独恢复原图，<strong>全部还原</strong> 同时恢复文字和样式。已另存的副本不受影响。</p>
+<ul dir="auto">
+<li>一次导入只换一幅，允许同时修改文字。点 <strong>另存 Word</strong> 生成修订稿。若要继续换另一幅、制作模板或转入表单，请重新导入该修订稿。还原已另存的图片后，如需保存还原结果，应再次另存。</li>
+<li>支持带“插图”“附图”“现场照”“现场图”“附件照片”或“配图”说明的独立正文内嵌图。仅限 JPEG 换 JPEG、PNG 换 PNG，单张不超过 20 MiB。表格、页眉页脚、浮动、裁切、旋转、多处共用、含签章或标识提示的图片，以及模板内图片不开放替换。若未出现可选提示，请用 Word 或 WPS 核对原件。</li>
+<li>仅换图时保留原图框尺寸、位置、图注和其他部件。新图按原文件写入，可能含拍摄地点等信息。旧图注、替代文字、缩略图不会自动更新。对外发送前请另行核对并清理隐私信息。</li>
+</ul>
+<h2 dir="auto" id="保留原稿">保留原稿</h2>
+<p dir="auto">点顶部 <strong>导入 Word</strong>，或把本机的 <code class="notranslate">.docx</code> 拖进窗口。原稿编辑与普通草稿各自独立。打开 Word、查看检查结果和切换编辑位置都不会把文档写入自动草稿。点 <strong>返回草稿</strong> 可回到原来的填写界面。</p>
+<ul dir="auto">
+<li>已识别的工作联系函打开后优先显示 <strong>主题与正文</strong>。<strong>表头与落款</strong> 可分别修改部门、经办人、文号和两个日期。带问题建议表的函件还会出现 <strong>材料表格</strong>。</li>
+<li>普通 Word 可以修改正文和表格文字。点预览中的文字可定位左侧输入框。查找支持段落名称和内容。长文每组最多显示 40 个输入框。</li>
+<li>自动编号与正文分开，编号仍由 Word 控制。输入框中的回车表示原段落内换行。清空文字会留下原段落或单元格。可逐段还原、查看已改段落或全部还原。</li>
+<li><strong>另存 Word</strong> 或 Ctrl / ⌘ + S 生成 <code class="notranslate">原文件名-修订稿.docx</code>。软件不自动写回原路径，保存对话框中请保留新文件名。未修改的 DOCX 副本与源文件相同。退出前请核实下载位置和副本内容，原稿编辑不自动保存在浏览器里。</li>
+<li>右侧按原文顺序连续预览。浮动图、复杂表格、字体替代和自动列表的显示可能与 Word 有差别。原稿的页眉页脚、分节和页码域随文件保留，不在连续预览里重画。增删文字可能改变分页，签发前请在目标 Word 或 WPS 中核对。</li>
+</ul>
+<h2 dir="auto" id="检查和修正">检查和修正</h2>
+<p dir="auto">展开 <strong>格式检查与样式</strong>。先看页面尺寸、页边距、提示、正文样式和标点示例。勾选和日期由原稿提供。发现发文日期与落款日期不同会提示核对，不会擅自统一。</p>
+<ol dir="auto">
+<li><strong>从样稿提取</strong> 读取另一份本地 DOCX 中普通正文常用的东亚字体、字号、行距和首行缩进。有明确原稿依据时同时提取对齐、以磅为单位的段前段后间距以及与下段同页、段中不分页、孤行控制。没有可用参数会提示。只读取样式时不会修改当前文档。点 <strong>存为常用</strong> 才会在本机保存一组参数，可删除。字体文件、原文件名和正文不会写入这组设置。</li>
+<li>选择本稿常用样式、助手的仿宋四号、样稿或已保存的样式，查看差异段数。<strong>统一正文样式</strong> 只调整符合条件的正文段落。保留字体颜色、原有粗体、下划线和斜体。已确定的段落属性随样稿应用；旧的六项样式文件和内置正文标准不额外修改段落对齐、间距与分页开关。自动或按行设置的原稿段前后间距保留。原稿连续预览不能证明 Word 物理分页，另存后应检查。预览字体在本机缺失时可能回退，原稿修订不会额外嵌入字体。</li>
+<li><strong>仅修正标点</strong> 处理中文语境里明确的半角逗号、冒号、分号、叹号、问号。规则跳过网址、邮箱、数字小数点、时间和表格等内容。可在 <strong>已改</strong> 中逐段查看并还原。</li>
+<li>多选最多 50 份本机 Word，可逐份切换，或点 <strong>批量检查</strong> 顺序扫描各原件，查看每份样式差异、标点段数、提醒与读取失败情况。修改后逐份另存。</li>
+</ol>
+<h2 dir="auto" id="16-局部格式及专用表单">1.6 局部格式及专用表单</h2>
+<p dir="auto">选中可编辑的原稿文字，使用加粗、下划线、标红或字体。另存副本后请用实际接收端核对。原稿中未修改的字形、附件和表格保留。使用新模板时，草稿保存字段和文字区间，重新套用 Word 时部分局部样式可能变化。</p>
+<ul dir="auto">
+<li><strong>项目合同</strong> 可以直接编辑原合同并另存。原稿的计价口径、附件和补充条款不能仅靠标题确定。要使用分期、税额和质保金计算，请打开助手草稿或选择对应的新合同。</li>
+<li><strong>工程管理表单</strong> 根据页眉编号、标题和列结构识别。事件记录、报事单和助手导出的业主通知也支持识别。导出后若在其他编辑器删除了模板书签或改变表格结构，请继续修改原稿，不能唯一识别的内容不会自动丢弃。</li>
+<li><strong>旧版 .doc</strong> 需先另存为 DOCX，核对照片、手签和合并单元格。不同转换工具产生的表结构可能不同。遇到无法安全对应的内容，用原稿编辑并另存。</li>
+</ul>
+<h2 dir="auto" id="识别项目模板">识别项目模板</h2>
+<p dir="auto">1.3.0 在打开原稿时检查会议表头和纯文字文档标题。匹配后，可选 <strong>套用纪要模板</strong> 或对应的项目模板。页面会提示替换同文种的暂存内容。需要保留原文格式和版式时，用 <strong>另存 Word</strong>。转换时核对表内日期、署名、手工编号及图片，保管好原件。</p>
+<ul dir="auto">
+<li>已知会议记录表可读取三行会议信息、正文、四列事项表、表后文字、确认及空白签到区。检查文件名日期与表内会议日期、星期是否相符。已填写的签到栏、未识别的表格或额外图片请保留在原稿中。旧 .doc 请先用 Word 或 WPS 转为 .docx。</li>
+<li>识别温馨提示、公告、通告、公示、通知等纯文字稿时，核对主送、单位、结语和日期。导入后的内容可能仍在正文内，移动到对应栏前留意有无重复。</li>
+<li>整改通知书原文可保留为整篇正文。识别出已有签收信息或房号不一致时，保留原稿编辑。空白签收栏按用途合并，多份原稿使用相同完整编号会在 <strong>批量检查</strong> 中提醒。核对发文登记后再确定编号。</li>
+<li>工程维改工作报告按固定三章、分项统计和批次小标题读取。导入成功后保留原稿汇总，同时根据累计数和闭环数复算。结构不齐时继续原稿编辑，不推断缺项。填写规则见<a href="/letter-assistant/help/templates/">项目文书模板</a>。</li>
+</ul>
+<h3 dir="auto" id="户内整改日报">户内整改日报</h3>
+<p dir="auto">新版可在“加急户明细”或“分专业整改”中直接粘贴多行。以下使用虚构点位。混用数字序号、顿号、中英文括号和全角数字均可。每行写完整，专业的“进展及下一步”可省略。</p>
+<pre lang="text" class="notranslate"><code class="notranslate">1. A-601（2条）：主要涉及墙面空鼓和门窗收口。
+2、B-702（1条）：入户门划痕待复查。
+</code></pre>
+<pre lang="text" class="notranslate"><code class="notranslate">地坪漆（2条）｜地下车库：局部起皮。
+进展及下一步：核实点位和复查时间。
+消防（____条）：待核实点位。
+</code></pre>
+<p dir="auto">整份导入时，逐户明细的汇总与房号或条数冲突、存在无法识别的文字时，请保留原稿并核对。旧版不支持这两个字段，请使用同版或更新的填写页打开新增明细。</p>
+<p dir="auto">标题符合“项目｜月日户内整改进度汇报”的纯文字稿可套用日报模板。默认六节，有分专业明细时按七节顺序提取。第四节可列“加急户主要未整改内容”，第五节可插入“分专业整改进度”，协调事项和下一步安排顺延为六、七。文字和 Word 走同一套规则。下划线留空，0 会保留。导入后按累计正式销项和累计问题重算未销项和销项率，同时复核未整户和加急未销项。历史来源值出现差异时请回看原稿，确认统计日与范围。原稿缺节、多出段落、含图片或复杂表格时，请保留原稿并核对，避免丢失信息。</p>
+<h3 dir="auto" id="项目请示">项目请示</h3>
+<p dir="auto">普通单节 DOCX 的标题以“请示”结尾，正文含主送、缘由、具体请示事项及完整项目落款时，可用 <strong>套用项目请示模板</strong>。软件读取单一页眉中的文号，识别原稿纸型或 A4。按第一段、末段和中间各段分别放入缘由、请示事项和费用条件。结语、联系方式及附件清单单独识别。复杂分段请对照原文核实各栏，长期复用请保存草稿。</p>
+<p dir="auto">模板会重新生成页眉和居中落款。替换前核对标识、原稿日期及文号。特殊文号按原文填入自定文号栏。含页眉域、多套页眉、复杂对象或落款无法识别时，优先在原稿中编辑并另存。WPS 落款中完全透明且没有文字和图片的空文本框可以保留在原稿中，含实际内容的文本框仍按受保护对象处理。</p>
+<p dir="auto">文件名含“公文-007”一类序号时，检查其与页眉是否一致。批量检查比较本批内同类文件的已填文号。括号不配对、部分重复用词或正文提及附件时会出现提示。金额、附件内容及审批情况仍须按原始凭据核对。</p>
+<h2 dir="auto" id="套用工作联系函模板">套用工作联系函模板</h2>
+<p dir="auto">只在需要重新排版时点 <strong>套用函件模板</strong>。按提示确认后，识别的信息进入原有函件表单，可以保存 JSON 草稿和导出带字体的 Word。原表单有内容时会另行确认。建议先将原稿修改另存，尤其是带签章或自定义排版的文件。</p>
+<ul dir="auto">
+<li>按原稿表头、页边距和页脚位置匹配版式。读取主题、主送、文号年月和流水号、紧急程度、发文与落款日期、正文、结语和附件名称。原发文日期与编号年月彼此独立。</li>
+<li>自动列表转成可编辑文字。支持已知的问题建议表和 JPG / PNG，图片排到正文之后，每组最多两张，多余图片另起一组。此操作会使用模板标识、表头、落款和页脚。原有的图文位置、字号、换行及页数可能变化。</li>
+<li>无法确认表格、签收栏或复杂结构时保留原稿编辑。普通纯文字 Word 可以提取到表单，需核实主送、署名和日期。也可导入单份 UTF-8 的 <code class="notranslate">.txt</code> 或 <code class="notranslate">.md</code>，识别开头的主题、主送和简单标题。不会下载 Markdown 中的图片或访问链接。</li>
+</ul>
+<h2 dir="auto" id="支持边界">支持边界</h2>
+<p dir="auto">仅直接读写常规 DOCX。旧版 <code class="notranslate">.doc</code>、<code class="notranslate">.wps</code>、加密文件、带宏/签名/嵌入对象、受编辑限制或外链图片模板的文件，需要在有权限的 Word 或 WPS 中处理。支持 ZIP 存储和 DEFLATE，文件上限 120 MiB，合计解压 200 MiB，单个正文 XML 12 MiB，最多 6,000 段和 3,000 个部件。多选时按单份控制。</p>
+<p dir="auto">域、修订、超链接、文本框、批注、嵌套表格等复杂内容可能只读或省略预览。扫描图片不做 OCR。保留原稿会一并保留原作者信息、原有格式问题、批注、隐藏内容和链接，对外发送前请再检查。</p>
+<h2 dir="auto" id="实现依据">实现依据</h2>
+<p dir="auto">本项目独立实现了 Word 导入和检查流程。以下为设计参考，未打包这些项目的源码、模板、模型或服务。</p>
+<div class="table-scroll"><table role="table">
+<thead>
+<tr>
+<th>参考项目</th>
+<th>阅读重点</th>
+<th>在本助手中的做法</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><a href="https://github.com/KaguraNanaga/docformat-gui/blob/main/scripts/layout_analyzer.py">Document Format GUI</a> · <a href="https://github.com/KaguraNanaga/docformat-gui/blob/main/LICENSE">许可</a></td>
+<td>样例分析和诊断分开，仓库标注非商业许可</td>
+<td>独立提取常用正文属性，显示参数后按需应用</td>
+</tr>
+<tr>
+<td><a href="https://github.com/KaguraNanaga/document-format-skills/blob/main/scripts/process.py">Document Format Skills</a> · <a href="https://github.com/KaguraNanaga/document-format-skills/blob/main/scripts/from_text.py">文字入口</a></td>
+<td>拆分诊断、局部修正、生成</td>
+<td>本地检查、单独修正和轻量文本导入</td>
+</tr>
+<tr>
+<td><a href="https://github.com/hehecat/gongwen/blob/main/src/hooks/usePagination.ts">Gongwen</a></td>
+<td>编辑与预览联动</td>
+<td>原稿按段更新，模板仍走既有 A4 分页</td>
+</tr>
+<tr>
+<td><a href="https://github.com/ethansunqing/yijian-paiban">一键排版</a></td>
+<td>此次 GitHub API 返回 404，仅参考可检索到的项目说明</td>
+<td>拖入、多选、逐份检查和副本命名</td>
+</tr>
+<tr>
+<td><a href="https://github.com/cn-maul/govdoc/blob/main/internal/docmodel/verify.go">GovDoc</a></td>
+<td>对照原文校验单元格与结构</td>
+<td>先定位原段落，再回读修改内容，异常停止写出</td>
+</tr>
+<tr>
+<td><a href="https://github.com/Drenches/gov-doc-formatter/blob/main/app/core/agents/validator_agent.py">Gov Doc Formatter</a></td>
+<td>区分阻断和提醒</td>
+<td>日期差异只提醒，写出文字不符时阻止保存</td>
+</tr>
+</tbody>
+</table></div>
+<p dir="auto">离线 DEFLATE 读取使用 <a href="https://github.com/101arrowz/fflate">fflate 0.8.4</a> 的 <code class="notranslate">inflateSync</code>，见 <a href="https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.18/src/vendor/README.md">组件说明</a>。新功能无需用户安装 Python、服务器、浏览器插件或配置模型密钥。</p></div><hr class="section-divider"><div class="link-strip"><a href="/letter-assistant/help/word-import/source.txt">原始 Markdown 文本</a><a href="https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.18/WORD-IMPORT.md">对应发行源码</a></div></article><aside class="doc-nav" aria-label="帮助目录"><h2>帮助目录 · v1.6.18</h2><a href="/letter-assistant/help/guide/">完整使用手册</a><a href="/letter-assistant/help/templates/">全量模板目录</a><a href="/letter-assistant/help/word-import/">Word 原稿导入</a><a href="/letter-assistant/help/word-addon/">Word 加载项说明</a><a href="/letter-assistant/help/engineering/">工程与验收说明</a><a href="/letter-assistant/help/#faq">常见问题</a><a href="/letter-assistant/download/">安装与校验</a><a href="/letter-assistant/releases/">更新日志</a></aside></div></section></main><footer class="footer"><div class="wrap footer-grid"><div><a class="brand" href="/letter-assistant/"><img src="/letter-assistant/portal-assets/brand.png" alt="" width="38" height="38">工作联系函助手</a><p>专业文书编制与规范化管理工具。源码公开，限非商业使用。</p></div><div><h3>产品</h3><a href="/letter-assistant/features/">功能与场景</a><br><a href="/letter-assistant/technology/">技术与性能</a><br><a href="/letter-assistant/download/">下载</a></div><div><h3>支持</h3><a href="/letter-assistant/help/">帮助中心</a><br><a href="/letter-assistant/releases/">更新日志</a><br><a href="https://github.com/XXTX-TOP/letter-assistant/issues">问题反馈</a></div><div><h3>关于</h3><a href="https://github.com/XXTX-TOP/letter-assistant">GitHub 源码</a><br><a href="/letter-assistant/LICENSE.txt">使用许可</a><br><a href="/letter-assistant/overview.html">旧版全景</a></div></div></footer></body></html>

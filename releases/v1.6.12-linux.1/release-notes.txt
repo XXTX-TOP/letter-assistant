@@ -1,0 +1,28 @@
+## 工作联系函助手 v1.6.12-linux.1
+
+这是面向统信 UOS V20、银河麒麟 V10 的 Linux 桌面测试版，仅供非商业试用。Mac 和 Windows 用户请继续使用 [v1.6.12 正式版](https://github.com/XXTX-TOP/letter-assistant/releases/tag/v1.6.12)。
+
+### 选择安装包
+
+在终端运行 `dpkg --print-architecture` 查看本机架构，下载下表对应的一份安装包，另存 `Linux-README.txt` 和 `SHA256SUMS.txt`。
+
+| 本机架构 | 文件名结尾 | 目标处理器 |
+| --- | --- | --- |
+| amd64（x86_64） | `_amd64.deb` | 海光、兆芯 |
+| arm64（aarch64） | `_arm64.deb` | 鲲鹏、飞腾 |
+
+仅适用于满足依赖要求的 Debian 系桌面环境。请先阅读安装说明。对单个包运行 `sha256sum 文件名`，将结果与校验表中的同名记录逐字核对。若同时下载了两个包和说明，可在下载目录运行 `sha256sum -c SHA256SUMS.txt`。本次未提供发行版软件源签名。
+
+### 试用范围
+
+用虚构的工作联系函检查文字输入、实时预览、四张附图及图注。保存草稿后重新打开，再核对导出的 Word 和 PDF。支持的党政公文内容可导出未签章的 OFD 校样。请先备份草稿，勿导入涉密资料。
+
+本次[双架构托管验证](https://github.com/XXTX-TOP/letter-assistant/actions/runs/50593866186)使用 Ubuntu 22.04。**统信 UOS V20、银河麒麟 V10 实机和海光、兆芯、鲲鹏、飞腾四类处理器，以及真实中文输入法、WPS 复排均待验证。**本次试用不代表获得信创认证或可用于正式签章。
+
+### 构建记录
+
+```text
+Linux-Source: 63b9a5fce7b007fc13d571cedec633d8c0ed59f2
+Linux-Tree: e8fd59e6c1d722929d33e70e5324ebb8573a7b78
+Linux-Run: 50593866186/1
+```

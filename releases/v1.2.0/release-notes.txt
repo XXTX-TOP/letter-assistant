@@ -1,0 +1,15 @@
+## 直接导入 Word 并修改
+
+- 在顶部点 **导入 Word**，或将本地 `.docx` 拖进窗口。点预览中的文字即可定位输入框。可修改主题、表头、正文、落款和表格，查看改动、逐段还原，再点 **另存 Word** 保存修订副本。
+- **格式检查与样式** 支持多文档检查、单独修正中文标点、从样稿提取正文样式，常用参数可选存入本机。
+- **套用函件模板** 会把已识别的旧函转成可复用的表单草稿。保留独立文号、发文日和落款日，支持问题建议表和现场图片。重排会改变原始图文位置和分页。
+- 增加 UTF-8 文本和简单 Markdown 入口。使用原稿模式时请及时另存，原稿不进入自动草稿。连续预览供核对，实际页码与分页以 Word 或 WPS 为准。
+
+## 选择安装包
+
+- Apple Silicon Mac 选 `macOS-arm64.pkg`。应用使用本机临时签名，安装包未做 Developer ID 签名和 Apple 公证。
+- Windows 10 / 11 选 `Win10-11-Setup.exe`。Windows 7 / 8 / 8.1 选 `Win7-8-Setup.exe`，兼容目标为 Firefox 115 ESR，旧系统实机待测。Windows 安装包无 Authenticode 签名。
+- `1.1.3-Dot.zip` 是已发布的小熊云端生成工具，内容和校验值未变。已有用户不用更新它。
+- 保持内部使用，不随包分发用户原件或测试材料。旧版 `.doc`、`.wps`、带宏或加密的文件请先用 Word 或 WPS 另存为常规 `.docx`。
+
+[Word 导入说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.2.0/WORD-IMPORT.md) · [测试方法和结果](https://github.com/XXTX-TOP/letter-assistant/blob/v1.2.0/PERFORMANCE.md)

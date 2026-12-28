@@ -1,0 +1,24 @@
+## 工作联系函助手 v1.6.16-linux.2
+
+新增龙芯新世界和旧世界安装包，保留 AMD64、ARM64。仅供非商业测试，沿用[项目许可](https://github.com/XXTX-TOP/letter-assistant/blob/b5b852781f8cc65bb1b7328574e6affbc2d188da/LICENSE)。
+
+新增「印发通知」模板，支持单机关发文和联合发文。发文字号的年份使用六角括号，序号自动去掉前导零，例如 `〔2026〕7号`。可导出可编辑的 Word 文档和未签章的 OFD 校样。
+
+在终端运行 `dpkg --print-architecture`，按输出选择一个安装包。龙芯新旧世界不能仅凭 `uname -m` 区分。
+
+| 系统输出 | 安装包名结尾 | 适用范围 |
+|---|---|---|
+| `loong64` | `_loong64.deb` | 龙芯新世界，需支持 LSX |
+| `loongarch64` | `_loongarch64.deb` | 龙芯旧世界，仅限隔离环境 |
+| `amd64` | `_amd64.deb` | AMD64 |
+| `arm64` | `_arm64.deb` | ARM64 |
+
+**旧世界包使用 Loongnix 发行的 Electron 31.7.7，已过上游维护期。请只在隔离环境中处理可信的合成样稿，不要导入真实业务资料或来源不明的文件。** 新世界包使用社区移植的 Electron 43.7.7。
+
+龙芯仅在 QEMU 全系统仿真中验证，旧世界使用 Loongnix 20（内核 4.19），新世界使用 Loongnix 25（内核 6.6）。龙芯真机、统信 UOS V20 和银河麒麟 V10 目标机、真实中文输入法及 WPS 复排仍待验证。
+
+系统依赖和安装步骤见随附的 `Linux-README.txt`。请按 `SHA256SUMS.txt` 核对下载文件，升级前备份草稿及台账。
+
+Linux-Source: b5b852781f8cc65bb1b7328574e6affbc2d188da
+Linux-Tree: c036a6aad72e7373c2a3e9c99082f002e9b33901
+Linux-Run: 51075300940/1

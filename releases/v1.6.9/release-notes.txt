@@ -1,0 +1,32 @@
+## 在同一局域网合写文稿
+
+Mac 和 Windows 10/11 原生版可以一起改文字和表格，无需部署服务器。两台电脑使用相同版本，同一局域网内，一方选择「同网协作 → 共享当前文稿」，另一方选择「查找同网邀请」。核对房间号、设备和屏幕数字，双方确认后开始。
+
+- 可以看到谁在编辑哪个字段，查看本次会话的近期修改。遇到冲突时逐项选择保留哪份内容。退出、恢复和采纳他人修改前注意保存需要留存的草稿。
+- 共享照片和附页限支持该功能的 Mac 之间。协作中可改图注，增删或重排照片请先结束共享。与 Windows 原生版合写时请使用无照片、无附页的副本。
+- 首次接收未完成、断线或有未解决的修改时，先核对同步状态再导出。关闭协作面板不会退出房间。
+
+## 备份、写稿和排版
+
+- 在「发文台账 → 备份与同步」导出全部或筛选后的留档。备份包可设口令。Mac 还可选择个人专用同步目录，包括 iCloud Drive。目录同步会加密已留档内容。未归档的草稿、个人模板与字体请单独保管。
+- 联系函导出时核对图片所在段落和实际引用，编辑 Word 原稿时核对图片相对文字的位置。旧稿未设置独立文号年月时仍沿用发文日期。复制群消息后按点击时的内容留档，送达与签收另行登记。
+- 长函修改末段时复用前页，撤销和重做时复用近期短段落的排版测量。Windows 原生版优化了 PDF 生成与保存。
+- 软件内可搜索「我的模板」「约谈记录表」「员工考核」「加急销户率」「同网协作」。[使用手册](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.9/GUIDE.md) · [模板说明](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.9/TEMPLATES.md)
+
+## 安装和更新
+
+| 使用场景 | 下载文件 |
+| --- | --- |
+| M 系列 Mac / Intel Mac | 分别选择 `macOS-arm64.pkg` / `macOS-x86_64.pkg` |
+| Windows 10/11，需要同网协作、离线原生编辑 | `Native-Windows` 安装包，按处理器选择 x64、arm64 或 x86 |
+| Windows 需要导入 Word、附照片和完整发文台账 | `Win10-11-Setup.exe`、ARM64 的 `Win10-11-ARM64.msi`，或 `Offline.html`。使用兼容浏览器，不支持同网合写 |
+| Windows 7/8/8.1 | `Win7-8-Setup.exe`，需要兼容浏览器，旧系统实机安装尚待验证 |
+| 单独打开考核单、整改日报或使用离线工具包 | `Assessment.html`、`Daily.html`、`Dot.zip` |
+
+1.6.9 起，Mac 公开版通过系统 HTTPS 检查更新并核验清单签名、架构和安装包摘要。1.6.8 用户可使用原有更新通道，或手动安装匹配芯片的 PKG。安装前请保存草稿并备份留档。
+
+Mac 应用采用临时签名，安装包未经 Developer ID 签名和公证。Windows 安装包未经 Authenticode 签名。请核对来源以及 `SHA256SUMS.txt`。公开包使用两款可分发的基础字体。项目限非商业使用，允许按[许可](https://github.com/XXTX-TOP/letter-assistant/blob/v1.6.9/LICENSE)二次开发插件。
+
+[文稿与版式](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49475354475) · [协作验证](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49475353495) · [Windows 原生版](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49475359090) · [Intel Mac 与 ARM Windows](https://github.com/XXTX-TOP/letter-assistant/actions/runs/49475363996)
+
+Apple 芯片安装包另在本机校验。协作测试在各托管环境内模拟参与者，办公室实际组网和两台 Mac 之间的 iCloud 到达情况仍需现场确认。
