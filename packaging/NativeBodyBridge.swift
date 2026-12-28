@@ -32,6 +32,7 @@ import WebKit
     private var pending: Int?
     private var deadline: Task<Void, Never>?
     private var blocked = false
+    private var recoveryBody: String?
     private var finishing = false
     private var closeRequested = false
     var presented: Bool { sheet != nil }
@@ -303,6 +304,9 @@ import WebKit
     }
 
     private func stop() {
+        // Focus changes and a second interruption must not recapture an
+        // unverified value after TextKit has changed its marked range.
+        if !blocked { recoveryBody = input?.confirmedBodyForRecovery() }
         input?.discardHint()
         blocked = true
         closeRequested = false
@@ -312,7 +316,8 @@ import WebKit
         operation = nil
         finder?.disable()
         input?.isEditable = false
-        status("同步中断。请复制正文后再关闭。", warning: true)
+        copy.isEnabled = recoveryBody != nil
+        status(recoveryBody == nil ? "无法核实正文，请保留此窗口。" : "同步中断。可复制已确认的正文。", warning: true)
         done.title = "关闭…"
         done.isEnabled = true
         done.keyEquivalent = ""
@@ -320,9 +325,9 @@ import WebKit
     }
 
     @objc private func copyText() {
-        guard blocked, let input else { return }
+        guard blocked, !finishing, let recoveryBody else { return }
         NSPasteboard.general.clearContents()
-        let saved = NSPasteboard.general.setString(input.string, forType: .string)
+        let saved = NSPasteboard.general.setString(recoveryBody, forType: .string)
         status(saved ? "正文已复制，未强行覆盖原稿。" : "复制失败，请先保留文字。", warning: !saved)
     }
 
@@ -332,7 +337,9 @@ import WebKit
         if blocked {
             let alert = NSAlert()
             alert.messageText = "关闭原生编辑窗口？"
-            alert.informativeText = "未同步的修改会丢失。请先复制需要保留的文字。"
+            alert.informativeText = recoveryBody == nil
+                ? "无法核实正在输入的文字。请保留窗口，关闭会丢失未同步的修改。"
+                : "未同步的修改会丢失。请先复制需要保留的文字。"
             alert.addButton(withTitle: "继续保留")
             alert.addButton(withTitle: "放弃未同步的修改")
             alert.beginSheetModal(for: sheet) { [weak self] answer in
@@ -370,6 +377,7 @@ import WebKit
         deadline = nil
         operation = nil
         finder = nil
+        recoveryBody = nil
         input?.endSession()
         if let sheet { sheet.sheetParent?.endSheet(sheet) }
         sheet = nil

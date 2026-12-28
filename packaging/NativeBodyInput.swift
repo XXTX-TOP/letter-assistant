@@ -287,6 +287,19 @@ import AppKit
             range.length <= text.length - range.location && boundary(range.location) && boundary(NSMaxRange(range))
     }
 
+    // Take one local snapshot before switching a disconnected editor to
+    // read-only. The last WebKit revision can lag behind confirmed typing.
+    // Never commit/cancel a mark or mutate the live storage to get this copy.
+    func confirmedBodyForRecovery() -> String? {
+        guard !ending, !changing, let storage = textStorage, observed === storage else { return nil }
+        guard let saved = composition else { return hasMarkedText() ? nil : storage.string }
+        guard failure == nil, hasMarkedText(), saved.events == tracker?.events,
+              markedRange() == saved.marked, saved.marked.location == saved.replaced.location,
+              valid(saved.marked, in: storage.mutableString),
+              storage.length - saved.marked.length == saved.unchangedLength else { return nil }
+        return storage.mutableString.replacingCharacters(in: saved.marked, with: saved.original.string)
+    }
+
     private func withoutHistory(_ block: () -> Void) {
         history.disableUndoRegistration()
         defer { history.enableUndoRegistration() }

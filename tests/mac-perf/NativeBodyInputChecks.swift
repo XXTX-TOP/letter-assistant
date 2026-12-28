@@ -68,6 +68,9 @@ import AppKit
             mark("x")
             mark("xin")
             check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+            let marked = view.markedRange()
+            check(view.confirmedBodyForRecovery() == original)
+            check(view.hasMarkedText() && view.markedRange() == marked && sent.isEmpty)
             print("composition", cancel, view.bindState)
             switch cancel {
             case 0: insert("")
@@ -89,7 +92,11 @@ import AppKit
         check(!view.acknowledge(session: 6, revision: 1) && !view.acknowledge(session: 7, revision: 2))
         // No undo group for the second cancellation either. Undo must
         // reach the single commit immediately before this composition.
+        // The previous edit has not been acknowledged. Keep it, but do
+        // not expose the phonetic replacement or change the editing session.
+        check(view.confirmedBodyForRecovery() == "甲𠮷新乙")
         mark("gao")
+        check(view.confirmedBodyForRecovery() == "甲𠮷新乙" && view.hasMarkedText() && sent.count == 1)
         check(view.acknowledge(session: 7, revision: 1))
         check(!view.canLeave && sent.count == 1)
         check(view.hintToken == nil && view.fixtureHint == nil)
@@ -155,6 +162,7 @@ import AppKit
         let whole = NSRange(location: 0, length: long.utf16.count)
         check(open(10, long, whole))
         mark("he")
+        check(view.confirmedBodyForRecovery() == long && view.hasMarkedText())
         view.unmarkText()
         check(view.canLeave && !history.canUndo && view.string == long && view.selectedRange() == whole)
         check(sent.count == 6)
@@ -171,7 +179,9 @@ import AppKit
         mark("xin")
         view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 1), with: "丙")
         let altered = view.string
+        check(view.confirmedBodyForRecovery() == nil && view.string == altered)
         view.cancelOperation(nil)
+        check(view.confirmedBodyForRecovery() == nil)
         check(view.string == altered && sent.count == 7 && !view.canLeave && view.failure == .outOfSync)
         check(!open(12, "新稿", NSRange()))
         print("OK NativeBodyInput: cancel x4, UTF-16 selection, commit, undo/redo, stale ack, switch, sparse replay, stale mark")
