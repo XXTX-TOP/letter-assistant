@@ -538,6 +538,32 @@ struct FormOffer: Equatable {
     }
 }
 
+// At a line break one Option-Down can produce moveForward: followed by
+// moveToEndOfParagraph:. Let the input method dispatch commands first.
+// Swallow the second command only if this very event opened a visible list.
+@MainActor final class FormArrowSequence {
+    private weak var openedBy: NSEvent?
+
+    func consume(_ command: Selector, in editor: NSTextView, select: (NSEvent) -> Bool) -> Bool {
+        guard let event = NSApp.currentEvent, event.type == .keyDown,
+              let window = editor.window, event.window === window else { return false }
+        let end = command == #selector(NSResponder.moveToEndOfParagraph(_:))
+        if end, event === openedBy {
+            openedBy = nil
+            return true
+        }
+        let forward = command == #selector(NSResponder.moveForward(_:))
+        if forward {
+            guard event.keyCode == 125,
+                  event.modifierFlags.intersection([.command,.shift,.control,.option]) == .option else { return false }
+        } else if !end && command != #selector(NSResponder.moveDown(_:)) &&
+                          command != #selector(NSResponder.moveUp(_:)) { return false }
+        guard select(event) else { return false }
+        if forward { openedBy = event }
+        return true
+    }
+}
+
 // A single physical Tab that accepted text must not turn into navigation
 // between hints. Keep only the disposition of the last press, never its text.
 struct FormTabSequence {
@@ -1065,6 +1091,7 @@ struct FormTailLayout {
     private var replaying = false
     private var choices = FormChoiceHistory()
     private var tabSequence = FormTabSequence()
+    private let arrows = FormArrowSequence()
 
     // A replay still synchronizes its value. Keep its initial bridge message
     // ineligible for suggestions, before any asynchronous cancellation.
@@ -1215,12 +1242,12 @@ struct FormTailLayout {
     // Let the input context handle the physical keystroke first. Only
     // intercept arrow commands that AppKit actually forwards to the editor.
     override func doCommand(by selector: Selector) {
-        if !composing, let tail, let event = NSApp.currentEvent, event.type == .keyDown,
-           event.window === window,
-           selector == #selector(moveDown(_:)) || selector == #selector(moveUp(_:)) ||
-           selector == #selector(moveToEndOfParagraph(_:)),
-           let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
-           visibleOffer() != nil, present(next) { return }
+        if arrows.consume(selector, in: self, select: { event in
+            guard !composing, let tail,
+                  let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
+                  visibleOffer() != nil else { return false }
+            return present(next)
+        }) { return }
         super.doCommand(by: selector)
     }
 

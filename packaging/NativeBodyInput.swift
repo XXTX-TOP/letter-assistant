@@ -24,6 +24,7 @@ import AppKit
     private var hintStart = 0
     private var tail: FormTail?
     private var tabs = FormTabSequence()
+    private let arrows = FormArrowSequence()
     private var pasting = false
     private var accepting = false
     private let history = SuggestionUndoManager()
@@ -186,12 +187,12 @@ import AppKit
 
     // Intercept only navigation that the input method forwarded to the field.
     override func doCommand(by selector: Selector) {
-        if let token = hintToken, let tail, let event = NSApp.currentEvent,
-           event.type == .keyDown, event.window === window,
-           selector == #selector(moveDown(_:)) || selector == #selector(moveUp(_:)) ||
-           selector == #selector(moveToEndOfParagraph(_:)),
-           let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
-           isCurrent(tail), present(next, token: token) { return }
+        if arrows.consume(selector, in: self, select: { event in
+            guard let token = hintToken, let tail,
+                  let next = tail.optionForArrow(event.keyCode, flags: event.modifierFlags),
+                  isCurrent(tail) else { return false }
+            return present(next, token: token)
+        }) { return }
         super.doCommand(by: selector)
     }
 

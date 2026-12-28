@@ -151,6 +151,11 @@ import WebKit
         func liveChoices() -> FormTail? {
             panel.contentView?.subviews.compactMap { $0 as? FormTail }.first { input.isCurrent($0) }
         }
+        func choiceText(_ left: String) -> Bool {
+            let right=bridge.fixtureSplit ? "\n下一段原文保留。" : ""
+            return input.string == left+right &&
+                input.selectedRange() == NSRange(location:left.utf16.count,length:0)
+        }
         // Measure the real controls, not a fixed raster crop. Status length
         // must not move the primary button, even at the minimum sheet width.
         func trailing(_ button: NSButton) -> Bool {
@@ -190,45 +195,49 @@ import WebKit
             return
         case "choices-ready":
             replyHandler(panel.isKeyWindow && panel.firstResponder === input && input.canLeave &&
-                         input.string == "维保人员计划更换" && !history.canUndo, nil)
+                         choiceText("维保人员计划更换") && !history.canUndo, nil)
             return
         case "choices-commit":
             input.setMarkedText("leng",selectedRange:NSRange(location:4,length:0),replacementRange:current)
             guard input.hasMarkedText(), input.hintToken == nil, liveChoices() == nil else { replyHandler(false,nil); return }
             input.insertText("冷",replacementRange:current)
-            ok = input.string == "维保人员计划更换冷" && !input.hasMarkedText()
+            ok = choiceText("维保人员计划更换冷") && !input.hasMarkedText()
         case "choices-visible":
             guard let tail=liveChoices() else { replyHandler(false,nil); return }
             replyHandler(tail.examples == ["却塔","冻水"] && tail.offer.insertion == nil &&
                 tail.help.contains("尚未选择") && !tail.help.contains("下一栏"), nil)
             return
+        case "choices-arrow-before-break":
+            ok = bridge.fixtureSplit && key(input,125,"\u{f701}",[.option,.numericPad,.function]) &&
+                 choiceText("维保人员计划更换冷") && liveChoices()?.offer.expanded == true &&
+                 liveChoices()?.offer.insertion == nil
         case "choices-dismiss":
             guard let tail=liveChoices(), tail.offer.insertion == nil else { replyHandler(false,nil); return }
             if bridge.fixtureSplit { input.cancelOperation(nil) } else { input.insertTab(nil) }
             input.clicked(.expand,in:tail)
-            ok = input.string == "维保人员计划更换冷" && input.hintToken == nil && liveChoices() == nil
+            ok = choiceText("维保人员计划更换冷") && input.hintToken == nil && liveChoices() == nil
         case "choices-erase":
             input.deleteBackward(nil)
-            ok = input.string == "维保人员计划更换" && input.hintToken == nil
+            ok = choiceText("维保人员计划更换") && input.hintToken == nil
         case "choices-expand":
             guard let tail=liveChoices() else { replyHandler(false,nil); return }
             let opened = bridge.fixtureSplit ? click(tail,.expand) : key(input,125,"\u{f701}",[.option,.numericPad,.function])
-            ok = opened && input.string == "维保人员计划更换冷" && liveChoices()?.offer.expanded == true &&
+            ok = opened && choiceText("维保人员计划更换冷") && liveChoices()?.offer.expanded == true &&
                 liveChoices()?.offer.insertion == nil
         case "choices-accept":
             guard let tail=liveChoices(), tail.offer.expanded, let root=panel.contentView else { replyHandler(false,nil); return }
             if bridge.fixtureSplit {
                 ok = snapshot(root,"choices-split") && click(tail,.row(1)) &&
-                    input.string == "维保人员计划更换冷冻水" && input.hintToken == nil
+                    choiceText("维保人员计划更换冷冻水") && input.hintToken == nil
             } else {
                 ok = key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "却塔" &&
                      key(input,125,"\u{f701}",[.numericPad,.function]) && input.fixtureHint == "冻水" &&
                      snapshot(root,"choices-sheet") && key(input,48,"\t") &&
-                     input.string == "维保人员计划更换冷冻水" && input.hintToken == nil
+                     choiceText("维保人员计划更换冷冻水") && input.hintToken == nil
             }
         case "choices-undo":
             ok = history.canUndo && replay(input,redo:false,keyboard:true) && history.canRedo &&
-                input.string == "维保人员计划更换冷" && input.hintToken == nil
+                choiceText("维保人员计划更换冷") && input.hintToken == nil
         case "hint-ready":
             let parser = NativeBodyBridge.receipt
             let damaged: [Any] = [true, "malformed offer"]

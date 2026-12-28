@@ -187,11 +187,16 @@ try{
  for(const split of [false,true]){
   load();
   const seed='维保人员计划更换',opener=split?$('nativeBodySide'):button;
-  field.value=seed;field.setSelectionRange(seed.length,seed.length);
+  const right=split?'\n下一段原文保留。':'';
+  field.value=seed+right;field.setSelectionRange(seed.length,seed.length);
   field.dispatchEvent(new Event('input',{bubbles:true}));
   const base=revision,mark=changes.length;
-  const intact=(n,text)=>revision===base+n&&changes.length===mark+n&&field.value===text&&
-   same(getDraft(),text)&&saved(text)&&painted(text);
+  function intact(n,left){
+   const text=left+right,rows=[...paper.querySelectorAll('[data-offset]')];
+   return revision===base+n&&changes.length===mark+n&&field.value===text&&
+    same(getDraft(),text)&&saved(text)&&rows.length===(split?2:1)&&
+    rows.every(row=>row.getBoundingClientRect().height>0)&&rows.map(row=>row.textContent).join('\n')===text;
+  }
   await wait(()=>intact(0,seed),'establish choice draft');
   opener.click();await wait(()=>opener.disabled,'choices body opened');
   await wait(()=>native('choices-ready'),'choices editor ready');
@@ -203,6 +208,9 @@ try{
    },'choices field, preview and local draft '+n);
   }
   await run('choices-commit');await verifyChoices(1,'冷',true);
+  if(split){
+   await run('choices-arrow-before-break');await verifyChoices(1,'冷');
+  }
   await run('choices-dismiss');await verifyChoices(1,'冷');
   await run('choices-erase');await verifyChoices(2,'');
   await run('choices-commit');await verifyChoices(3,'冷',true);
