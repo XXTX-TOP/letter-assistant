@@ -810,12 +810,13 @@ const letterContextCompletion=(()=>{
    start=match.index+match[0].length;
   return start?value.slice(start):value;
  }
- function resolve({left,heading='',kind,title=false,room=64,truncated=false}){
+ function resolve({left,heading='',kind,title=false,room=64,truncated=false,experimental=false}){
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
-  let value=left.slice(-640);
-  if(truncated||left.length>640){
+  const windowText=left.slice(-640),clipped=truncated||left.length>640;
+  let value=windowText;
+  if(clipped){
    const boundary=value.search(/[，。！？；\n]/u);
    if(boundary<0)return null;
    value=value.slice(boundary+1);
@@ -863,6 +864,52 @@ const letterContextCompletion=(()=>{
   const predict=(allowGeneral=false)=>clause&&value.endsWith(clause)&&!blocked?
    letterWordPrediction.suggest({clause,history:recent,heading:safeHeading,title,room,allowGeneral}):[];
   const words=()=>typedEnding(clause,room)||finishWord(clause,room)||wordChoices(clause,previous,safeHeading,kind,title,room);
+  // Only enter from ordinary no-match paths, never a rejection or a completed
+  // reference. The native controller still gives the stable lexicon priority.
+  function explore(){
+   if(experimental!==true||blocked||!clause||!value.endsWith(clause)||
+      typeof macPredictiveExperiment==='undefined')return null;
+   let history=recent,subject=safeHeading;
+   if(clipped){
+    // The left edge may cut through an identifier, a negation or a surrogate
+    // pair. A comma in that sentence alone cannot establish a new context.
+    const edge=windowText.search(/[。！？；\n]/u);
+    if(title||edge<0)return null;
+    const tail=windowText.slice(edge+1);
+    if(!tail.endsWith(clause))return null;
+    const fragment=compact(windowText.slice(0,edge));
+    // A partial row remains relevant on this line or as the nearest
+    // statement. An older discarded row must not disable a later task.
+    const detached=windowText.slice(edge).includes('\n')&&/[。！？；\n]/u.test(tail.trimStart());
+    if(afterWithdrawal(windowText)==='')return null;
+    if(!detached&&(privateLine(fragment)||safety.test(fragment)||denied(fragment)||
+       finished.test(fragment)||stop.test(fragment)))return null;
+    // Only keep complete clauses which already passed all context checks.
+    // Do not reintroduce a topic removed by a revocation or subject change.
+    if(value.length>tail.length&&recent.length){
+     const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
+      .split(/[，。；！？：]/u).filter(Boolean);
+     let count=0;
+     while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
+     history=recent.slice(recent.length-count);
+    }
+    // A switch at offset zero can only remove a heading, never admit a fragment.
+    const framed='。'+windowText;
+    if(withdrawnHeading(fragment)||currentTopic(framed)!==framed||afterWithdrawal(fragment)!==undefined)subject='';
+   }
+   const options=macPredictiveExperiment.suggest({clause,history,heading:subject,kind,title,room});
+   const result=ranked(options,room);
+   if(!result)return null;
+   if(result.alternatives){
+    // Only the part literally shared by every alternative may be accepted
+    // without choosing a row. A disagreement at the first character yields
+    // a preview with no implicit insertion, even if Tab is pressed.
+    let prefix=result.suffix;
+    while(prefix&&!result.alternatives.every(x=>x.startsWith(prefix)))prefix=prefix.slice(0,-1);
+    return {suffix:prefix,alternatives:result.alternatives,exploratory:true};
+   }
+   return {...result,exploratory:true};
+  }
   let activity;
   const association=()=>activity??=(clause&&!blocked&&value.endsWith(clause)&&!clause.endsWith('施工')?
    letterCollocations.resolve({clause,history:recent,heading:safeHeading,title,room}):{terms:[]});
@@ -908,7 +955,7 @@ const letterContextCompletion=(()=>{
        forms[0].startsWith('的'))return options[0].length===1?lexical:ranked([...options,...forms],room);
     return ranked([...forms,...options],room);
    }
-   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words();
+   if(!/^关于[\u3400-\u9fff]{3,}的$/u.test(value)||!topic(value))return words()||explore();
    if(notice.test(kind))return ranked(['通知'],room);
    if(kind.endsWith('函'))return ranked(['函','工作联系函'],room);
    if(kind.includes('请示'))return ranked(['请示'],room);
@@ -1060,7 +1107,14 @@ const letterContextCompletion=(()=>{
    const next=match||connected.length?predict(true):[];
    if(next.length)return extend(next);
    const known=words();
-   if(known||blocked||truncated)return known;
+   // Preserve the stable primary. If the user continued a topic-specific
+   // object, keep it in view as the two-character noun lookup takes over.
+   if(known?.ranked&&experimental===true&&/(?:核对|核查|复核|核实)[\u3400-\u9fff]+$/u.test(clause)){
+    const extra=explore();
+    if(extra)return {...known,...ranked([known.suffix,...(extra.alternatives||[extra.suffix]),...known.alternatives],room)};
+   }
+   if(known||blocked)return known;
+   if(truncated)return explore();
    // Expand only from the immediately preceding clause. Keep the short
    // endings available, including when a longer choice would not fit.
    for(const [pattern,short,cue,long] of openTails){
@@ -1069,7 +1123,7 @@ const letterContextCompletion=(()=>{
      !/(?:业主|住户|居民|另请|另外|转而|另行)/u.test(clause);
     return ranked((specific?long+' '+short:short).split(' '),room);
    }
-   return null;
+   return explore();
   }
   return ranked(result.filter(x=>!value.endsWith(x)&&(!match||!value.includes(clause+x))),room);
  }
