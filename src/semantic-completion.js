@@ -15,41 +15,71 @@
    (typeof letterCompletionPolicy!=='undefined'&&letterCompletionPolicy.privateField?.(compact)===true);
  }
  const suffixPattern=/^[\u3400-\u9fff，。；：！？、（）《》“”‘’…—]+$/u;
- let grant=null,registered=false;
+ const register=controller.registerProvider;
+ let grant=null,binding=null,registered=false;
  const active=new Set();
+ const newID=()=>Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('');
+ const owned=()=>globalThis.letterCompletion===controller&&controller.registerProvider===register&&globalThis.letterSemanticCompletion===adapter;
  const bridge=()=>{const h=globalThis.webkit?.messageHandlers?.letterSemantic;return typeof h?.postMessage==='function'?h:null};
- // Registration is not consent. Pin the endpoint at the host's explicit
- // ready notification, including its method, until revocation or rebinding.
+ function current(original){
+  try{return owned()&&bridge()===original.handler&&original.handler.postMessage===original.post}
+  catch{return false}
+ }
+ function revoke(){
+  grant=null;
+  for(const cancel of [...active])cancel();
+ }
+ function disconnect(){
+  const changed=!!grant;
+  binding=null;revoke();
+  if(changed)notify();
+ }
  function enabled(){
   const original=grant;
   if(!original)return false;
-  try{
-   if(bridge()===original.handler&&original.handler.postMessage===original.post&&grant===original)return true;
-  }catch{} // Loss of the bridge has the same effect as replacement.
-  if(grant===original){
-   grant=null;
-   for(const cancel of [...active])cancel();
-  }
+  if(current(original)&&grant===original)return true;
+  if(grant===original)disconnect();
   return false;
  }
  const localProvider=Object.freeze({enabled,suggest});
  function ensureProvider(){
   if(registered)return true;
-  // Portable editors without this native capability must not reserve the
-  // single provider slot. A late bridge may acquire it only on explicit
-  // readiness; another registered provider is never replaced.
-  if(!bridge())return false;
-  registered=controller.registerProvider(localProvider)===true;
+  // A portable provider keeps its single slot. A missing native bridge
+  // cannot claim it, including when registration is checked from the menu.
+  try{
+   if(owned()&&bridge())registered=register.call(controller,localProvider)===true;
+  }catch{return false}
   return registered;
  }
- function setReady(value){
-  const handler=value===true?bridge():null;
-  if(!handler||!ensureProvider()||!enabled()){
-   grant=null;
-   for(const cancel of [...active])cancel();
-   if(handler&&registered)grant={handler,post:handler.postMessage};
+ // A registration is an identity receipt, never permission to infer. The
+ // host compares it across model startup and temporary manual-tool pauses.
+ function registration(){
+  if(binding&&current(binding))return binding.id;
+  disconnect();
+  try{
+   if(!owned()||!ensureProvider())return null;
+   const handler=bridge();
+   if(!handler)return null;
+   const candidate={handler,post:handler.postMessage,id:newID()};
+   if(!current(candidate))return null;
+   binding=candidate;
+   return candidate.id;
+  }catch{return null}
+ }
+ function notify(){if(registered)controller.providerChanged?.()}
+ function setReady(value,expected){
+  if(value===true){
+   // A delayed native grant cannot enroll a replacement endpoint.
+   if(expected===undefined){if(!registration())return null}
+   else if(!binding||binding.id!==expected)return null;
+   if(!current(binding)){disconnect();return null}
+   grant=binding;
+  }else{
+   revoke();
+   if(expected!==binding?.id)binding=null;
   }
-  if(registered)controller.providerChanged?.();
+  notify();
+  return grant?.id??null;
  }
  function contextFor(kind,prefix,window){
   const basic={kind,prefix};
@@ -74,9 +104,19 @@
   if(!left.endsWith(prefix))return null;
   // Apply the original whole-window privacy check above before trimming
   // any withdrawn task. No withdrawn text can enter the native request.
-  if(/撤回|作废|废止|撤销|中止|终止|失效/u.test(left)){
+  // Only a bound Mac provider can use the guard view. Keep the exact
+  // committed text for privacy checks, withdrawal trimming and delivery.
+  const classify=/失效|调取消/u.test(left)&&grant&&typeof letterContextCompletion!=='undefined'&&
+   enabled()?letterContextCompletion.semanticIntent:null;
+  const withdrawal=/撤回|作废|废止|撤销|中止|终止|失效/u;
+  let intent=classify?.(left);
+  if(!intent&&withdrawal.test(left)){
    const fresh=typeof letterContextCompletion!=='undefined'&&letterContextCompletion.afterWithdrawal?.(left);
-   if(!fresh||!left.endsWith(fresh)||/撤回|作废|废止|撤销|中止|终止|失效/u.test(fresh))return null;
+   if(!fresh||!left.endsWith(fresh))return null;
+   // A neutral intervening line is not a new assignment. Reclassify only
+   // if the explicit change of subject agrees with the withdrawal boundary.
+   intent=classify&&letterContextCompletion.currentTopic?.(left)===fresh?classify(fresh):null;
+   if(!intent&&withdrawal.test(fresh))return null;
    if(prefix.length>fresh.length)prefix=fresh;
    if(!fresh.endsWith(prefix)||prefix.trim().length<4)return null;
    left=fresh;
@@ -95,10 +135,11 @@
   const revoked=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不建议|不应|不安排|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|不同意|未同意|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|未安排|未要求|未计划|未发现|未见|未检出|无异常|无故障|无隐患/u;
   const closed=/已(?:经)?(?:完成|销项|闭环|办结|解决|修复|恢复正常)/u;
   const last=(context.recent||'').split(/[。；！？]/u).filter(v=>v.trim()).at(-1)||'';
-  if(revoked.test((last+'。'+prefix).replace(/\s+/gu,''))||closed.test(last.replace(/\s+/gu,'')))return null;
+  if(revoked.test((intent||last+'。'+prefix).replace(/\s+/gu,''))||closed.test(last.replace(/\s+/gu,'')))return null;
   return valid(context,3)?context:null;
  }
- globalThis.letterSemanticCompletion=Object.freeze({setReady,contextFor,providerContext,ownsProvider:p=>p===localProvider});
+ const adapter=Object.freeze({registration,setReady,notify,contextFor,providerContext,ownsProvider:p=>p===localProvider});
+ globalThis.letterSemanticCompletion=adapter;
  function valid(context,minLength=4){
   return context&&(Object.keys(context).length===2||Object.keys(context).length===3&&Object.hasOwn(context,'recent'))&&Object.hasOwn(context,'kind')&&Object.hasOwn(context,'prefix')&&
     kinds.has(context.kind)&&typeof context.prefix==='string'&&context.prefix.length>=minLength&&context.prefix.length<=120&&
@@ -109,7 +150,7 @@
   if(!enabled()||!valid(context)||!signal||signal.aborted||active.size)return Promise.resolve(null);
   const session=grant,send=message=>session.post.call(session.handler,message);
   let id;
-  try{id=Array.from(crypto.getRandomValues(new Uint8Array(16)),x=>x.toString(16).padStart(2,'0')).join('')}
+  try{id=newID()}
   catch(_){return Promise.resolve(null)}
   return new Promise(resolve=>{
    let settled=false,timer;

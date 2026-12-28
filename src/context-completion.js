@@ -480,6 +480,16 @@ const letterContextCompletion=(()=>{
  function actionsForGuard(text){
   return text.includes('调取消')?text.replace(/(^|[，。；：！？\n]|请|需要|准备|安排|已经|再次|协助|配合|核对后|随后|重新|贵单位|贵司|贵方|各部门|各单位|相关人员|项目部|工程组|及时|尽快|立即|先行|先|再|逐项|分别|继续|一并|重点|认真|现场|专人|同时|务必)调取(?=消(?:防|火(?:栓|$)|毒|杀|$))/gu,'$1查阅'):text;
  }
+ // Keep incomplete 消 / 消火 local. Check the whole left window
+ // before a split could turn 协调取消 into a new 调取 action.
+ function semanticIntent(text){
+  const normalized=compact(text);
+  if(withdrawnHeading(normalized)||/调取消(?:火)?$/u.test(normalized))return null;
+  // Match the verb before removing whitespace. "请调 取消防汛安排"
+  // must not acquire a retrieval verb through normalization.
+  const intent=compact(actionsForGuard(text));
+  return deny.test(intent)||finished.test(intent)?null:intent;
+ }
  const denied=text=>deny.test(actionsForGuard(text));
  const deny=/请勿|严禁|禁止|不得|暂缓|取消|无需|无须|不要|不必|不宜|不再|不需要|不涉及|不予|不安排|未安排|未计划|未要求|并非|未通过|未获批准|未批准|不批准|未获同意|否决|驳回|不予批准|尚未获批|尚未决定|未同意|不同意|不建议|不应|不(?:核查|核对|检查|复查|排查|实施|提交|办理|通知)|暂停办理|未发现|未见|未检出|未发生|没有发现|没有发生|并无|不存[在有]|未出现|排除故障|无异常|无故障|无隐患|无安全风险/u;
  const finished=/(?:已经|已|均已)(?:闭环|整改完成|修复|排除|解除|修好|恢复供水|恢复供电|恢复使用|办结|处理完|处理好|关闭|销项|解决|完成|完结|整改到位|整改完毕|恢复正常|验收通过|通过验收)|无需跟进|不再处理/u;
@@ -814,8 +824,9 @@ const letterContextCompletion=(()=>{
   const catalogued=typeof documentCatalog!=='undefined'&&documentCatalog.items?.has?.(kind);
   if(!(headings.test(kind)||catalogued)||typeof left!=='string'||!left||typeof heading!=='string'||
      !Number.isInteger(room)||room<=0)return null;
-  let value=left.slice(-640);
-  if(truncated||left.length>640){
+  const windowText=left.slice(-640),clipped=truncated||left.length>640;
+  let value=windowText;
+  if(clipped){
    const boundary=value.search(/[，。！？；\n]/u);
    if(boundary<0)return null;
    value=value.slice(boundary+1);
@@ -866,9 +877,37 @@ const letterContextCompletion=(()=>{
   // Only enter from ordinary no-match paths, never a rejection or a completed
   // reference. The native controller still gives the stable lexicon priority.
   function explore(){
-   if(experimental!==true||blocked||truncated||!clause||!value.endsWith(clause)||
+   if(experimental!==true||blocked||!clause||!value.endsWith(clause)||
       typeof macPredictiveExperiment==='undefined')return null;
-   const options=macPredictiveExperiment.suggest({clause,history:recent,heading:safeHeading,kind,title,room});
+   let history=recent,subject=safeHeading;
+   if(clipped){
+    // The left edge may cut through an identifier, a negation or a surrogate
+    // pair. A comma in that sentence alone cannot establish a new context.
+    const edge=windowText.search(/[。！？；\n]/u);
+    if(title||edge<0)return null;
+    const tail=windowText.slice(edge+1);
+    if(!tail.endsWith(clause))return null;
+    const fragment=compact(windowText.slice(0,edge));
+    // A partial row remains relevant on this line or as the nearest
+    // statement. An older discarded row must not disable a later task.
+    const detached=windowText.slice(edge).includes('\n')&&/[。！？；\n]/u.test(tail.trimStart());
+    if(afterWithdrawal(windowText)==='')return null;
+    if(!detached&&(privateLine(fragment)||safety.test(fragment)||denied(fragment)||
+       finished.test(fragment)||stop.test(fragment)))return null;
+    // Only keep complete clauses which already passed all context checks.
+    // Do not reintroduce a topic removed by a revocation or subject change.
+    if(value.length>tail.length&&recent.length){
+     const intact=compact(tail.slice(0,-clause.length).replace(/[\r\n]+/gu,'。'))
+      .split(/[，。；！？：]/u).filter(Boolean);
+     let count=0;
+     while(count<recent.length&&recent.at(-count-1)===intact.at(-count-1))count++;
+     history=recent.slice(recent.length-count);
+    }
+    // A switch at offset zero can only remove a heading, never admit a fragment.
+    const framed='。'+windowText;
+    if(withdrawnHeading(fragment)||currentTopic(framed)!==framed||afterWithdrawal(fragment)!==undefined)subject='';
+   }
+   const options=macPredictiveExperiment.suggest({clause,history,heading:subject,kind,title,room});
    const result=ranked(options,room);
    if(!result)return null;
    if(result.alternatives){
@@ -1084,7 +1123,8 @@ const letterContextCompletion=(()=>{
     const extra=explore();
     if(extra)return {...known,...ranked([known.suffix,...(extra.alternatives||[extra.suffix]),...known.alternatives],room)};
    }
-   if(known||blocked||truncated)return known;
+   if(known||blocked)return known;
+   if(truncated)return explore();
    // Expand only from the immediately preceding clause. Keep the short
    // endings available, including when a longer choice would not fit.
    for(const [pattern,short,cue,long] of openTails){
@@ -1101,5 +1141,5 @@ const letterContextCompletion=(()=>{
   const result=resolve(input);
   return result?.complete?null:result;
  }
- return Object.freeze({suggest,resolve,afterWithdrawal,currentTopic,withdrawnHeading});
+ return Object.freeze({suggest,resolve,afterWithdrawal,currentTopic,withdrawnHeading,semanticIntent});
 })();

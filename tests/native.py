@@ -2,7 +2,18 @@
 from pathlib import Path
 import shutil
 import os
-base=Path(__import__('sys').argv[1])
+import sys
+desktop=sys.argv[2:]==['desktop']
+foreground=os.environ.get('LETTER_REVIEW_FOREGROUND')=='1'
+if foreground:
+ # The workflow and mac-ci-runtime.sh also verify the unlocked VirtualMac.
+ required={'GITHUB_ACTIONS':'true','GITHUB_REPOSITORY_ID':'1494600358','GITHUB_EVENT_NAME':'pull_request',
+           'RUNNER_ENVIRONMENT':'self-hosted','RUNNER_OS':'macOS','RUNNER_ARCH':'ARM64','LETTER_MAC_ISOLATED':'1'}
+ if (not desktop or os.environ.get('LETTER_APPLE_LOCAL')=='1' or
+     os.environ.get('RUNNER_NAME') not in ('letter-mac-arm64-isolated-pr-1','letter-mac-arm64-isolated-pr-2') or
+     any(os.environ.get(k)!=v for k,v in required.items())):
+  raise SystemExit('Foreground review requires the dedicated PR desktop')
+base=Path(sys.argv[1])
 base.mkdir(exist_ok=True)
 for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
  shutil.copyfile(f,base/Path(f).name)
@@ -32,7 +43,9 @@ p=p.replace('var window: NSWindow!', '''let boot=Date()
     var pageCount = 0
     let sample=CommandLine.arguments[1]
     var window: NSWindow!
-    func ms()->Int {Int(-boot.timeIntervalSinceNow * 1000)}''').replace('window.makeKeyAndOrderFront(nil)','').replace('NSApp.activate(ignoringOtherApps:true)','').replace('app.setActivationPolicy(.regular)','app.setActivationPolicy(.prohibited)')
+    func ms()->Int {Int(-boot.timeIntervalSinceNow * 1000)}''')
+if not foreground:
+ p=p.replace('window.makeKeyAndOrderFront(nil)','').replace('NSApp.activate(ignoringOtherApps:true)','').replace('app.setActivationPolicy(.regular)','app.setActivationPolicy(.prohibited)')
 p=p.replace('web.loadFileURL(page,','DispatchQueue.main.asyncAfter(deadline:.now()+55){print("timeout");exit(2)};web.loadFileURL(page,')
 p=p[:p.index("        let panel=NSSavePanel()")]+r'''
         self.createPDF(URL(fileURLWithPath:"test-"+sample+".pdf"))
@@ -83,15 +96,15 @@ p=p[:p.index('        let panel=NSSavePanel()')]+r'''
             }
         }
     }'''+p[p.index('\n}\n@main'):]
-if len(__import__('sys').argv)>2 and __import__('sys').argv[2]=='desktop':
+if desktop:
  # Replace only panel responses in a temporary copy. Test the real commands and
  # generated files without interacting with a user's existing documents.
- # A hidden WebKit view suspends animation frames. Show the test window
- # without activating the app or claiming keyboard focus.
+ # A hidden WebKit view suspends animation frames. The dedicated review test
+ # needs the real key window for File commands. Other tests stay nonactivating.
  p=p.replace('app.setActivationPolicy(.prohibited)','app.setActivationPolicy(.accessory)')
  if os.environ.get("LETTER_APPLE_LOCAL")=="1":
   p=p.replace('window.center()', 'window.center(); window.ignoresMouseEvents=true; window.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.desktopIconWindow))-1); window.orderBack(nil)')
- else:
+ elif not foreground:
   p=p.replace('window.center()', 'window.center(); window.orderFront(nil)')
  p=p.replace('if message.contains("Letter Song")', r"""if message == "本机未能加载 仿宋_GB2312，预览将使用备用字体。\n继续导出吗？" {
             self.fangPrompts += 1

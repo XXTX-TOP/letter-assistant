@@ -95,5 +95,50 @@ const source=fs.readFileSync(require('node:path').join(__dirname,'../src/semanti
  const occupied={...lateContext,letterCompletion:{registerProvider(){rejected++;return false},providerChanged(){foreignChanges++}}};
  vm.runInNewContext(source,occupied);assert.equal(rejected,1);occupied.letterSemanticCompletion.setReady(true);assert.equal(rejected,2);assert.equal(foreignChanges,0);assert.equal(lateCalls,0);
 
+ // A capability receipt is not a grant. Only the same editor, provider
+ // and bridge can use it after a delayed worker startup or tool pause.
+ for(const refused of [false,undefined,1,()=>{throw Error('registration rejected')}]){
+  const blocked={...context,letterCompletion:{registerProvider(){return typeof refused==='function'?refused():refused}}};
+  vm.runInNewContext(source,blocked);
+  assert.equal(blocked.letterSemanticCompletion.registration(),null);
+ }
+ const missing={};vm.runInNewContext(source,missing);assert.equal(missing.letterSemanticCompletion,undefined);
+ assert.equal(occupied.letterSemanticCompletion.registration(),null);assert.equal(foreignChanges,0);
+ for(const replace of ['controller','adapter','handler','method','register']){
+  let p,release,registrations=0;
+  const sent=[],handler={postMessage(m){
+   sent.push(m);return m.action==='suggest'?new Promise(r=>release=r):Promise.resolve(true)
+  }};
+  const local={...context,letterCompletion:{registerProvider(v){registrations++;p=v;return true}},
+   webkit:{messageHandlers:{letterSemantic:handler}}};
+  vm.runInNewContext(source,local);
+  const api=local.letterSemanticCompletion,id=api.registration();
+  assert.match(id,/^[0-9a-f]{32}$/);assert.equal(api.registration(),id);assert(!p.enabled());
+  assert.equal(api.setReady(true,'invalid'),null);assert(!p.enabled());
+  assert.equal(api.setReady(true,id),id);assert(p.enabled());assert.equal(sent.length,0);
+  const before=p.suggest(good,new AbortController().signal),old=release;
+  api.setReady(false,id);assert.equal(await before,null);assert(!p.enabled());
+  assert.equal(api.registration(),id);assert.equal(api.setReady(true,id),id);
+  old('请协助核实。');assert.deepEqual(sent.map(v=>v.action),['suggest','cancel']);
+  const current=p.suggest(good,new AbortController().signal);
+  const foreign=()=>assert.fail('must not forward to replacement');
+  switch(replace){
+   case 'controller':local.letterCompletion={registerProvider:foreign};break;
+   case 'adapter':local.letterSemanticCompletion={};break;
+   case 'handler':local.webkit.messageHandlers.letterSemantic={postMessage:foreign};break;
+   case 'method':handler.postMessage=foreign;break;
+   case 'register':local.letterCompletion.registerProvider=foreign;break;
+  }
+  assert.equal(api.setReady(true,id),null,replace);
+  release('请协助核实。');assert.equal(await current,null);assert(!p.enabled());
+  assert.equal(await p.suggest(good,new AbortController().signal),null);
+  assert.deepEqual(sent.map(v=>v.action),['suggest','cancel','suggest','cancel']);
+  assert.equal(sent[2].id,sent[3].id);assert.equal(registrations,1);
+  assert.notEqual(api.registration(),id);assert(!p.enabled());
+ }
+ const key=context.letterSemanticCompletion.registration();
+ context.letterSemanticCompletion.setReady(false);
+ assert.equal(context.letterSemanticCompletion.setReady(true,key),null);assert(!provider.enabled());
+ console.log('PASS live editor receipt, explicit grant, pause, stop, bridge and controller replacement');
  console.log('PASS shared semantic provider opt-in, bounded context, stale/cancel, no arbitrary suffix data');
 })().catch(e=>{console.error(e);process.exitCode=1});
