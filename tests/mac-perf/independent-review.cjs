@@ -58,12 +58,18 @@ assert(!JSON.stringify(p.requests).includes(title));
 assert.equal(p.hints().at(-1).suffix,'');
 const q=page({local:true}),handlers=q.c.webkit.messageHandlers,first=handlers.letterSemantic;
 const other=[];handlers.letterSemantic={postMessage:m=>other.push(m)};
-q.edit(line);q.advance(610);assert.equal(q.requests.length+other.length,0);
+// A rejected attempt can still be releasing the shared slot. Observe each
+// attempt before changing the bridge or granting access to the next edit.
+const settle=()=>new Promise(done=>setImmediate(done));
+q.edit(line);q.advance(610);await settle();
+assert.equal(q.requests.length+other.length,0);
 handlers.letterSemantic=first;
-q.edit('请各方另行协商。');q.advance(610);
+q.edit('请各方另行协商。');q.advance(610);await settle();
 assert.equal(q.requests.length+other.length,0);
 q.c.letterSemanticCompletion.setReady(true);
-q.edit('请统筹后续事宜。');q.advance(610);
+assert.equal(q.requests.length+other.length,0);
+q.edit('请统筹后续事宜。');q.advance(0);await settle();
+assert.equal(other.length,0);
 assert.equal(q.requests.length,1);
 assert.equal(q.requests[0].prefix,'请统筹后续事宜。');
 q.c.letterSemanticCompletion.setReady(false);
