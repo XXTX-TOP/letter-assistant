@@ -68,6 +68,9 @@ import AppKit
             mark("x")
             mark("xin")
             check(!view.resignFirstResponder() && !open(8, "别稿", NSRange()))
+            let marked = view.markedRange()
+            check(view.confirmedBodyForRecovery() == original)
+            check(view.hasMarkedText() && view.markedRange() == marked && sent.isEmpty)
             print("composition", cancel, view.bindState)
             switch cancel {
             case 0: insert("")
@@ -81,6 +84,7 @@ import AppKit
         }
         edit { mark("xin"); insert("新") }
         check(view.string == "甲𠮷新乙" && !view.hasMarkedText() && sent.count == 1)
+        check(view.hintToken != nil)
         check(sent[0]["id"] as? Int == 7 && sent[0]["revision"] as? Int == 1 &&
               sent[0]["location"] as? Int == 3 && sent[0]["removed"] as? String == "旧稿" &&
               sent[0]["inserted"] as? String == "新" && sent[0]["start"] as? Int == 4)
@@ -88,36 +92,60 @@ import AppKit
         check(!view.acknowledge(session: 6, revision: 1) && !view.acknowledge(session: 7, revision: 2))
         // No undo group for the second cancellation either. Undo must
         // reach the single commit immediately before this composition.
+        // The previous edit has not been acknowledged. Keep it, but do
+        // not expose the phonetic replacement or change the editing session.
+        check(view.confirmedBodyForRecovery() == "甲𠮷新乙")
         mark("gao")
+        check(view.confirmedBodyForRecovery() == "甲𠮷新乙" && view.hasMarkedText() && sent.count == 1)
         check(view.acknowledge(session: 7, revision: 1))
         check(!view.canLeave && sent.count == 1)
+        check(view.hintToken == nil && view.fixtureHint == nil)
         insert("")
         check(history.canUndo && !history.canRedo)
         check(view.canLeave && view.string == "甲𠮷新乙" && sent.count == 1)
+        // Stale actions sent specifically to an inactive editor must not
+        // consume a valid group, even when its history can still be replayed.
+        func inactive(_ selector: String) {
+            let action = NSSelectorFromString(selector)
+            let entry = NSMenuItem(title: "", action: action, keyEquivalent: "")
+            check(view.window == nil && view.responds(to: action) && !view.validateMenuItem(entry))
+            check(view.tryToPerform(action, with: entry))
+        }
+        inactive("undo:")
+        check(view.string == "甲𠮷新乙" && sent.count == 1 && history.canUndo && !history.canRedo)
         history.undo()
         check(view.string == original && sent.count == 2 && sent[1]["inserted"] as? String == "旧稿")
         // Provisional composition between undo and redo cannot consume redo.
         mark("shi")
         view.cancelOperation(nil)
         check(view.string == original && history.canRedo && sent.count == 2)
+        inactive("redo:")
+        check(view.string == original && history.canRedo && sent.count == 2)
         history.redo()
         check(!view.canLeave && view.string == "甲𠮷新乙" && sent.count == 2)
         check(view.acknowledge(session: 7, revision: 2) && sent.count == 3)
         check(!view.acknowledge(session: 7, revision: 2) && !view.canLeave)
         check(view.acknowledge(session: 7, revision: 3) && view.canLeave)
+        check(view.hintToken == nil && view.fixtureHint == nil)
         check(!open(7, "别稿", NSRange()) && !open(8, original, NSRange(location: 2, length: 0)))
         check(open(8, "别稿", NSRange()) && !history.canUndo && !history.canRedo)
         edit { insert("文") }
         check(!view.acknowledge(session: 7, revision: 1) && !view.canLeave)
         check(view.acknowledge(session: 8, revision: 1) && view.canLeave && sent.count == 4)
         check(view.window == nil && view.failure == nil)
+        check(view.hintToken != nil)
+        view.setSelectedRange(NSRange(location: 0, length: 0))
+        check(view.hintToken == nil)
         // Two distant edits while awaiting the same acknowledgement. The
         // original controller sent 3,001 characters for this case.
         check(open(9, String(repeating: "核查", count: 19000), NSRange()))
+        check(view.hintToken == nil)
         edit { insert("始") }
+        let outdated = view.hintToken
         edit {
             view.setSelectedRange(NSRange(location: 400, length: 1))
             insert("改")
+            check(outdated != nil && view.hintToken != nil && outdated != view.hintToken)
             view.setSelectedRange(NSRange(location: 3400, length: 1))
             insert("终")
         }
@@ -134,6 +162,7 @@ import AppKit
         let whole = NSRange(location: 0, length: long.utf16.count)
         check(open(10, long, whole))
         mark("he")
+        check(view.confirmedBodyForRecovery() == long && view.hasMarkedText())
         view.unmarkText()
         check(view.canLeave && !history.canUndo && view.string == long && view.selectedRange() == whole)
         check(sent.count == 6)
@@ -150,7 +179,9 @@ import AppKit
         mark("xin")
         view.textStorage?.replaceCharacters(in: NSRange(location: 0, length: 1), with: "丙")
         let altered = view.string
+        check(view.confirmedBodyForRecovery() == nil && view.string == altered)
         view.cancelOperation(nil)
+        check(view.confirmedBodyForRecovery() == nil)
         check(view.string == altered && sent.count == 7 && !view.canLeave && view.failure == .outOfSync)
         check(!open(12, "新稿", NSRange()))
         print("OK NativeBodyInput: cancel x4, UTF-16 selection, commit, undo/redo, stale ack, switch, sparse replay, stale mark")

@@ -581,6 +581,28 @@ import AppKit
         precondition(events.last?.0 == "cancel" && events.last?.1 == "甲\n乙")
         lines.retire()
         events.removeAll()
+        // Do not yield to a new event or force a coalescing break here. In a
+        // busy editor these inputs can share the same automatic undo group.
+        for following in ["", "。"] {
+            let rapid = make("multiline", "请调取", 40, 3)!
+            let editor = input(rapid)
+            let undo = editor.undoManager!
+            editor.insertText("消防水泵", replacementRange: implicit)
+            FormSuggestion.insertAsOneEdit("运行记录", into: editor)
+            if !following.isEmpty { editor.insertText(following, replacementRange: implicit) }
+            precondition(rapid.currentValue == "请调取消防水泵运行记录" + following)
+            if !following.isEmpty {
+                undo.undo()
+                precondition(rapid.currentValue == "请调取消防水泵运行记录")
+            }
+            undo.undo()
+            precondition(rapid.currentValue == "请调取消防水泵" && events.last?.1 == rapid.currentValue)
+            precondition(undo.canUndo && undo.canRedo)
+            undo.redo()
+            precondition(rapid.currentValue == "请调取消防水泵运行记录" && events.last?.1 == rapid.currentValue)
+            rapid.retire()
+            events.removeAll()
+        }
         let letter = make("multiline", "请", 20, 1)!
         let field = input(letter)
         let message: [String:Any] = ["op":"suggest","session":"A","seq":1,"start":1,"suffix":"核实。"]
