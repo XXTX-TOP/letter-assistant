@@ -1165,6 +1165,34 @@ struct FormTailLayout {
     var report: ((String) -> Void)?
     private let history = UndoManager()
     override var undoManager: UndoManager? { history }
+    // The Edit menu sends undo:/redo: along the responder chain. Without a
+    // local target those actions reach NSWindow and its unrelated document
+    // history, even when the field has a valid TextKit undo group.
+    private var canReplayField: Bool {
+        guard let window, window.isKeyWindow, window.firstResponder === self,
+              window.attachedSheet == nil, isEditable, !isHiddenOrHasHiddenAncestor,
+              report != nil else { return false }
+        return !replaying && !composing && !history.isUndoing && !history.isRedoing
+    }
+
+    @objc(undo:) private func undoField(_ sender: Any?) {
+        guard canReplayField, history.canUndo else { return }
+        history.undo()
+    }
+
+    @objc(redo:) private func redoField(_ sender: Any?) {
+        guard canReplayField, history.canRedo else { return }
+        history.redo()
+    }
+
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        switch menuItem.action {
+        case #selector(undoField(_:)): return canReplayField && history.canUndo
+        case #selector(redoField(_:)): return canReplayField && history.canRedo
+        default: return super.validateMenuItem(menuItem)
+        }
+    }
+
     private var changing = false
     var rejectedInput: ((String) -> Void)?
     private var pending: (target: NSRange, original: String, selection: NSRange)?
