@@ -80,6 +80,8 @@ const {execFileSync}=require('node:child_process');
   assert(Math.abs(fourth.y-first.y-3*fourth.line*fourth.scale)<3,JSON.stringify({first,fourth}));
   assert(fourth.mirrorEmpty&&fourth.bottom<fourth.offsetHeight);
   const multiPDF=await savePDF('multi-before.pdf');assert(multiPDF.includes('消防'));assert(!multiPDF.includes('消防系统'));
+  // The previous edit also ended in 消防. Prove which revision was printed.
+  assert(multiPDF.includes(earlier.replace(/\s/g,'')+'消防'),'printed a stale multiline revision');
   const multiWord=await saveWord('multi-before.docx');assert(multiWord.includes('消防'));assert(!multiWord.includes('消防系统'));
   // Caret before an existing paragraph, not at the end of the full document.
   await body.fill(earlier+'\n后续事项另行说明。');await body.focus();

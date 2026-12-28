@@ -382,7 +382,9 @@ function printPhotos(enabled){
   if(src)img.src=src;
  }
 }
-window.addEventListener('beforeprint',()=>printPhotos(true));
+// The print snapshot can run in the input task, before a queued frame.
+// Paint the last committed values before selecting the full-size photos.
+window.addEventListener('beforeprint',()=>{previewSync.flush();printPhotos(true)});
 window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
