@@ -131,6 +131,11 @@ jobs:
           node --test --test-reporter=tap tests/completion-policy-restricted.cjs tests/mac-context-recall.cjs tests/mac-office-intent.cjs tests/mac-title-continuation.cjs tests/mac-title-priority.cjs tests/mac-perf/semantic-routing.cjs tests/mac-perf/independent-review.cjs tests/mac-title-boundaries.cjs tests/mac-title-slots.cjs tests/mac-writing-slots.cjs tests/mac-office-flow.cjs tests/mac-form-coverage.cjs tests/mac-field-guard-m.cjs tests/mac-reference-continuation.cjs tests/mac-reference-entry.cjs tests/mac-next-object.cjs tests/mac-multi-turn.cjs tests/mac-activity-bridge.cjs
           node --test --test-reporter=tap tests/mac-predictive-experiment.cjs
           python3 -IB tests/mac-perf/generation/test_probe.py
+          python3 -IB tests/mac-perf/generation/test_continuation.py
+          python3 -IB tests/mac-perf/generation/test_continuation_privacy.py
+          node --test --test-reporter=tap tests/mac-perf/continuation-privacy.cjs tests/mac-perf/generation/body-route.cjs
+          node tests/mac-perf/generation/rules.cjs --preview > "$RUNNER_TEMP/mac-preview-positions.ndjson"
+          test "$(wc -l < "$RUNNER_TEMP/mac-preview-positions.ndjson")" -eq 64
           node tests/mac-perf/generation/rules.cjs > "$RUNNER_TEMP/mac-rule-input.ndjson"
           node tests/mac-next-word-chain.cjs
           node tests/mac-office-actions-format.cjs

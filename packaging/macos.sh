@@ -37,6 +37,9 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.prev
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 cp packaging/DocKindModel.json "$app/Contents/Resources/"
+if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
+  cp local_ai/continuation.py "$app/Contents/Resources/"
+fi
 chmod 644 "$app/Contents/Resources/"*
 python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
 # Keep the private build root and its umask. Stage only model bytes before signing.

@@ -226,14 +226,15 @@ function topicHint(s,hint){
  return choices.length>=2&&(hint.suffix===''||fits(hint.suffix))?
   {suffix:hint.suffix,alternatives:choices}:null;
 }
-function suggest(s,suffix,alternatives,ranked,exploratory){
+function suggest(s,suffix,alternatives,ranked,exploratory,prediction){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
   if(alternatives)message.alternatives=alternatives;
   if(ranked===true)message.ranked=true;
   if(explore&&exploratory===true&&alternatives&&!suffix)message.previewChoices=true;
-  post(message);s.offered=!!(suffix||alternatives);
+  if(prediction)message.prediction=prediction;
+  post(message);s.offered=!!(suffix||alternatives||prediction);
  }catch{}
 }
 function withdraw(s,notify=true){
@@ -255,13 +256,14 @@ function queueHint(s,changed,length,atExistingBreak){
  if(!changed||length||!start||room<=0||(start!==s.value.length&&!lineEnd)||
     purpose==='closing'&&s.value.trim().length<2)return withdraw(s);
  withdraw(s,false);
- const fallback=body&&source.nativeFallback?.();
+ const predictor=(body||purpose==='title')&&source.nativePredictor?.();
+ const fallback=body&&!predictor&&source.nativeFallback?.();
  const request=s.request={};
  const live=()=>s.request===request&&s.seq===seq&&s.start===start&&role(s)===purpose&&focused(s)&&current(s)&&
   !activeSaves&&!photoDrafts.busy&&writer(s.documentKind)&&!!geometry(s.anchor);
  request.timer=setTimeout(()=>{
   if(active!==s||s.request!==request||seq!==s.seq)return;
-  let hint=null;
+  let hint=null,prediction=null;
   try{
    if(live()){
     // One extra unit distinguishes a 120-unit line from a truncated one.
@@ -271,6 +273,7 @@ function queueHint(s,changed,length,atExistingBreak){
     if(hint?.complete)return withdraw(s);
     if(!hint&&prefix&&prefix.length<=120&&(body||purpose==='title'&&prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
     if(purpose==='topic')hint=topicHint(s,hint);
+    if(predictor&&live())prediction=predictor(s.el,start);
     if(!hint&&fallback&&live()){
      request.cancel=fallback(s.el,start,room,live,suffix=>{
       // Retiring an existing hint is safe during a save. Only the exact
@@ -285,8 +288,8 @@ function queueHint(s,changed,length,atExistingBreak){
    }
   }catch{}
   if(s.request!==request)return;
-  s.request=null;
-  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory);
+  if(!prediction)s.request=null;
+  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered||prediction))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory,prediction);
  },source.localDelay);
 }
 function finish(s){
@@ -353,7 +356,8 @@ function open(el){
  active={...field,session,documentKind,seq:0,value,start,identity:letterIdentity,rev:revision,
   stamp:projectUI.stamp,position:JSON.stringify(pos),dirty:false,applying:false};
  try{globalThis.letterCompletion?.clear()}catch{}
- try{post({op:'open',session,kind,label,value,limit,start,length,...pos});return true}
+ const target=role(active),scope=target==='body'||target==='title'?{predictionField:target}:{};
+ try{post({op:'open',session,kind,label,value,limit,start,length,...scope,...pos});return true}
  catch{active=null;return false}
 }
 function navigate(s,direction){

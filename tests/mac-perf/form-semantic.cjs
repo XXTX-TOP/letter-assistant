@@ -24,7 +24,8 @@ function page({local=false,id='body',enabled=true,foreign=false,kind,limit=50000
  }};
  const other=id==='docBody'||id==='docTitle';
  if(other)c.projectUI={active:true,kind:kind||'对外通知',stamp:4};
- const multi=id==='body'||id==='docBody';
+ // The one-row letter subject is a textarea. The document title is an input.
+ const multi=id==='body'||id==='docBody'||id==='subject';
  const el=t.element(id,initial,{maxLength:limit,selectionStart:initial.length,selectionEnd:initial.length,
   ...(multi?{tagName:'TEXTAREA',type:'textarea'}:{}),
   ...(other?{form:t.project,dataset:{doc:multi?'body':'title'}}:{})});
@@ -160,4 +161,72 @@ test('bridge timeout and permission reset never revive an old request',async()=>
   assert.deepEqual(p.requests.map(r=>r.action),['suggest','cancel']);
   await p.reply();assert.equal(p.hints().length,0);
  }
+});
+
+function grantPreview(p){
+ const a=p.c.letterSemanticCompletion;
+ const id=a.registration();
+ assert.ok(id);
+ assert.equal(a.beginPrediction('0'.repeat(32)),null);
+ assert.equal(a.beginPrediction(id),id);
+ return id;
+}
+test('preview predicts every committed single Han in the native title and body only',()=>{
+ for(const id of ['subject','docTitle','body','docBody']){
+  const p=page({id,local:true,enabled:false});
+  const grant=grantPreview(p);
+  const field=id==='subject'||id==='docTitle'?'title':'body';
+  assert.equal(p.messages[0].predictionField,field);
+  assert.equal(p.messages[0].kind,id==='docTitle'?'text':'multiline');
+  const kind=id.startsWith('doc')?'对外通知':'工作联系函';
+  for(const value of ['我','关','关于','关于消防','关于消防设']){
+   p.edit(value);p.advance(0);
+   assert.deepEqual({...p.hints().at(-1)?.prediction},{field,kind,prefix:value,grant},id+' '+value);
+   assert.equal(p.el.value,value);
+  }
+  assert.equal(p.requests.length,0);
+  p.edit('关于消防设备');p.c.letterSemanticCompletion.setReady(false);p.advance(0);
+  assert.ok(!p.hints().some(x=>x.prediction?.prefix==='关于消防设备'));
+ }
+});
+test('preview preserves local candidates, checks privacy before taking only the last line, and never sends right text',()=>{
+ const p=page({id:'body',local:true,enabled:false,initial:'\n右文'});
+ grantPreview(p);
+ const left='档案中有消防水泵运行记录。\n请先调取消防水泵';
+ p.edit(left+'\n右文',{start:left.length});p.advance(0);
+ const hit=p.hints().at(-1);
+ assert.equal(hit.suffix,'运行记录');
+ assert.equal(hit.prediction.prefix,'请先调取消防水泵');
+ const previous=p.hints().length;
+ p.edit(left+'水\n右文',{start:left.length});p.advance(0);
+ assert.equal(p.hints().slice(previous).filter(m=>m.prediction).length,0);
+ const armed=p.c.letterSemanticCompletion.predictor();
+ for(const v of ['身份证是什么','账号相关','二十元','商户电话\n请提供','明天三时','请不要办理','已完成整改。\n请','甲'.repeat(121),'请复查123']){
+  assert.equal(armed('工作联系函','body',v,v.length),null,v);
+ }
+ for(const field of ['to','detail','topic','level','attachment','closing'])
+  assert.equal(armed('工作联系函',field,'请',1),null);
+ p.c.letterSemanticCompletion.setReady(false);
+ assert.equal(armed('工作联系函','body','请',1),null);
+});
+test('reference route uses the prior paragraph locally and sends only the current line',()=>{
+ const history='档案中有消防水泵运行记录。\n';
+ const p=page({id:'body',local:true,enabled:false}),grant=grantPreview(p);
+ let prefix='';
+ function commit(word){
+  const n=p.hints().length;
+  prefix+=word;
+  p.edit(history+prefix);p.advance(0);
+  assert.equal(p.el.value,history+prefix);
+  return p.hints().slice(n);
+ }
+ assert.ok(commit('').every(h=>!h.prediction));
+ for(const [part,suffix] of [['请先调取','消防水泵运行记录'],['消防','水泵运行记录'],['水泵','运行记录']]){
+  const offers=commit(part).filter(h=>h.prediction);
+  assert.equal(offers.length,1);
+  assert.equal(offers[0].suffix,suffix);
+  assert.deepEqual({...offers[0].prediction},{field:'body',kind:'工作联系函',prefix,grant});
+ }
+ assert.ok(commit('运行记录').every(h=>!h.prediction&&!h.suffix&&!h.alternatives));
+ assert.equal(p.requests.length,0);
 });

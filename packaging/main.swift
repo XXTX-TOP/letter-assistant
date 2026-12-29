@@ -265,6 +265,23 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         writing.addItem(.separator())
         let semanticMenu=writing.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
         semanticMenu.target=self
+        var predictionButton: NSToolbarItem?
+        if NativeSemanticCompletion.supportsPrediction {
+            let prediction=writing.addItem(withTitle:"启用 Qwen3 逐字续写…",action:#selector(togglePrediction),keyEquivalent:"")
+            prediction.target=self
+            let button=NSToolbarItem(itemIdentifier:.init("localPrediction"))
+            button.target=self
+            button.action=prediction.action
+            button.isBordered=true
+            button.autovalidates=false
+            button.visibilityPriority = .high
+            predictionButton=button
+            semanticCompletion.bindPrediction(prediction,button:button)
+            FormPrediction.send={ [weak self] owner, request, deliver in
+                self?.semanticCompletion.predict(owner:owner,request:request,receive:deliver)
+            }
+            semanticCompletion.onPredictionEnd={ FormPrediction.revoke() }
+        }
         let expansionMenu=writing.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
         expansionMenu.target=self
         let modelManager = writing.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
@@ -326,7 +343,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            let workspace = MacWorkspace(window:window,web:web,menu:menu)
+            let workspace = MacWorkspace(window:window,web:web,menu:menu,prediction:predictionButton)
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
             workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
             desktop = workspace
@@ -432,6 +449,33 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             return
         }
         semanticCompletion.toggle(window:window)
+    }
+    @objc private func togglePrediction(){
+        guard NativeSemanticCompletion.supportsPrediction,
+              localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,
+                  diagnosticBusy:diagnosticAI.isBusy,sheetVisible:window.attachedSheet != nil) else{return}
+        if semanticCompletion.isAuthorized {
+            semanticCompletion.toggle(window:window,prediction:true)
+            return
+        }
+        guard window.isKeyWindow, NSApp.modalWindow == nil,
+              (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return }
+        let alert=NSAlert()
+        alert.messageText="本次写作启用 Qwen3 逐字续写？"
+        alert.informativeText="在原生主题、标题或正文行尾确认输入后，本机模型会读取本行光标前最多 120 字。不会联网或自动下载模型。\n\n带 AI 标记的建议可能不准确。按 Tab 采纳，按 Esc 放弃，按 ⌥↓ 查看备选。未采纳的内容不会写进文稿。关闭窗口或闲置 5 分钟后停止。"
+        alert.addButton(withTitle:"本次启用")
+        alert.addButton(withTitle:"取消")
+        alert.beginSheetModal(for:window){[weak self] answer in
+            guard answer == .alertFirstButtonReturn else{return}
+            // AppKit may still report the consent sheet in its completion
+            // handler. Recheck the window and interlock after sheet dismissal.
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.window.isVisible,!self.semanticCompletion.isAuthorized,
+                      self.localAIInterlock.permitsSemanticToggle(semanticAuthorized:false,diagnosticBusy:self.diagnosticAI.isBusy,
+                                                                sheetVisible:self.window.attachedSheet != nil) else{return}
+                self.semanticCompletion.toggle(window:self.window,prediction:true)
+            }
+        }
     }
     @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
     @objc private func openLocalFunctions() {

@@ -451,7 +451,104 @@ struct FormSuggestion {
     }
 }
 
+// One native owner. A worker receipt may enrich this exact edit, but
+// never replace the prefix a user has already seen or reorder an open list.
+@MainActor final class FormPrediction {
+    typealias Reply = @MainActor @Sendable ([String], Bool) -> Void
+    typealias Cancel = @MainActor () -> Void
+    static var send: ((String, [String:String], @escaping Reply) -> Cancel?)?
+    private static weak var active: FormPrediction?
+    private var token: UUID?
+    private var cancel: Cancel?
+    private var retract: (() -> Void)?
+    var armed: Bool { token != nil }
+
+    static func revoke() {
+        let clear = active?.retract
+        active?.invalidate()
+        clear?()
+    }
+
+    func invalidate() {
+        if Self.active === self { Self.active = nil }
+        let previous = cancel
+        token = nil
+        cancel = nil
+        retract = nil
+        previous?()
+    }
+
+    @discardableResult
+    func start(_ message: [String:Any], request: FormSuggestion, field: String,
+               text: NSString, room: Int, editor: NSTextView,
+               replay: @escaping ([String]) -> Bool, remove: @escaping () -> Void) -> Bool {
+        guard let send = Self.send, !armed, room > 0, let window = editor.window, window.isKeyWindow,
+              window.firstResponder === editor, !editor.hasMarkedText(), editor.isEditable,
+              !editor.isHiddenOrHasHiddenAncestor, editor.selectedRanges.count == 1,
+              editor.selectedRange() == NSRange(location: request.start, length: 0),
+              let info = message["prediction"] as? [String:String],
+              Set(info.keys) == Set(["kind","prefix","field","grant"]),
+              info["field"] == field, field == "title" || field == "body",
+              let prefix = info["prefix"], (1...120).contains(prefix.utf16.count),
+              request.start >= prefix.utf16.count, request.start <= text.length,
+              request.start == text.length || (field == "body" && text.character(at: request.start) == 10),
+              text.substring(with: NSRange(location: request.start - prefix.utf16.count,
+                                           length: prefix.utf16.count)).utf16.elementsEqual(prefix.utf16)
+        else { return false }
+        Self.revoke()
+        let key = UUID()
+        token = key
+        Self.active = self
+        let cancel = send(request.session, info) { [weak self] words, end in
+            guard let self, self.token == key, Self.active === self else { return }
+            if end { self.cancel = nil }
+            let fitting = words.filter { !$0.isEmpty && $0.utf16.count <= min(room,10) &&
+                $0.unicodeScalars.allSatisfy { (0x3400...0x9fff).contains($0.value) } }
+            if !fitting.isEmpty, replay(fitting), self.token == key { self.retract = remove }
+            if end && self.retract == nil { self.invalidate() }
+        }
+        guard token == key, let cancel else {
+            if token == key { invalidate() }
+            return false
+        }
+        self.cancel = cancel
+        return true
+    }
+}
+
 struct FormOffer: Equatable {
+    private(set) var generated = Set<String>()
+
+    func annotated(_ word: String) -> String {
+        generated.contains(word) ? word + " · AI" : word
+    }
+
+    var primaryOnly: FormOffer {
+        var result = FormOffer(prefix: prefix)
+        if generated.contains(prefix) { result.generated.insert(prefix) }
+        return result
+    }
+
+    func appendingPrediction(_ words: [String]) -> Self? {
+        guard !expanded, !words.isEmpty else { return nil }
+        var list = alternatives
+        if list.isEmpty && !prefix.isEmpty { list = [prefix] }
+        var fresh = generated
+        // Preserve all five local choices. The verified worker can add three
+        // first tokens and a single optional extension, never a second page
+        // of model traffic. A list opened by the user is frozen above.
+        for word in words where fresh.count < 4 && list.count < 9 && !list.contains(word) && word != prefix {
+            list.append(word)
+            fresh.insert(word)
+        }
+        guard fresh != generated else { return nil }
+        var result = FormOffer(prefix: self == .withdrawn ? list[0] : prefix,
+                               alternatives: list.count > 1 ? list : [], previewChoices: previewChoices)
+        result.generated = fresh
+        return result
+    }
+
+
     // The exact collapsed text, either a single suggestion, shared part or ranked first choice.
     let prefix: String
     // Compare duplicate callbacks in wire order, even after a menu promotion.
@@ -642,7 +739,7 @@ struct FormChoiceHistory {
     // Only an explicit visible row can reach here. insertText synchronously
     // reports the new value; a vetoed edit does not arm a new request.
     mutating func stage(_ offer: FormOffer, row: Int, before: FormSuggestion, after: FormSuggestion) {
-        guard let suffix = offer.clickedSuffix(at: row), let id = UUID(uuidString: before.session),
+        guard offer.generated.isEmpty, let suffix = offer.clickedSuffix(at: row), let id = UUID(uuidString: before.session),
               before.session == after.session, after.seq > 0, after.seq - 1 == before.seq,
               before.start >= 0, before.start <= before.value.utf16.count,
               after.start == before.start + suffix.utf16.count,
@@ -814,7 +911,7 @@ struct FormTailLayout {
     let paged: Bool
     var help: String {
         let advances = editor?.tabAdvancesField ?? true
-        let instructions = offer.help(tabAdvances: advances)
+        let instructions = (offer.generated.isEmpty ? "" : "含本机 AI 续写。") + offer.help(tabAdvances: advances)
         if paged, offer.index == nil, let first = offer.alternatives.first {
             return "预览第一项，" + first + "。" + instructions
         }
@@ -834,6 +931,10 @@ struct FormTailLayout {
     var strip = false
     private var coverage = FormTailLayout()
     var painted: Bool { coverage.painted }
+    // A generated alternative behind an unopened menu has not been shown.
+    var showsGeneratedWord: Bool {
+        painted && !offer.generated.isEmpty && rows.contains { $0.label.string.contains(" · AI") }
+    }
     override var isFlipped: Bool { true }
 
     static func fitted(_ offer: FormOffer, font: NSFont, maxWidth: CGFloat, keepPage: Bool = false,
@@ -849,7 +950,7 @@ struct FormTailLayout {
             // A wrapped badge can be the one line that no longer fits.
             // Never infer a default for an ambiguous list.
             guard !offer.alternatives.isEmpty, !offer.prefix.isEmpty else { return nil }
-            let gray = FormTail(FormOffer(prefix: offer.prefix), font: font, maxWidth: maxWidth)
+            let gray = FormTail(offer.primaryOnly, font: font, maxWidth: maxWidth)
             guard let box = placement(gray) else { return nil }
             return (gray, box)
         }
@@ -892,7 +993,7 @@ struct FormTailLayout {
                 lines = wrap(instruction).map { ($0, nil) }
             }
             for (i, value) in offer.alternatives.enumerated() {
-                let text = label(value, i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
+                let text = label(offer.annotated(value), i == offer.index ? .alternateSelectedControlTextColor : .labelColor)
                 let runs = wrap(text)
                 if paged {
                     // Reserve the tallest complete choice, so cycling never shifts
@@ -909,15 +1010,31 @@ struct FormTailLayout {
             }
         } else {
             if !offer.prefix.isEmpty {
-                lines = wrap(label(offer.prefix, .secondaryLabelColor)).map { ($0, nil) }
+                lines = wrap(label(offer.annotated(offer.prefix), .secondaryLabelColor)).map { ($0, nil) }
             }
             if !offer.alternatives.isEmpty {
                 var badge = label("展开 \(offer.alternatives.count) 项 ⌥↓", .controlAccentColor, small: true)
-                if offer.previewChoices {
+                let secondary = offer.generated.contains(offer.prefix) ? nil :
+                    offer.alternatives.first(where: { offer.generated.contains($0) })
+                if let word = secondary {
+                    // A rule keeps its original Tab target. Show the first
+                    // distinct model suggestion as part of the expand button
+                    // even if a full local list was already visible.
+                    let compact = offer.annotated(word)
+                    let texts = ["另选  \(compact)   \(offer.alternatives.count) 项 ⌥↓",
+                                 "另选  \(compact)  ⌥↓", "\(compact)  ⌥↓"]
+                    for text in texts {
+                        let item = label(text, .controlAccentColor, small: true)
+                        if ceil(item.size().width) <= maxWidth {
+                            badge = item
+                            break
+                        }
+                    }
+                } else if offer.previewChoices {
                     // Fit a single expand target to the column. No clipped
                     // fragments, fake highlights, or clickable silent defaults.
                     for count in (1...min(3, offer.alternatives.count)).reversed() {
-                        let words = Array(offer.alternatives.prefix(count))
+                        let words = offer.alternatives.prefix(count).map(offer.annotated)
                         let more = count < offer.alternatives.count ? " …" : ""
                         let text = "可选  " + words.joined(separator: " · ") + more + "  ⌥↓"
                         let candidate = label(text, .controlAccentColor, small: true)
@@ -1086,6 +1203,7 @@ struct FormTailLayout {
     var tabAdvancesField: Bool { true }
     func dismissOnScroll() { discardSuggestion() }
     private var request: FormSuggestion?
+    private let prediction = FormPrediction()
     var cancelHint: ((String, Int) -> Void)?
     private var tail: FormTail?
     private var replaying = false
@@ -1132,6 +1250,7 @@ struct FormTailLayout {
     func discardSuggestion(notify: Bool = true) {
         let old = request
         request = nil
+        prediction.invalidate()
         hideTail()
         if notify, let old { cancelHint?(old.session, old.seq) }
     }
@@ -1161,7 +1280,11 @@ struct FormTailLayout {
 
     func suggest(_ message: [String: Any]) {
         guard let request, let offer = request.offer(message, limit: cap) else { return }
-        guard offer != .withdrawn else { discardSuggestion(notify: false); return }
+        if offer == .withdrawn && (message["prediction"] == nil ||
+            message["suffix"] as? String != "" || message["alternatives"] != nil || message["ranked"] != nil) {
+            discardSuggestion(notify: false)
+            return
+        }
         // A repeated callback must not reset a user's selection or change
         // the meaning of Tab while they are looking at the list.
         if let tail {
@@ -1171,7 +1294,21 @@ struct FormTailLayout {
             return
         }
         guard !composing, !history.isUndoing, !history.isRedoing else { return }
-        _ = present(choices.order(offer, for: request))
+        if offer != .withdrawn { _ = present(choices.order(offer, for: request)) }
+        if message["prediction"] != nil, let storage = textStorage,
+           request.matches(string, selection: selectedRange(), focused: window?.firstResponder === self,
+                           composing: composing) {
+            let field = (message["prediction"] as? [String:String])?["field"] ?? ""
+            prediction.start(message, request: request, field: field, text: storage.mutableString,
+                             room: cap - storage.length, editor: self, replay: { [weak self] words in
+                guard let self, self.request?.session == request.session, self.request?.seq == request.seq,
+                      self.canRequestSuggestion, request.matches(self.string, selection: self.selectedRange(),
+                        focused: self.window?.firstResponder === self, composing: self.composing),
+                      let next = (self.tail?.offer ?? .withdrawn).appendingPrediction(words) else { return false }
+                return self.present(next) && self.tail?.offer.generated.isEmpty == false
+            }, remove: { [weak self] in self?.discardSuggestion(notify: false) })
+        }
+        if !prediction.armed && tail == nil { discardSuggestion(notify: false) }
     }
 
     private func present(_ offer: FormOffer) -> Bool {
@@ -1466,7 +1603,7 @@ struct FormTailLayout {
     override func cancelOperation(_ sender: Any?) {
         if pending != nil { unmarkText() }
         else if !composing {
-            let visible = visibleOffer() != nil
+            let visible = visibleOffer() != nil || prediction.armed
             discardSuggestion()
             if !visible { report?("cancel") }
         }

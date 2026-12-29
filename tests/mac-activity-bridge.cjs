@@ -12,6 +12,39 @@ from completion_catalog import embed_mac_words
 print(embed_mac_words(Path('src/context-completion.js').read_text(encoding='utf8'),Path('.')))`],
  {cwd:require('node:path').resolve(__dirname,'..'),encoding:'utf8',maxBuffer:3*1024*1024});
 const setup=new vm.Script(embedded);
+// Exercise the real field bridge. A longer context match must keep its Tab
+// target, but should leave the independently recognized word selectable.
+for(const id of ['body','docBody']){
+ const t=mount(id);
+ setup.runInContext(t.ctx);
+ function offer(text){
+  const before=t.edits.length;
+  t.send(text);t.tick();
+  const last=t.hints().at(-1);
+  assert.equal(t.el.value,text);
+  assert.deepEqual(t.edits.slice(before),['beforeinput','input']);
+  assert.equal(last?.start,text.length);
+  return last;
+ }
+ for(const [left,expected] of [
+  ['请检查消',['防设施','防']],
+  ['请检查照',['明设备','明']],
+  ['请检查排',['水沟','水口','水']]
+ ]){
+  const last=offer(left);
+  assert.equal(last.suffix,expected[0]);
+  assert.deepEqual(Array.from(last.alternatives||[]),expected,id+' '+left);
+  assert.equal(last.ranked,true);
+ }
+ const limit=offer('请检查电');
+ assert.deepEqual(Array.from(limit.alternatives),['源','器','梯','路','表']);
+ const supply=offer('请检查供');
+ assert.equal(supply.suffix,'水管网');
+ // Only the notice lexicon also offers 水. Neither may add 电 to 水管网.
+ assert.deepEqual(Array.from(supply.alternatives||[]),id==='body'?[]:['水管网','水']);
+ assert.equal(offer('请检查消防').alternatives,undefined);
+ assert.equal(offer('请勿检查照').suffix,'');
+}
 const cases=[
  ['家长会准备分班进行。请提前收集','参会回执'],
  ['第二批货物准备开箱验收。请准备','设备清单'],

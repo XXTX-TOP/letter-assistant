@@ -32,6 +32,12 @@ const path=require('node:path');
    assert.deepEqual(failures,[]);
    assert.equal(await p.locator('#nativeBodySide,#nativeDocBodySide').count(),expected?2:0);
    if(!expected){await p.close();continue}
+   for(const id of ['nativeBodyOpen','nativeDocBodyOpen']){
+    const open=p.locator('#'+id);
+    assert.equal(await open.textContent(),'独立编辑');
+    assert.match(await open.getAttribute('title'),/独立窗口/u);
+    assert.equal(await open.getAttribute('aria-keyshortcuts'),'Alt+Meta+E');
+   }
    await p.evaluate(()=>{
     restore({...defaults(),subject:'原生输入复验',to:'单位甲',org:'单位乙',body:'甲𠮷旧稿乙',embed:false});
     remember();render();

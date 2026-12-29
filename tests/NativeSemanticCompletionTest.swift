@@ -2,6 +2,69 @@ import Foundation
 
 @main struct NativeSemanticCompletionTest {
     @MainActor static func main() async {
+        // Independent native checks, including joins at the input boundary.
+        precondition(!NativeSemanticCompletion.supportsPrediction)
+        for input in ["门禁口令", "电话", "项目负责人", "值班长王某", "请联系赵某", "确认金额"] {
+            precondition(!ContinuationPolicy.allowed(input))
+        }
+        for input in ["我","请张贴安全提示","关于消防管网的函","请核对门禁卡领用记录"] {
+            precondition(ContinuationPolicy.allowed(input))
+        }
+        for (left,right) in [("消防值班","长陈某"),("工程部","李工"),("通知","欧阳"),("审查通","过"),
+                             ("请协调","三台"),("本次已修","复"),("确认","确认"),("请","核对。")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("值班","长安排"),("请张","贴提示"),("请核","对"),("请统","一安排")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [
+            ("本次排查发现", "部分设备损坏"),
+            ("请如实记录现场查出", "安全隐患"),
+            ("本次巡检发现", "部分区域存在安全隐患"),
+            ("本次巡检发现公共区域照明", "系统存在部分灯具损坏"),
+            ("巡查发现外墙存在安", "全隐患"),
+            ("查出消防隐", "患"),
+            ("发现设备损", "坏"),
+            ("本次核查发现", "开关失灵"),
+            ("管线出现", "渗漏"),
+            ("库房存在", "火灾风险"),
+            ("请核实是否漏报。现场查出", "重大隐患"),
+            ("前段如发现问题，现有机组出现", "破损"),
+            ("发现隐患后又发现", "门锁损坏"),
+            ("现场不存", "在风险")
+        ] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [
+            ("请检查门锁", "是否存在安全风险"),
+            ("巡检发现", "可能存在的风险"),
+            ("请排查", "安全隐患"),
+            ("如发现灯具", "存在破损"),
+            ("本次巡检发现", "部分"),
+            ("本次巡检发现公共区域照明", "设施"),
+            ("请核实", "是否存在安全隐患"),
+            ("请确认是否存在安", "全隐患"),
+            ("如发现", "安全隐患"),
+            ("排查可能存", "在的安全隐患"),
+            ("发现安全隐患后请", "记录"),
+            ("请提供", "安全隐患排查记录"),
+            ("请排查", "存在的安全隐患"),
+            ("请留意", "损坏情况"),
+            ("应及时发现", "安全隐患"),
+            ("请核对设备有无", "损坏"),
+            ("请核查", "配电箱"),
+            ("关于消防水泵", "运行记录"),
+            ("评估可能出现", "渗漏的部位"),
+            ("请提供存在", "安全隐患的设备清单")
+        ] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
+        let timing:[NSNumber]=[11,9,1700,3000,1,123]
+        precondition(ContinuationPolicy.timings(timing)==[11,9,1700,3000,1,123])
+        for invalid:[NSNumber] in [[11,11,1700,3000,1,123], [11,9,3001,3000,1,123],
+                                   [11,9,1700,3000,NSNumber(value:true),123], [-1,0,0,0,1,1]] {
+            precondition(ContinuationPolicy.timings(invalid)==nil)
+        }
         let q=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
         let alternate=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen25",python:"fixture-python",script:"fixture-qwen",model:"fixture-model")
         let changed=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"changed-python",script:"fixture-qwen",model:"fixture-model")

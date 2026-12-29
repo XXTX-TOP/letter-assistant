@@ -21,6 +21,7 @@ import WebKit
         var next = 0
         var outstanding = 0
         var acceptedSeq = 0
+        var predictionField: String?
         var recoveryChecked = false
         var accepted: String
         var latest: String
@@ -147,6 +148,10 @@ import WebKit
         if op == "suggest" {
             guard let edit = active, edit.id == session, !edit.failed, !marking,
                   !changingMode, recovery.isEmpty else { return }
+            if data["prediction"] != nil {
+                guard let role = edit.predictionField,
+                      let fields = data["prediction"] as? [String:String], fields["field"] == role else { return }
+            }
             (overlay as? NativeFormControl)?.suggest(data)
             return
         }
@@ -175,6 +180,12 @@ import WebKit
               let start = data["start"] as? Int, let length = data["length"] as? Int,
               start >= 0, length >= 0, start <= value.utf16.count, length <= value.utf16.count - start else { return }
         let edit = Edit(session, label, value)
+        if let role = data["predictionField"] as? String,
+           (role == "body" && kind == "multiline" && label == "正文") ||
+           (role == "title" && kind == "multiline" && label == "函件主题") ||
+           (role == "title" && kind == "text" && label == "标题") {
+            edit.predictionField = role
+        }
         guard let field = NativeFormControl(kind: kind, label: label, value: value, limit: limit, start: start,
                                             length: length, send: { [weak self] action, value, range in
             self?.send(edit, action, value, range)
