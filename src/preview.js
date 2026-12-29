@@ -269,7 +269,10 @@ function notify(s){
  clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>flash.hidden=true,4300);
 }
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ // Read the live radio group on this form. The whole document can contain
+ // thousands of preview nodes. Never cache the selection across restores.
+ const level=($('entry')?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
+ const d={version:1,embed:$('embed').checked,level,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
 }

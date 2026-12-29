@@ -11,9 +11,30 @@ const {pathToFileURL}=require('node:url');
   p.on('request',q=>{if(/^https?:/.test(q.url()))external.push('network')});
   p.on('dialog',d=>d.accept());
   const url=pathToFileURL(process.argv[2]).href+'#editor';
+  // Observe the very first daily cleanup. Keep no strong handles to the
+  // request, store or transaction. This is outside all timed comparisons.
+  await p.addInitScript(()=>{
+   const proto=IDBObjectStore.prototype,original=proto.openKeyCursor;
+   proto.openKeyCursor=function(...args){
+    const req=Reflect.apply(original,this,args);
+    if(this.transaction.db.name==='letter.diagnostics.daily'){
+     window.__dailyRelease=[new WeakRef(req),new WeakRef(this.transaction)];
+     proto.openKeyCursor=original;
+    }
+    return req;
+   };
+  });
   await p.goto(url);
   await p.waitForFunction(()=>globalThis.letterLog?.storage==='本机');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready});
+  assert(await p.evaluate(async()=>{const h=await letterLog.history();return h.local&&h.days.length>0}));
+  const tools=await p.context().newCDPSession(p);
+  try{
+   await tools.send('HeapProfiler.collectGarbage');
+   await tools.send('HeapProfiler.collectGarbage');
+   assert.deepEqual(await p.evaluate(()=>window.__dailyRelease?.map(ref=>!!ref.deref())),[false,false],
+    'Daily timer retained the completed IndexedDB cursor or transaction');
+  }finally{await tools.detach()}
   await p.click('#logButton');
   await p.selectOption('#logMode','3');await p.click('#logClose');
   const privacy='FAKE_CUSTOMER_TOKEN_XY';

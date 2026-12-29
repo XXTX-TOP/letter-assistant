@@ -167,8 +167,14 @@ const wordSession=(()=>{
   }
  });
  const selected=()=>{
-  const q=$('wordSearch').value.trim().toLowerCase();
-  return active.fields.filter(t=>(q||onlyChanges||section==='all'||t.p.group===section)&&(!onlyChanges||changedParagraph(t.p))&&(!q||t.label.toLowerCase().includes(q)||t.value.toLowerCase().includes(q)));
+  const needle=$('wordSearch').value.trim();
+  // Lowercasing cannot introduce Han characters or ASCII digits. Search
+  // the live fields directly for these queries, including mixed-case text.
+  const literal=/^[0-9\u3400-\u4dbf\u4e00-\u9fff]+$/.test(needle);
+  const q=literal?needle:needle.toLowerCase();
+  const matches=literal?s=>s.includes(q):s=>s.toLowerCase().includes(q);
+  return active.fields.filter(t=>(q||onlyChanges||section==='all'||t.p.group===section)&&
+    (!onlyChanges||changedParagraph(t.p))&&(!q||matches(t.label)||matches(t.value)));
  };
  function fields(){
   if(templates.filling)return;

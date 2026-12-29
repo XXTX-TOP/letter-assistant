@@ -404,6 +404,11 @@
    }).finally(()=>{opening=null});
    return opening;
   }
+  // The next boundary can be hours away. Its callback must not close over
+  // the cursor's scope and keep a completed transaction alive until then.
+  function pruneAtBoundary(){
+   pruneTimer=null;expireSessions();save(true);
+  }
   function rotate(store){
    const current=today(),low=current-retention+1;
    const req=store.openKeyCursor(null,'prev');
@@ -412,9 +417,7 @@
     if(c.key!==-1&&(!bounded(c.key,current)||c.key<low))store.delete(c.primaryKey);
     c.continue();
    };
-   if(pruneTimer===null)pruneTimer=setTimeout(()=>{
-    pruneTimer=null;expireSessions();save(true);
-   },Math.max(1000,boundary-now()+100));
+   if(pruneTimer===null)pruneTimer=setTimeout(pruneAtBoundary,Math.max(1000,boundary-now()+100));
   }
   async function write(force){
    const token=revision,db=await open();

@@ -432,6 +432,18 @@ const {render}=require('../src/engine.cjs');
   });
   assert.ok(load<8500&&samples<100,'import or edit latency');
   assert.equal(await p.innerText('#changedOnly'),'已改 1');
+  // Re-filter this exact edit, with and without the changed-only scope.
+  // The literal Han/digit path must never reuse stale original values.
+  const edited=p.locator('#sourceList textarea');
+  await edited.fill('新章第31项 AK-01 Pump 𠮷 İST');
+  await p.fill('#wordSearch',' 新章第31项 ');await p.click('#changedOnly');
+  for(const q of ['第2799项','新章','ak-01',' pump ','𠮷','i\u0307st']){
+   await p.fill('#wordSearch',q);
+   assert.equal(await edited.count(),q==='第2799项'?0:1,q);
+  }
+  await p.click('#changedOnly');
+  await p.fill('#wordSearch','新章第31项');
+  assert.equal(await edited.inputValue(),'新章第31项 AK-01 Pump 𠮷 İST');
   await p.locator('.sourceField').getByRole('button',{name:'还原这段',exact:true}).click();
   assert.equal(await p.innerText('#wordLabel'),'原稿 · 连续');
   assert.equal(await p.innerText('#changedOnly'),'已改 0');

@@ -41,6 +41,17 @@ const {execFileSync}=require('node:child_process');
    compare('第一段',true);
    $('subject').value='另一主题';compare('',false);
    if(!paper().querySelector('.subject').textContent.includes('另一主题'))throw Error('stale subject');
+   // Changing a radio programmatically does not emit input. The next edit
+   // must pick it up and invalidate a previously reusable page header.
+   for(const level of ['紧急','加急','普通']){
+    const radio=$('entry').querySelector('input[name="level"][value="'+level+'"]');
+    radio.checked=true;
+    $('body').value='合成'+level+'内容';render('body');
+    const saved=validDraft(JSON.stringify(getDraft()));
+    if(saved.level!==level||!paper().querySelector('.code').textContent.includes('☑'+level))throw Error('stale letter priority');
+    restore(saved);render('body');
+    if(!radio.checked||getDraft().level!==level)throw Error('lost letter priority on restore');
+   }
   });
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
