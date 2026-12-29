@@ -894,12 +894,17 @@ function editPlainLine(plan,point,source){
    known.set(next.slice(next.indexOf('class=')),height);
   }
   const measured=letterHeight(measure,known,plan,next);
-  if(measure.firstChild)measure.replaceChildren();
-  if(measured!==height)return false;
-  // Complete geometry reads before the write when every possible caret
-  // in this equal-height block fits. Clipped text still uses a live Range.
-  const follow=needsCaretFollow(node);
-  if(!follow)countPages();
+  // The off-screen fixed ruler has no effect on the sheet or the desk.
+  // Read them before clearing it so a cache miss needs just one layout.
+  // Clipped text still uses the live Range after the patch.
+  let follow;
+  try{
+   if(measured!==height)return false;
+   follow=needsCaretFollow(node);
+   if(!follow)countPages();
+  }finally{
+   if(measure.firstChild)measure.replaceChildren();
+  }
   patchParagraphText(node.firstChild,text);
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(move&&!terminal){

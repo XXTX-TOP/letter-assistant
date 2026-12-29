@@ -121,6 +121,7 @@ const {execFileSync}=require('node:child_process');
    const input=$('body'),sheets=$('sheets'),snapshot=()=>sheets.innerHTML;
    function edit(from,to,text){
     input.setRangeText(text,from,to,'end');render('body');
+    check(!$('measure').firstChild,'preview retained text in the offscreen ruler');
    }
    function compare(label){
     const partial=snapshot();
@@ -332,6 +333,18 @@ const {execFileSync}=require('node:child_process');
    const rect=Range.prototype.getBoundingClientRect;
    try{
     Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
+    // A cache miss supplies fresh geometry. Clearing the ruler before
+    // checking visibility would invalidate it and force a second layout.
+    const readBounds=deskView.getBoundingClientRect;
+    let readWhileMeasured=false;
+    try{
+     deskView.getBoundingClientRect=function(){
+      if($('measure').firstChild)readWhileMeasured=true;
+      return readBounds.call(this);
+     };
+     edit(at,at+1,'核');
+    }finally{delete deskView.getBoundingClientRect}
+    check(readWhileMeasured,'stale geometry between paragraph measurement and viewport read');
     edit(at,at+1,'现');
     check(!caretReads,'forced caret layout for visible line');
     deskView.scrollTop=0;

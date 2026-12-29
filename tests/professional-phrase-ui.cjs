@@ -70,6 +70,7 @@ const {execFileSync}=require('node:child_process');
    const a=e.getBoundingClientRect(),b=g.getBoundingClientRect(),cs=getComputedStyle(e);
    return {x:b.left-a.left,y:b.top-a.top,bottom:b.bottom-a.top,line:parseFloat(cs.lineHeight),scale:a.width/e.offsetWidth,
     scroll:e.scrollTop,clientHeight:e.clientHeight,offsetHeight:e.offsetHeight,visible:!g.hidden,
+    contentBottom:(e.clientTop+e.clientHeight-parseFloat(cs.paddingBottom))*a.height/e.offsetHeight,
     mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent===''};
   });
   await type('消防');await overlay.waitFor({state:'visible'});const first=await geometry();
@@ -99,13 +100,27 @@ const {execFileSync}=require('node:child_process');
    const original=Element.prototype.getBoundingClientRect, range=Range.prototype.getBoundingClientRect;
    window.__ghostGeometry=[];
    const changes=new MutationObserver(()=>{});
-   window.__ghostProbe={read:0,writes:0};
+   window.__ghostProbe={read:0,writes:0,clip:0};
+   const field=$('body'),scroll=Object.getOwnPropertyDescriptor(Element.prototype,'scrollLeft');
+   let measuredSuffix=false;
+   // A clipping read after the mirror has already been emptied would
+   // invalidate the geometry produced by the suffix width measurement.
+   Object.defineProperty(field,'scrollLeft',{...scroll,get(){
+    if(measuredSuffix){
+     measuredSuffix=false;
+     window.__ghostProbe.clip++;
+     window.__ghostProbe.writes+=changes.takeRecords().length;
+    }
+    return scroll.get.call(this);
+   }});
    Element.prototype.getBoundingClientRect=function(){
     if(this.classList?.contains('letterCompletionMirror')){
+     measuredSuffix=false;
      changes.disconnect();
      changes.observe(this,{childList:true,subtree:true,characterData:true,attributes:true});
     }else if(this.parentElement?.classList.contains('letterCompletionMirror')){
      window.__ghostProbe.read++;
+     measuredSuffix=this===this.parentElement.lastElementChild;
      window.__ghostProbe.writes+=changes.takeRecords().length;
     }
     const r=original.call(this);
@@ -120,6 +135,7 @@ const {execFileSync}=require('node:child_process');
     return r;
    };
    window.__restoreGhostGeometry=()=>{
+    delete field.scrollLeft;
     changes.disconnect();Element.prototype.getBoundingClientRect=original;Range.prototype.getBoundingClientRect=range;
     const probe=window.__ghostProbe;
     delete window.__ghostProbe;delete window.__ghostGeometry;delete window.__restoreGhostGeometry;
@@ -136,11 +152,39 @@ const {execFileSync}=require('node:child_process');
   })));throw error;}
   finally{probe=await page.evaluate(()=>window.__restoreGhostGeometry());}
   assert(probe.read>=2&&probe.writes===0,'a layout write between ghost geometry reads '+JSON.stringify(probe));
+  assert(probe.clip>0,'did not check the measured candidate against the scrolled field');
   const scrolled=await geometry();assert(scrolled.scroll>0&&scrolled.mirrorEmpty,JSON.stringify(scrolled));
   await body.evaluate(e=>{e.scrollTop=0});await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
   assert.equal(await hint.getAttribute('data-presentation'),'strip');
   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});await overlay.waitFor({state:'visible'});
   await page.keyboard.press('Escape');assert(await hint.isHidden());
+  // At 120% zoom the last half CSS pixel of the scroll range may be
+  // unreachable. Keep the line inside the content rect without ever
+  // pulling a genuinely scrolled-off candidate into view.
+  const oldStyle=await body.evaluate(e=>e.style.cssText);
+  const edge='班组核对运行台账。\n'.repeat(16)+'变频恒压供水';
+  try{
+   await body.evaluate(e=>{
+    Object.assign(e.style,{height:'170px',width:'254px',lineHeight:'28px',padding:'10px 12px',
+     fontSize:'19px',letterSpacing:'1.1px',zoom:'1.2'});
+    e.scrollIntoView({block:'center'});
+   });
+   await type(edge);
+   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+   await overlay.waitFor({state:'visible'});
+   const atEnd=await geometry();
+   assert(atEnd.scroll>0&&atEnd.mirrorEmpty&&atEnd.bottom<=atEnd.contentBottom+.1,
+    'fractional end position '+JSON.stringify(atEnd));
+   assert.equal(await overlay.textContent(),'机组');
+   await body.evaluate(e=>{e.scrollTop-=3});
+   await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
+   assert.equal(await hint.getAttribute('data-presentation'),'strip');
+   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+   await overlay.waitFor({state:'visible'});
+   assert.equal(await body.inputValue(),edge);
+   await page.keyboard.press('Escape');assert(await hint.isHidden());
+   assert.equal(await body.inputValue(),edge);
+  }finally{await body.evaluate((e,style)=>{e.style.cssText=style},oldStyle)}
   // A candidate that cannot fit horizontally stays in the strip rather
   // than overwriting text on the next visual row.
   await page.evaluate(()=>{const e=$('body');e.style.width='90px';e.style.height='200px'});

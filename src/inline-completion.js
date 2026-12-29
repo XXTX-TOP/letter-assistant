@@ -168,6 +168,9 @@
   }
   return true;
  }
+ const glyphStyle=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontKerning',
+  'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
+ const wrappingStyle=['textIndent','overflowWrap','wordBreak','lineBreak','hyphens','tabSize'];
  function paintGhost(s){
   const p=attached.get(s.field);
   if(!p||!s.suffix)return;
@@ -193,20 +196,23 @@
      field.clientHeight-topPad-bottomPad<line)return;
   const width=field.clientWidth-leftPad-rightPad;
   if(width<=0)return;
+  // Computed style is live. Snapshot the few values we actually use before
+  // attaching or changing either probe, including after a zoom or font swap.
+  const font=glyphStyle.map(key=>cs[key]),wrapping=wrappingStyle.map(key=>cs[key]);
   ensureGhost();
-  const properties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontKerning',
-   'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
-  for(const key of properties){mirror.style[key]=cs[key];overlay.style[key]=cs[key]}
-  mirror.style.textIndent=cs.textIndent;mirror.style.width=width+'px';mirror.style.direction='ltr';
+  for(let i=0;i<glyphStyle.length;i++){
+   const key=glyphStyle[i];mirror.style[key]=font[i];overlay.style[key]=font[i];
+  }
+  for(let i=0;i<wrappingStyle.length;i++)mirror.style[wrappingStyle[i]]=wrapping[i];
+  mirror.style.width=width+'px';mirror.style.direction='ltr';
   const wrap=field.wrap!=='off';
   mirror.style.whiteSpace=wrap?'pre-wrap':'pre';
-  for(const key of ['overflowWrap','wordBreak','lineBreak','hyphens','tabSize'])mirror.style[key]=cs[key];
   // A zero-width inline-block of one full line marks the insertion point,
   // while the preceding glyph Range proves it has not moved to the next
   // visual row. The separate, absolutely positioned suffix stays out of
   // line layout. Populate both probes before the first geometry read so
   // measuring the candidate cannot force a second style/layout pass.
-  let x,y,w,mirrorScale;
+  let left,top,visibleX,mirrorScale;
   try{
    mirrorPrefix.textContent=s.value.slice(0,s.pos);
    mirrorMarker.style.height=mirrorSuffix.style.height=line+'px';
@@ -217,21 +223,32 @@
    const glyph=range.getBoundingClientRect();
    mirrorScale=a.width/width;
    if(!Number.isFinite(mirrorScale)||mirrorScale<=0)return;
-   y=(marker.top-a.top)/mirrorScale;x=(marker.left-a.left)/mirrorScale;
+   const y=(marker.top-a.top)/mirrorScale,x=(marker.left-a.left)/mirrorScale;
    // A marker that wrapped or was displaced must not paint on the next
    // visible row. Font glyph bounds may be smaller than the actual linebox.
    if(glyph.width<=0||Math.abs(glyph.right-marker.left)>1.5*mirrorScale||
       glyph.top+glyph.height/2<marker.top||glyph.top+glyph.height/2>marker.bottom)return;
-   w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+   const w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+   if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
+   // Read the scroll and clipping geometry before emptying the fixed,
+   // off-screen mirror. A clipped suggestion keeps its accessible strip.
+   visibleX=x-field.scrollLeft;
+   const scrollTop=field.scrollTop,height=field.clientHeight-topPad-bottomPad;
+   let visibleY=y-scrollTop;
+   if(visibleX<0||visibleY<0||visibleX+w+4>width)return;
+   if(visibleY+line>height){
+    // At fractional zoom scrollTop can stop between CSS pixels while
+    // scrollHeight and clientHeight are integers. Snap just the final
+    // physical pixel inward, only if both layouts prove the same bottom.
+    if(s.pos!==s.value.length||scrollTop<=0||
+       (visibleY+line-height)*sy*(window.devicePixelRatio||1)>1||
+       y+line+topPad+bottomPad!==field.scrollHeight)return;
+    visibleY=height-line;
+   }
+   left=rect.left+(field.clientLeft+leftPad+visibleX)*sx;
+   top=rect.top+(field.clientTop+topPad+visibleY)*sy;
+   if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
   }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
-  if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
-  const visibleX=x-field.scrollLeft,visibleY=y-field.scrollTop;
-  // Do not paint a wrapped or clipped candidate on top of another line;
-  // the accessible strip remains available in these cases.
-  if(visibleX<0||visibleY<0||visibleX+w+4>width||
-     visibleY+line>field.clientHeight-topPad-bottomPad)return;
-  const left=rect.left+(field.clientLeft+leftPad+visibleX)*sx,top=rect.top+(field.clientTop+topPad+visibleY)*sy;
-  if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
   overlay.style.left=(left/mirrorScale)+'px';overlay.style.top=(top/mirrorScale)+'px';
   overlay.style.maxWidth=(width-visibleX)+'px';overlay.style.height=line+'px';
   overlay.style.transformOrigin='top left';overlay.style.transform='scale('+(sx/mirrorScale)+','+(sy/mirrorScale)+')';
