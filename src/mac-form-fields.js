@@ -680,9 +680,17 @@ function mountSuggestionPreferences(dialog){
  if(!dialog||dialog.querySelector('#letterExploreToggle'))return;
  const label=document.createElement('label'),toggle=document.createElement('input');
  toggle.type='checkbox';toggle.id='letterExploreToggle';toggle.checked=explore;
- label.append(toggle,document.createTextNode(' 主动续写更多词句（实验）'));
+ const caption=document.createTextNode('');
+ label.append(toggle,caption);
  const help=document.createElement('p');help.id='letterExploreHelp';
- help.textContent=(globalThis.letterPersonal?'此体验版会记住选择。':'仅本窗口生效。')+'原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。';
+ function labels(){
+  const text=(key,raw)=>globalThis.letterAppLocale?.text?.('learn.'+key,raw)||raw;
+  caption.data=' '+text('extend','主动续写更多词句（实验）');
+  const scope=globalThis.letterPersonal?text('preview','此体验版会记住选择。'):text('session','仅本窗口生效。');
+  help.textContent=scope+(/[.!?]$/.test(scope)?' ':'')+text('hint','原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。');
+ }
+ labels();
+ document.addEventListener('la-locale-change',labels);
  toggle.setAttribute('aria-describedby',help.id);
  toggle.addEventListener('change',()=>{
   if(globalThis.letterPersonal){

@@ -90,12 +90,12 @@ button{border-radius:6px}button:disabled{opacity:.62}
 #formatBar>button:first-child{margin-left:-5px}
 #formatBar b,#formatBar u{font-size:17px}
 #formatBar #fontToggle,#formatBar #formatRed{color:var(--text)}
-#formatBar [data-color] span{box-shadow:0 0 0 1px #77849145}
-#formatBar #formatRed span{background:#e64d4f!important}
+#formatBar [data-color] span:first-child{box-shadow:0 0 0 1px #77849145}
+#formatBar #formatRed span:first-child{background:#e64d4f!important}
 #formatBar [data-color="0000FF"] span{background:#265fee!important}
 #formatBar [aria-pressed=true]{color:var(--wine)}
 #formatBar #formatRed[aria-pressed=true]{color:var(--danger)}
-#formatBar button[data-color] span,#formatBar label.picker:before{width:15px;height:15px}
+#formatBar button[data-color] span:first-child,#formatBar label.picker:before{width:15px;height:15px}
 #formatBar i{margin:0 3px}
 #formatBar #fontPanel{background:var(--pane);box-shadow:var(--drop)}
 #formatBar #fontPanel button{font-size:13px}
@@ -231,7 +231,7 @@ button{border-radius:6px}button:disabled{opacity:.62}
  .top .actions button,.top .actions button.primary{padding:0 2px;letter-spacing:-.1px}
  .editor>.heading h2{font-size:17px}
  #formatBar button,#formatBar label.picker{padding:0 2px;font-size:12px;gap:3px}
- #formatBar button[data-color] span,#formatBar label.picker:before{width:13px;height:13px}
+ #formatBar button[data-color] span:first-child,#formatBar label.picker:before{width:13px;height:13px}
  .footerTools button svg{display:none}
  .status{padding-inline:6px}
 }
@@ -278,8 +278,11 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 #teamParts .dailyActions .link{white-space:normal;height:auto;text-align:left}
 /* Match the controls to the writing column, including the Mac split view. */
 #docEditor #centerPicker:not([hidden]){margin-bottom:14px}
-#formatBar button[data-color] span,#formatBar label.picker:before{flex:none}
-#formatBar>button,#formatBar label.picker{white-space:nowrap}
+#formatBar button[data-color] span:first-child,#formatBar label.picker:before{flex:none}
+/* A translated label must never overlap the next command, even with
+   nonstandard system fonts or without container-query support. */
+#formatBar{flex-wrap:wrap}
+#formatBar>button,#formatBar label.picker{white-space:nowrap;flex-shrink:0}
 .byline .byAuthor{display:inline-flex;gap:10px;white-space:nowrap;font-size:12px}
 @media screen and (min-width:761px){
  .editor{container:writing / inline-size}
@@ -291,6 +294,26 @@ body.reading #shelfButton,body.pdfCapture #shelfButton{display:none}
 }
 @container writing (max-width:350px){
  #formatBar #formatBold span,#formatBar #formatUnderline span{display:none}
+}
+@container writing (max-width:640px){
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) #formatBar :is(#formatClear,#formatBold,#formatUnderline) span{display:none}
+}
+@container writing (max-width:495px){
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) #formatBar .colorLabel{display:none}
+}
+@container writing (max-width:410px){
+ #formatBar .colorLabel{display:none}
+}
+@container writing (max-width:370px){
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) #fontToggle span{display:none}
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) #fontToggle::before{content:"Aa";font-weight:600}
+}
+@media screen and (max-width:760px){
+ #formatBar :is(#formatClear,#formatBold,#formatUnderline) span,#formatBar .colorLabel{display:none}
+}
+@media screen and (max-width:410px){
+ #formatBar #fontToggle span{display:none}
+ #formatBar #fontToggle::before{content:"Aa";font-weight:600}
 }
 @container credits (max-width:494px){
  .byline .byAuthor{order:4;flex-basis:100%;font-size:11px}

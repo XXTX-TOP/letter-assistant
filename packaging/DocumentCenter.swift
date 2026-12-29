@@ -111,6 +111,8 @@ struct DocumentCenterIndex {
     let rows: [Row]
     let byID: [String: Row]
     let templates: [Template]
+    private let kindLabels: [String:String]
+    func kindName(_ id: String) -> String { kindLabels[id] ?? id }
     let projects, kinds, formats, groups: [String]
     let historyCount, favoriteCount: Int
 
@@ -133,6 +135,9 @@ struct DocumentCenterIndex {
         let templates = (payload["templates"] as? [[String: Any]] ?? []).compactMap(Template.init)
             .filter { ids.insert($0.id).inserted }
         self.templates = templates
+        var translated = [String:String]()
+        for template in templates where template.id != template.label { translated[template.id] = template.label }
+        kindLabels = translated
         func choices(_ values: [String]) -> [String] {
             Set(values).filter { !$0.isEmpty }.sorted {
                 let cmp = $0.compare($1, options: [.numeric, .caseInsensitive], locale: locale)
@@ -140,7 +145,11 @@ struct DocumentCenterIndex {
             }
         }
         projects = choices(rows.map(\.project))
-        kinds = choices(rows.map(\.kind))
+        let idsByKind = choices(rows.map(\.kind))
+        kinds = translated.isEmpty ? idsByKind : idsByKind.sorted {
+            let result = (translated[$0] ?? $0).compare(translated[$1] ?? $1, options: [.numeric, .caseInsensitive], locale: locale)
+            return result == .orderedSame ? $0 < $1 : result == .orderedAscending
+        }
         formats = choices(rows.map(\.format))
         groups = choices(templates.map(\.group))
     }
@@ -172,7 +181,8 @@ struct DocumentCenterIndex {
                 guard let date = row.accessed ?? row.modified, range.contains(date) else { return false }
             }
             return term.isEmpty || contains(row.title, term) || contains(row.project, term) ||
-                contains(row.kind, term) || contains(row.format, term)
+                contains(row.kind, term) || contains(row.format, term) ||
+                (kindLabels[row.kind].map { contains($0, term) } ?? false)
         }
         switch query.order {
         case .byAccessed: break
@@ -576,7 +586,9 @@ private struct CenterSidebar: View {
 
             List(selection: $state.section) {
                 ForEach(DocumentCenterIndex.Section.allCases, id: \.self) { section in
-                    Label(state.t(section.rawValue), systemImage: section.icon)
+                    Label {
+                        Text(state.t(section.rawValue)).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    } icon: { Image(systemName: section.icon) }
                         .badge(state.index.count(section))
                         .tag(section)
                 }
@@ -827,7 +839,9 @@ private struct CenterFilters: View {
     private func choices(_ key: String, _ values: [String], _ binding: Binding<String>) -> some View {
         Picker(state.t(key), selection: binding) {
             Text(state.t("any")).tag("")
-            ForEach(values, id: \.self) { value in Text(value).lineLimit(1).tag(value) }
+            ForEach(values, id: \.self) { value in
+                Text(key == "kind" ? state.index.kindName(value) : value).lineLimit(1).tag(value)
+            }
         }
         .disabled(values.isEmpty)
     }
@@ -927,7 +941,7 @@ private struct CenterCell: View {
     private var star: String { state.t(row.favorite ? "removeFavorite" : "addFavorite") }
     private var selected: Bool { state.selection == row.id }
     private var details: String {
-        [row.sourceLabel.map(state.t) ?? "", row.project, row.kind, row.format.uppercased()]
+        [row.sourceLabel.map(state.t) ?? "", row.project, state.index.kindName(row.kind), row.format.uppercased()]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private var date: String {

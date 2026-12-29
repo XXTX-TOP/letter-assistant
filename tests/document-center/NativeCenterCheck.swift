@@ -29,6 +29,15 @@ struct NativeCenterCheck {
                           ["id": "tpl-2", "label": "Notificação", "group": "Obras"]]
         ]
         let index = DocumentCenterIndex(payload)
+        let translated = DocumentCenterIndex([
+            "ui":"pt-MO", "templates":[["id":"工作联系函","label":"Carta de serviço"]],
+            "rows":[["id":"fixture","kind":"工作联系函","title":"合成稿件","format":"JSON"]]
+        ])
+        precondition(translated.kindName("工作联系函") == "Carta de serviço")
+        precondition(translated.kindName("custom-1") == "custom-1")
+        precondition(translated.documents(.all,.init(text:"servico",kind:"工作联系函")).map(\.id) == ["fixture"])
+        precondition(translated.documents(.all,.init(text:"工作联系函")).first?.title == "合成稿件")
+        precondition(translated.documents(.all,.init(kind:"Carta de serviço")).isEmpty)
         precondition(index.count(.recent) == 12 && index.count(.history) == 16)
         precondition(index.count(.favorites) == 2 && index.count(.all) == 18)
         precondition(index.documents(.recent, .init(text: "Aviso 13")).isEmpty)

@@ -3,12 +3,24 @@
 // previously visiting an editor or trigger a write to the article we opened.
 const assert=require('node:assert/strict');
 
-async function card(p,url){
+async function card(p,url,subject){
  await p.goto('about:blank');
  await p.goto(url);
  await p.locator('[data-lc-tab="all"]').click();
  const open=p.locator('[data-lc-row] .lc-open');
  await open.waitFor();
+ if(subject){
+  assert.equal(await open.locator('.lc-file').textContent(),subject);
+  assert.match(await open.locator('.lc-kindName').textContent(),/工作聯絡函/);
+  const kind=p.locator('[data-lc-input="kind"]'),search=p.locator('[data-lc-input="search"]');
+  assert.equal(await kind.locator('option[value="工作联系函"]').textContent(),'工作聯絡函');
+  await p.locator('[data-lc-action="filters"]').click();
+  await kind.selectOption('工作联系函');
+  for(const term of ['工作联系函','工作聯絡函']){
+   await search.fill(term);
+   assert.equal(await open.locator('.lc-file').textContent(),subject);
+  }
+ }
  assert.deepEqual(await p.evaluate(()=>letterDocumentCenter.state()),{home:true,loaded:false,active:false});
  await open.click();
 }
@@ -21,7 +33,7 @@ async function letter(p,url){
   return localStorage.getItem(KEY);
  },{subject,body});
  assert.equal(JSON.parse(data).body,body);
- await card(p,url);
+ await card(p,url,subject);
  await p.waitForSelector('#body');
  const snap=ui=>p.evaluate(ui=>{
   if(ui)letterAppLocale.setUI(ui);
@@ -32,6 +44,27 @@ async function letter(p,url){
   ['en-GB','Local draft restored','Draft opened'],['zh-Hans-CN','已恢复本机草稿','已打开草稿']]){
   assert.deepEqual(await snap(ui),{title:subject,body,level:'加急',data,restored:true,status,notice});
  }
+ const settings=await p.evaluate(()=>{
+  const rows=[];
+  letterAppLocale.setUI('pt-MO');
+  $('letterLearnSettings').click();
+  const original=$('letterLearnToggle'),value=original.checked;
+  for(const ui of ['pt-MO','en-GB','zh-Hant-HK','zh-Hans-CN']){
+   letterAppLocale.setUI(ui);
+   rows.push([$('letterLearnSettings').textContent,$('letterLearnClose').textContent,
+    $('pages').textContent,$('count').textContent,original===$('letterLearnToggle')&&original.checked===value,
+    /\p{Script=Han}/u.test($('letterLearnDialog').innerText)]);
+  }
+  $('letterLearnClose').click();
+  return rows;
+ });
+ assert.deepEqual(settings,[
+  ['Sugestões','Fechar','A4 · 1 página','13 caracteres',true,false],
+  ['Suggestions','Close','A4 · 1 page','13 characters',true,false],
+  ['聯想設定','關閉','A4 · 1 頁','13 字',true,true],
+  ['联想设置','关闭','A4 · 1 页','13 字',true,true]
+ ]);
+ assert.deepEqual(await snap(),{title:subject,body,level:'加急',data,restored:true,status:'已恢复本机草稿',notice:'已打开草稿'});
 }
 
 async function notice(p,url){

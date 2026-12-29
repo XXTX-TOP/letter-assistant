@@ -260,6 +260,9 @@
   const tabs = new Map();
   const facets = new Map();
   let state = {rows:[], templates:[]};
+  // UI labels are separate from the kind used for identity, filters and open.
+  let kindLabels;
+  const kindName = id => kindLabels?.get(id) || id;
   let words, collator, dateFormat, dateTime, tab = 'recent';
   let [mode,order] = readView();
   let pending = false, disposed = false, message = '', popup = null;
@@ -405,7 +408,8 @@
       if (reference) selected = state.rows.find(r => r.id === reference.id)?.kind || selected;
      }
      const values = new Set(state.rows.map(row => row[key]).filter(Boolean));
-     entries = Array.from(values).sort(collator.compare).map(value => [value,key === 'format' ? value.toUpperCase() : value]);
+     const display = value => key === 'kind' ? kindName(value) : key === 'format' ? value.toUpperCase() : value;
+     entries = Array.from(values,value => [value,display(value)]).sort((a,b)=>collator.compare(a[1],b[1]));
     }
     setOptions(select,[['',words.any],...entries],selected);
    }
@@ -442,7 +446,12 @@
    const rows = !query && !criteria.length ? list : list.filter((row,i) => {
     if (criteria.length && !criteria.every(match=>match(row))) return false;
     if (!query) return true;
-    const fields=labels[i]??(labels[i]=[row.title,row.project,row.kind,row.format].map(fold));
+    let fields=labels[i];
+    if(!fields){
+     fields=labels[i]=[row.title,row.project,row.kind,row.format].map(fold);
+     const display=kindLabels?.get(row.kind);
+     if(display)fields.push(fold(display));
+    }
     return fields.some(text=>text.includes(query));
    });
    return {rows,scoped:list.length,count:criteria.length};
@@ -492,7 +501,8 @@
    const date = rowDate(row);
    const source = row.source === 'recovery' || (row.source === 'photo' && !row.pinned) ? words.recovery :
     row.pinned ? words.manual : row.source === 'shelf' ? words.version : '';
-   const extra = [title,row.project,source,row.kind,format,date.full].filter(Boolean).join(' · ');
+   const kind = kindName(row.kind);
+   const extra = [title,row.project,source,kind,format,date.full].filter(Boolean).join(' · ');
    const accessible = row.missing ? [extra,words.missingFile,words.openFile] : [words.open,extra];
    caption(tile.open,accessible.join(' · '));
    tile.title.textContent = title;
@@ -500,7 +510,7 @@
    tile.project.hidden = !row.project;
    tile.format.textContent = format;
    tile.paper.dataset.type = ['PDF','DOCX','DOC','JSON','OFD'].includes(format) ? format : 'other';
-   tile.kind.textContent = [source,row.kind,format].filter(Boolean).join(' · ');
+   tile.kind.textContent = [source,kind,format].filter(Boolean).join(' · ');
    tile.time.textContent = date.short;
    tile.time.title = date.full;
    tile.unavailable.textContent = words.missing + ' · ' + words.openFile;
@@ -740,6 +750,12 @@
    selectionCache=undefined;
    const previous = state;
    state = {...state,...next};
+   if(previous.templates!==state.templates||previous.ui!==state.ui){
+    kindLabels=null;
+    for(const {id,label} of state.templates)if(id&&label&&label!==id){
+     (kindLabels??=new Map()).set(id,label);
+    }
+   }
    if (state.ui !== previous.ui || !words) {
     words = globalThis.letterCenterStrings(state.ui);
     const ui = state.ui || 'zh-Hans-CN';

@@ -16,6 +16,34 @@ function bindLocaleChrome(doc, resources, api) {
  const compact=new Map([['open','open'],['backDraft','back'],['save','save'],['saveWord','saveWord'],['importWord','importWord']]);
  const dynamicSet=new Set(dynamicNames);
  const originals=new WeakMap();
+ // Store at most five short counters, never the text counted. A repeated
+ // scroll callback or same-length edit need not translate or write again.
+ const metrics=new Map(['pages','count','docCount','rowCount','itemcount'].map(id=>[id,null]));
+ function translatedMetric(raw){
+  if(raw==='选填')return api.text('field.optional',raw);
+  const page=/^(A4|原稿) · (?:(\d+) \/ )?(\d+) 页$/u.exec(raw);
+  if(page){
+   const paper=page[1]==='A4'?'A4':api.text('surface.sourcePaper',page[1]);
+   if(page[2])return api.text('surface.pageIndex',raw,{paper,page:page[2],total:page[3]});
+   if(page[3]==='1')return api.text('surface.pageOne',raw,{paper});
+   return raw;
+  }
+  const units=/^(\d+) ([字行组项])$/u.exec(raw);
+  if(!units)return raw;
+  const count=units[1],one=count==='1';
+  const key=units[2]==='字'?(one?'charOne':'chars'):units[2]==='行'?(one?'rowOne':'rows'):
+   units[2]==='组'?(one?'groupOne':'groups'):(one?'itemOne':'items');
+  return api.text('surface.'+key,raw,{count});
+ }
+ function meter(id,raw){
+  const ui=api.get().ui;
+  if(ui===base||!metrics.has(id)||typeof raw!=='string'||raw.length>64)return raw;
+  let last=metrics.get(id);
+  if(last&&last.ui===ui&&last.raw===raw)return last.shown;
+  if(!last)metrics.set(id,last={});
+  last.ui=ui;last.raw=raw;last.shown=translatedMetric(raw);
+  return last.shown;
+ }
  // The flash also carries file warnings. Bind only explicit open receipts to
  // the current text node. A later notification replaces that node entirely.
  const receipts=new WeakMap();
@@ -63,7 +91,7 @@ function bindLocaleChrome(doc, resources, api) {
    const source=el.getAttribute(attr);
    if(sourceKeys.has(source))slots.push(el,attr,source,source);
   }
-  if(dynamicSet.has(el.id)||!el.matches('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value]'))return;
+  if(dynamicSet.has(el.id)||metrics.has(el.id)||!el.matches('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value]'))return;
   for(let n=el.firstChild;n;n=n.nextSibling){
    if(n.nodeType!==3)continue;
    const raw=n.data,source=raw.trim();
@@ -183,9 +211,17 @@ function bindLocaleChrome(doc, resources, api) {
   applyStatic();
   for(const id of names)refresh(id);
   refreshReceipt(byID('flash')?.firstChild);
+  for(const [id,last] of metrics){
+   const el=byID(id);
+   if(!el)continue;
+   const before=el.textContent;
+   const shown=meter(id,last&&last.shown===before?last.raw:before);
+   if(before!==shown)el.textContent=shown;
+   if(ui===base)metrics.set(id,null);
+  }
   // All static slots have captured their original text at this point.
   // The default language uses them directly, including after a switch back.
   if(ui===base)sourceKeys=null;
  }
- return {apply,start,hasStatus,draftNotice};
+ return {apply,start,hasStatus,draftNotice,meter};
 }

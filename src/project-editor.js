@@ -384,8 +384,10 @@ projectUI=(()=>{
   try{
    const d=api.normalize(get()),m=api.model(d);
    reflectCenter(d);special.update(d);dispatchEditor.update(d);
-   const count=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
-   const rows=d.rows.length?d.rows.length+' 行':'选填';
+   const rawCount=layout.characters(m.resident?m.items.map(i=>i.text).join(''):d.body)+' 字';
+   const rawRows=d.rows.length?d.rows.length+' 行':'选填';
+   const count=globalThis.letterAppLocale?.meter?.('docCount',rawCount)??rawCount;
+   const rows=globalThis.letterAppLocale?.meter?.('rowCount',rawRows)??rawRows;
    if($('docCount').textContent!==count)$('docCount').textContent=count;
    if($('rowCount').textContent!==rows)$('rowCount').textContent=rows;
    if(warned){$('report').hidden=true;warned=false}

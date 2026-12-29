@@ -130,7 +130,7 @@ details[open]>summary:after{transform:rotate(225deg);margin-top:4px}details>.gro
 #formatBar button[aria-pressed=true]{background:var(--soft);color:var(--wine);border-color:var(--edge)}
 #formatBar b,#formatBar u{font:700 15px Georgia,serif}#formatBar u{font-weight:500;text-underline-offset:2px}
 #formatBar i{height:15px;border-left:1px solid var(--line);margin:0 4px}
-#formatBar button[data-color] span{width:12px;height:12px;border-radius:50%}
+#formatBar button[data-color] span:first-child{width:12px;height:12px;border-radius:50%}
 #formatBar #formatRed{color:var(--danger)}
 #formatBar button[aria-label],#formatBar label{padding:0 4px}
 #formatBar label.picker{position:relative;cursor:pointer}
@@ -247,11 +247,11 @@ if(window.webkit?.messageHandlers?.letterDesktop){
  </div>
 
 <div id="formatBar" role="group" aria-label="文字格式">
- <button type="button" id="fontToggle" aria-controls="fontPanel" aria-expanded="false" title="选择标题、正文或选中文字的字体">字体<svg class="caret"><use href="#downIcon"/></svg></button>
+ <button type="button" id="fontToggle" aria-label="字体" aria-controls="fontPanel" aria-expanded="false" title="选择标题、正文或选中文字的字体"><span>字体</span><svg class="caret"><use href="#downIcon"/></svg></button>
  <button type="button" id="formatBold" aria-label="加粗" data-cmd="bold" aria-pressed="false" aria-keyshortcuts="Control+B Meta+B" title="加粗（Ctrl / ⌘ B）"><b>B</b><span>加粗</span></button>
  <button type="button" id="formatUnderline" aria-label="下划线" data-cmd="underline" aria-pressed="false" aria-keyshortcuts="Control+U Meta+U" title="下划线（Ctrl / ⌘ U）"><u>U</u><span>下划线</span></button>
  <i></i>
- <button type="button" id="formatRed" data-color="FF0000" aria-pressed="false" title="标红"><span style="background:#f00"></span>标红</button>
+ <button type="button" id="formatRed" data-color="FF0000" aria-label="标红" aria-pressed="false" title="标红"><span style="background:#f00"></span><span class="colorLabel">标红</span></button>
  <button type="button" data-color="000000" aria-pressed="false" title="黑色" aria-label="黑色"><span style="background:#000"></span></button>
  <button type="button" data-color="0000FF" aria-pressed="false" title="蓝色" aria-label="蓝色"><span style="background:#0000ff"></span></button>
  <label class="picker" title="自选文字颜色"><input type="color" id="formatColor" aria-label="自选文字颜色" value="#157851"></label>

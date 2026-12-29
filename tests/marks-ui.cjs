@@ -104,6 +104,23 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    await p.setViewportSize({width:w,height:890});await ready();
    const ok=await p.evaluate(()=>{const b=$('formatBar');return b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().right<=innerWidth+1});
    assert(ok,'format bar overflow at '+w);
+   if([390,768,1060,1440].includes(w)){
+    const issues=await p.evaluate(()=>{
+     const issues=[],bar=$('formatBar'),previous=letterAppLocale.get().ui;
+     for(const ui of ['pt-MO','en-GB','zh-Hant-HK','zh-Hans-CN']){
+      letterAppLocale.setUI(ui);
+      if(bar.scrollWidth>bar.clientWidth+1)issues.push([ui,'bar']);
+      for(const el of bar.querySelectorAll(':scope>button,:scope>label')){
+       if(!el.offsetWidth)continue;
+       if(el.scrollWidth>el.clientWidth+1||!(el.getAttribute('aria-label')||el.title||el.innerText.trim()))
+        issues.push([ui,el.id||el.title,el.scrollWidth,el.clientWidth]);
+      }
+     }
+     letterAppLocale.setUI(previous);
+     return issues;
+    });
+    assert.deepEqual(issues,[],'localized control overflow or missing label at '+w);
+   }
   }
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   console.log('Formatting, editing, keyboard shortcuts, ranges, typing, draft reopen, original Word, templates, 7 widths and offline use OK');

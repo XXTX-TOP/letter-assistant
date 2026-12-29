@@ -919,7 +919,8 @@ function editPlainLine(plan,point,source){
   }else frameMarkup.set(frame,markup.replace(prev,()=>next));
   if(move){
    plan.characters+=move;
-   $('count').textContent=plan.characters+' 字';
+   const raw=plan.characters+' 字';
+   $('count').textContent=globalThis.letterAppLocale?.meter?.('count',raw)??raw;
   }
   heights=known;
   if(follow){followInput('body',node,caret);countPages()}
@@ -971,7 +972,8 @@ function render(target,m){
  if($('signDate').required===m.sync)$('signDate').required=!m.sync;
  if($('signDate').disabled!==m.sync)$('signDate').disabled=m.sync;
  if(m.sync&&$('signDate').value!==m.date)$('signDate').value=m.date;
- const itemLabel=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ const rawItems=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ const itemLabel=globalThis.letterAppLocale?.meter?.('itemcount',rawItems)??rawItems;
  if($('itemcount').textContent!==itemLabel)$('itemcount').textContent=itemLabel;
  measure.style.width=g.width*px+'px';
  let pp=[[]],used=0;
@@ -1113,7 +1115,8 @@ function render(target,m){
   paragraph=i+1;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
- const count=characters+' 字';
+ const rawCount=characters+' 字';
+ const count=globalThis.letterAppLocale?.meter?.('count',rawCount)??rawCount;
  if($('count').textContent!==count)$('count').textContent=count;
  paragraph=0;attachmentPhase=true;
  // A matched suffix already owns all picture blocks and the signature.
@@ -1157,7 +1160,8 @@ function countPages(){
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
- const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const raw=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const label=globalThis.letterAppLocale?.meter?.('pages',raw)??raw;
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
 let viewFrame=0,resizePending=false,measuredDeskWidth=0;
