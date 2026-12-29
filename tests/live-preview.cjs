@@ -284,8 +284,7 @@ assert.deepEqual(committed,['合成园区','拼']);
  }
  delete sandbox.window.webkit;
  commit('页');assert.equal(listeners.size,0,'ordinary browser keeps frame coalescing');frame();
- // A trusted short text insertion may reach the browser preview in an idle
- // turn before its frame. Never install WebKit's input listener here.
+ // With no bubbling, a short browser insertion can use the timer alone.
  sync.reset();area.value='合成小稿';sandbox.document.activeElement=area;
  const web=values.length;
  commit('甲');assert.equal(values.length,web,'no layout in the input listener');
@@ -319,6 +318,39 @@ assert.deepEqual(committed,['合成园区','拼']);
  area.value='长'.repeat(2048);const large=values.length;
  commit('字');clock(0);assert.equal(values.length,large);frame();
  assert.equal(values.at(-1),area.value);
+ // Real browser commits bubble. Completion must retain its earlier slot;
+ // neither hook may keep an input or its field alive after retirement.
+ {
+  sync.reset();area.value='复查';
+  const document=sandbox.document,tail=new Set();
+  const add=document.addEventListener,remove=document.removeEventListener;
+  document.addEventListener=(name,fn)=>{assert.equal(name,'input');tail.add(fn)};
+  document.removeEventListener=(name,fn)=>{assert.equal(name,'input');tail.delete(fn)};
+  const next=text=>commit(text,{bubbles:true});
+  const through=e=>{for(const fn of [...tail])fn(e)};
+  const first=next('台'),base=values.length;
+  assert.equal(tail.size,1);assert.equal(listeners.size,0);
+  through({...first});assert.equal(tail.size,1);
+  const hint=()=>tasks.push(()=>assert.equal(values.length,base,'hint first'));
+  listeners.add(hint);through(first);bubble(first);listeners.delete(hint);
+  assert.equal(tail.size,0);assert.equal(tasks.length,2);
+  drain();assert.equal(listeners.size,0);assert.equal(values.at(-1),'复查台');
+  const again=next('账');through(again);bubble(again);drain();clock(0);
+  assert.equal(values.length,base+1);frame();assert.equal(values.at(-1),'复查台账');
+  next('。');const stopped=[...tail];clock(0);assert.equal(tail.size,0);
+  for(const fn of stopped)fn(first);
+  assert.equal(listeners.size,0);frame();
+  const stale=next('甲');through(stale);bubble(stale);
+  const before=values.length;sync.reset();area.value='新稿';drain();clock(64);frame();
+  assert.equal(values.length,before);assert.equal(listeners.size+tail.size,0);
+  const merged=next('乙');through(merged);bubble(merged);next('丙');
+  drain();clock(0);assert.equal(values.length,before);assert.equal(listeners.size+tail.size,0);
+  frame();assert.equal(values.at(-1),'新稿乙丙');
+  const ime=next('丁');through(ime);bubble(ime);send('compositionstart');
+  drain();clock(0);assert.equal(values.length,before+1);assert.equal(listeners.size+tail.size,0);
+  sync.reset();send('compositionend');clock(0);frame();
+  document.addEventListener=add;document.removeEventListener=remove;
+ }
  area.value='短稿';sync.reset();
  sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
  const detached=values.length;

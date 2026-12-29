@@ -109,6 +109,19 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
      const issues=[],bar=$('formatBar'),previous=letterAppLocale.get().ui;
      for(const ui of ['pt-MO','en-GB','zh-Hant-HK','zh-Hans-CN']){
       letterAppLocale.setUI(ui);
+      const tool=document.querySelector('.view>.tool');
+      if(tool?.offsetWidth){
+       const box=tool.getBoundingClientRect(),navs=tool.querySelectorAll('.navs');
+       if(tool.scrollWidth>tool.clientWidth+1||navs[0].getBoundingClientRect().right>navs[1].getBoundingClientRect().left+1)
+        issues.push([ui,'preview toolbar']);
+       for(const el of tool.querySelectorAll('.navs>*')){
+        if(!el.offsetWidth)continue;
+        const rect=el.getBoundingClientRect();
+        if(rect.top<box.top-1||rect.bottom>box.bottom+1||rect.left<box.left-1||rect.right>box.right+1||
+          el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
+         issues.push([ui,el.id||el.className,el.scrollWidth,el.clientWidth,el.scrollHeight,el.clientHeight]);
+       }
+      }
       if(bar.scrollWidth>bar.clientWidth+1)issues.push([ui,'bar']);
       for(const el of bar.querySelectorAll(':scope>button,:scope>label')){
        if(!el.offsetWidth)continue;

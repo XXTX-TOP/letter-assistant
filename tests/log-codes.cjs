@@ -7,9 +7,19 @@ const ctx={navigator:{},window:{addEventListener(){}},document:{addEventListener
 const anchor=" add('START');connect();";
 assert.equal(script.split(anchor).length,2);
 vm.runInNewContext(script.replace(anchor,anchor+
- 'globalThis.inspect={events,size:()=>ruleIDs.size,staticCount,operations,suffixes,dictionary,isOperation,countKey,isFault,measures,'+
+ 'globalThis.inspect={events,size:()=>ruleIDs.size,staticCount,operations,suffixes,dictionary,isOperation,countKey,isFault,measures,identifiers,enumIndex,'+
  'get:key=>typeof ruleNumber==="function"?ruleNumber(key):ruleIDs.get(key)};'),ctx);
 const api=ctx.inspect;
+// Missing optional dimensions map to the same public zero as before. The
+// fast path must not scan the enum, coerce an object, or intern caller text.
+for(const [axis,list] of Object.entries(api.identifiers)){
+ const saved=list.indexOf;
+ list.indexOf=()=>{throw Error('scanned absent '+axis)};
+ try{assert.equal(api.enumIndex(axis,undefined),0)}finally{delete list.indexOf}
+ for(const value of [...list,null,'__proto__','constructor',0,{toString(){throw Error('unexpected coercion')}}]){
+  assert.equal(api.enumIndex(axis,value),Math.max(0,saved.call(list,value)));
+ }
+}
 const names=Object.keys(api.operations),tags=Object.keys(api.suffixes);
 const cold=api.size(),full=api.staticCount+tags.length*names.length;
 console.log('journal code slots at startup',cold,'public codes',full);

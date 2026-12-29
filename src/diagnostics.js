@@ -60,7 +60,9 @@
   source:['unknown','rule','dictionary','word','general','context','native','external','bridge','choose','compose','contextual','worker','prepare','read','parse','verify','write','paint','host','restore','pack','compare','query','save','permission','recognize','postprocess','queue','index','chooseFile','copy','commit','check','decode','paginate','prediction'],
   reason:['none','ime','typing','empty','guard','unavailable','length','changed','overlap','invalid','cancel','timeout','error','start','exit','protocol','load','inference','busy','reuse','cold','explicit','write','resource','complete','revoked','filtered','hit','miss','undo','model','unconfirmed','limit','quota','declined','download','local','partial','unchanged','conflict','denied','review','requested']
  };
- const enumIndex=(axis,name)=>Math.max(0,identifiers[axis].indexOf(name));
+ // Successful completion stages normally omit a reason. Do not walk the
+ // entire reason list for that sentinel. Never use arbitrary input as a key.
+ const enumIndex=(axis,name)=>name===undefined?0:Math.max(0,identifiers[axis].indexOf(name));
 
  // A workflow has a single terminal outcome. Reusing a scope after clear,
  // cross-document navigation or diagnostics expiry cannot reconnect old IDs.

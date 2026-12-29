@@ -26,6 +26,29 @@
 :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{white-space:normal;line-height:1.15}
 :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions{min-width:0}
 :root:is([data-la-ui^=en],[data-la-ui^=pt]) .footerTools{flex-wrap:wrap}
+/* The document pane varies independently of the window. Keep both
+   tool groups within the fixed-height native and web preview bars. */
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .view>.tool{container:previewTools / inline-size}
+@container previewTools (max-width:830px){
+ .view>.tool .navs{gap:4px;line-height:1.16;min-width:0}
+ .view>.tool .navs:last-child{flex:none}
+ .view>.tool .navs :is(.live,.follow),.view>.tool .navs :is(#pages,#wordLabel){font-size:13px;line-height:1.16}
+ .view>.tool .navs .live{gap:6px}
+ .view>.tool .navs .live:before{flex:none}
+ .view>.tool .navs .vert{margin-inline:3px}
+ .view>.tool .navs .follow{margin:0;gap:4px}
+ .view>.tool .navs #fit.fit{font-size:0;gap:0;flex:0 0 28px;padding:0}
+}
+@container previewTools (max-width:510px){
+ .view>.tool .navs b.live{font-size:0;gap:0;flex:none}
+ .view>.tool .navs :is(#pages,#wordLabel){overflow-wrap:anywhere}
+ .view>.tool .navs .follow{max-width:95px}
+ .view>.tool .navs #zoom{width:42px;font-size:13px}
+}
+@container previewTools (max-width:410px){
+ .view>.tool .navs{gap:2px}
+ .view>.tool .navs #edit{font-size:13px;line-height:1.16;padding:0;width:auto}
+}
 @media(max-width:1200px){
  :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{font-size:13px;padding-inline:6px}
  :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions svg{display:none}

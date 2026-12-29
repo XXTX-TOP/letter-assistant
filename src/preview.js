@@ -14,6 +14,9 @@ function createLivePreview(){
   if(ticket.insertTimer!=null){
    clearTimeout(ticket.insertTimer);ticket.insertTimer=null;
   }
+  if(ticket.tail){
+   document.removeEventListener('input',ticket.tail);ticket.tail=null;
+  }
   if(!ticket.bubble)return;
   window.removeEventListener('input',ticket.bubble);
   ticket.bubble=null;
@@ -82,6 +85,17 @@ function createLivePreview(){
       !active(field)&&markedBody.get(field)!==generation)advance(ticket);
   },0);
  }
+ function atWindow(ticket,event){
+  const field=event.target;
+  ticket.bubble=e=>{
+   if(e!==event)return;
+   queueMicrotask(()=>{
+    if(ticket.bubble&&pending===ticket&&field.isConnected&&document.activeElement===field&&
+       !document.hidden&&!draftIME&&!active(field)&&markedBody.get(field)!==generation)advance(ticket);
+   });
+  };
+  window.addEventListener('input',ticket.bubble);
+ }
  function request(paint,target,prompt=false,event=null){
   if(pending){
    retireInput(pending);
@@ -97,21 +111,25 @@ function createLivePreview(){
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
-  if(!advanced&&!prompt&&target==='body')offerInsertion(ticket,event);
-  // For a trusted, short Mac body insertion only, paint after this input
-  // bubbles, before WebKit's next timer turn. One bounded listener, released
-  // on coalescing, cancellation or either fallback even if bubbling stops.
+  if(!advanced&&!prompt&&target==='body'){
+   offerInsertion(ticket,event);
+   // An already due frame may run before a zero-delay timer. Register at
+   // the tail of the document phase so completion's window checkpoint has
+   // priority. A stopped event, IME start or replacement retires both hooks.
+   if(ticket.insertTimer!=null&&event.bubbles&&typeof queueMicrotask==='function'){
+    ticket.tail=e=>{
+     if(e!==event||pending!==ticket||!ticket.tail)return;
+     document.removeEventListener('input',ticket.tail);ticket.tail=null;
+     atWindow(ticket,event);
+    };
+    document.addEventListener('input',ticket.tail);
+   }
+   return;
+  }
+  // The native control already owns the input. Keep its direct checkpoint.
   if(!early||target!=='body'||event?.target?.id!=='body'||event.inputType!=='insertText'||!event.data||
      !promptInput(event)||/[\r\n]/.test(event.data)||typeof queueMicrotask!=='function')return;
-  const field=event.target;
-  ticket.bubble=e=>{
-   if(e!==event)return;
-   queueMicrotask(()=>{
-    if(ticket.bubble&&pending===ticket&&field.isConnected&&document.activeElement===field&&
-       !active(field)&&markedBody.get(field)!==generation)advance(ticket);
-   });
-  };
-  window.addEventListener('input',ticket.bubble);
+  atWindow(ticket,event);
  }
  // The native control owns the marked text. Keep a single committed string
  // for queued paints, autosaves and other reads, including selection replacement.
