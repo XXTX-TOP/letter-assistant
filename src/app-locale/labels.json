@@ -1,4 +1,158 @@
 {
+  "surface.draftRestored": [
+    "已恢复本机草稿",
+    "已還原本機草稿",
+    "已還原本機草稿",
+    "Local draft restored",
+    "Rascunho local recuperado"
+  ],
+  "surface.draftImagesRestored": [
+    "已恢复带图草稿",
+    "已還原連圖片的草稿",
+    "已還原含圖片的草稿",
+    "Draft with images restored",
+    "Rascunho com imagens recuperado"
+  ],
+  "surface.draftKept": [
+    "已保留上次草稿",
+    "已保留上次草稿",
+    "已保留上次草稿",
+    "Previous draft kept",
+    "Rascunho anterior mantido"
+  ],
+  "surface.draftPaused": [
+    "自动恢复已关闭 · 已保留上次草稿",
+    "自動還原已關閉 · 已保留上次草稿",
+    "自動還原已關閉 · 已保留上次草稿",
+    "Auto-restore off · Previous draft kept",
+    "Recuperação automática desativada · Rascunho anterior mantido"
+  ],
+  "surface.draftManual": [
+    "自动保存已关闭 · 请手动保存草稿",
+    "自動儲存已關閉 · 請手動儲存草稿",
+    "自動儲存已關閉 · 請手動儲存草稿",
+    "Autosave off · Save your draft manually",
+    "Gravação automática desativada · Guarde o rascunho manualmente"
+  ],
+  "surface.draftSaving": [
+    "正在暂存…",
+    "正在暫存…",
+    "正在暫存…",
+    "Saving draft…",
+    "A guardar o rascunho…"
+  ],
+  "surface.draftSaved": [
+    "草稿已存本机",
+    "草稿已儲存至本機",
+    "草稿已儲存至本機",
+    "Draft saved locally",
+    "Rascunho guardado neste dispositivo"
+  ],
+  "surface.draftConflict": [
+    "草稿冲突，请另存",
+    "草稿有衝突，請另存",
+    "草稿有衝突，請另存",
+    "Draft conflict · Save a copy",
+    "Conflito de versões · Guarde uma cópia"
+  ],
+  "surface.draftVerifyImages": [
+    "正在核对带图草稿…",
+    "正在核對連圖片的草稿…",
+    "正在核對含圖片的草稿…",
+    "Checking draft with images…",
+    "A verificar o rascunho com imagens…"
+  ],
+  "surface.draftImageFailure": [
+    "带图稿未恢复，请核对版本",
+    "未能還原連圖片的草稿，請核對版本",
+    "未還原含圖片的草稿，請核對版本",
+    "Draft with images not restored · Check the version",
+    "Não foi possível recuperar o rascunho com imagens · Verifique a versão"
+  ],
+  "surface.draftImageSaving": [
+    "正在保存带图草稿…",
+    "正在儲存連圖片的草稿…",
+    "正在儲存含圖片的草稿…",
+    "Saving draft with images…",
+    "A guardar o rascunho com imagens…"
+  ],
+  "surface.draftImageSaved": [
+    "带图草稿已存本机",
+    "連圖片的草稿已儲存至本機",
+    "含圖片的草稿已儲存至本機",
+    "Draft with images saved locally",
+    "Rascunho com imagens guardado neste dispositivo"
+  ],
+  "surface.draftOld": [
+    "已保留上次草稿，请另存当前稿",
+    "已保留上次草稿，請另存目前的草稿",
+    "已保留上次草稿，請另存目前的草稿",
+    "Previous draft kept · Save this draft separately",
+    "Rascunho anterior mantido · Guarde este rascunho em separado"
+  ],
+  "surface.draftManualPrompt": [
+    "请手动保存草稿",
+    "請手動儲存草稿",
+    "請手動儲存草稿",
+    "Save your draft manually",
+    "Guarde o rascunho manualmente"
+  ],
+  "surface.draftNoCache": [
+    "未缓存，请保存草稿",
+    "尚未暫存，請儲存草稿",
+    "尚未暫存，請儲存草稿",
+    "No cached copy · Save your draft",
+    "Sem cópia local · Guarde o rascunho"
+  ],
+  "surface.draftNotSaved": [
+    "未暂存，请保存草稿",
+    "未能暫存，請儲存草稿",
+    "未暫存，請儲存草稿",
+    "Draft not cached · Save it manually",
+    "Sem cópia temporária · Guarde o rascunho manualmente"
+  ],
+  "surface.draftManualSaved": [
+    "已手动保存至最近草稿",
+    "已手動儲存至最近草稿",
+    "已手動儲存至最近草稿",
+    "Saved to recent drafts",
+    "Guardado nos rascunhos recentes"
+  ],
+  "surface.draftRemoved": [
+    "已移除暂存，请另存当前草稿",
+    "已移除暫存，請另存目前的草稿",
+    "已移除暫存，請另存目前的草稿",
+    "Local copy removed · Save this draft separately",
+    "Cópia local removida · Guarde este rascunho em separado"
+  ],
+  "surface.draftLocal": [
+    "本机已暂存",
+    "已暫存於本機",
+    "已暫存於本機",
+    "Saved locally",
+    "Guardado neste dispositivo"
+  ],
+  "surface.draftRecovered": [
+    "已恢复",
+    "已還原",
+    "已還原",
+    "Restored",
+    "Recuperado"
+  ],
+  "surface.openedDaily": [
+    "已打开日报，销项率随累计条数自动计算。",
+    "已開啟日報，完成率按累計項目數目自動計算。",
+    "已開啟日報，結案率會依累計筆數自動計算。",
+    "Daily report opened. The completion rate is calculated from the cumulative totals.",
+    "Relatório diário aberto. A taxa de conclusão é calculada com base nos totais acumulados."
+  ],
+  "surface.openedKind": [
+    "已打开{kind}草稿，请核对日期和填写内容。",
+    "已開啟「{kind}」草稿，請核對日期及填寫內容。",
+    "已開啟「{kind}」草稿，請核對日期及填寫內容。",
+    "Draft opened ({kind}). Check the date and entries.",
+    "Rascunho aberto ({kind}). Verifique a data e o conteúdo."
+  ],
   "regional.closeWarning": [
     "地区文稿尚未保存。请返回地区编辑器，先将草稿保存到文件。",
     "地區文件尚未儲存。請返回地區編輯器，先將草稿儲存為檔案。",

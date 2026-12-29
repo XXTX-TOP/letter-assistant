@@ -16,6 +16,37 @@ function bindLocaleChrome(doc, resources, api) {
  const compact=new Map([['open','open'],['backDraft','back'],['save','save'],['saveWord','saveWord'],['importWord','importWord']]);
  const dynamicSet=new Set(dynamicNames);
  const originals=new WeakMap();
+ // The flash also carries file warnings. Bind only explicit open receipts to
+ // the current text node. A later notification replaces that node entirely.
+ const receipts=new WeakMap();
+ function draftNotice(node,{kind,daily}){
+  if(!node||node.nodeType!==3)return;
+  receipts.set(node,{kind,daily,raw:node.data});
+  refreshReceipt(node);
+ }
+ function refreshReceipt(node){
+  const receipt=receipts.get(node);
+  if(!receipt)return;
+  const {kind,daily,raw}=receipt;
+  const key=daily?'surface.openedDaily':kind?'surface.openedKind':'status.loaded';
+  const value=api.get().ui===base?raw:api.text(key,raw,kind?{kind:api.templateName(kind)}:{});
+  if(node.data!==value)node.data=value;
+ }
+ function hasStatus(el,raw){
+  return el.childNodes.length===1&&originals.get(el.firstChild)===raw;
+ }
+ function draftStatus(raw){
+  const {ui}=api.get();
+  if(ui===base)return raw;
+  if(raw==='本机离线处理')return api.text(ui==='pt-MO'?'compact.offline':'status.offline',raw);
+  if(!sourceKeys)sourceKeys=resources.chromeKeys();
+  const key=sourceKeys.get(raw);
+  if(key?.startsWith('surface.draft'))return api.text(key,raw);
+  // Only these four messages are composed with an internal template ID.
+  const match=/^(已恢复带图草稿|本机已暂存|已恢复|带图草稿已存本机) · (.+)$/u.exec(raw);
+  if(match&&resources.lookup(ui,'catalog',match[2]))return label(match[1])+' · '+api.templateName(match[2]);
+  return raw;
+ }
  let menuObserver=null;
 
  function label(source){
@@ -114,11 +145,10 @@ function bindLocaleChrome(doc, resources, api) {
    if(node.data!==next)node.data=next;
    return;
   }
-  if(id==='state'&&!originals.has(node)&&node.data!=='本机离线处理')return;
   if(!originals.has(node))originals.set(node,node.data);
   const raw=originals.get(node);
   let value=raw;
-  if(id==='state')value=api.text(api.get().ui==='pt-MO'?'compact.offline':'status.offline',raw);
+  if(id==='state')value=draftStatus(raw);
   else if(id==='docName')value=api.templateName(raw);
   else if(id==='typeCount'){
    const count=/^显示 (\d+) 种，共 (\d+) 种。切换文种会保留各自草稿。$/u.exec(raw);
@@ -152,9 +182,10 @@ function bindLocaleChrome(doc, resources, api) {
   for(const el of doc.querySelectorAll('.top,#catalog,#draftHeading,#projectHeading,.view>.tool,.byline,#laLocaleActions'))el.lang=ui;
   applyStatic();
   for(const id of names)refresh(id);
+  refreshReceipt(byID('flash')?.firstChild);
   // All static slots have captured their original text at this point.
   // The default language uses them directly, including after a switch back.
   if(ui===base)sourceKeys=null;
  }
- return {apply,start};
+ return {apply,start,hasStatus,draftNotice};
 }

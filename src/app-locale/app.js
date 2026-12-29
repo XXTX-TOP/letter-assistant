@@ -109,7 +109,8 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
   if(!journalKeys)journalKeys=letterLocaleResources.journalKeys();
   return text(journalKeys.get(label),label,values);
  }
- const api=Object.freeze({get:()=>current,open,setUI:tag=>picker().setUI(tag),text,templateName,keywords,journalLabel});
+ const api=Object.freeze({get:()=>current,open,setUI:tag=>picker().setUI(tag),text,templateName,keywords,journalLabel,
+  hasStatus:(el,raw)=>chrome.hasStatus(el,raw),draftNotice:(node,note)=>chrome.draftNotice(node,note)});
  const chrome=bindLocaleChrome(doc,letterLocaleResources,api);
  Object.defineProperty(window,'letterAppLocale',{value:api});
  doc.addEventListener('compositionstart',()=>{composing=true},true);

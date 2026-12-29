@@ -21,6 +21,9 @@ struct MacWorkspacePaletteTest {
         precondition(WorkspaceLabels("en-US").text("工作联系函") != "工作联系函")
         precondition(WorkspaceLabels("unknown").text("保存草稿") == "保存草稿")
         precondition(WorkspaceLabels("en-US").text("custom-ID-17") == "custom-ID-17")
+        precondition(WorkspaceLabels("en-GB").text("工作联系函助手") == "Letter Assistant")
+        precondition(WorkspaceLabels("zh-Hant-HK").text("工作联系函助手 · 个人体验版") == "工作聯絡函助手 · 個人體驗版")
+        precondition(WorkspaceLabels("pt-MO").text("工作联系函助手 · 预览版").hasSuffix("Pré-visualização"))
         let all = Command.available(reading:false) { _ in true }
         let allowed: Set<String> = ["templates","shelfButton","wordLibrary","filingButton","format",
                                     "document","paper","sidebar","system","light","dark"]

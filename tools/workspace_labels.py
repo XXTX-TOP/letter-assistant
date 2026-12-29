@@ -18,6 +18,8 @@ TARGET = ROOT / 'packaging/WorkspaceLabels.swift'
 # Primary UI labels shared with the editor live in src/locale. These additional
 # strings identify native controls, not document content or template IDs.
 EXTRA = """AI 已关|AI 已關閉|AI 已關閉|AI off|IA desativada
+工作联系函助手 · 预览版|工作聯絡函助手 · 預覽版|工作聯絡函助手 · 預覽版|Letter Assistant · Preview|Assistente de correspondência · Pré-visualização
+工作联系函助手 · 个人体验版|工作聯絡函助手 · 個人體驗版|工作聯絡函助手 · 個人體驗版|Letter Assistant · Personal Preview|Assistente de correspondência · Versão pessoal
 行内补全|行內補全|行內補全|Inline|Em linha
 词库模式|詞庫模式|詞庫模式|Dictionary|Dicionário
 加载续写|載入續寫|載入續寫|Load predictions|Carregar sugestões
@@ -100,7 +102,7 @@ def rows():
     data = bundle(content(), {tag: load(CONTENT / (tag + '.json')) for tag in VARIANTS}, ROOT / 'src/locale')
     output = {}
     for key, row in data['messages'].items():
-        if key.startswith('menu.') or key=='field.search':
+        if key.startswith('menu.') or key in ('field.search', 'app.title'):
             output[row[0]] = (row, 'messages', key)
     for key, row in data['catalog'].items():
         output[key] = (row, 'catalog', key)

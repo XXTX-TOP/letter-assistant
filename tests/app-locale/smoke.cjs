@@ -163,6 +163,7 @@ async function main(){
    args:['--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run']});
   const page=await browser.newPage({locale:'en-US',offline:true,acceptDownloads:false,viewport:{width:1360,height:940}});
   await run(page,file,shell);
+  if(!shell)await require('./draft-recovery.cjs')(browser,pathToFileURL(file).href);
  }finally{
   await browser?.close();
   if(shell)fs.rmSync(dir,{recursive:true,force:true});

@@ -328,7 +328,10 @@ projectUI=(()=>{
    if(!choose(d.kind,d,false,'',null,null,recovering?'recovery':''))return false;
    const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):d.request?projectRequest.filenameWarning(name,projectRequest.number(d)):'';
    if(warning){$('report').hidden=false;$('report').textContent=warning}
-   notify(warning||(d.daily?'已打开日报，销项率随累计条数自动计算。':'已打开'+d.kind+'草稿，请核对日期和填写内容。'));return true;
+   if(warning)notify(warning);
+   else notify(d.daily?'已打开日报，销项率随累计条数自动计算。':'已打开'+d.kind+'草稿，请核对日期和填写内容。',
+    {opened:true,kind:d.kind,daily:!!d.daily});
+   return true;
   }catch(e){say(e);return false}
  }
  function fresh(){

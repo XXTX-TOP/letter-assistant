@@ -173,7 +173,9 @@ for(const mode of ['right','above','no-room','covered','subsequent']){
  const timer=t.ctx.setTimeout;
  t.ctx.setTimeout=(fn,ms)=>ms===4300?1:timer(fn,ms);
  t.ctx.clearTimeout=()=>{};t.ctx.flashTimeout=0;
- vm.runInNewContext(preview.slice(preview.indexOf('function notify(s)'),preview.indexOf('function getDraft()')),t.ctx);
+ const from=preview.indexOf('function notify('),end=preview.indexOf('function getDraft()',from);
+ assert(from>=0&&end>from,'preview notification implementation');
+ vm.runInNewContext(preview.slice(from,end),t.ctx);
  t.ctx.filing.printing=false;api.endPDF();
  t.ctx.notify('PDF 已保存并归档，可在发文台账中查看。');
  assert.equal(flash.hidden,false);

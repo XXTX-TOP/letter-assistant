@@ -151,5 +151,6 @@
  label();
  document.addEventListener('la-locale-change',label);
  button.addEventListener('click',()=>void router.home());
- router.initialize({shown,canHide,finish,pause,create,shortcut,open,file,wordBatch,readOffer,cover,setAppearance,digest:filing.digest});
+ router.initialize({shown,canHide,finish,pause,create,shortcut,open,file,wordBatch,readOffer,cover,setAppearance,
+  readPhoto:(id,version)=>photoDrafts.read(id,version),digest:filing.digest});
 })();

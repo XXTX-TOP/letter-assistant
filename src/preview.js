@@ -257,14 +257,14 @@ function showPendingDraft(){
  // The native sidebar observes this node. Repeated assignments replace
  // its text node and wake the bridge on every edit in an unsaved burst.
  if(!$('report').hidden)$('report').hidden=true;
- if(globalThis.letterPersonal?.enabled('save')===false){
-  $('state').textContent='自动保存已关闭 · 请手动保存草稿';return;
- }
- if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ const manual=globalThis.letterPersonal?.enabled('save')===false;
+ const status=$('state'),pending=manual?'自动保存已关闭 · 请手动保存草稿':'正在暂存…';
+ if(status.textContent!==pending&&!globalThis.letterAppLocale?.hasStatus?.(status,pending))status.textContent=pending;
 }
-function notify(s){
+function notify(s,notice){
  const flash=$('flash');
  flash.textContent=s;flash.hidden=false;
+ if(notice?.opened)globalThis.letterAppLocale?.draftNotice?.(flash.firstChild,notice);
  globalThis.letterFormFields?.placeNotice?.();
  clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>flash.hidden=true,4300);
 }

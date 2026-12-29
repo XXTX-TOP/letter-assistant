@@ -4,7 +4,10 @@ window.letterDocumentCenter.bind(context=>{
  'use strict';
  const {root,post,native,prefs,initEditor,showEditor,freeze}=context;
  const d=document,langKey='letter.assistant.languages.v1',themeKey='bfwy.ui.theme';
- const store=globalThis.createLetterCenterStore(),images=globalThis.createLetterThumbnails({store});
+ // Photo payloads require the editor's verified reader. The store calls this
+ // only on an explicit open, after checking the selected row and its version.
+ const store=globalThis.createLetterCenterStore({readPhoto:(id,version)=>load().readPhoto(id,version)});
+ const images=globalThis.createLetterThumbnails({store});
  const dark=matchMedia('(prefers-color-scheme: dark)');
  const files=new Map(),lost=new Set(),pendingWrites=new Set();
  const uiDefault='zh-Hans-CN',themes=['system','light','dark'];

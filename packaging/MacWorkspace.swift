@@ -10,6 +10,7 @@ import WebKit
 final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private weak var web: WKWebView?
     private weak var window: NSWindow?
+    private let editorTitle: String
     private let split = NSSplitViewController()
     private let sidebar = TemplateSidebar()
     private let inspector = MacInspector()
@@ -27,6 +28,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     func setCenter(_ visible:Bool,_ words:[String:String]) {
         if inCenter == visible && (words.isEmpty || words == centerLabels) { return }
         inCenter = visible
+        if !visible { updateEditorTitle() }
         if !words.isEmpty { centerLabels = words }
         updateCommands()
     }
@@ -62,6 +64,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         predictionButton = prediction
         self.web = web
         self.window = window
+        editorTitle = window.title
         super.init()
         sidebar.choose = { [weak self] action, value, accepted in
             // Native marked text and modal state are checked before the hop.
@@ -386,11 +389,17 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         }
     }
 
+    private func updateEditorTitle() {
+        guard !inCenter, WorkspaceLabels.has(editorTitle) else { return }
+        window?.title = labels.text(editorTitle)
+    }
+
     private func selectLanguage(_ tag:String) {
         let next = WorkspaceLabels(tag)
         guard next.tag != labels.tag else { return }
         if let root = menuRoot, localItems.isEmpty { rememberMenu(root) }
         labels = next
+        updateEditorTitle()
         for (menu, source) in localMenus { menu.title = next.text(source) }
         for (item, source) in localItems { item.title = next.text(source) }
         for item in bar.items {

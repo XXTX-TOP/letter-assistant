@@ -230,9 +230,12 @@ async function openValidatedDraft(doc,name='',source=''){
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
   if(!current()||!canReplace()||!projectUI.choose('工作联系函'))return false;
   clearTimeout(storeTimer);restore(d,source==='recovery');revision++;
-  if(persisted){unopenedRecovery=false;savedRevision=revision}
+  if(persisted){
+   unopenedRecovery=false;savedRevision=revision;
+   $('state').textContent=source==='activePhoto'?'已恢复带图草稿':'已恢复本机草稿';
+  }else if(globalThis.letterPersonal?.enabled('save')===false)showPendingDraft();
   else remember();
-  notify('已打开草稿');
+  notify('已打开草稿',{opened:true});
   return true;
 }
 function addBlock(kind){
@@ -344,9 +347,10 @@ try{
  const data=localStorage.getItem(KEY);
  photoDrafts.watchText('工作联系函',KEY,data);
  const photo=photoDrafts.observe('工作联系函');
- if(globalThis.letterDocumentCenter?.state().home||globalThis.letterPersonal?.enabled('restore')===false){
+ const recoveryOff=globalThis.letterPersonal?.enabled('restore')===false;
+ if(globalThis.letterDocumentCenter?.state().home||recoveryOff){
   unopenedRecovery=!!(photo||data);
-  if(unopenedRecovery)$('state').textContent='自动恢复已关闭 · 已保留上次草稿';
+  if(unopenedRecovery)$('state').textContent=recoveryOff?'自动恢复已关闭 · 已保留上次草稿':'已保留上次草稿';
  }else if(!photo&&data){
   initial=validDraft(data);globalThis.letterLog?.add('RESTORE');$('state').textContent='已恢复本机草稿';
  }
