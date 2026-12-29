@@ -163,7 +163,7 @@ test('bridge timeout and permission reset never revive an old request',async()=>
  }
 });
 
-function grantPreview(p){
+function grantPrediction(p){
  const a=p.c.letterSemanticCompletion;
  const id=a.registration();
  assert.ok(id);
@@ -171,10 +171,47 @@ function grantPreview(p){
  assert.equal(a.beginPrediction(id),id);
  return id;
 }
-test('preview predicts every committed single Han in the native title and body only',()=>{
+test('Qwen3 registration alone and revoked grants keep local words and manual input',()=>{
+ const p=page({id:'body',local:true,enabled:false}),provider=p.c.letterSemanticCompletion;
+ const pending=provider.registration();
+ assert.ok(pending);assert.equal(provider.predictor(),null);
+ p.edit('请检查消');p.advance(0);
+ assert.equal(p.hints().at(-1).suffix,'防设施');
+ assert.equal(p.hints().at(-1).prediction,undefined);
+ provider.setReady(false);
+ assert.equal(provider.beginPrediction(pending),null);
+ const granted=grantPrediction(p);
+ p.edit('请检查消防');p.advance(0);
+ assert.equal(p.hints().at(-1)?.prediction?.grant,granted);
+ const old=provider.predictor();
+ provider.setReady(false);
+ assert.equal(old('工作联系函','body','请检查消防',5),null);
+ p.edit('请检查消');p.advance(0);
+ assert.equal(p.hints().at(-1).suffix,'防设施');
+ assert.equal(p.hints().at(-1).prediction,undefined);
+ assert.equal(p.el.value,'请检查消');assert.equal(p.requests.length,0);
+});
+test('Qwen3 dispatch retains only the current committed edit and checks focus before handoff',()=>{
+ for(const id of ['body','docTitle']){
+  const ready=page({id,local:true,enabled:false}),grant=grantPrediction(ready);
+  ready.edit('请');ready.edit('请核');ready.advance(0);
+  const sent=Array.from(ready.hints().filter(h=>h.prediction),h=>[h.prediction.prefix,h.prediction.grant]);
+  assert.deepEqual(sent,[['请核',grant]]);
+  for(const change of [
+   p=>p.c.document.activeElement=null,p=>p.fire('blur'),p=>p.fire('compositionstart',p.el),
+   p=>p.el.selectionStart=0,p=>p.c.letterIdentity=Symbol('other'),p=>p.c.letterSemanticCompletion.setReady(false)
+  ]){
+   const p=page({id,local:true,enabled:false});grantPrediction(p);
+   p.edit('请核');change(p);p.advance(0);
+   assert.equal(p.hints().some(h=>h.prediction),false,id+' '+change);
+   assert.equal(p.el.value,'请核');assert.equal(p.requests.length,0);
+  }
+ }
+});
+test('Qwen3 predicts every committed single Han in the native title and body only',()=>{
  for(const id of ['subject','docTitle','body','docBody']){
   const p=page({id,local:true,enabled:false});
-  const grant=grantPreview(p);
+  const grant=grantPrediction(p);
   const field=id==='subject'||id==='docTitle'?'title':'body';
   assert.equal(p.messages[0].predictionField,field);
   assert.equal(p.messages[0].kind,id==='docTitle'?'text':'multiline');
@@ -189,9 +226,9 @@ test('preview predicts every committed single Han in the native title and body o
   assert.ok(!p.hints().some(x=>x.prediction?.prefix==='关于消防设备'));
  }
 });
-test('preview preserves local candidates, checks privacy before taking only the last line, and never sends right text',()=>{
+test('Qwen3 preserves local candidates, checks privacy before taking only the last line, and never sends right text',()=>{
  const p=page({id:'body',local:true,enabled:false,initial:'\n右文'});
- grantPreview(p);
+ grantPrediction(p);
  const left='档案中有消防水泵运行记录。\n请先调取消防水泵';
  p.edit(left+'\n右文',{start:left.length});p.advance(0);
  const hit=p.hints().at(-1);
@@ -211,7 +248,7 @@ test('preview preserves local candidates, checks privacy before taking only the 
 });
 test('reference route uses the prior paragraph locally and sends only the current line',()=>{
  const history='档案中有消防水泵运行记录。\n';
- const p=page({id:'body',local:true,enabled:false}),grant=grantPreview(p);
+ const p=page({id:'body',local:true,enabled:false}),grant=grantPrediction(p);
  let prefix='';
  function commit(word){
   const n=p.hints().length;

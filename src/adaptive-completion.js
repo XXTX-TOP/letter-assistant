@@ -122,7 +122,7 @@ const letterAdaptiveCompletion=(()=>{
   if(dialog)return;
   dialog=document.createElement('dialog');dialog.id='letterLearnDialog';dialog.setAttribute('aria-label','本机词语联想偏好');
   const title=document.createElement('h3');title.textContent='本机词语联想偏好';
-  const explain=document.createElement('p');explain.textContent='默认关闭。仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。';
+  const explain=document.createElement('p');explain.textContent=(globalThis.letterPersonal?'':'默认关闭。')+'仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。';
   const label=document.createElement('label');checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='letterLearnToggle';label.append(checkbox,document.createTextNode(' 启用本机备选词学习（实验）'));
   status=document.createElement('p');status.id='letterLearnStatus';status.setAttribute('role','status');
   clearButton=document.createElement('button');clearButton.type='button';clearButton.id='letterLearnClear';clearButton.textContent='清空已学习次数';
@@ -194,6 +194,15 @@ const letterAdaptiveCompletion=(()=>{
  window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
  window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){reset();invalidated=true;prefs?.invalidate();refresh();globalThis.letterCompletion?.clear()}});
+ globalThis.letterPersonal?.bindLearning({
+  enabled:()=>prepare().enabled(),available:()=>prepare().available(),
+  setEnabled(value){
+   reset();
+   const ok=prepare().setEnabled(value);
+   refresh();globalThis.letterCompletion?.clear();
+   return ok;
+  }
+ },initialRaw!==null||invalidated);
  return Object.freeze({rank,accepted,contextChanged:reset});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterAdaptiveCompletion;

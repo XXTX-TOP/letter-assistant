@@ -70,6 +70,44 @@ function fixture(withInline=false){
   action:'change',seq:1,value:'甲新乙',start:2,length:0,...m});
  return {ctx,events,element,fire,click,tick(){tick();if(withInline)assert.equal(ctx.modelCalls,0)},messages,send,entry,project};
 }
+// A print operation must not turn the next change into a new editing session.
+function printingField(){
+ const t=fixture(), el=t.element('body','设备台',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:3,selectionEnd:3});
+ t.click(el);
+ assert(t.send({value:'设备台账',start:4}));
+ const api=t.ctx.letterFormFields;
+ api.beginPDF();api.beginPDF();
+ t.ctx.filing.printing=true;t.fire('scroll',el);t.tick();
+ assert.deepEqual(t.messages.map(m=>m.op),['open','pausePDF']);
+ assert.equal(t.messages[1].seq,1);
+ assert.equal(api.contextFor(el),null);
+ assert.equal(t.send({seq:2,value:'拒绝',start:2}),false);
+ assert.equal(el.value,'设备台账');
+ return {t,el,api};
+}
+{
+ const {t,el,api}=printingField();
+ t.ctx.filing.printing=false;api.endPDF();t.tick();
+ const [start,hold,done]=t.messages;
+ assert.equal(done.op,'resumePDF');
+ assert.equal(done.seq,hold.seq);
+ assert.equal(done.session,start.session);
+ assert.equal(t.events.length,2);
+ assert(t.send({seq:2,value:'设备台',start:3}));
+ assert.equal(el.value,'设备台');
+ api.endPDF();t.tick();
+ assert.equal(t.messages.filter(m=>m.op==='resumePDF').length,1);
+}
+for(const stale of [
+ ({t})=>t.ctx.letterIdentity=Symbol(),({t})=>t.ctx.revision++,({t})=>t.ctx.projectUI.stamp++,
+ ({el})=>el.isConnected=false,({el})=>el.value='新正文',({t})=>t.ctx.styles=true,
+ ({t})=>t.ctx.conflict=true,({t})=>t.ctx.modal=true,({t})=>t.ctx.hit=null
+]){
+ const state=printingField(),{t,api}=state;stale(state);
+ t.ctx.filing.printing=false;api.endPDF();t.tick();
+ assert.equal(t.messages.at(-1).op,'invalidate');
+ assert(!t.send({seq:2,value:'设备台',start:3}));
+}
 {
  const t=fixture(),el=t.element('body',undefined,{tagName:'TEXTAREA',type:'textarea',maxLength:50000});
  t.click(el);

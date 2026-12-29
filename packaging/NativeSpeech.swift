@@ -164,6 +164,8 @@ enum NativeSpeechEngine {
 
 @MainActor
 final class NativeSpeechTool: NSObject {
+    var diagnostic: ((StaticString)->Void)?
+    var assetDiagnostic: ((StaticString)->Void)?
     private var session: SpeechSheet?
     func open(for parent: NSWindow) {
         guard parent.attachedSheet == nil, session == nil else { return }
@@ -172,11 +174,14 @@ final class NativeSpeechTool: NSObject {
             let next = SpeechSheet(run:NativeSpeechEngine.transcribe,
                 checkAssets:NativeSpeechEngine.assetReadiness,prepareAssets:NativeSpeechEngine.prepare)
             session=next
+            next.diagnostic=diagnostic
+            next.assetDiagnostic=assetDiagnostic
             next.present(for:parent) { [weak self] in self?.session=nil }
             return
         }
 #endif
         let alert=NSAlert()
+        diagnostic?("start");diagnostic?("unavailable")
         alert.messageText="本地录音转文字不可用"
         alert.informativeText="需要 macOS 26 或更新版本和系统支持的硬件。可用时再由您确认启用本机语音模型；本助手不会改用云端识别。"
         alert.beginSheetModal(for:parent,completionHandler:nil)
@@ -187,6 +192,8 @@ final class NativeSpeechTool: NSObject {
 // Text is never handed to WebKit or persisted; copying requires its own click.
 @MainActor
 final class SpeechSheet: NSObject {
+    var diagnostic: ((StaticString)->Void)?
+    var assetDiagnostic: ((StaticString)->Void)?
     typealias Run = (URL,String) async throws -> String
     typealias CheckAssets = @MainActor (String) async -> SpeechAssetState
     typealias AssetReporter = @MainActor (SpeechAssetProgress)->Void
@@ -268,6 +275,9 @@ final class SpeechSheet: NSObject {
         refreshAssets()
     }
     private func clear() {
+        if task != nil {diagnostic?("cancel")}
+        if assetTask != nil {assetDiagnostic?("cancel")}
+        diagnostic=nil;assetDiagnostic=nil
         task?.cancel();assetTask?.cancel();checkTask?.cancel();assetTicket=UUID();checkTicket=UUID()
         assetTask=nil;checkTask=nil;assetState=nil
         file=nil;filename.stringValue="";transcript.string="";status.stringValue=""
@@ -336,10 +346,12 @@ final class SpeechSheet: NSObject {
               assetState == .needsPreparation || assetState == .downloading else{return}
         let locale=selectedLanguage
         guard confirmAssets(locale) else{
+            assetDiagnostic?("picker")
             status.stringValue="未启用模型；没有请求下载。";return
         }
         checkTask?.cancel();checkTask=nil;checkTicket=UUID()
         let token=UUID();assetTicket=token
+        assetDiagnostic?("start")
         assetState=nil;assetLabel.stringValue="正在准备所选语种…"
         status.stringValue="只准备本机模型，不读取任何录音。"
         assetTask=Task{[weak self] in
@@ -357,6 +369,7 @@ final class SpeechSheet: NSObject {
             // Never retain the sheet (or apply a stale result) while the
             // system may continue preparation after the user closes it.
             guard let self,self.assetTicket==token else{return}
+            self.assetDiagnostic?(failure==nil ? "ok":"resource")
             if let failure{
                 self.showAssetState(.needsPreparation)
                 self.status.stringValue=failure
@@ -374,7 +387,7 @@ final class SpeechSheet: NSObject {
         selection.allowedContentTypes=SpeechFileLimits.extensions.sorted().compactMap{UTType(filenameExtension:$0)}
         selection.allowsMultipleSelection=false;selection.canChooseDirectories=false;selection.canChooseFiles=true
         selection.message="选择已存于本机的录音；不会启动麦克风。"
-        guard selection.runModal() == .OK,let url=selection.url else { return }
+        guard selection.runModal() == .OK,let url=selection.url else { diagnostic?("picker");return }
         select(url)
     }
     private func select(_ url:URL) {
@@ -385,6 +398,7 @@ final class SpeechSheet: NSObject {
     @objc private func start() {
         guard task==nil,assetTask==nil,let file,
               checkAssets==nil || assetState == .ready else { return }
+        diagnostic?("start")
         transcript.string="";status.stringValue="正在本机核对模型、读取并识别录音…"
         let locale=selectedLanguage
         task=Task { [weak self] in
@@ -393,10 +407,22 @@ final class SpeechSheet: NSObject {
                 let text=try await run(file,locale)
                 try Task.checkCancellation()
                 transcript.string=text
-                status.stringValue=text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty ?
+                let empty=text.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty
+                diagnostic?(empty ? "empty":"ok")
+                status.stringValue=empty ?
                     "未识别到可用文字，请核对录音及语言。" : "识别完成。请核对后自行复制或粘贴到文稿。"
             } catch {
                 transcript.string=""
+                if Task.isCancelled {diagnostic?("cancel")}
+                else {
+                    switch error as? LocalSpeechError {
+                    case .invalid: diagnostic?("read")
+                    case .unavailable,.locale: diagnostic?("unavailable")
+                    case .asset,.assetPreparation: diagnostic?("resource")
+                    case .outputTooLong: diagnostic?("limit")
+                    case nil: diagnostic?("recognize")
+                    }
+                }
                 status.stringValue=Task.isCancelled ? "已取消识别，未保留文字。" :
                     ((error as? LocalSpeechError)?.explanation ?? "无法读取或识别该音频；请核对本机文件及模型。")
             }
@@ -409,6 +435,7 @@ final class SpeechSheet: NSObject {
         if let assetTask{
             // Stop waiting immediately, invalidate stale progress/completion.
             // Apple may continue the expressly authorized asset operation.
+            assetDiagnostic?("cancel")
             assetTicket=UUID();assetTask.cancel();self.assetTask=nil
             status.stringValue="已取消本应用等待；系统可能继续已授权的下载。可稍后刷新模型状态。"
             update();refreshAssets();return

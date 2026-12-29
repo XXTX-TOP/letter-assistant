@@ -5,7 +5,7 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
  const library=makeWordLibrary({guard,open});
  const panel=$('wordPanel'),dialog=$('slotBox'),title=panel.querySelector('h2');
  const buttons=[$('keepTemplate'),$('sendTemplate')];
- let plan,undo,candidates,session,timer,manual=false;
+ let plan,undo,candidates,session,timer,manual=false,awaitingPick=false;
  prepareTemplateDialog(dialog);
  const fileTitle=name=>Array.from(name.replace(/\.do[ct]x$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_').replace(/^\.+|[. ]+$/g,'')).slice(0,52).join('')||'文书';
  function design(on){
@@ -87,11 +87,13 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
  }
  function propose(input){
   if(!guard()||session||dialog.open)return;
+  const reading=globalThis.letterLog?.operation?.('SLOTS_READ','web','parse');
   try{
    manual=!!input;
    const m=current(),all=api.suggest(m);
    candidates=manual?api.choose(m,input):all;
    ensure(candidates.length,'未找到可直接识别的位置。请选中原文或在空白单元格里点“设为填写项”。');
+   reading?.at('paint');
    count();formatUI.forget();design(true);
    $('slotHeading').textContent=manual?'设为填写项':'识别填写项';
    $('slotInstructions').textContent=manual?'只替换勾选处。其他相同文字保留原样，最多显示 100 处。':
@@ -117,7 +119,8 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
    }
    selectionChanged();dialog.showModal();rows.scrollTop=0;
    if(manual){$('slotName').focus();$('slotName').select()}
-  }catch(e){fail(e)}
+   awaitingPick=true;reading?.ok();
+  }catch(e){reading?.fail();fail(e)}
  }
  $('slotName').oninput=selectionChanged;
  $('slotCancel').onclick=()=>dialog.close();
@@ -125,17 +128,23 @@ function makeTemplateUI({current,guard,open,save,dirty,refresh,update,fail}){
   for(const c of candidates)c.box.checked=false;
   selectionChanged();
  };
- dialog.onclose=()=>{candidates=null;$('slotRows').replaceChildren();$('knownSlots').replaceChildren();$('slotName').value=''};
+ dialog.onclose=()=>{
+  if(awaitingPick)globalThis.letterLog?.operation?.('SLOTS_SET','web','verify')?.cancel('declined',null);
+  awaitingPick=false;
+  candidates=null;$('slotRows').replaceChildren();$('knownSlots').replaceChildren();$('slotName').value=''};
  dialog.onkeydown=e=>{
   if(e.key==='Enter'&&manual&&!e.isComposing&&e.target===$('slotName')){e.preventDefault();$('slotApply').click()}
   e.stopPropagation();
  };
  $('slotApply').onclick=()=>{
   if(!guard()||!candidates)return;
+  // Begin after confirmation. Time spent choosing fields is not engine time.
+  awaitingPick=false;
+  const write=globalThis.letterLog?.operation?.('SLOTS_SET','web','verify');
   try{
    const picks=candidates.filter(c=>c.box.checked).map(c=>({...c,name:(manual?$('slotName'):c.input).value.trim()}));
-   finishMark(picks);dialog.close();
-  }catch(e){$('slotNote').textContent=e.message}
+   write?.at('write');finishMark(picks);dialog.close();write?.ok();
+  }catch(e){write?.fail();$('slotNote').textContent=e.message}
  };
  $('suggestSlots').onclick=()=>propose();
  function paint(items){

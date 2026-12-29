@@ -196,6 +196,14 @@ struct MacRelease {
         return ["github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com",
                 "github-releases.githubusercontent.com"].contains(host)
     }
+#if LETTER_PERSONAL_PREVIEW
+    // Metadata only. No CLI, no install path, no package URL and no files on disk.
+    func signedVersionNotice(read: (URL,Int,TimeInterval) throws -> Data = PublicDownload.get) throws -> String? {
+        guard let url = URL(string: "https://\(Self.repository)/releases/latest/download/\(Self.manifest)") else { throw Problem.signature }
+        let data = try read(url, Self.manifestLimit, 12)
+        return try check(data)?.version
+    }
+#endif
     private static func privateDownload(_ file: URL, _ tag: String?, _ timeout: TimeInterval) throws {
         guard let gh = ["/opt/homebrew/bin/gh","/usr/local/bin/gh"].first(where: FileManager.default.isExecutableFile(atPath:))
         else { throw Problem.download }

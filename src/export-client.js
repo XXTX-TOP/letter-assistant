@@ -108,15 +108,18 @@ const exportThread=(()=>{
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
 const docx=async m=>{
- const selected=wordOutput.model(m),start=globalThis.letterLog&&performance.now();
+ const log=globalThis.letterLog?.measure?.('WORD','prepare');
+ let selected;
  try{
+  selected=wordOutput.model(m);log?.at('copy');
   const file=await exportThread.write(selected);
+  log?.at('verify');
   wordOutput.record(selected,file);
-  globalThis.letterLog?.add('WORD',{bytes:file.size},performance.now()-start);
+  log?.('WORD',{bytes:file.size});
   return file;
  }catch(e){
-  if(e.name!=='AbortError')globalThis.letterLog?.add('WORD_FAIL');
-  if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
+  log?.(e.name==='AbortError'?'WORD_CANCEL':'WORD_FAIL');
+  if(selected?.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }
 };

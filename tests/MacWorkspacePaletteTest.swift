@@ -1,5 +1,5 @@
 // Pure synthetic checks. No window, web view or user documents.
-// swiftc -parse-as-library packaging/Mac{Workspace,Inspector}.swift tests/MacWorkspacePaletteTest.swift -o "$tmp/palette" && "$tmp/palette"
+// swiftc -parse-as-library packaging/Mac{Workspace,Inspector}.swift packaging/WorkspaceLabels.swift tests/MacWorkspacePaletteTest.swift -o "$tmp/palette" && "$tmp/palette"
 //
 // Separate GUI acceptance on a reviewed isolated macOS 26+ environment:
 // 1. Focus a synthetic body selection. 显示 → 命令面板… and ⇧⌘D each open one sheet.
@@ -15,6 +15,12 @@
 struct MacWorkspacePaletteTest {
     static func main() {
         typealias Command = WorkspaceCommand
+        precondition(WorkspaceLabels.supported.count == 8)
+        precondition(WorkspaceLabels("en-SG").text("外观") != "外观")
+        precondition(WorkspaceLabels("pt-MO").text("搜索模板") == "Pesquisar modelos")
+        precondition(WorkspaceLabels("en-US").text("工作联系函") != "工作联系函")
+        precondition(WorkspaceLabels("unknown").text("保存草稿") == "保存草稿")
+        precondition(WorkspaceLabels("en-US").text("custom-ID-17") == "custom-ID-17")
         let all = Command.available(reading:false) { _ in true }
         let allowed: Set<String> = ["templates","shelfButton","wordLibrary","filingButton","format",
                                     "document","paper","sidebar","system","light","dark"]

@@ -1,0 +1,124 @@
+/* Region-scoped by design. Only the separate demo opts into window-level print rules. */
+html.tw-demo, .tw-demo body { margin:0; height:100%; background:#f5f7f8 }
+.tw-demo #editor { height:100%; height:100dvh }
+.tw-letter {
+  --tw-line:#dce3e6; --tw-main:#0b635e; --tw-muted:#55656d; --tw-ring:#24938b;
+  --tw-kai:"Times New Roman",var(--tw-east),"BiauKaiTC","DFKai-SB","標楷體","TW-Kai","Noto Serif CJK TC","Songti TC",serif;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; position:relative; overflow:hidden;
+  height:100%; min-height:340px; color:#192f38; background:white; color-scheme:light;
+  font:14px/1.5 system-ui,"PingFang TC","Microsoft JhengHei",sans-serif;
+}
+.tw-letter *, .tw-letter *::before,.tw-letter *::after {box-sizing:border-box}
+.tw-letter :where(input,textarea,button,select) {font:inherit; color:inherit; margin:0; background:white;
+  border:1px solid #bfcdd1; border-radius:7px; line-height:1.5; padding:7px 10px; min-width:0}
+.tw-letter :where(button,select,summary) {cursor:pointer}
+.tw-letter :where(input,textarea,button,select,summary):focus-visible {outline:2px solid var(--tw-ring);outline-offset:2px}
+.tw-letter button {white-space:nowrap; font-weight:550; padding:7px 13px}
+.tw-letter button:hover:not(:disabled) {color:var(--tw-main); background:#edf7f5;border-color:#a3c2bc}
+.tw-letter button.tw-primary {background:var(--tw-main); border-color:var(--tw-main);color:#fff}
+.tw-letter button.tw-primary:hover:not(:disabled) {background:#074e49;color:#fff}
+.tw-letter button:disabled {opacity:.53;cursor:not-allowed}
+.tw-letter :where(.tw-bar,.tw-brand,.tw-actions,.tw-tools,.tw-document,.tw-font,.tw-overview) {
+  display:flex; align-items:center; gap:9px}
+.tw-letter .tw-bar {padding:14px 22px;gap:18px;flex-wrap:wrap;border-bottom:1px solid var(--tw-line)}
+.tw-letter .tw-brand {gap:12px}
+.tw-letter .tw-symbol {position:relative;display:block;width:23px;height:28px; border-radius:3px;
+  border:2px solid var(--tw-main); background:linear-gradient(45deg,transparent 74%,var(--tw-main) 75%) top right/11px 11px no-repeat}
+.tw-letter .tw-symbol::after {content:"";display:block;margin:10px 4px 0;border-top:2px solid var(--tw-main);
+  border-bottom:2px solid var(--tw-main); height:7px}
+.tw-letter .tw-brand h1 {font-size:19px;font-weight:700;letter-spacing:.04em;margin:0}
+.tw-letter .tw-variant {border:0;border-radius:0;border-left:1px solid var(--tw-line); padding-left:17px;color:var(--tw-main)}
+.tw-letter .tw-actions {margin-left:auto;gap:8px;flex-wrap:wrap}
+.tw-letter .tw-actions :nth-child(-n+2) {border-color:transparent}
+.tw-letter .tw-grid {display:grid; grid-template-columns:clamp(365px,32%,465px) minmax(0,1fr);min-height:0}
+.tw-letter .tw-panel {overflow:auto;border-right:1px solid var(--tw-line); padding:0 22px 24px;scroll-padding:16px}
+.tw-letter .tw-overview {justify-content:space-between;padding:19px 0 16px}
+.tw-letter .tw-overview strong {font-size:18px}
+.tw-letter :where(.tw-overview span,.tw-count,.tw-hint,.tw-document span,.tw-note,.tw-detail) {font-size:13px;color:var(--tw-muted)}
+.tw-letter .tw-part, .tw-letter .tw-detail {border-top:1px solid var(--tw-line)}
+.tw-letter .tw-part summary,.tw-letter .tw-detail summary {padding:13px 0;font-size:15px;color:var(--tw-main);font-weight:650}
+.tw-letter .tw-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 12px; padding-bottom:20px}
+.tw-letter .tw-field {display:flex;flex-direction:column;grid-column:span 2;gap:5px;position:relative; min-width:0}
+.tw-letter .tw-field.tw-half {grid-column:span 1}
+.tw-letter .tw-label {font-weight:600}
+.tw-letter .tw-field small {color:var(--tw-muted);font-size:12px}
+.tw-letter .tw-field :where(input,textarea,select) {width:100%;font-size:15px}
+.tw-letter .tw-field textarea {resize:vertical;min-height:62px;line-height:1.65}
+.tw-letter .tw-field .tw-today {position:absolute;top:-3px;right:0; font-size:13px; padding:2px 5px;border:none;color:var(--tw-main)}
+.tw-letter .tw-font-block {padding:18px 0;border-top:1px solid var(--tw-line)}
+.tw-letter .tw-face {flex:1}
+.tw-letter .tw-note {margin-top:9px}
+.tw-letter .tw-detail p {margin:0 0 10px}
+.tw-letter .tw-warnings {color:#803c12}
+.tw-letter .tw-canvas {display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0; background:#e8edef}
+.tw-letter .tw-tools {background:#f8fafb;border-bottom:1px solid var(--tw-line);padding:9px 22px;gap:16px}
+.tw-letter .tw-document {gap:14px;margin-right:auto}
+.tw-letter .tw-zoom {font-size:13px; padding:5px 9px}
+.tw-letter .tw-view {overflow:auto;scrollbar-gutter:stable;padding:22px 0}
+.tw-letter .tw-pages {width:210mm; margin:0 auto}
+.tw-letter .tw-notes {border-top:1px solid var(--tw-line);display:flex;gap:14px;color:var(--tw-muted);padding:7px 22px;font-size:13px}
+.tw-letter .tw-notes p {margin:0}
+.tw-letter .tw-error {color:#a0331d;font-weight:600}
+.tw-letter .tw-probe,.tw-letter .tw-sheet {font-family:var(--tw-kai);font-weight:400;letter-spacing:0;
+  font-variant-ligatures:none; color:#000; text-rendering:geometricPrecision; text-align:left}
+.tw-letter .tw-probe {position:absolute;left:0;top:0;pointer-events:none;visibility:hidden;width:160mm}
+.tw-letter .tw-sheet {position:relative; width:210mm;height:297mm; margin:0 0 22px; padding:25mm;
+  border:none;background:white; box-shadow:0 1px 5px #162e411a,0 12px 25px #152f3e0c}
+.tw-letter .tw-sheet:last-child {margin-bottom:0}
+.tw-letter .tw-archive {position:absolute; right:25mm; top:6mm; font-size:10pt;line-height:11pt; overflow-wrap:anywhere}
+.tw-letter .tw-bind {position:absolute; top:25mm;bottom:25mm; left:15mm; border-left:.45pt dotted #939393;
+  font-size:10pt;line-height:18pt; color:#4f4f4f}
+.tw-letter .tw-bind span {position:absolute;background:white; width:17pt;
+  text-align:center; left:-8.6pt;transform:translateY(-50%)}
+.tw-letter .tw-bind span:nth-child(1) {top:23%}
+.tw-letter .tw-bind span:nth-child(2) {top:50%}
+.tw-letter .tw-bind span:nth-child(3) {top:77%}
+.tw-letter .tw-p {margin:0; padding:0;white-space:pre-wrap;overflow-wrap:anywhere;line-break:strict;
+  word-break:normal;font-family:inherit; font-weight:400; text-decoration:none; color:#000}
+.tw-letter .tw-p:empty::before {content:"\00a0"}
+.tw-letter .tw-foot {position:absolute;left:25mm;right:25mm;bottom:12mm;text-align:center;font-size:10pt;line-height:12pt}
+@media screen {
+  .tw-letter .tw-sheet [data-tw-field]:not([data-tw-field="classification"]):hover {background:#ebf6f4;cursor:text}
+}
+@media screen and (max-width:1060px) {
+  .tw-letter .tw-actions {gap:4px}
+  .tw-letter .tw-bar {gap:7px;padding:9px 14px}
+  .tw-letter .tw-actions button {padding:6px 8px}
+  .tw-letter .tw-hint {display:none}
+}
+@media screen and (max-width:780px) {
+  .tw-letter .tw-grid {display:block;overflow:auto}
+  .tw-letter .tw-panel {max-height:48vh;min-height:220px; border-bottom:1px solid var(--tw-line);padding:0 16px}
+  .tw-letter .tw-overview {padding:12px 0}
+  .tw-letter .tw-canvas {height:76vh}
+  .tw-letter .tw-tools {padding:8px 12px}
+  .tw-letter .tw-bar {gap:7px; padding:10px 12px}
+  .tw-letter .tw-variant {margin-left:auto; max-width:54%; padding-left:5px}
+  .tw-letter .tw-actions {margin:0;width:100%;overflow:auto;flex-wrap:nowrap}
+  .tw-letter .tw-brand h1 {font-size:16px}
+}
+@page twLetterSheet {size:A4 portrait; margin:0}
+@media print {
+  html.tw-demo,.tw-demo body,.tw-demo #editor,.tw-demo .tw-letter,
+  .tw-demo .tw-letter :is(.tw-grid,.tw-canvas,.tw-view,.tw-pages) {
+    overflow:visible;display:block;height:auto;min-height:0; width:210mm; margin:0;
+    padding:0;zoom:1!important;scrollbar-gutter:auto; background:white}
+  .tw-demo .tw-letter :is(.tw-panel,.tw-bar,.tw-tools,.tw-notes,.tw-probe) {display:none!important}
+  .tw-demo .tw-letter .tw-sheet {page:twLetterSheet; margin:0;box-shadow:none; break-after:page;break-inside:avoid}
+  .tw-demo .tw-letter .tw-sheet:last-child {break-after:auto}
+}
+.tw-letter .tw-channel {font-size:13px; color:#644316;background:#fff7e7;padding:10px 12px;margin:0 0 12px;border-radius:6px}
+.tw-letter .tw-field :disabled {background:#f5f7f8;color:var(--tw-muted)}
+.tw-letter .tw-field [name=subject] {field-sizing:content;min-height:74px;max-height:228px}
+@media (prefers-color-scheme:dark) {
+  .tw-letter {--tw-main:#85d7ca;--tw-line:#35444b;--tw-muted:#b5c4cb; --tw-ring:#66b6aa;
+    color-scheme:dark;background:#1c272d;color:#e3e9ec}
+  .tw-letter :where(input,textarea,button,select) {background:#26343b;border-color:#4b5b64}
+  .tw-letter :where(.tw-canvas,.tw-field :disabled) {background:#141d22}
+  .tw-letter .tw-tools {background:#202d34}
+  .tw-letter button.tw-primary {color:#14262a}
+  .tw-letter button:not(.tw-primary):hover:not(:disabled) {background:#31474e}
+  .tw-letter :where(.tw-error,.tw-warnings) {color:#ffd2a9}
+  .tw-letter .tw-channel {color:#ffd2a9; background:#403628}
+  .tw-letter .tw-sheet {color-scheme:light}
+}

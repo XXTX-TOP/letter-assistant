@@ -1,9 +1,92 @@
 import Foundation
 
+// Only temporary fixture files. No Bundle.main changes or user preferences.
+private func checkContinuationBundle() throws {
+    let files=FileManager.default
+    let root=files.temporaryDirectory.appendingPathComponent(UUID().uuidString,isDirectory:true)
+    try files.createDirectory(at:root,withIntermediateDirectories:false)
+    defer {try? files.removeItem(at:root)}
+    let resources=root.appendingPathComponent("Resources",isDirectory:true)
+    try files.createDirectory(at:resources,withIntermediateDirectories:false)
+    let script=resources.appendingPathComponent("continuation.py")
+    let stable="com.xxtx.letter-assistant",preview=stable+".preview"
+    func worker(_ id:String,_ executable:String,_ personal:Bool=false)->URL? {
+        var info:[String:Any]=["CFBundleIdentifier":id,"CFBundleExecutable":executable]
+        if personal {info["LetterPersonalPreview"]=true}
+        return ContinuationBundle.worker(info:info,resources:resources)
+    }
+    let shortlist=resources.appendingPathComponent("completion.py")
+    try Data("synthetic".utf8).write(to:shortlist)
+    precondition(worker(stable,"LetterAssistant")==nil && worker(preview,"LetterPreview")==nil)
+    try Data().write(to:script)
+    precondition(worker(stable,"LetterAssistant")==nil)
+    try files.removeItem(at:script)
+    try files.createSymbolicLink(at:script,withDestinationURL:shortlist)
+    precondition(worker(stable,"LetterAssistant")==nil && worker(preview,"LetterPreview",true)==nil)
+    try files.removeItem(at:script)
+    try files.createDirectory(at:script,withIntermediateDirectories:false)
+    precondition(worker(stable,"LetterAssistant")==nil)
+    try files.removeItem(at:script)
+    try Data("direct".utf8).write(to:script)
+    precondition(worker(stable,"LetterAssistant")==script)
+    precondition(worker(preview,"LetterPreview")==script && worker(preview,"LetterPreview",true)==script)
+    precondition(worker(preview,"LetterAssistant")==nil && worker(stable,"LetterPreview")==nil)
+    precondition(worker(stable,"LetterAssistant",true)==nil)
+    precondition(worker(stable+".helper","LetterAssistant")==nil && worker(preview+".qa","LetterPreview")==nil)
+    let info=["CFBundleIdentifier":stable,"CFBundleExecutable":"LetterAssistant"]
+    precondition(ContinuationBundle.worker(info:nil,resources:resources)==nil)
+    precondition(ContinuationBundle.worker(info:info,resources:nil)==nil)
+    let link=root.appendingPathComponent("Alias",isDirectory:true)
+    try files.createSymbolicLink(at:link,withDestinationURL:resources)
+    precondition(ContinuationBundle.worker(info:info,resources:link)==nil)
+    print("PASS stable and preview Qwen3 resource identity, missing, empty and redirected file rejection")
+}
+
 @main struct NativeSemanticCompletionTest {
     @MainActor static func main() async {
         // Independent native checks, including joins at the input boundary.
         precondition(!NativeSemanticCompletion.supportsPrediction)
+        try! checkContinuationBundle()
+        for (left,right) in [("请核实供电是否","恢复"), ("请核实供电是否恢","复"),
+                             ("請核實是否恢","復"), ("请核查线路是否正","常"),
+                             ("请核对读数是否","异常"), ("请核对信号是否异","常"),
+                             ("请确认设备能否恢","复正常"), ("电梯是否恢复","正常"),
+                             ("设备是否恢复正","常"), ("大厅气势恢","宏"),
+                             ("请说明未恢复","的原因"), ("如实记录异常","情况")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("供水已恢","原"), ("广播尚未恢","常"), ("供电已经恢","时"),
+                             ("供水是否恢","原"), ("设备未恢","復"), ("空调已恢","复"),
+                             ("请核对","是否恢复"), ("请核实是","否恢复"),
+                             ("请核实是否。供电恢","复"), ("请核实是否","恢复并验收通过"),
+                             ("供电是否恢","复正常已交付"), ("能否","异常"),
+                             ("请核对是否","验收通过"), ("请核对是否","审批通过"),
+                             ("设备是否","已恢复"), ("是否","恢复三台"),
+                             ("是否","恢复付款"), ("请核对是否","恢复银行卡"),
+                             ("排查已恢原","到位"), ("风机已经恢常","完工"),
+                             ("已恢未恢","常"), ("是否异常。水表是","否恢复"),
+                             ("是否","正常并已验收"), ("是否","恢复审批通过"),
+                             ("能否恢复","正常运行已确认"), ("请核实是否","异常并付款")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for text in ["請核對門禁密碼", "銀行帳戶", "驗收結論", "負責人：甲某",
+                     "手 機　號碼", "稅號", "請聯繫趙某"] {
+            precondition(!ContinuationPolicy.allowed(text))
+        }
+        for text in ["請張貼安全提醒","請核對電梯維修紀錄"] {
+            precondition(ContinuationPolicy.allowed(text))
+        }
+        for (left,right) in [("設備已恢","復"), ("设备未恢","復"), ("供電恢","复"),
+                             ("工程驗收通","過"), ("資料仍","不齊全"), ("已確認","無誤"),
+                             ("請核對銀行帳","戶"), ("聯絡","人"), ("會議紀錄","紀錄"),
+                             ("請檢查記錄","记录")] {
+            precondition(!ContinuationPolicy.permitted(right,after:left))
+        }
+        for (left,right) in [("請檢查","是否存在問題"), ("請核對","附件資料"),
+                             ("如設備仍","無法啟動"), ("請進","一步核實"), ("請統","一安排"),
+                             ("整理圖紙","與維護紀錄")] {
+            precondition(ContinuationPolicy.permitted(right,after:left))
+        }
         for input in ["门禁口令", "电话", "项目负责人", "值班长王某", "请联系赵某", "确认金额"] {
             precondition(!ContinuationPolicy.allowed(input))
         }
@@ -18,6 +101,29 @@ import Foundation
             precondition(ContinuationPolicy.permitted(right,after:left))
         }
         for (left,right) in [
+            ("现场核查电梯对讲信号仍", "不稳定"),
+            ("信号仍不稳", "定"),
+            ("机组依然", "无法启动"),
+            ("卷帘仍然无", "法使用"),
+            ("现有资料尚", "不完整"),
+            ("附图尚不", "齐全"),
+            ("附图尚不", "齐"),
+            ("本次巡检发", "现问题"),
+            ("本次巡检发现", "的设备问题"),
+            ("查出接头", "缺陷"),
+            ("信号仍有", "问题"),
+            ("电压仍有波", "动"),
+            ("电压仍然有", "波动"),
+            ("风机尚有", "异响"),
+            ("现场检查发现异常后复查发现", "问题"),
+            ("风机仍有异", "响"),
+            ("查出问题后又发现", "设备缺陷"),
+            ("是否完整请核实。阀门仍", "无法使用"),
+            ("本次巡查发现设备问", "题"),
+            ("请如实记录现场发现", "设备问题"),
+            ("电压仍", "不稳"),
+            ("请按期补齐资料。附表尚不", "全"),
+            ("请说明情况。配电柜出现", "异响"),
             ("本次排查发现", "部分设备损坏"),
             ("请如实记录现场查出", "安全隐患"),
             ("本次巡检发现", "部分区域存在安全隐患"),
@@ -36,6 +142,38 @@ import Foundation
             precondition(!ContinuationPolicy.permitted(right,after:left))
         }
         for (left,right) in [
+            ("请核实信号是否仍", "不稳定"),
+            ("若电压仍有", "波动"),
+            ("请核对电压是否依然有", "波动"),
+            ("如地库发现", "问题"),
+            ("如资料尚不", "完整"),
+            ("为避免出现", "问题"),
+            ("如何发现", "问题"),
+            ("请预防本地设备出现", "波动"),
+            ("请核查设备", "是否仍无法使用"),
+            ("请汇总巡查发现的问题", "清单"),
+            ("请研究如何解决", "波动问题"),
+            ("请核对", "设备清单"),
+            ("请排查", "不稳定因素"),
+            ("请核查设备是否仍有", "异响"),
+            ("如发现", "新问题"),
+            ("风机存在问题但需", "复查"),
+            ("如设备仍", "无法启动"),
+            ("如果现场发现", "设备问题"),
+            ("请汇总本次发现的", "问题"),
+            ("请记录本次发现的设备", "问题"),
+            ("请核查资料是否", "完整"),
+            ("请核实电压是否仍有", "波动"),
+            ("请检查是否发", "现问题"),
+            ("现场核查发现", "可能存在的问题"),
+            ("发现问题后请", "核对"),
+            ("设备仍无法启动", "的原因"),
+            ("请排查设备", "问题"),
+            ("请提供", "问题清单"),
+            ("关于设备", "缺陷排查"),
+            ("设备仍", "需复核"),
+            ("本次巡检发", "现"),
+            ("排查发现问题后请说明", "处理建议"),
             ("请检查门锁", "是否存在安全风险"),
             ("巡检发现", "可能存在的风险"),
             ("请排查", "安全隐患"),
@@ -59,6 +197,18 @@ import Foundation
         ] {
             precondition(ContinuationPolicy.permitted(right,after:left))
         }
+        for (left,right) in [
+            ("送风机运行情况","良好"), ("冷却泵运转状况良","好"), ("机组工况","稳定"),
+            ("照明设施运行","平稳"), ("機組運行狀況","良好"), ("冷機運行","穩定"),
+            ("机组运行稳定，泵组运行良","好"), ("投入使用后风机运行","稳定"),
+        ] {precondition(!ContinuationPolicy.permitted(right,after:left))}
+        for (left,right) in [
+            ("请核对机组是否运行","稳定"), ("请确保送风机运转","稳定"), ("若机组运行情况","良好"),
+            ("请检查运行","稳定性"), ("运行情况","良好与否"), ("设备运行情况良好后请","复核"),
+            ("请评估设备运行情况","说明"), ("请保持系统运行","平稳"), ("請確保機組運行","穩定"),
+            ("电梯运行","记录"), ("请提供检修后的","运行情况"), ("服务态度","良好"),
+            ("设备应运行","平稳"), ("设备运行","稳定后再测试"), ("请统计运行","良好率"),
+        ] {precondition(ContinuationPolicy.permitted(right,after:left))}
         let timing:[NSNumber]=[11,9,1700,3000,1,123]
         precondition(ContinuationPolicy.timings(timing)==[11,9,1700,3000,1,123])
         for invalid:[NSNumber] in [[11,11,1700,3000,1,123], [11,9,3001,3000,1,123],
@@ -180,6 +330,7 @@ import Foundation
         precondition(grammar.acceptsContextFallback("核实供电情况。",context:weak))
         precondition(!grammar.acceptsContext("核实供电情况。",context:weak))
         #if LETTER_SEMANTIC_RECEIPTS
+        NativeSemanticCompletion.checkPredictionRevocation(root)
         NativeSemanticCompletion.checkLateReceipts(root,grammar,weak)
         NativeSemanticCompletion.checkWaiting(root,grammar,policy,weak)
         #endif
@@ -196,6 +347,37 @@ import Foundation
 // Same-file test extension. No web view, model, preferences writes or child process.
 // The test command supplies the disabled expansion flag in the argument domain.
 extension NativeSemanticCompletion {
+    static func checkPredictionRevocation(_ root:URL) {
+        let bridge=NativeSemanticCompletion(page:root)
+        let grant=String(repeating:"e",count:32)
+        let jobID=String(repeating:"a",count:32)
+        let fake=SemanticSessionLifecycle.ModelIdentity(modelID:"qwen3",python:"fake",script:"fake",model:"fake")
+        // Resource presence alone never starts inference or grants consent.
+        precondition(!bridge.activePrediction && !bridge.isBusyForDiagnostic)
+        precondition(LocalQwen.discover(.qwen3,home:root,resources:root)==nil)
+        var withdrawn=0,replies=0
+        bridge.onPredictionEnd={withdrawn+=1}
+        bridge.direct=true
+        bridge.checking=(UUID(),.registration)
+        precondition(bridge.activePrediction && !bridge.isAuthorized)
+        bridge.stop()
+        precondition(withdrawn==1 && !bridge.activePrediction && bridge.checking==nil)
+        bridge.direct=true
+        bridge.editorID=grant
+        precondition(bridge.session.authorize(fake) && bridge.session.verified())
+        bridge.activeScope=(["same-draft","body","工作联系函","zh"],jobID)
+        bridge.pending=Pending(id:jobID,choices:[],composeGroup:nil,contextual:nil,reply:{value,_ in
+            precondition(value is NSNull);replies+=1
+        },predictionLeft:"请核")
+        bridge.stop()
+        precondition(withdrawn==2 && replies==1 && !bridge.activePrediction && !bridge.isAuthorized)
+        precondition(bridge.editorID==nil && bridge.activeScope==nil && bridge.pending==nil)
+        precondition(!bridge.consumePrediction(["id":jobID,"phase":"first","options":["对"],
+                                               "timing":[11,9,1700,3000,1,123]]))
+        precondition(replies==1 && !bridge.isBusyForDiagnostic)
+        print("PASS Qwen3 initial opt-out, unavailable runtime, registration and in-flight revocation")
+    }
+
     // Only synthetic messages and a pipe. No WebKit instance or worker.
     // Replay a valid receipt and a same-page check separately on the happy
     // path. Actual receive() without a bound page must refuse the handoff.

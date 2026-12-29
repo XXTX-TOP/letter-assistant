@@ -1,0 +1,107 @@
+// Attached on the trusted static page before original editor startup. The
+// regional editor can read the language selection synchronously during startup.
+Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLocaleDocument});
+(()=>{
+ 'use strict';
+ const doc=window.document,byID=id=>doc.getElementById(id);
+ const l=letterLocale,base='zh-Hans-CN',storeKey='letter.assistant.languages.v1';
+ const trigger=byID('laLocaleButton'),dialog=byID('laLocaleDialog');
+ const warning=byID('laLocaleProblem'),close=byID('laLocaleClose');
+ const aliases=new Map([['常用文书','library.common'],['通知与提示','surface.notices'],
+  ['工程与报事','surface.engineering'],['突发事件','surface.incident'],
+  ['承接查验汇报','surface.handover'],['集团整改汇报','surface.group']]);
+ let composing=false,prior=null,unavailable=false;
+ const uiValue=tag=>tag==='auto'?'auto':l.normalize(tag);
+ function read(){
+  // Existing installations open in the same language as before, even when
+  // the host application is set to another language. System matching is opt-in.
+  let stored={};
+  try{
+   stored=JSON.parse(window.localStorage.getItem(storeKey)||'{}')||{};
+  }catch{unavailable=true}
+  return {
+   ui:uiValue(stored.ui)||base,document:l.normalize(stored.document)||base,
+   region:l.regionIds.includes(stored.region)?stored.region:'CN',
+   paper:['A4','Letter'].includes(stored.paper)?stored.paper:'auto'
+  };
+ }
+ const snapshot=({ui,document,region,paper})=>Object.freeze({ui,document,region,paper});
+ const initial=read();
+ let current=snapshot(l.resolve(initial));
+ function text(key,fallback='',values={}){
+  if(typeof key!=='string')return fallback;
+  const result=l.text(current.ui,key,values);
+  return result===key?fallback:result;
+ }
+ function templateName(id,ui=current.ui){
+  if(typeof id!=='string')return '';
+  const key=aliases.get(id);
+  if(key)return l.text(ui,key);
+  // A readable legacy ID is already a usable label. Internal adapter IDs
+  // are never shown if an optional regional resource isn't present.
+  return l.templateName(id,ui,/[\u3400-\u9fff]/u.test(id)?id:'');
+ }
+ function keywords(id,group){
+  return templateName(id)+' '+templateName(group);
+ }
+ function updatePanel(){
+  const title=text('menu.settings','语言与地区');
+  dialog.lang=current.ui;
+  byID('laLocaleLabel').textContent=title;
+  byID('laLocaleTitle').textContent=title;
+  trigger.title=title+' · '+l.languageName(current.ui);
+  close.setAttribute('aria-label',text('menu.close','关闭'));
+  byID('laLocaleHelp').textContent=text('surface.scope','切换界面语言会保留原稿。');
+  warning.textContent=unavailable?text('error.storage','设置未保存，当前窗口仍可使用。'):'';
+  warning.hidden=!unavailable;
+ }
+ function changed(state){
+  current=snapshot(state);
+  const log=globalThis.letterLog?.operation?.('UI_LANGUAGE','web','write');
+  // Persist only recognised preference tokens, never document data or a
+  // translated label. The explicit "auto" setting must survive a restart.
+  try{
+   window.localStorage.setItem(storeKey,JSON.stringify({
+    ui:state.uiSetting,document:state.document,region:state.region,paper:state.paperSetting
+   }));
+   unavailable=false;
+   log?.ok();
+  }catch{unavailable=true;log?.fail('write')}
+  updatePanel();
+  chrome.apply();
+  doc.dispatchEvent(new CustomEvent('la-locale-change',{detail:current}));
+ }
+ function busy(){
+  return composing||Boolean(typeof previewSync!=='undefined'&&previewSync.imePending);
+ }
+ function open(){
+  if(dialog.open)return true;
+  if(busy()||doc.querySelector('dialog[open]'))return false;
+  const active=doc.activeElement;
+  prior=active&&active!==doc.body?active:trigger;
+  dialog.showModal();
+  return true;
+ }
+ function restore(){
+  const field=prior;
+  prior=null;
+  // Real text inputs keep their own selection and undo history across
+  // focus changes. Do not assign a value or replay a stale selection.
+  if(field?.isConnected&&[doc.body,trigger].includes(doc.activeElement)){
+   field.focus({preventScroll:true});
+  }
+ }
+ const choices=letterLocaleUI.mount(byID('laLocaleChoices'),{initial,onChange:changed});
+ const api=Object.freeze({get:()=>current,open,setUI:tag=>choices.setUI(tag),text,templateName,keywords});
+ const chrome=bindLocaleChrome(doc,letterLocaleResources,api);
+ Object.defineProperty(window,'letterAppLocale',{value:api});
+ doc.addEventListener('compositionstart',()=>{composing=true},true);
+ doc.addEventListener('compositionend',()=>{composing=false},true);
+ trigger.addEventListener('mousedown',e=>e.preventDefault());
+ trigger.addEventListener('click',open);
+ close.addEventListener('click',()=>dialog.close());
+ dialog.addEventListener('close',restore);
+ dialog.addEventListener('keydown',e=>e.stopPropagation());
+ updatePanel();
+ doc.addEventListener('DOMContentLoaded',chrome.start,{once:true});
+})();

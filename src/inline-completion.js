@@ -51,9 +51,17 @@
   const decide=letterContextCompletion.resolve||letterContextCompletion.suggest;
   return decide({left,heading,kind,title,room,truncated:pos>640,experimental});
  }
+ // Only retain a fixed origin for each live hint. Keep business objects and
+ // the AppKit response unmodified, including frozen context results.
+ const origins=new WeakMap();
+ function marked(hint,source){
+  if(globalThis.letterCompletionLog&&hint&&typeof hint==='object')origins.set(hint,source);
+  return hint;
+ }
+ function nativeOrigin(hint){return origins.get(hint)||'rule'}
  function nativeContinuation(field,pos,room){
   if(!globalThis.letterFormFields?.owns?.(field))return null;
-  const result=continuation(field,pos,room);
+  const result=marked(continuation(field,pos,room),'context');
   if(!result)return result;
   const title=['subject','docTitle'].includes(field.id);
   if(!title&&!['body','docBody'].includes(field.id))return result;
@@ -125,7 +133,10 @@
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='关闭 Esc';cancel.tabIndex=-1;
   cancel.setAttribute('aria-label','关闭当前文字候选');
   cancel.addEventListener('pointerdown',e=>e.preventDefault());
-  cancel.addEventListener('click',()=>clear());
+  cancel.addEventListener('click',()=>{
+   if(state?.field===field&&!el.hidden)state.trace?.end('CP_REJECT','explicit');
+   clear();
+  });
   el.append(text,button,alternatives,cancel);field.insertAdjacentElement('afterend',el);
   const result={el,text,button,alternatives};attached.set(field,result);return result;
  }
@@ -252,6 +263,8 @@
   return !!now&&now.kind===s.kind&&now.pos===s.pos&&now.value===s.value&&now.stamp===s.stamp;
  }
  function clear(){
+  queuedCaret?.trace?.end('CP_CANCEL','cancel');
+  if(!accepting)state?.trace?.end('CP_CANCEL','cancel');
   generation++;
   cancelNative?.(true);
   clearTimeout(timer);timer=null;queuedCaret=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
@@ -261,16 +274,26 @@
   state=null;
  }
  function show(s,suffix,source,options=[]){
-  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
+  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){s.trace?.end('CP_FILTER','invalid');clear();return;}
   s.suffix=suffix;s.source=source;
   const admitted=[suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5);
+  const rankStart=s.trace?.elapsed();
   let ordered=admitted;
-  try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
+  if(typeof letterAdaptiveCompletion!=='undefined'){
+   try{
+    ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted);
+    s.trace?.step('CP_RANK',undefined,ordered.length,s.trace.elapsed()-rankStart);
+   }catch(_){
+    s.trace?.step('CP_FALLBACK','error',admitted.length,s.trace.elapsed()-rankStart);
+   }
+  }
+  const removed=options.length+(options.includes(suffix)?0:1)-admitted.length;
+  if(removed>0)s.trace?.step('CP_FILTER','filtered',removed);
   s.options=Object.freeze(ordered);
   const p=panel(s.field);p.text.textContent=(source==='context'?'接着写：':source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
-  p.el.hidden=false;paintGhost(s);
+  p.el.hidden=false;paintGhost(s);s.trace?.shown(ordered.length);
  }
  function renderAlternatives(p,s,options,total=null){
   p.alternatives.replaceChildren();
@@ -290,13 +313,13 @@
   if(decision?.type==='unique'){show(s,decision.suffix,'general');return}
   if(!same(s)||!['shared','choices'].includes(decision?.type)||!Number.isSafeInteger(decision.count)||decision.count<2||
      !Array.isArray(decision.alternatives)||decision.alternatives.length<2||decision.alternatives.length>5||
-     new Set(decision.alternatives).size!==decision.alternatives.length||!decision.alternatives.every(validSuffix)){clear();return}
+     new Set(decision.alternatives).size!==decision.alternatives.length||!decision.alternatives.every(validSuffix)){s.trace?.end('CP_FILTER','invalid');clear();return}
   const shared=decision.type==='shared'?decision.suffix:null;
   const fits=suffix=>validSuffix(suffix)&&(s.field.maxLength<0||s.value.length+suffix.length<=s.field.maxLength);
   if((decision.type==='shared'&&(!fits(shared)||!decision.alternatives.every(x=>x.startsWith(shared))))||
-     (decision.type==='choices'&&decision.suffix!==null)){clear();return}
+     (decision.type==='choices'&&decision.suffix!==null)){s.trace?.end('CP_FILTER','invalid');clear();return}
   const choices=decision.alternatives.filter(fits);
-  if(!choices.length&&!shared){clear();return}
+  if(!choices.length&&!shared){s.trace?.end('CP_FILTER','length');clear();return}
   s.suffix=shared;s.source=shared?'general-shared':'general-choices';s.options=Object.freeze(choices);
   const p=panel(s.field);p.el.dataset.candidateSource=s.source;
   p.text.textContent=shared?'共同补全：'+shared:'开放术语备选（请选择）：';
@@ -304,18 +327,27 @@
   renderAlternatives(p,s,choices.filter(x=>x!==shared),decision.count);
   p.el.hidden=false;
   if(shared){paintGhost(s)}else{hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip'}
+  s.trace?.shown(choices.length);
  }
- function schedule(field,localOnly){
+ function schedule(field,localOnly,trace){
+  trace?.request();
+  const began=trace?.elapsed();
   const s=current(field);
-  if(!s)return;
+  if(!s){trace?.end('CP_FILTER','guard');return}
+  s.trace=trace;
+  trace?.step('CP_CONTEXT',undefined,undefined,trace.elapsed()-began);
+  const routeStart=trace?.elapsed();
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
-  if(writing?.complete)return;
+  if(writing?.complete){trace?.end('CP_FILTER','complete');return}
   const decision=(!writing||writing.rootTie||writing.fromSlot)?resolveCandidate(s.kind,s.prefix):null;
   const preferShort=writing?.fromSlot&&decision?.suffix?.length===1&&decision.suffix!==writing.suffix;
   const preferChoices=writing?.rootTie&&['choices','shared'].includes(decision?.type);
-  if(writing&&!preferShort&&!preferChoices){show(s,writing.suffix,'context',writing.alternatives);return}
+  if(writing&&!preferShort&&!preferChoices){
+   trace?.route('context',trace.elapsed()-routeStart);
+   trace?.step('CP_GENERATE',undefined,writing.alternatives?.length||1,trace.elapsed()-routeStart);
+   show(s,writing.suffix,'context',writing.alternatives);return}
   // Same-line completions are local short words only. An existing
   // continuation is never removed or replaced to accept a candidate.
   if(s.middle){
@@ -327,31 +359,51 @@
     for(let i=1;i<x.length;i++)if(s.value.startsWith(x.slice(i),s.pos))return true;
     return false;
    };
-   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix)))return clear();
+   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix))){
+    trace?.end('CP_FILTER',decision?'overlap':'empty');return clear();
+   }
   }
   if(decision){
+   trace?.route(decision.source||'general',trace.elapsed()-routeStart);
+   trace?.step('CP_GENERATE',undefined,decision.count??decision.alternatives?.length??1,trace.elapsed()-routeStart);
    if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
    else showGeneral(s,decision);
    return;
   }
-  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){clear();return}
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){
+   trace?.route('rule',trace.elapsed()-routeStart);
+   trace?.end('CP_FILTER','empty');clear();return
+  }
   // An edit made without permission must not reserve the provider slot or
   // become eligible later. Recheck when a queued request actually starts.
-  try{if(!provider.enabled())return clear()}catch{return clear()}
+  trace?.route(nativeAdapter?'bridge':'external',trace.elapsed()-routeStart);
+  try{if(!provider.enabled()){trace?.end('CP_FILTER','unavailable');return clear()}}
+  catch{trace?.end('CP_FAULT','error');return clear()}
   const c=new AbortController();controller=c;
   const live=()=>!c.signal.aborted&&token===generation&&state===s;
+  const waitStart=trace?.wait(c.signal);
   return requestLatest(c.signal,async()=>{
+   trace?.queued(waitStart);
    try{
     if(!live())return;
-    if(!same(s)||!provider.enabled())return clear();
+    if(!same(s)){trace?.end('CP_STALE','changed');return clear()}
+    if(!provider.enabled()){trace?.end('CP_FILTER','revoked');return clear()}
+    const contextStart=trace?.elapsed();
     const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
-    if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
+    trace?.step('CP_CONTEXT',context?undefined:'guard',undefined,trace.elapsed()-contextStart);
+    if(!context){trace?.end('CP_FILTER','guard');return clear()} // A privacy veto cannot fall back to a raw prefix.
     if(!live())return;
+    const sent=trace?.elapsed();
     const suffix=await provider.suggest(context,c.signal);
-    if(!live())return;
-    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+    if(!live()){if(suffix)trace?.late();return}
+    trace?.step('CP_GENERATE',undefined,suffix?1:0,trace.elapsed()-sent);
+    if(!provider.enabled()||!validSuffix(suffix)||!same(s)){
+     if(!same(s))trace?.end('CP_STALE','changed');
+     else trace?.end('CP_FILTER',suffix?'invalid':'empty');
+     return clear();
+    }
     show(s,suffix,'semantic');
-   }catch(_){if(live())clear()}
+   }catch(_){if(live()){trace?.end('CP_FAULT','error');clear()}}
    finally{if(controller===c)controller=null}
   });
  }
@@ -405,7 +457,7 @@
  function nativeFallback(){
   if(!nativeReady)return null;
   const token=generation;
-  return (field,pos,room,live,deliver)=>{
+  return (field,pos,room,live,deliver,trace)=>{
    const kind=activeKind(field);
    if(token!==generation||!nativeReady||cancelNative||!ownsCurrentField(field)||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
    const value=field.value;
@@ -438,24 +490,32 @@
     if(retract&&offered)deliver('');
    }
    cancelNative=cancel;
+   trace?.route('bridge');
+   const waiting=trace?.wait(abort.signal);
    requestLatest(abort.signal,async()=>{
+    trace?.queued(waiting);
     try{
      if(!valid())return;
      // A deterministic result that did not fit is not a model invitation.
      const local=()=>continuation(field,pos,room)||resolveCandidate(kind,prefix)||
       (!long&&prefix!==line&&resolveCandidate(kind,line));
-     if(local())return;
+     if(local()){trace?.end('CP_FILTER','overlap');return}
      // Keep the original full window for the privacy gate. Do not use a
      // sentence boundary to drop a negative instruction or a closed issue.
      const left=value.slice(Math.max(0,pos-240),pos);
      if(/[\u200b-\u200f\u2060\ufeff]/u.test(left))return;
+     const started=trace?.elapsed();
      const context=semanticContext(kind,prefix,value,pos);
-     if(!context||!valid())return;
+     trace?.step('CP_CONTEXT',context?undefined:'guard',undefined,trace.elapsed()-started);
+     if(!context||!valid()){trace?.end('CP_FILTER',context?'changed':'guard');return}
      if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;
+     const sent=trace?.elapsed();
      const suffix=await provider.suggest(context,abort.signal);
-     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room||local())return;
+     if(abort.signal.aborted||!valid()){if(suffix)trace?.late();return}
+     trace?.step('CP_GENERATE',undefined,suffix?1:0,trace.elapsed()-sent);
+     if(!validSuffix(suffix)||suffix.length>room||local()){trace?.end('CP_FILTER',suffix?'filtered':'empty');return}
      offered=true;deliver(suffix);
-    }catch{}finally{if(!offered)cancel()}
+    }catch{trace?.end('CP_FAULT','error')}finally{if(!offered){trace?.end('CP_CANCEL','cancel');cancel()}}
    });
    return cancel;
   };
@@ -509,7 +569,7 @@
   const fits=x=>validSuffix(x)&&x.length<=room&&(!extended||neutralEnding(partial,x));
   // A reviewed primary is a single offer, even if a ranker also returned
   // lower-ranked options. Do not infer a primary from a list of choices.
-  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return {suffix:d.suffix};
+  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return marked({suffix:d.suffix},d.source);
   const options=d?.alternatives;
   if(!Array.isArray(options)||options.length<2||options.length>5||
      !Number.isSafeInteger(d.count)||d.count<options.length||new Set(options).size!==options.length||
@@ -517,26 +577,30 @@
   const shared=d.type==='shared'&&d.source==='general-shared'&&fits(d.suffix)&&options.every(x=>x.startsWith(d.suffix));
   if(!shared&&!(d.type==='choices'&&d.source==='general-choices'&&d.suffix===null))return null;
   const alternatives=options.filter(fits);
-  return alternatives.length>=2?{suffix:shared?d.suffix:'',alternatives}:null;
+  return alternatives.length>=2?marked({suffix:shared?d.suffix:'',alternatives},d.source):null;
  }
  function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
- function queue(field,localOnly=false){
+ function queue(field,localOnly=false,ime=false){
+  const trace=globalThis.letterCompletionLog?.begin('body',ime);
   const token=generation,registered=provider;
   // Capture this edit before yielding. Any intermediate caret move retires it.
   // A programmatic restore or selection change need not fire another input.
   const pos=field.selectionStart,value=field.value,kind=activeKind(field);
   const stamp=field.id==='body'?revision:projectUI.stamp;
-  if(pos!==field.selectionEnd)return;
-  queuedCaret={field,pos};
+  if(pos!==field.selectionEnd){trace?.end('CP_FILTER','changed');return}
+  queuedCaret={field,pos,trace};
   const queued=setTimeout(()=>{
    if(timer!==queued||token!==generation)return;
    timer=null;queuedCaret=null;
    if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
-      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
-   return schedule(field,localOnly||provider!==registered);
+      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value){trace?.end('CP_STALE','changed');return}
+   return schedule(field,localOnly||provider!==registered,trace);
   },COMMIT_DELAY_MS);
   timer=queued;
  }
+ // The first trusted edit immediately following a verified insertion is
+ // the only undo we can associate. Never store text to reconstruct history.
+ let lastAcceptance=null;
  function accept(field,selected=null){
   const s=state;
   if(!s||s.field!==field||!same(s))return false;
@@ -545,7 +609,7 @@
   const suffix=selected??s.suffix;
   if(!validSuffix(suffix)||field.maxLength>=0&&s.value.length+suffix.length>field.maxLength)return false;
   const expected=s.value.slice(0,s.pos)+suffix+s.value.slice(s.pos);
-  clear();accepting=true;
+  accepting=true;clear();let verified=false;
   try{
    // insertText is the browser's native editing transaction, so existing
    // document input handlers, preview, undo and autosave all see it. Do not
@@ -553,6 +617,9 @@
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
    if(!ok||field.value!==expected)return false;
+   verified=true;
+   s.trace?.end('CP_ACCEPT','explicit');
+   if(s.trace)lastAcceptance={field,trace:s.trace,prior:s.value.length,at:s.trace.elapsed()};
    // The native insertText input was deliberately ignored above. Continue
    // only after verified single-character acceptance, never call the model
    // on this path or automatically commit the next suggestion.
@@ -563,7 +630,7 @@
        (field.id==='body'?revision:projectUI.stamp)===proofStamp})}catch(_){};
    return true;
   }catch(_){return false}
-  finally{accepting=false;}
+  finally{accepting=false;if(!verified)s.trace?.end('CP_FAULT','write');}
  }
  const isBody=e=>['body','docBody'].includes(e?.id)&&e instanceof HTMLTextAreaElement;
  document.addEventListener('compositionstart',e=>{
@@ -587,10 +654,15 @@
    if(token!==generation||document.activeElement!==field||composing.has(field)||
       before.kind!==activeKind(field)||before.value===field.value)return;
    beforeIME.delete(field);
-   queue(field);
+   queue(field,false,true);
   },0);
  });
  document.addEventListener('input',e=>{
+  if(lastAcceptance){
+   const previous=lastAcceptance;lastAcceptance=null;
+   if(e.inputType==='historyUndo'&&e.isTrusted&&previous.field===e.target&&
+      previous.trace.elapsed()-previous.at<30000&&previous.prior===e.target.value.length)previous.trace.undo();
+  }
   if(!isBody(e.target)){if(state||timer||commitWait)clear();return}
   if(!composing.has(e.target)){
    const before=beforeIME.get(e.target);
@@ -605,7 +677,7 @@
   clear();
   if(accepting||e.isComposing||composing.has(e.target)||globalThis.letterFormFields?.owns?.(e.target)||
      !['insertText','insertFromComposition'].includes(e.inputType))return;
-  queue(e.target);
+  queue(e.target,false,e.inputType==='insertFromComposition');
  });
  document.addEventListener('keydown',e=>{
   if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;
@@ -613,7 +685,7 @@
    if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
   }
   if(e.key==='Escape'&&(state?.suffix||state?.options?.length)&&same(state)){
-   clear();e.preventDefault();e.stopPropagation();return;
+   state.trace?.end('CP_REJECT','explicit');clear();e.preventDefault();e.stopPropagation();return;
   }
   if(state||timer||commitWait)clear();
  },true);
@@ -623,7 +695,7 @@
   if(state&&!same(state))clear();
  });
  document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
- document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
+ document.addEventListener('focusout',e=>{if(isBody(e.target)){lastAcceptance=null;composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
@@ -634,5 +706,5 @@
   }
   if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
  }
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativePredictor,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativePredictor,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,nativeOrigin,localDelay:COMMIT_DELAY_MS});
 })();

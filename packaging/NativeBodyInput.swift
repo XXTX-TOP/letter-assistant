@@ -27,6 +27,7 @@ import AppKit
     private var tabs = FormTabSequence()
     private let arrows = FormArrowSequence()
     private var pasting = false
+    let evidence=SuggestionEvidence()
     private var accepting = false
     private let history = SuggestionUndoManager()
     override var undoManager: UndoManager? { history }
@@ -95,6 +96,7 @@ import AppKit
     }
 
     func discardHint() {
+        evidence.discard()
         hintToken = nil
         prediction.invalidate()
         if let tail {
@@ -135,11 +137,12 @@ import AppKit
         let request = FormSuggestion(session: String(mailbox.session), seq: revision, value: "", start: hintStart)
         let room = NativeBodyDelta.bodyLimit - storage.length
         guard let offer = request.offer(message, limit: room) else { return }
+        evidence.start(message,seq:revision)
         if offer != .withdrawn { _ = present(offer, token: token) }
         else if message["suffix"] as? String != "" || message["alternatives"] != nil || message["ranked"] != nil { return }
         if message["prediction"] != nil {
             prediction.start(message, request: request, field: "body", text: storage.mutableString,
-                             room: room, editor: self, replay: { [weak self] words in
+                             room: room, editor: self, evidence: evidence, replay: { [weak self] words in
                 guard let self, self.hintToken == token, self.mailbox?.confirmed == revision,
                       self.canLeave, let next = (self.tail?.offer ?? .withdrawn).appendingPrediction(words) else { return false }
                 return self.present(next, token: token) && self.tail?.offer.generated.isEmpty == false
@@ -154,6 +157,7 @@ import AppKit
                   keepPage: tail?.paged == true, placement: { placement($0, token: token) }),
               hintToken == token else { return false }
         tail?.removeFromSuperview()
+        evidence.attach(candidate)
         candidate.editor = self
         candidate.frame = box
         tail = candidate
@@ -301,6 +305,7 @@ import AppKit
     // once. Already-flushed deltas and late acknowledgements are no-ops.
     @objc private func historyChanged(_ note: Notification) {
         guard note.object as? UndoManager === history else { return }
+        evidence.replay(note,length:textStorage?.length)
         discardHint()
         flush()
     }
@@ -319,6 +324,7 @@ import AppKit
     }
 
     override func didChangeText() {
+        evidence.edited(history)
         discardHint()
         super.didChangeText()
         if !history.isUndoing && !history.isRedoing { flush() }
@@ -433,6 +439,7 @@ import AppKit
     override func cancelOperation(_ sender: Any?) {
         if composition != nil { cancelComposition(); return }
         let offered = hintToken != nil
+        if visibleHint != nil {evidence.reject(tail)}
         discardHint()
         if !offered { super.cancelOperation(sender) }
     }
@@ -451,10 +458,11 @@ import AppKit
     }
 
     private func acceptHint(_ text: String) {
+        let ticket=evidence.ticket(for:text,in:tail?.offer)
         discardHint()
         accepting = true
         defer { accepting = false }
-        FormSuggestion.insertAsOneEdit(text, into: self)
+        evidence.insert(text,into:self,ticket:ticket)
     }
 
     private func pasted<T>(_ read: () -> T) -> T {

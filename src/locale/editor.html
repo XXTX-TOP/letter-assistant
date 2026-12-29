@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="zh-Hans-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src 'none'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<title data-la-text="app.section"></title>
+<style>/*__STYLE__*/</style><style id="pageSize"></style>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">
+    <svg width="34" height="34" viewBox="0 0 34 34" fill="none" aria-hidden="true">
+      <rect width="34" height="34" rx="9" fill="currentColor"/>
+      <g stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M7.5 10.5H26.5V24H7.5Z M8 11 17 18 26 11"/><path d="m8 24 6.5-7.5m5 0L26 24"/>
+      </g>
+    </svg>
+    <div><h1 data-la-text="app.section"></h1><small data-la-text="status.offline"></small></div>
+  </div>
+  <nav data-la-label="menu.file">
+    <button type="button" id="new" data-la-text="menu.new"></button>
+    <button type="button" id="open" data-la-text="menu.open"></button>
+    <button type="button" id="save" data-la-text="menu.save"></button>
+  </nav>
+  <div class="exports">
+    <button type="button" id="pdf" data-la-text="menu.pdf"></button>
+    <button type="button" id="docx" class="primary" data-la-text="menu.export"></button>
+  </div>
+  <input type="file" id="draftFile" accept=".json,application/json" hidden>
+</header>
+<main>
+  <aside id="form" data-la-label="field.content">
+    <section class="settings">
+      <h2 data-la-text="menu.settings"></h2>
+      <div id="choices" class="grid"></div>
+      <div class="grid">
+        <label><span data-la-text="field.template"></span>
+          <select id="kind"><option value="函" data-la-text="prompt.letter"></option><option value="通知" data-la-text="prompt.notice"></option></select>
+        </label>
+        <label><span data-la-text="settings.secondary"></span><select id="secondary"><option value="" data-la-text="settings.none"></option></select></label>
+      </div>
+      <label class="check" id="split"><input type="checkbox" id="pageBreak"><span data-la-text="settings.pageBreak"></span></label>
+      <p class="hint" data-la-text="prompt.noTranslation"></p>
+      <output id="localeWarning" class="warning" aria-live="polite"></output>
+      <div class="examples">
+        <button type="button" class="link" id="example" data-la-text="menu.example"></button>
+        <button type="button" class="link" id="mo" data-la-text="menu.exampleMO"></button>
+      </div>
+    </section>
+    <section>
+      <div class="row"><h2 data-la-text="field.content"></h2><span class="caption" id="count"></span></div>
+      <div class="grid refs">
+        <label><span data-la-text="field.number"></span><input id="number" maxlength="100" autocomplete="off"></label>
+        <label><span data-la-text="field.date"></span><input id="date" type="date" min="0001-01-01" max="9999-12-31" required></label>
+      </div>
+      <div class="switch" id="tabs" role="group" data-la-label="field.content">
+        <button type="button" id="first"></button><button type="button" id="second"></button>
+      </div>
+      <div id="fields"></div>
+    </section>
+    <details id="fontPanel">
+      <summary data-la-text="menu.checkFont"></summary>
+      <p class="hint" data-la-text="help.font"></p>
+      <p class="hint" data-la-text="help.mapped"></p>
+      <p class="hint" data-la-text="help.limit"></p>
+      <div class="row">
+        <button type="button" id="probe" data-la-text="prompt.fontFile"></button>
+        <button type="button" id="forget" class="link" data-la-text="menu.fontClear" hidden></button>
+      </div>
+      <input type="file" id="fontFile" accept=".ttf,.otf,.ttc,.otc" hidden>
+      <label id="faceLabel" hidden><span data-la-text="field.face"></span>
+        <select id="face"><option value="" data-la-text="prompt.face"></option></select>
+      </label>
+      <p id="fontCheck" role="status"></p>
+      <dl><dt data-la-text="status.requested"></dt><dd id="fonts"></dd>
+        <dt data-la-text="status.rendered"></dt><dd data-la-text="status.unverified"></dd></dl>
+      <p class="hint" data-la-text="help.unverified"></p>
+    </details>
+    <details id="catalogPanel">
+      <summary data-la-text="menu.templateNames"></summary>
+      <p class="hint" data-la-text="help.templateNames"></p>
+      <input type="search" id="search" data-la-placeholder="field.search" data-la-label="field.search">
+      <ul id="names"></ul>
+    </details>
+    <details id="help">
+      <summary data-la-text="menu.help"></summary>
+      <p data-la-text="help.settings"></p><p data-la-text="help.date"></p><p data-la-text="help.draft"></p>
+      <p data-la-text="prompt.noEmbedded"></p><p data-la-text="help.pages"></p>
+      <p data-la-text="help.scope"></p>
+      <h3 data-la-text="settings.example"></h3><p id="formats"></p>
+    </details>
+  </aside>
+  <section class="desk" data-la-label="menu.preview">
+    <div class="meta"><span data-la-text="menu.preview"></span><small id="stock"></small><small id="stamp"></small>
+      <span class="badge" id="sample" data-la-text="status.example" hidden></span></div>
+    <div class="viewport" tabindex="0" data-la-label="menu.preview">
+      <article id="paper"></article>
+    </div>
+    <footer><span id="action" role="status" aria-live="polite"></span><span id="valid"></span></footer>
+  </section>
+</main>
+<script>/*__SCRIPTS__*/</script>
+</body>
+</html>

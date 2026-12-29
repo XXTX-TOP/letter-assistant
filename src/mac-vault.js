@@ -160,13 +160,15 @@ function attachVault(bridge){
   if(!session.connected||connecting||drop)return;
   if(running){schedule();return}
   clearTimeout(queued);running=true;paint();
-  let writes=0,restored=0,delayed=0,problem='';
-  const failed=e=>{
+  const log=globalThis.letterLog?.operation?.('VAULT_SYNC','mac','read');
+  let writes=0,restored=0,delayed=0,problem='',failedStage='';
+  const failed=(e,stage)=>{
    if(e.waiting)delayed++;
-   else problem=problem||e.message;
+   else{problem=problem||e.message;failedStage=failedStage||stage}
   };
   try{
    await A.flush();
+   log?.at('compare');
    const added=await reconcile(manual);
    if(manual)retries=0;
    // The ledger is read once on connect and on explicit verification.
@@ -186,12 +188,14 @@ function attachVault(bridge){
     const prev=incoming.get(token);
     return !prev||!(current.get(prev[0])>=prev[1]);
    });
+   log?.at('restore');
    for(const [i,token] of newKeys.entries()){
     if(drop)break;
     note('核对同步记录　'+(i+1)+' / '+newKeys.length);
-    try{restored+=await pull(token)}catch(e){invalidate(token);failed(e)}
+    try{restored+=await pull(token)}catch(e){invalidate(token);failed(e,'restore')}
     if(changes.size>=256)await remember();
    }
+   log?.at('write');
    for(const id of tasks){
     if(drop)break;
     // Read the event count before taking the snapshot. An overlapping
@@ -208,10 +212,11 @@ function attachVault(bridge){
      seen.set(id,[row.events,token]);acknowledge(token,id,row.events);
      if(changes.size>=256)await remember();
      if(!remote.has(token))writes++;
-    }catch(e){retryWrites.add(id);failed(e)}
+    }catch(e){retryWrites.add(id);failed(e,'write')}
    }
    if(drop)return;
    await remember();
+   log?.at('verify');
    let state=session.cloud?'iCloud 上传状态待核':'系统未确认此目录使用 iCloud';
    if(session.cloud&&uploaded.size){
     const names=[...uploaded].slice(0,1024);
@@ -226,8 +231,11 @@ function attachVault(bridge){
    if(conflicts.length)totals.push('保留本机 '+conflicts.length+' 处冲突');
    if(problem)totals.push(problem);
    note(totals.join(' · '),!!(problem||delayed||conflicts.length));
-  }catch(e){note(e.message||'同步暂停，请稍后重试。',true)}
+   if(failedStage){log?.at(failedStage);log?.fail('partial')}
+   else log?.ok(conflicts.length?'conflict':delayed||uploaded.size?'unconfirmed':'complete');
+  }catch(e){log?.fail();note(e.message||'同步暂停，请稍后重试。',true)}
   finally{
+   log?.cancel();
    running=false;
    if(drop)await disconnect();
    else if(dirty.size||scan)schedule();

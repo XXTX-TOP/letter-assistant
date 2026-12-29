@@ -28,6 +28,8 @@ def require(condition, message):
 def production_sources():
     files = ["main", "MacWorkspace", "MacInspector", "Updates", "NativeMedia", "NativeFiles",
              "NativePeer", "VaultStore", "NativeVault", "NativeFilingSQLite"]
+    if (ROOT / "packaging/WorkspaceLabels.swift").is_file():
+        files.append("WorkspaceLabels")
     if (ROOT / "packaging/LayoutProof.swift").is_file():
         files.append("LayoutProof")
     if (ROOT / "packaging/NativeHelp.swift").is_file():

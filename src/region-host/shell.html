@@ -1,0 +1,35 @@
+<div class="window">
+  <header>
+    <h2 data-label="entry"></h2>
+    <div class="bar">
+      <button type="button" data-action="new" data-label="menu.new"></button>
+      <button type="button" data-action="open" data-label="menu.open"></button>
+      <input id="laR-openFile" type="file" accept=".json,application/json" hidden>
+      <button type="button" data-action="save" data-label="menu.save"></button>
+      <button type="button" data-action="export" data-label="menu.saveWord" class="primary"></button>
+      <button type="button" data-action="close" data-label="back"></button>
+    </div>
+  </header>
+  <div class="work">
+    <section class="editor">
+      <div class="picker">
+        <label><span data-label="field.template"></span><select id="laR-template"></select></label>
+        <div class="meta"><span id="laR-language"></span><strong id="laR-unsaved"></strong></div>
+      </div>
+      <div class="fields" id="laR-fields"></div>
+      <p class="tip" id="laR-notes"></p>
+      <p class="tip" data-label="check"></p>
+      <p class="tip" data-label="retained"></p>
+    </section>
+    <section class="result">
+      <div class="meta">
+        <span data-label="preview"></span>
+        <strong id="laR-title"></strong>
+        <span id="laR-size"></span>
+      </div>
+      <div class="viewport" tabindex="0"><div id="laR-pages"></div></div>
+      <div id="laR-inspection"></div>
+    </section>
+  </div>
+  <footer><div id="laR-feedback" role="status" aria-live="polite"></div><span data-label="status.offline"></span></footer>
+</div>

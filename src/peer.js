@@ -39,6 +39,14 @@ window.letterPeers=(()=>{
  const leave=action('结束共享',()=>stop(false),'peerDanger');leave.id='peerLeave';
  foot.append(refresh,leave);foot.hidden=true;
  let media=null,transferLabel='',preparing=false,launched=false,protecting=null;
+ let opening;
+ function closeOpening(outcome){
+  if(!opening)return;
+  if(outcome==='ready')opening.ok();
+  else if(outcome==='failed')opening.fail();
+  else opening.cancel();
+  opening=null;
+ }
  let current=null,joined=false,starting=false,closing=false,applying=false,ime=null,serial=0,seen='',template='';
  let imeSequence=0,pendingEdit=false,sendTimer,focusTimer,lastField='',deferred=null,showTimer,showHistory=false,historyTimer,entries=[];
  let drawing=0,lastSummary='',lastView='',latest='',invalid='';
@@ -103,6 +111,7 @@ window.letterPeers=(()=>{
   if(panel.hidden)notify(localNote.textContent);
  }
  function reset(){
+  closeOpening('cancel');
   saveLocal();
   clearTimeout(sendTimer);clearTimeout(showTimer);clearTimeout(focusTimer);
   media?.close();media=null;protecting=null;transferLabel='';preparing=launched=false;
@@ -122,6 +131,7 @@ window.letterPeers=(()=>{
  }
  function failed(e,cmd){
   if(!running())return;
+  closeOpening('failed');
   trouble(joined?'协作通道异常。请核对本机暂存状态。':e.message||'无法启动协作。');
   if(cmd==='host'||cmd==='browse'||cmd==='stop')reset();
   else stop(true);
@@ -130,6 +140,7 @@ window.letterPeers=(()=>{
   if(running()||document.body.classList.contains('reading')||!ready()||printing())return;
   if(wordSession.busy)return trouble('正在处理原稿，请完成后再开始协作。');
   const name=person.value.trim();if(!name){person.focus();return trouble('请填写本次协作使用的显示名。')}
+  const log=globalThis.letterLog?.operation?.(cmd==='host'?'PEER_HOST':'PEER_FIND','web','verify');
   try{
    const draft=cmd==='host'?peer.check(documentNow(),true):undefined;
    const attached=roomPhotos(post,t=>{if(media===attached){transferLabel=t;redraw()}},receiveDraft,
@@ -137,27 +148,30 @@ window.letterPeers=(()=>{
    if(draft){
     template=peer.heading(draft);
     const scope=attached.notice(draft);
-    if(!confirm('共享当前“'+template.split(' · ')[0]+'”的全部文字和表格？'+scope+'你将逐台确认加入的电脑。'))return;
+    if(!confirm('共享当前“'+template.split(' · ')[0]+'”的全部文字和表格？'+scope+'你将逐台确认加入的电脑。')){log?.cancel('declined');return}
     preparing=true;
    }
-   clearLocal();media=attached;
+   clearLocal();media=attached;opening=log;
    try{localStorage.setItem(nameKey,name)}catch{}
    starting=true;trouble('');redraw();
    const command={cmd,name,media:true,dispatch:projectDocs.dispatch?.kind==='印发通知',dispatchPhotos:!!projectDocs.dispatch?.photos};
-   if(!draft)return send(command);
+   if(!draft){log?.at('host');return send(command)}
    // A host stays in the same editor and bypasses the normal replacement
    // backup. Pin large originals before the first shared edit can replace them.
    let saved=false;
+   log?.at('write');
    try{
     saved=photoDrafts.large(draft)?await photoDrafts.save(draft,draftShelf.title(draft),true):draftShelf.keep(draft,'共享前');
    }catch{}
    if(media!==attached||closing)return;
    if(!saved&&!confirm('未能在“最近草稿”保留共享前的版本。建议取消并先另存草稿。仍要共享吗？'))return reset();
+   log?.at('host');
    try{await attached.host(command,draft)}catch(err){
     if(media!==attached||closing)return;
+    closeOpening('failed');
     trouble(err.message||'共享准备失败，文稿保留在本机。');stop(true);
    }
-  }catch(e){if(starting)reset();trouble(e.message||'请检查草稿中的内容和格式。')}
+  }catch(e){log?.fail();if(starting)reset();trouble(e.message||'请检查草稿中的内容和格式。')}
  }
  function stop(force){
   if(!running()||closing)return;
@@ -165,6 +179,7 @@ window.letterPeers=(()=>{
    if(!confirm(unsettled()?'还有未同步的修改或冲突。退出时会尝试暂存本机内容，其他人可能看不到这些修改。继续退出吗？':
       current?.mode==='host'?'结束所有人的共享？本次修改记录将关闭，请各自核对暂存结果。':'退出协作并尝试暂存本机草稿？本次修改记录将关闭。'))return;
   }
+  closeOpening(force?'failed':'cancel');
   // Cancelling a backup or local image digest has no child process to stop.
   if(!launched)return reset();
   saveLocal();media?.close();closing=true;redraw();send({cmd:'stop'});
@@ -439,6 +454,7 @@ window.letterPeers=(()=>{
  function receive(line){
   if(!running())return;
   if(!line){
+   closeOpening(closing?'cancel':'failed');
    if(!closing&&!messages.textContent)trouble('协作已结束，当前文稿仍在编辑器中。');
    reset();return;
   }
@@ -467,6 +483,7 @@ window.letterPeers=(()=>{
     const alert=(e.pending.length&&!current?.pending.length)||(e.conflicts.length&&!current?.conflicts.length);
     const wasOffline=disconnected(),previous=current;
     starting=false;current=e;
+    closeOpening('ready');
     if(!wasOffline&&disconnected()){connection++;saveLocal()}
     if(previous&&(wasOffline!==disconnected()||previous.rev!==e.rev||previous.room!==e.room)){
      clearHistory();
@@ -492,7 +509,7 @@ window.letterPeers=(()=>{
     redraw();
     if(showHistory&&!panel.hidden&&!historyTimer)historyTimer=setTimeout(askHistory,200);
    }else if(e.event==='history')readHistory(e);
-   else if(e.event==='error')trouble(e.message);
+   else if(e.event==='error'){closeOpening('failed');trouble(e.message)}
    else if(e.event==='closed'){closing=true;redraw()}
   }catch(_){trouble('无法读取协作消息，已停止共享。');stop(true)}
  }

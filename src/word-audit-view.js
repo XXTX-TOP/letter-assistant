@@ -106,11 +106,14 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
   pick.onclick=()=>{file.value='';file.click()};
   file.onchange=async()=>{
    const prior=file.files[0];file.value='';
-   if(!prior||cancelled()||pick.disabled)return;
+   if(cancelled()||pick.disabled)return;
+   if(!prior){globalThis.letterLog?.operation?.('DOCX_DIFF','web','chooseFile')?.cancel('declined',null);return}
+   const compare=globalThis.letterLog?.operation?.('DOCX_DIFF','web','compare');
    pick.disabled=true;report.textContent='正在本机比对原稿…';
    try{
     const d=await api.compareOriginal(result,prior,cancelled);
-    if(cancelled())return;
+    if(cancelled()){compare?.cancel('changed');return}
+    compare?.at('paint');
     const title=d.changes?'发现 '+d.changes+' 项变化':d.warnings.length?'已比对部分未见变化，仍有待核内容':'已比对部分未见变化';
     const head=el('strong',title,'auditCompare');
     head.dataset.state=d.changes?'changed':d.warnings.length?'partial':'compared';
@@ -121,7 +124,9 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
     if(d.changes>d.rows.length)report.append(hint('只列出前 '+d.rows.length+' 项。'));
     for(const message of d.warnings)report.append(hint(message));
     report.append(hint('按位置比较正文文字、换行、PNG 和 JPEG 原始字节、显示尺寸及可识别的相邻图注。增删可能引起后续位置变化。请另核样式、分页、页眉页脚与实际图像。'));
+    compare?.ok(d.warnings.length?'partial':d.changes?'review':'unchanged');
    }catch{
+    if(cancelled())compare?.cancel('changed');else compare?.fail();
     if(!cancelled())report.textContent='无法完成比对。请确认两份文件均为 64 MiB 以内的普通 DOCX，正文不超过 12000 段、300 处图形。';
    }finally{if(!cancelled())pick.disabled=false}
   };
@@ -194,6 +199,7 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
   const selected=profile.value;
   reset();profile.value=selected;
   const job=seq,cancelled=()=>job!==seq;
+  const log=globalThis.letterLog?.operation?.('DOCX_AUDIT','web','read');
   clear.hidden=false;clear.textContent='取消检查';inspect.disabled=choose.disabled=true;
   status.textContent='正在读取文件副本…';
   const blocked=()=>{
@@ -207,13 +213,16 @@ function wordAuditView(root,{current,caption,save,waiting}={}){
    if(cancelled()||blocked())return;
    if(!file||file.size>64*1048576||!/\.docx$/i.test(file.name))throw Error('选择 DOCX');
    status.textContent='正在核对文档结构…';
+   log?.at('verify');
    const result=await api.inspect(file,cancelled);
-   if(!cancelled()&&!blocked())show(result,origin);
+   if(!cancelled()&&!blocked()){log?.at('paint');show(result,origin);log?.ok()}
   }catch(_){
    if(cancelled())return;
+   log?.fail();
    out.replaceChildren();
    status.textContent='检查未完成。请选取 64 MiB 以内、未加密的普通 DOCX 副本。也可先用 Word 另存，再选择文件。';
   }finally{
+   log?.cancel(cancelled()?'cancel':'busy');
    if(!cancelled()){
     inspect.disabled=choose.disabled=false;clear.hidden=false;clear.textContent='清除结果';
    }

@@ -3,6 +3,13 @@
 // No document state in the URL, browser storage, analytics or remote services.
 globalThis.letterWordPane=(()=>{
  const id=k=>document.getElementById(k);
+ const title=name=>globalThis.letterWordLabels?.title(name)??name;
+ const copy=(key,previous)=>globalThis.letterWordLabels?.copy(key,previous)??previous;
+ let identifying=true;
+ function showKind(kind=null){
+  identifying=kind===null;
+  id('documentKind').textContent=identifying?copy('office.detect','正在识别…'):title(kind);
+ }
  const w='http://schemas.openxmlformats.org/wordprocessingml/2006/main';
  const marked=/^la1-[0-9a-f]{8}-[0-9]{1,3}(?:~[^~]{1,32})?$/;
  const plain=s=>String(s||'').replace(/\r\n?|\v/g,'\n');
@@ -48,8 +55,8 @@ globalThis.letterWordPane=(()=>{
  const error=(s)=>{throw Error(s)};
  function tell(s,failed=false){id('message').textContent=s;id('message').dataset.error=String(failed)}
  function fail(e){
-  if(id('documentKind').textContent==='正在识别…'){
-   id('documentKind').textContent='Word 文稿';
+  if(identifying){
+   showKind('Word 文稿');
    id('fieldCount').textContent='未能完成识别。';
   }
   tell(e?.code?'Word 未完成此项操作。请检查编辑权限和当前文档，再重试。':e?.message||'本次操作未完成。',true)}
@@ -185,10 +192,10 @@ globalThis.letterWordPane=(()=>{
   id('styleSample').textContent=report.style?'正文 · '+report.style:'';
   if(!report.fields.length||!originals.length){
    id('fieldCount').textContent=report.reason||'未找到可直接填写的文字。可以在 Word 选中文字，再点功能区的「选区」。';
-   id('documentKind').textContent=report.kind;tell('');return;
+   showKind(report.kind);tell('');return;
   }
   id('fieldCount').textContent=report.fields.length+' 项 · 只改填写位置'+(report.skipped?' · 已跳过复杂内容':'');
-  id('documentKind').textContent=report.kind;
+  showKind(report.kind);
   const container=id('fields');
   const contacts=report.anchors.map(t=>links.get(t.index));
   for(const [i,row] of report.fields.entries()){
@@ -437,7 +444,7 @@ globalThis.letterWordPane=(()=>{
   const revisions=fieldLinks.map(l=>l.serial);
   reading=true;
   return enqueue(async()=>{
-   if(!fieldLinks.length)id('documentKind').textContent='正在识别…';
+   if(!fieldLinks.length)showKind();
    const groups=new Map();let headline='';
    tell('正在识别文档…');
    await Word.run(async ctx=>{
@@ -561,7 +568,7 @@ globalThis.letterWordPane=(()=>{
    if(form)refreshReport=dailyTools(form,[...fieldSets.values()][0],container);
    fieldDoc=true;
    id('fieldCount').textContent=groups.size+' 项 · 输入后自动同步';
-   id('documentKind').textContent=new Set(kinds.values()).size===1?[...kinds.values()][0]:'组合文稿';
+   showKind(new Set(kinds.values()).size===1?[...kinds.values()][0]:'组合文稿');
    tell('');
   }).finally(()=>{reading=false});
  }
@@ -680,12 +687,17 @@ globalThis.letterWordPane=(()=>{
    }
   });
  }
+ function listTemplates(choices){
+  // A translated caption is never a routing key, even when two captions coincide.
+  id('kinds').replaceChildren(...choices.map(o=>new Option(title(o.name),o.name)));
+  id('kindCount').textContent=globalThis.letterWordLabels?.count(choices.length)??
+   (choices.length?'共 '+choices.length+' 个模板':'没有匹配的模板。请换个关键词。');
+ }
  function filter(){
   reset();
   const query=id('search').value.trim().toLowerCase();
-  const choices=catalog.filter(o=>(o.name+' '+o.group).toLowerCase().includes(query));
-  id('kinds').replaceChildren(...choices.map(o=>new Option(o.name,o.name)));
-  id('kindCount').textContent=choices.length?'共 '+choices.length+' 个模板':'没有匹配的模板。请换个关键词。';
+  const choices=catalog.filter(o=>!query||[o.name,o.group,title(o.name),title(o.group)].join(' ').toLowerCase().includes(query));
+  listTemplates(choices);
   if(!choices.length){id('dailyRows').hidden=true;tell('');return}
   id('kinds').selectedIndex=0;
   id('kinds').onchange();
@@ -733,9 +745,8 @@ globalThis.letterWordPane=(()=>{
    if(ticket!==loadCatalog)return;
    if(!quick){filter();return}
    id('search').value='';
-   id('kinds').replaceChildren(...catalog.map(o=>new Option(o.name,o.name)));
+   listTemplates(catalog);
    id('kinds').value=quick;
-   id('kindCount').textContent='共 '+catalog.length+' 个模板';
    if(!id('kinds').value)return filter();
    await prepare(quick);
    // Let the user choose row counts before inserting a daily report.
@@ -863,7 +874,7 @@ globalThis.letterWordPane=(()=>{
   id('hostAudit').ontoggle=toggleAudit;
   let discard=false;
   const reload=id('reloadFields');
-  const cancelDiscard=()=>{discard=false;reload.textContent='重新识别当前文档'};
+  const cancelDiscard=()=>{discard=false;reload.textContent=copy('office.rescan','重新识别当前文档')};
   id('fields').addEventListener('input',cancelDiscard);
   reload.onclick=()=>{
    if(!discard&&needsDiscard()){
@@ -876,7 +887,7 @@ globalThis.letterWordPane=(()=>{
   id('connect').onclick=connect;
   const stop=id('disconnect');
   let discardSelection=false;
-  const cancelStop=()=>{discardSelection=false;stop.textContent='停止同步'};
+  const cancelStop=()=>{discardSelection=false;stop.textContent=copy('office.stop','停止同步')};
   id('selected').addEventListener('input',cancelStop);
   stop.onclick=()=>{
    if(!connected)return;

@@ -1,10 +1,11 @@
 // Reduce a large save to one small unacknowledged chunk. The native side
 // owns the destination URL, temporary file, readback and atomic replacement.
-async function streamNative(bridge,blob,details){
+async function streamNative(bridge,blob,details,timing){
  let id='';
  try{
   const reply=await bridge.postMessage({...details,op:'begin',size:blob.size});
   if(reply.cancelled)return reply;
+  timing?.at('write',true);
   id=reply.id;
   const chunk=reply.chunk;
   if(!id||!Number.isInteger(chunk)||chunk<1024||chunk>1024*1024)throw Error();
@@ -36,6 +37,7 @@ async function streamNative(bridge,blob,details){
    const wrote=await bridge.postMessage({op:'part',id,index:index++,data:raw});
    if(wrote!==end)throw Error();
   }
+  timing?.at('commit');
   const final=await bridge.postMessage({op:'commit',id});
   id='';
   return final;
@@ -45,13 +47,15 @@ async function streamNative(bridge,blob,details){
  }
 }
 async function saveInChunks(bridge,blob,name,request){
+ const log=globalThis.letterLog?.measure?.('FILE','chooseFile');
  const done=(ok,out={})=>{if(request)wordSession.saved(request,ok,out)};
  try{
-  const final=await streamNative(bridge,blob,{name});
-  if(final?.cancelled){done(false);notify('已取消保存。');return false}
+  const final=await streamNative(bridge,blob,{name},log);
+  if(final?.cancelled){log?.('FILE_CANCEL');done(false);notify('已取消保存。');return false}
+  log?.at('verify');
   if(!final?.sha||!final.name)throw Error();
-  globalThis.letterLog?.add('FILE',{bytes:blob.size});done(true,final);notify('已保存并校验 '+final.name);return true;
+  log?.('FILE',{bytes:blob.size});done(true,final);notify('已保存并校验 '+final.name);return true;
  }catch(_){
-  globalThis.letterLog?.add('FILE_FAIL');done(false);notify('未完成保存，请核对目标位置和可用空间。当前编辑内容仍保留。');return false;
+  log?.('FILE_FAIL');done(false);notify('未完成保存，请核对目标位置和可用空间。当前编辑内容仍保留。');return false;
  }
 }

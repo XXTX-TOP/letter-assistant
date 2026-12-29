@@ -10,6 +10,15 @@ worker = runpy.run_path(str(ROOT / "local_ai/continuation.py"))
 common = worker["sibling"]()
 
 INPUTS = (
+    ("請核對門禁密碼", False),
+    ("銀行帳戶", False),
+    ("驗收結論", False),
+    ("負責人：甲某", False),
+    ("手 機　號碼", False),
+    ("稅號", False),
+    ("請聯繫趙某", False),
+    ("請張貼安全提醒", True),
+    ("請核對電梯維修紀錄", True),
     ("门禁口令：样例文本", False),
     ("项目负责人：甲某", False),
     ("请张经理核对清单", False),
@@ -22,7 +31,78 @@ INPUTS = (
     ("关于分公司消防设施维护", True),
 )
 OUTPUTS = (
+    ("設備已恢", "復", False),
+    ("设备未恢", "復", False),
+    ("供電恢", "复", False),
+    ("工程驗收通", "過", False),
+    ("資料仍", "不齊全", False),
+    ("已確認", "無誤", False),
+    ("請核對銀行帳", "戶", False),
+    ("聯絡", "人", False),
+    ("請檢查", "是否存在問題", True),
+    ("會議紀錄", "紀錄", False),
+    ("請檢查記錄", "记录", False),
+    ("請統", "一安排", True),
+    ("整理圖紙", "與維護紀錄", True),
+    ("請核對", "附件資料", True),
+    ("如設備仍", "無法啟動", True),
+    ("請進", "一步核實", True),
     # Preserve requests and questions while refusing invented site findings.
+    ("现场核查电梯对讲信号仍", "不稳定", False),
+    ("信号仍不稳", "定", False),
+    ("机组依然", "无法启动", False),
+    ("卷帘仍然无", "法使用", False),
+    ("现有资料尚", "不完整", False),
+    ("附图尚不", "齐全", False),
+    ("附图尚不", "齐", False),
+    ("本次巡检发", "现问题", False),
+    ("本次巡检发现", "的设备问题", False),
+    ("查出接头", "缺陷", False),
+    ("信号仍有", "问题", False),
+    ("电压仍有波", "动", False),
+    ("电压仍然有", "波动", False),
+    ("风机尚有", "异响", False),
+    ("请核对电压是否依然有", "波动", True),
+    ("现场检查发现异常后复查发现", "问题", False),
+    ("如地库发现", "问题", True),
+    ("风机仍有异", "响", False),
+    ("查出问题后又发现", "设备缺陷", False),
+    ("是否完整请核实。阀门仍", "无法使用", False),
+    ("本次巡查发　现设 备问", "题", False),
+    ("请如实记录现场发现", "设备问题", False),
+    ("电压仍", "不稳", False),
+    ("请按期补齐资料。附表尚不", "全", False),
+    ("请说明情况。配电柜出现", "异响", False),
+    ("为避免出现", "问题", True),
+    ("如何发现", "问题", True),
+    ("请预防本地设备出现", "波动", True),
+    ("请核查设备", "是否仍无法使用", True),
+    ("请汇总巡查发现的问题", "清单", True),
+    ("请研究如何解决", "波动问题", True),
+    ("请核对", "设备清单", True),
+    ("请排查", "不稳定因素", True),
+    ("请核查设备是否仍有", "异响", True),
+    ("如发现", "新问题", True),
+    ("风机存在问题但需", "复查", True),
+    ("请核实信号是否仍", "不稳定", True),
+    ("若电压仍有", "波动", True),
+    ("如资料尚不", "完整", True),
+    ("如设备仍", "无法启动", True),
+    ("如果现场发现", "设备问题", True),
+    ("请汇总本次发现的", "问题", True),
+    ("请记录本次发现的设备", "问题", True),
+    ("请核查资料是否", "完整", True),
+    ("请核实电压是否仍有", "波动", True),
+    ("请检查是否发", "现问题", True),
+    ("现场核查发现", "可能存在的问题", True),
+    ("发现问题后请", "核对", True),
+    ("设备仍无法启动", "的原因", True),
+    ("请排查设备", "问题", True),
+    ("请提供", "问题清单", True),
+    ("关于设备", "缺陷排查", True),
+    ("设备仍", "需复核", True),
+    ("本次巡检发", "现", True),
+    ("排查发现问题后请说明", "处理建议", True),
     ("本次排查发现", "部分设备损坏", False),
     ("请如实记录现场查出", "安全隐患", False),
     ("请检查门锁", "是否存在安全风险", True),
@@ -90,6 +170,46 @@ LEXICAL = (("请统", "一安排", True), ("请进", "一步核实", True))
 
 
 class ContinuationPrivacy(unittest.TestCase):
+    def test_committed_question_and_status_boundary(self):
+        for left, suffix in [
+            ("请核实供电是否", "恢复"), ("请核实供电是否恢", "复"),
+            ("請核實是否恢", "復"), ("请核查线路是否正", "常"),
+            ("请核对读数是否", "异常"), ("请核对信号是否异", "常"),
+            ("请确认设备能否恢", "复正常"), ("电梯是否恢复", "正常"),
+            ("设备是否恢复正", "常"), ("大厅气势恢", "宏"),
+            ("请说明未恢复", "的原因"), ("如实记录异常", "情况"),
+        ]:
+            with self.subTest(left=left, suffix=suffix):
+                self.assertTrue(worker["acceptable"](left, suffix))
+        for left, suffix in [
+            ("供水已恢", "原"), ("广播尚未恢", "常"), ("供电已经恢", "时"),
+            ("供水是否恢", "原"), ("设备未恢", "復"), ("空调已恢", "复"),
+            ("请核对", "是否恢复"), ("请核实是", "否恢复"),
+            ("请核实是否。供电恢", "复"), ("请核实是否", "恢复并验收通过"),
+            ("供电是否恢", "复正常已交付"), ("能否", "异常"),
+            ("请核对是否", "验收通过"), ("请核对是否", "审批通过"),
+            ("设备是否", "已恢复"), ("是否", "恢复三台"),
+            ("是否", "恢复付款"), ("请核对是否", "恢复银行卡"),
+            # An existing typo cannot hide a longer status crossing the caret.
+            ("排查已恢原", "到位"), ("风机已经恢常", "完工"),
+            ("已恢未恢", "常"), ("是否异常。水表是", "否恢复"),
+            ("是否", "正常并已验收"), ("是否", "恢复审批通过"),
+            ("能否恢复", "正常运行已确认"), ("请核实是否", "异常并付款"),
+        ]:
+            with self.subTest(left=left, suffix=suffix):
+                self.assertFalse(worker["acceptable"](left, suffix))
+
+    def test_guard_tables_match_at_each_boundary(self):
+        forms = worker["CHECK_FORMS"]
+        source = "".join(map(chr, forms))
+        target = source.translate(forms)
+        self.assertEqual(len(source), len(target))
+        self.assertTrue(set(source).isdisjoint(target))
+        for path in ("src/semantic-completion.js", "packaging/NativeSemanticCompletion.swift"):
+            code = (ROOT / path).read_text(encoding="utf-8")
+            self.assertIn(source, code)
+            self.assertIn(target, code)
+
     def test_input(self):
         for prefix, expected in INPUTS:
             with self.subTest(prefix=prefix):

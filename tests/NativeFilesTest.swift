@@ -10,6 +10,12 @@ import CryptoKit
         let draft=NativeSaveName("原稿.草稿.json")
         precondition(draft.issue("月度 草稿.json")==nil)
         precondition(draft.issue("月度 通知.模板.JSON") != nil)
+        precondition(draft.issue("通知.Region.JSON") != nil)
+        let region=NativeSaveName("公函.region.json")
+        precondition(region.issue("公函 cópia.REGION.JSON")==nil)
+        for name in ["公函.json","通知.草稿.json","通知.模板.JSON",".region.json","   .region.json","草稿.region.json.docx"] {
+            precondition(region.issue(name) != nil)
+        }
         let dotx=NativeSaveName("原稿.dotx")
         precondition(dotx.issue("会议 通知.DOTX")==nil)
         precondition(dotx.issue("会议 通知.docx") != nil)

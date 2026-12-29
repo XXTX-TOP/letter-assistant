@@ -277,10 +277,19 @@ const filing=(()=>{
   }
  }
  async function persist(bundle){
+  const log=globalThis.letterLog?.operation?.('ARCHIVE_ADD','web','pack');
+  try{
+   const result=await storeBundle(bundle,log);
+   log?.ok();return result;
+  }catch(e){log?.fail(e?.name==='QuotaExceededError'?'quota':'error');throw e}
+ }
+ async function storeBundle(bundle,log){
   const {meta,name,output,file,family,mode,id,stamp}=bundle;
   const {sha,draft,photos,pieces}=await pack(bundle);
+  log?.at('verify');
   const reuse=await reusable(pieces);
   const r={...meta,id,stamp,created:local(new Date(stamp)),mode,output,family,name,sha,bytes:file?.size||0,draft,photos,events:0};
+  log?.at('write');
   const saved=await transaction(stores,(s,next,done)=>{
    const rows=s('rows'),payload=s('payload');
    putVerified(payload,next,pieces,reuse);
@@ -412,18 +421,29 @@ const filing=(()=>{
  }
  function finishPDF(success,name,bytes,diskSha){
   const item=activePDF;activePDF=null;
+  // Cancelling the native save panel never starts a capture or changes the DOM.
+  if(item&&!success)globalThis.letterFormFields?.endPDF?.();
   if(!success||!item)return;
   if(bytes<=0||item.size!==bytes){notify('PDF 已保存，归档数据不完整。请保留已保存的文件。');return}
   commit({...item.p,name:name||item.p.name,diskSha},new Blob(item.parts,{type:'application/pdf'}),'saved');
  }
  async function append(id,values,expected){
+  const log=globalThis.letterLog?.operation?.('LEDGER_ADD','web','read');
+  try{
+   const result=await registerFollowUp(id,values,expected,log);
+   log?.ok();return result;
+  }catch(e){log?.fail(e?.name==='QuotaExceededError'?'quota':'error');throw e}
+ }
+ async function registerFollowUp(id,values,expected,log){
   followUps++;
   const updated=await transaction(['rows','log'],(s,next,done)=>{
    const rows=s('rows');
    next(rows.get(id),r=>{
+    log?.at('verify');
     ensure(r&&r.events===expected,'另一窗口已更新记录，请刷新后再登记。');
     const e=rules.event(r,values);
     const row=rules.reduce(r,e);
+    log?.at('write');
     s('log').add({item:id,step:row.events,at:Date.now(),event:e});
     rows.put(row);done(row);
    });

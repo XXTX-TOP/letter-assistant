@@ -32,21 +32,32 @@ const filingSQLite=(()=>{
   async function reset(){cache=null;if(available())try{await send({version,op:'clear'})}catch(_){}}
   const clear=()=>{epoch++;return enqueue(reset)};
   async function run(rows,query,current=()=>true,mode='metadata'){
+   const log=globalThis.letterLog?.operation?.('LEDGER_SQL','web','prepare');
+   try{
+    const result=await search(rows,query,current,mode,log);
+    if(result)log?.ok(result.source==='sqlite'?'complete':'local');else log?.cancel('changed');
+    return result;
+   }catch(e){log?.fail();throw e}
+  }
+  async function search(rows,query,current,mode,log){
    // Keep project aliases out of document numbers, consistent with catalog.duplicate.
    const key=mode==='number'?numberKey:normalize;
    const ticket=epoch,p=projection(rows,key),q=text(query,key);
    const live=()=>ticket===epoch&&current();
    const local=()=>({ids:fallback(rows,query,key,mode),source:'js',projection:p});
    if(!live())return null;
+   log?.at('queue');
    return enqueue(async()=>{
     if(!live())return null;
     if(!['metadata','number'].includes(mode)||!available()||!p||q.length>600||q.includes('\u0000')){
+     log?.at('query');
      if(cache&&(!p||!same(cache.projection,p)))await reset();
      return live()?local():null;
     }
     const validKeys=(obj,keys)=>obj&&typeof obj==='object'&&Object.keys(obj).sort().join(',')===keys;
     try{
      if(!cache||!same(cache.projection,p)){
+      log?.at('index');
       const g=nonce();if(!generation.test(g))throw Error('sqlite');
       const ready=await send({version,op:'replace',generation:g,rows:p});
       if(ticket!==epoch)return null;
@@ -55,13 +66,19 @@ const filingSQLite=(()=>{
      }
      if(!live())return null;
      const g=cache.generation;
+     log?.at('query');
      const found=await send({version,op:'search',generation:g,query:q,mode});
      if(!live())return null;
+     log?.at('verify');
      if(!validKeys(found,'generation,ids,version')||found.version!==version||found.generation!==g||!Array.isArray(found.ids)||found.ids.length>p.length)throw Error('sqlite');
      const allowed=new Set(p.map(r=>r.id)),seen=new Set();
      for(const id of found.ids){if(typeof id!=='string'||!allowed.has(id)||seen.has(id))throw Error('sqlite');seen.add(id)}
      return {ids:found.ids,source:'sqlite',projection:p};
-    }catch(_){await reset();return live()?local():null}
+    }catch(_){
+     await reset();
+     if(!live())return null;
+     const replacement=local();log?.fail('local');return replacement;
+    }
    });
   }
   return Object.freeze({available,clear,run});

@@ -1,0 +1,14 @@
+{
+  "zh-Hant-MO":{
+    "messages":{"settings.ui":"介面語言","settings.document":"文件語言","field.number":"公函編號","field.sender":"發函實體","field.referenceLabel":"編號"},
+    "catalog":{"工作联系函":"工作聯繫函","函":"公函","项目合同":"項目合同","合同":"合同","法律及合同":"法律及合同","通知":"通知","公告":"公告","会议通知":"會議通告","电梯保养通知":"升降機保養通告","授权委托书":"授權書","请示":"請示書"}
+  },
+  "en-US":{
+    "messages":{"field.sender":"Issuing organization","menu.custom":"Custom text color","prompt.print":"Choose Save as PDF in the print dialog."},
+    "catalog":{"电梯安全管理":"Elevator safety","电梯保养通知":"Elevator maintenance notice","每周电梯安全排查报告":"Weekly elevator safety inspection report","电梯月度维保安排表":"Monthly elevator maintenance schedule","地下车库清洗通知":"Underground parking garage cleaning notice","授权委托书":"Letter of authorization","技术联系单":"Technical inquiry form","工程签证单":"Change order record","节假日装修停工通知":"Holiday construction suspension notice","工程整改通知单":"Construction corrective action notice","工程查验报告":"Construction inspection report","工程进度记录表":"Construction progress log","对外委托项目（工程）验收表":"Outsourced work acceptance form"}
+  },
+  "en-SG":{
+    "messages":{"field.number":"Reference number","field.sender":"Issuing organisation"},
+    "catalog":{"全域消杀温馨提示":"Estate-wide pest management reminder","工作报事单":"Service request form","公共通道杂物清理通知":"Common corridor clearance notice"}
+  }
+}

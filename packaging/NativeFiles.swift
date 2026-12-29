@@ -138,11 +138,14 @@ final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
     private let suffix:String
     init(_ name:String) {
         self.name=name
-        suffix=name.lowercased().hasSuffix(".模板.json") ? ".模板.json" : "."+(name as NSString).pathExtension.lowercased()
+        let lower=name.lowercased()
+        suffix=[".模板.json",".region.json"].first(where:{lower.hasSuffix($0)}) ??
+            "."+(name as NSString).pathExtension.lowercased()
     }
     func issue(_ filename:String)->String? {
-        guard [".模板.json",".json",".dotx",".docx",".letterpack"].contains(suffix) else {return nil}
+        guard [".模板.json",".region.json",".json",".dotx",".docx",".letterpack"].contains(suffix) else {return nil}
         let lower=filename.lowercased()
+        if suffix==".json" && lower.hasSuffix(".region.json") {return "地区草稿使用 .region.json 后缀。请为普通文件另选名称。"}
         if suffix==".json" && lower.hasSuffix(".模板.json") {return "普通文件不能使用 .模板.json 后缀，请换一个文件名。"}
         guard lower.hasSuffix(suffix) else {return "请保留文件名末尾的 \(suffix)。"}
         let stem=String(filename.dropLast(suffix.count)).precomposedStringWithCanonicalMapping

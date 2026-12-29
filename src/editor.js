@@ -21,22 +21,38 @@ function download(blob,name,request="",archive=null){
  setTimeout(()=>URL.revokeObjectURL(a.href),60000);
 }
 function fileName(m=model()){return m.date.replace(/-/g,'')+(m.seq?'-'+m.seq.padStart(3,'0'):'')+'-'+Array.from(m.subject||'工作联系函').slice(0,64).join('').replace(/[\\/:*?"<>|]/g,'_').replace(/[. ]+$/,'')}
-let savedRevision=-1,letterWrite=null,letterIdentity;
+let savedRevision=-1,letterWrite=null,letterIdentity,unopenedRecovery=false;
+// Never overwrite a draft we deliberately did not reopen, even on pagehide.
+function protectUnopenedLetter(){
+ if(!unopenedRecovery)return true;
+ try{
+  photoDrafts.checkWriter('工作联系函');
+  const prior=localStorage.getItem(KEY);
+  if(!photoDrafts.active('工作联系函')&&(!prior||draftShelf.keep(validDraft(prior),'未恢复的旧稿'))){
+   unopenedRecovery=false;return true;
+  }
+ }catch{}
+ $('state').textContent='已保留上次草稿，请另存当前稿';
+ return false;
+}
 function remember(){
  clearTimeout(storeTimer);
+ if(globalThis.letterPersonal?.enabled('save')===false)return;
  if(savedRevision===revision||letterWrite?.revision===revision)return;
+ if(!protectUnopenedLetter())return;
  const d=getDraft();
+ const log=globalThis.letterLog?.measure?.('SAVE','write');
  if(photoDrafts.large(d)){
   const job=letterWrite={revision};
   if(!projectUI?.active)$('state').textContent='正在保存带图草稿…';
   photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
-   if(letterWrite!==job||revision!==job.revision||!saved)return;
+   if(letterWrite!==job||revision!==job.revision||!saved){log?.('SAVE_CANCEL');return}
    savedRevision=revision;
-   globalThis.letterLog?.add("SAVE");
+   log?.('SAVE');
    if(!projectUI?.active)$('state').textContent='带图草稿已存本机';
   }).catch(err=>{
-   if(letterWrite!==job||revision!==job.revision)return;
-   globalThis.letterLog?.add('WRITE');
+   if(letterWrite!==job||revision!==job.revision){log?.('SAVE_CANCEL');return}
+   log?.('WRITE');
    if(!projectUI?.active)$('state').textContent='未缓存，请保存草稿';
    notify(err.message||'带图草稿暂存失败，请另存草稿文件。');
   }).finally(()=>{if(letterWrite===job)letterWrite=null});
@@ -45,10 +61,10 @@ function remember(){
  try{
   photoDrafts.saveText('工作联系函',KEY,JSON.stringify(d));
   savedRevision=revision;
-  globalThis.letterLog?.add("SAVE");
+  log?.('SAVE');
   if(!projectUI?.active)$('state').textContent='草稿已存本机';
  }catch(e){
-  globalThis.letterLog?.add(e.name==='DraftConflict'?'CONFLICT':'WRITE');
+  log?.(e.name==='DraftConflict'?'CONFLICT':'WRITE');
    if(e.name==='DraftConflict'){
    $('state').textContent='草稿冲突，请另存';notify(e.message);return;
   }
@@ -57,7 +73,7 @@ function remember(){
  }
 }
 function resumeLetter(){
- if(revision)return;
+ if(revision||globalThis.letterPersonal?.enabled('restore')===false)return;
  photoDrafts.resume('工作联系函',()=>!projectUI.active&&!revision,d=>{
   restore(d);revision++;savedRevision=revision;globalThis.letterLog?.add('RESTORE');
  });
@@ -95,9 +111,10 @@ function changed(e){
  // also covers WebKit commits without a final input.
  const quick=target==='body'&&previewSync.promptInput(e)&&bodyPlan?.plainKey&&
   Math.abs(bodyPlan.source.length-field.value.length)<=2;
- previewSync.request(render,target,quick);
+ previewSync.request(render,target,quick,e);
  showPendingDraft();
- clearTimeout(storeTimer);storeTimer=setTimeout(remember,350);
+ clearTimeout(storeTimer);
+ if(globalThis.letterPersonal?.enabled('save')!==false)storeTimer=setTimeout(remember,350);
 }
 $('entry').addEventListener('input',changed);$('mode').onchange=changed;
 previewSync.bind($('entry'),'textarea,input[type="text"],input:not([type])');
@@ -143,6 +160,7 @@ function restoreBodyValue(field,value){
  finally{parent.insertBefore(field,next)}
 }
 function restore(d){
+ globalThis.letterPersonal?.cancelReview();
  // Text and revision can coincide after restoring a different document.
  globalThis.letterCompletion?.clear?.();
  filing.reset();
@@ -176,6 +194,7 @@ $('fresh').onclick=()=>{
  if(projectUI?.active)return projectUI.fresh();
  if(!ready(true)||!canReplace())return;
  clearTimeout(storeTimer);
+ if(!protectUnopenedLetter())return;
  try{photoDrafts.saveText('工作联系函',KEY,null)}catch(e){notify(e.message);return}
  revision=0;restore({});$('state').textContent='本机离线处理';$('subject').focus()
 };
@@ -304,7 +323,17 @@ $('export').onclick=async()=>{
 };
 window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='s'){e.preventDefault();$(document.body.classList.contains('reading')?'saveWord':'save').click()}});
 let initial={};
-try{const data=localStorage.getItem(KEY);photoDrafts.watchText('工作联系函',KEY,data);if(!photoDrafts.observe('工作联系函')&&data){initial=validDraft(data);globalThis.letterLog?.add('RESTORE');$('state').textContent='已恢复本机草稿'}}catch(_){$('state').textContent='请手动保存草稿'}
+try{
+ const data=localStorage.getItem(KEY);
+ photoDrafts.watchText('工作联系函',KEY,data);
+ const photo=photoDrafts.observe('工作联系函');
+ if(globalThis.letterPersonal?.enabled('restore')===false){
+  unopenedRecovery=!!(photo||data);
+  if(unopenedRecovery)$('state').textContent='自动恢复已关闭 · 已保留上次草稿';
+ }else if(!photo&&data){
+  initial=validDraft(data);globalThis.letterLog?.add('RESTORE');$('state').textContent='已恢复本机草稿';
+ }
+}catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial);
 const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
 if(document.fonts){

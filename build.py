@@ -1,6 +1,7 @@
 from pathlib import Path
 from base64 import b64encode
 import json
+import runpy
 import sys
 import os
 from distribution_fonts import check_distribution, LICENSES
@@ -110,6 +111,10 @@ if native:
     assert all('letterfont://local/'+key in html for key in ('Song','LetterFang'))
 html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text(encoding='utf-8'))))
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
+# Embed the same reviewed local resources in both editions. The regional
+# workspace registers after the identity, document and locale providers.
+for layer in ('app-locale','region-host'):
+    html=runpy.run_path(str(src/layer/'bundle.py'))['embed'](html,root,native)
 notices=(root/'LICENSE').read_text(encoding='utf-8')+'\n'
 notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)
 notices+='\njs-sha256 1.1.0\n'+(src/'vendor/sha256-LICENSE.txt').read_text(encoding='utf-8')

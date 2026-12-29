@@ -194,7 +194,7 @@ function contextFor(field){
  // A sheet or split editor may lend its field to the local resolver only
  // during the synchronous acknowledgement of its own committed edit.
  if(!s)return globalThis.letterNativeBody?.contextFor?.(field)??null;
- if(field!==s.el||s.applying||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
+ if(field!==s.el||s.applying||s.pdfHeld||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
  const purpose=role(s);
  if(!purpose||!writer(s.documentKind))return null;
  const title=purpose==='title'||purpose==='topic';
@@ -226,7 +226,10 @@ function topicHint(s,hint){
  return choices.length>=2&&(hint.suffix===''||fits(hint.suffix))?
   {suffix:hint.suffix,alternatives:choices}:null;
 }
-function suggest(s,suffix,alternatives,ranked,exploratory,prediction){
+function hintReceipt(session,seq,action,metrics){
+ if(active?.session===session)globalThis.letterCompletionLog?.received(active,seq,action,metrics);
+}
+function suggest(s,suffix,alternatives,ranked,exploratory,trace,prediction){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
@@ -234,14 +237,17 @@ function suggest(s,suffix,alternatives,ranked,exploratory,prediction){
   if(ranked===true)message.ranked=true;
   if(explore&&exploratory===true&&alternatives&&!suffix)message.previewChoices=true;
   if(prediction)message.prediction=prediction;
+  if(trace&&(suffix||alternatives||prediction))globalThis.letterCompletionLog?.offered(s,s.seq,trace,message,alternatives?.length||(suffix?1:0));
   post(message);s.offered=!!(suffix||alternatives||prediction);
- }catch{}
+ }catch{trace?.end('CP_FAULT','error')}
 }
 function withdraw(s,notify=true){
  if(!s)return;
  if(s.request){
   const request=s.request;s.request=null;
-  clearTimeout(request.timer);request.cancel?.();
+  clearTimeout(request.timer);
+  if(!s.offered)request.trace?.end('CP_CANCEL','cancel');
+  request.cancel?.();
  }
  if(notify&&s.offered)suggest(s,'');
 }
@@ -258,20 +264,27 @@ function queueHint(s,changed,length,atExistingBreak){
  withdraw(s,false);
  const predictor=(body||purpose==='title')&&source.nativePredictor?.();
  const fallback=body&&!predictor&&source.nativeFallback?.();
- const request=s.request={};
+ const trace=globalThis.letterCompletionLog?.begin('form');
+ const request=s.request={trace};
  const live=()=>s.request===request&&s.seq===seq&&s.start===start&&role(s)===purpose&&focused(s)&&current(s)&&
   !activeSaves&&!photoDrafts.busy&&writer(s.documentKind)&&!!geometry(s.anchor);
  request.timer=setTimeout(()=>{
-  if(active!==s||s.request!==request||seq!==s.seq)return;
-  let hint=null,prediction=null;
+  if(active!==s||s.request!==request||seq!==s.seq){trace?.late();return}
+  trace?.request();
+  const startRoute=trace?.elapsed();
+  let hint=null,prediction=null,origin='rule',routed=startRoute,failed=false;
   try{
    if(live()){
     // One extra unit distinguishes a 120-unit line from a truncated one.
     const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+    trace?.step('CP_CONTEXT',undefined,undefined,trace.elapsed()-startRoute);
+    routed=trace?.elapsed();
     if(purpose==='closing')hint=closingHint(s,room);
+    if(hint)origin='dictionary';
     if(!hint)hint=source.nativeContinuation?.(s.el,start,room);
-    if(hint?.complete)return withdraw(s);
+    if(hint?.complete){trace?.end('CP_FILTER','complete');return withdraw(s)}
     if(!hint&&prefix&&prefix.length<=120&&(body||purpose==='title'&&prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
+    if(trace&&origin!=='dictionary')origin=source.nativeOrigin?.(hint)||'rule';
     if(purpose==='topic')hint=topicHint(s,hint);
     if(predictor&&live())prediction=predictor(s.el,start);
     if(!hint&&fallback&&live()){
@@ -279,17 +292,24 @@ function queueHint(s,changed,length,atExistingBreak){
       // Retiring an existing hint is safe during a save. Only the exact
       // session and request may do so, never a reply from the prior draft.
       if(active!==s||s.request!==request||s.seq!==seq||s.start!==start)return;
-      if(suffix===''||live())suggest(s,suffix);
-     });
+      if(suffix===''||live())suggest(s,suffix,undefined,undefined,undefined,trace);
+     },trace);
      // AppKit has already retired the previous seq. An empty offer here
      // would discard the new seq before its asynchronous reply arrives.
      if(request.cancel){s.offered=false;return}
     }
    }
-  }catch{}
-  if(s.request!==request)return;
+  }catch{failed=true;trace?.end('CP_FAULT','error')}
+  if(s.request!==request){trace?.late();return}
   if(!prediction)s.request=null;
-  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered||prediction))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory,prediction);
+  if(trace&&!failed){
+   const elapsed=trace.elapsed()-routed;
+   trace.route(!hint&&prediction?'prediction':origin,elapsed);
+   if(hint)trace.step('CP_GENERATE',undefined,hint.alternatives?.length||1,elapsed);
+   else if(!prediction)trace.end('CP_FILTER','empty');
+  }
+  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered||prediction))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory,trace,prediction);
+  else if(hint||prediction)trace?.late();
  },source.localDelay);
 }
 function finish(s){
@@ -305,6 +325,7 @@ function finish(s){
 // host again or steal focus from the user who stayed in the ordinary field.
 function release(session){
  if(!active||active.applying||session!==active.session)return false;
+ globalThis.letterLog?.add?.('FORM_RELEASE');
  withdraw(active,false);
  active=null;
  return true;
@@ -329,11 +350,29 @@ function invalidate(finalize=false){
  else {withdraw(s);active=null}
  post({op:'invalidate',session:s.session});
 }
+// The print stylesheet temporarily removes the editor from the visible page.
+// Park only the active text control. Never recreate a draft or replay text.
+function beginPDF(){
+ const s=active;
+ if(!s||s.pdfHeld||s.applying||!['text','multiline'].includes(s.kind)||!current(s))return;
+ withdraw(s);s.nativeSeq=null;s.pdfHeld=true;
+ try{post({op:'pausePDF',session:s.session,seq:s.seq})}catch{s.pdfHeld=false}
+}
+function endPDF(){
+ if(active?.pdfHeld)schedule();
+}
 function refresh(){
  frame=0;
  const s=active;
  if(!s)return;
+ if(s.pdfHeld&&(filing.printing||document.body.matches('.pdfCapture,.preparingPrint')))return;
  const pos=current(s)&&geometry(s.anchor);
+ if(s.pdfHeld){
+  if(!pos||!writer(s.documentKind))return invalidate();
+  s.pdfHeld=false;s.position=JSON.stringify(pos);
+  post({op:'resumePDF',session:s.session,seq:s.seq,...pos});
+  return;
+ }
  if(!pos)return invalidate(true);
  const key=JSON.stringify(pos);
  if(key!==s.position){s.position=key;post({op:'move',session:s.session,...pos})}
@@ -357,8 +396,12 @@ function open(el){
   stamp:projectUI.stamp,position:JSON.stringify(pos),dirty:false,applying:false};
  try{globalThis.letterCompletion?.clear()}catch{}
  const target=role(active),scope=target==='body'||target==='title'?{predictionField:target}:{};
- try{post({op:'open',session,kind,label,value,limit,start,length,...scope,...pos});return true}
- catch{active=null;return false}
+ const log=globalThis.letterLog?.operation?.('MAC_FORM','form','host');
+ try{
+  post({op:'open',session,kind,label,value,limit,start,length,...scope,...pos});
+  // This bridge is one-way. Submission does not attest a rendered control.
+  log?.ok('requested');return true;
+ }catch{log?.fail();active=null;return false}
 }
 function navigate(s,direction){
  // The next editable field may belong to WebKit (calendar, number,
@@ -382,10 +425,19 @@ function navigate(s,direction){
 }
 function apply(message){
  const s=active;
- if(!s||s.applying||message?.session!==s.session||message.seq!==s.seq+1)return false;
+ if(!s||s.applying||s.pdfHeld||message?.session!==s.session||message.seq!==s.seq+1)return false;
+ const log=globalThis.letterLog?.operation?.('MAC_WRITE','form','verify');
+ try{
+  const result=applyValue(s,message,log);
+  if(!result)log?.cancel('changed');
+  else if(message.action==='cancel')log?.cancel();else log?.ok();
+  return result;
+ }catch(e){log?.fail();throw e}
+}
+function applyValue(s,message,log){
  const {value,start,length,action}=message;
  if(!['change','cancel','done','next','previous'].includes(action)||!valid(s,value,start,length)||
-    action==='cancel'&&value!==s.value)return false;
+    action==='cancel'&&value!==s.value){log?.fail('invalid');return false}
  if(!current(s)){invalidate();return false}
  const text=s.kind==='text'||s.kind==='multiline',changed=value!==s.value;
  // A caret parked inside a bulk multiline replacement is not a line-end
@@ -393,6 +445,7 @@ function apply(message){
  // slicing or comparing the rest of the draft.
  const atExistingBreak=value[start]==='\n'&&s.value[s.value.length-(value.length-start)]==='\n';
  s.applying=true;
+ log?.at('write');
  try{
   if(changed){
    // marks-ui captures the original selection here, before the replacement.
@@ -488,16 +541,28 @@ new MutationObserver(schedule).observe(document.body,{subtree:true,childList:tru
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
 // This switch belongs to the current window, independently of the optional
 // dictionary-learning preference. It never enables a model or saves text.
-let explore=false;
+let explore=globalThis.letterPersonal?.enabled('explore')??false;
+function applyExplore(value){
+ if(typeof value!=='boolean'||!globalThis.letterPersonal)return;
+ explore=value;
+ const input=document.getElementById('letterExploreToggle');
+ if(input)input.checked=value;
+ if(active)withdraw(active);
+ globalThis.letterCompletion?.clear();
+}
 function mountSuggestionPreferences(dialog){
  if(!dialog||dialog.querySelector('#letterExploreToggle'))return;
  const label=document.createElement('label'),toggle=document.createElement('input');
  toggle.type='checkbox';toggle.id='letterExploreToggle';toggle.checked=explore;
  label.append(toggle,document.createTextNode(' 主动续写更多词句（实验）'));
  const help=document.createElement('p');help.id='letterExploreHelp';
- help.textContent='仅本窗口生效。原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。';
+ help.textContent=(globalThis.letterPersonal?'此体验版会记住选择。':'仅本窗口生效。')+'原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。';
  toggle.setAttribute('aria-describedby',help.id);
  toggle.addEventListener('change',()=>{
+  if(globalThis.letterPersonal){
+   if(!globalThis.letterPersonal.apply('explore',toggle.checked))toggle.checked=explore;
+   return;
+  }
   explore=toggle.checked;
   withdraw(active);
   globalThis.letterCompletion?.clear();
@@ -506,6 +571,6 @@ function mountSuggestionPreferences(dialog){
 }
 const experimentEnabled=()=>explore;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns,
- experimentEnabled,mountSuggestionPreferences})});
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,
+ experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();

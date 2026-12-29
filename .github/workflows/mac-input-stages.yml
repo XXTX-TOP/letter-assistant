@@ -1,0 +1,90 @@
+name: Profile committed input on the reviewed PR guest
+on:
+  pull_request:
+    branches: [main, 'codex/mac-perf-*']
+    types: [opened, synchronize]
+    paths:
+      - '.github/workflows/mac-input-stages.yml'
+      - 'tests/mac-perf/pair/**'
+      - 'tests/mac-perf/PreviewProbe.swift'
+      - 'src/editor.js'
+      - 'src/preview.js'
+permissions:
+  contents: read
+jobs:
+  stages:
+    if: >-
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository == 'XXTX-TOP/letter-assistant' && github.repository_id == '1494600358' &&
+      github.event.pull_request.head.repo.id == 1494600358 && github.event.pull_request.base.repo.id == 1494600358 &&
+      github.actor == 'XXTX-TOP' && github.actor_id == '69441812' && github.triggering_actor == 'XXTX-TOP' &&
+      github.event.pull_request.user.id == 69441812 && github.workflow_sha == github.sha &&
+      github.repository_owner_id == '69441812' &&
+      startsWith(github.head_ref, 'codex/mac-input-stages-') &&
+      (github.base_ref == 'main' || startsWith(github.base_ref, 'codex/mac-perf-'))
+    runs-on: >-
+      ${{ fromJSON(format('["letter-mac-arm64-reviewed-pr","letter-pr-run-{0}"]', github.run_id)) }}
+    timeout-minutes: 13
+    steps:
+      - name: Require local Apple Silicon VM before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_RUN_ATTEMPT" = 1494600358:69441812:1
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          case "$RUNNER_NAME" in letter-mac-arm64-isolated-pr-1|letter-mac-arm64-isolated-pr-2) ;; *) exit 1 ;; esac
+          test "$(/usr/bin/uname -m)" = arm64
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          echo 'LETTER_MAC_ISOLATED=1' >> "$GITHUB_ENV"
+          for name in SSH_AUTH_SOCK GH_TOKEN GITHUB_TOKEN PYTHONPATH; do
+            if [[ -n "${!name:-}" ]]; then echo "Unexpected environment"; exit 1; fi
+          done
+          [[ "$GITHUB_HEAD_REF" =~ ^codex/mac-input-stages-[a-z0-9-]+$ ]]
+          [[ "$GITHUB_BASE_REF" =~ ^(main|codex/mac-perf-[a-z0-9-]+)$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          test ! -e "$RUNNER_TEMP/input-stages"
+          test ! -L "$RUNNER_TEMP/input-stages"
+      - &console
+        name: Check foreground console, login, unlock and display
+        shell: bash
+        run: |
+          /usr/bin/swift - <<'SWIFT'
+          import Cocoa
+          func require(_ ok: Bool, _ message: String) {
+              if !ok { print("Console unavailable", message); exit(1) }
+          }
+          guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+              print("Console unavailable in runner session"); exit(1)
+          }
+          require(session[kCGSessionOnConsoleKey as String] as? Bool == true, "not foreground")
+          require(session[kCGSessionLoginDoneKey as String] as? Bool == true, "login pending")
+          require((session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid(), "other user")
+          require(session["CGSSessionScreenIsLocked"] as? Bool != true, "locked")
+          require(CGDisplayIsAsleep(CGMainDisplayID()) == 0 && CGDisplayIsActive(CGMainDisplayID()) != 0, "display inactive")
+          SWIFT
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check input stage accounting and sample oracle
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash tests/mac-ci-runtime.sh
+          python3 -IB tests/mac-perf/pair/test_stages.py
+          node tests/mac-perf/pair/appkit-static.cjs
+          node tests/mac-perf/pair/stages-static.cjs
+      - *console
+      - name: Measure original and test-only scheduling on one build
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          /usr/bin/caffeinate -di python3 -IB tests/mac-perf/pair/stages.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-input-stages
+          path: |
+            ${{ runner.temp }}/input-stages/probe.resources.json
+            ${{ runner.temp }}/input-stages/stages.json
+          if-no-files-found: error
+          retention-days: 7

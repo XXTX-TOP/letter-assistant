@@ -33,6 +33,16 @@ function makeWordLibrary({open,guard}){
  prepareTemplateDialog(dialog);
  let entries=[];
  async function transact(edit,work){
+  const log=globalThis.letterLog?.operation?.(edit?'LIBRARY_WRITE':'LIBRARY_READ','web','host');
+  try{
+   const result=await transaction(edit,work,log);
+   log?.ok();return result;
+  }catch(e){
+   log?.fail(e?.name==='ConstraintError'?'conflict':e?.name==='QuotaExceededError'?'quota':'error');
+   throw e;
+  }
+ }
+ async function transaction(edit,work,log){
   const db=await new Promise((ok,fail)=>{
    const req=indexedDB.open('bfwy.wordTemplates',1);
    req.onupgradeneeded=()=>{
@@ -44,6 +54,7 @@ function makeWordLibrary({open,guard}){
   });
   try{
    return await new Promise((ok,fail)=>{
+    log?.at(edit?'write':'read');
     const tx=db.transaction(['index','files'],edit?'readwrite':'readonly');
     tx.onabort=()=>fail(tx.error);
     let result;

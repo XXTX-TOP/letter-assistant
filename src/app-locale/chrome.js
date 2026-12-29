@@ -1,0 +1,155 @@
+// Only the shell owns these labels. No text lookup ever traverses a draft,
+// a pasted document, a preview page, a list of files or the live editor value.
+function bindLocaleChrome(doc, resources, api) {
+ const base='zh-Hans-CN', sourceKeys=new Map();
+ const direct=el=>Array.from(el.childNodes).find(n=>n.nodeType===3&&n.data.trim());
+ const byID=id=>doc.getElementById(id);
+ const slots=[];
+ const restoredButtons=new Map([['export','menu.export'],['blankForm','file.blank']]);
+ const dynamicNames=['docName','titleLabel','toLabel','bodyLabel','gridLabel','optionsTitle','typeCount','chooseType','state',...restoredButtons.keys()];
+ const compact=new Map([['open','open'],['backDraft','back'],['save','save'],['saveWord','saveWord'],['importWord','importWord']]);
+ const dynamicSet=new Set(dynamicNames);
+ const originals=new WeakMap();
+ let menuObserver=null;
+
+ for(const [key,source] of Object.entries(resources.baseLabels)){
+  if(!/^(?:app|menu|field|editor|layout|format|library|file|project|header|panel|hint|settings|surface)\./u.test(key)
+    ||source.includes('{')||sourceKeys.has(source))continue;
+  sourceKeys.set(source,key);
+ }
+ function label(source){
+  if(api.get().ui===base)return source;
+  const key=sourceKeys.get(source);
+  return key?api.text(key,source):source;
+ }
+ // Capture immutable source text before any startup code can load a draft.
+ // Skip implicit option values and buttons whose text is inserted into a letter.
+ function capture(el){
+  if(el.closest('#laLocaleActions,#chooseType,#quickTypes,#typeList,#typeGroups,#quickClose,#close1,#close2'))return;
+  for(const attr of ['aria-label','title','placeholder']){
+   const source=el.getAttribute(attr);
+   if(!sourceKeys.has(source))continue;
+   let shown=source;
+   slots.push(()=>{
+    if(el.getAttribute(attr)!==shown)return;
+    const next=label(source);
+    if(next!==shown){
+     el.setAttribute(attr,next);
+     shown=next;
+    }
+   });
+  }
+  if(dynamicSet.has(el.id)||!el.matches('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value]'))return;
+  for(const n of el.childNodes){
+   if(n.nodeType!==3)continue;
+   const raw=n.data,source=raw.trim();
+   if(!sourceKeys.has(source)&&el.parentElement?.id!=='draftHeading')continue;
+   let shown=raw;
+   slots.push(()=>{
+    if(n.parentNode!==el||n.data!==shown)return;
+    const short=compact.get(el.id);
+    let value=el.parentElement?.id==='draftHeading'?api.templateName(source):label(source);
+    if(short){
+     const full=api.text('menu.'+short,source);
+     el.setAttribute('aria-label',full);
+     if(api.get().ui==='pt-MO')value=api.text('compact.'+short,full);
+    }
+    const next=raw.replace(source,()=>value);
+    if(next!==shown)n.data=shown=next;
+   });
+  }
+ }
+ for(const root of doc.querySelectorAll('.top,#catalog,.editor,.view>.tool,#draftFooter .footerTools,#sourceNotice,.byline,#draftShelf,#wordBuilding')){
+  capture(root);
+  for(const el of root.querySelectorAll('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value],[aria-label],[title],[placeholder]'))capture(el);
+ }
+ // Do not change the original application title's organisation suffix.
+ const title=doc.title;
+ let previousTitle=title;
+ function applyStatic(){
+  for(const update of slots)update();
+  if(doc.title===previousTitle&&title.startsWith('工作联系函助手')){
+   const next=title.replace('工作联系函助手',()=>api.text('app.title','工作联系函助手'));
+   if(next!==previousTitle)doc.title=previousTitle=next;
+  }
+ }
+ function pin(el){
+  const node=direct(el);
+  if(!node)return;
+  const id=el.dataset.laOriginal??node.data;
+  // Retain a shortcut's original name for native routing. Some shortcuts have
+  // a separate canonical templateKind, and a group can act as a shortcut.
+  if(el.dataset.laOriginal===undefined)el.dataset.laOriginal=id;
+  const value=api.templateName(id);
+  if(node.data!==value)node.data=value;
+  for(const attr of ['title','aria-label']){
+   const current=el.getAttribute(attr);
+   if(!current)continue;
+   if(!originals.has(el))originals.set(el,new Map());
+   const original=originals.get(el);
+   if(!original.has(attr))original.set(attr,current);
+   const raw=original.get(attr);
+   if(raw!==id&&raw!==el.dataset.templateKind)continue;
+   const full=api.templateName(raw);
+   if(current!==full)el.setAttribute(attr,full);
+  }
+ }
+ function refresh(id){
+  const root=byID(id);
+  if(!root)return;
+  if(!dynamicSet.has(id)){
+   for(const el of root.children)if(el.matches('h3,button'))pin(el);
+   return;
+  }
+  const target=id==='chooseType'?root.querySelector('span'):root;
+  const node=target&&direct(target);
+  if(!node)return;
+  if(restoredButtons.has(id)){
+   // Export may restore its icon and the label from a different UI language.
+   const key=restoredButtons.get(id);
+   if(!resources.messages[key].includes(node.data))return;
+   const next=api.text(key,node.data);
+   if(node.data!==next)node.data=next;
+   return;
+  }
+  if(id==='state'&&!originals.has(node)&&node.data!=='本机离线处理')return;
+  if(!originals.has(node))originals.set(node,node.data);
+  const raw=originals.get(node);
+  let value=raw;
+  if(id==='state')value=api.text(api.get().ui==='pt-MO'?'compact.offline':'status.offline',raw);
+  else if(id==='docName')value=api.templateName(raw);
+  else if(id==='typeCount'){
+   const count=/^显示 (\d+) 种，共 (\d+) 种。切换文种会保留各自草稿。$/u.exec(raw);
+   value=count?api.text('msg.templateCount',raw,{shown:count[1],total:count[2]}):label(raw);
+  }else value=label(raw);
+  if(node.data!==value)node.data=value;
+ }
+ const names=['quickTypes','typeGroups','typeList',...dynamicNames];
+ function start(){
+  for(const el of doc.querySelectorAll('#nativeBodyOpen,#nativeDocBodyOpen,#nativeBodySide,#nativeDocBodySide,#printPdf span,#edit'))capture(el);
+  // Only watch nodes whose children the original picker can replace after a
+  // template switch. Updating Text.data never generates a childList change.
+  const Observer=doc.defaultView.MutationObserver;
+  menuObserver=new Observer(changes=>{
+   const dirty=new Set();
+   for(const {target} of changes)dirty.add(target.id||target.parentElement?.id);
+   for(const id of dirty)if(names.includes(id))refresh(id);
+  });
+  for(const id of names){
+   const el=byID(id);
+   if(el)menuObserver.observe(el,{childList:true,subtree:id==='chooseType'});
+  }
+  apply();
+ }
+ function apply(){
+  if(!menuObserver)return;
+  const ui=api.get().ui;
+  doc.documentElement.dataset.laUi=ui;
+  // Language metadata here affects the interface only. Leave the document root,
+  // inputs, print surface and language-dependent document typography alone.
+  for(const el of doc.querySelectorAll('.top,#catalog,#draftHeading,#projectHeading,.view>.tool,.byline,#laLocaleActions'))el.lang=ui;
+  applyStatic();
+  for(const id of names)refresh(id);
+ }
+ return {apply,start};
+}

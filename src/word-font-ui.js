@@ -7,9 +7,9 @@ function makeWordFontUI(current){
  const local={system:'系统确认字名，版本待核',library:'助手字库可用，系统未核实',web:'浏览器可引用字名，字库未确认',unconfirmed:'当前环境无法确认字库'};
  const embedding={full:'声明完整嵌入',subset:'声明嵌入子集',none:'未见有效嵌入声明'};
  const faces={regular:'常规',bold:'粗体',italic:'斜体',boldItalic:'粗斜体'};
- let task,timer;
+ let task,timer,scan;
  function reset(){
-  clearTimeout(timer);task?.abort();task=null;
+  clearTimeout(timer);task?.abort();task=null;scan?.cancel('changed');scan=null;
   panel.classList.remove('needsReview');
   summary.title=summary.textContent=advice.textContent=status.textContent=note.value='';
   list.replaceChildren();list.hidden=note.hidden=copy.disabled=true;
@@ -57,6 +57,7 @@ function makeWordFontUI(current){
  function start(){
   const model=current();if(!model)return;
   reset();panel.hidden=false;retry.disabled=true;
+  const audit=scan=globalThis.letterLog?.operation?.('SOURCE_FONTS','web','parse');
   const job=task=typeof AbortController==='function'?new AbortController():{signal:{aborted:false},abort(){this.signal.aborted=true}};
   const live=()=>task===job&&!job.signal.aborted&&current()===model;
   heading('正在检查…',false);
@@ -64,17 +65,24 @@ function makeWordFontUI(current){
   timer=setTimeout(async()=>{
    try{
     let result=await wordFontReport.scan(model,{signal:job.signal});
-    if(!live())return;
+    if(!live()){audit?.cancel('changed');return}
+    audit?.at('check');
     let known=new Map();
     try{if(result.used.length)known=await fontAvailability.check(result.used.map(r=>r.name))}
     catch(_){result={...result,incomplete:true}}
-    if(live())show(result,known);
+    if(!live()){audit?.cancel('changed');return}
+    audit?.at('paint');show(result,known);
+    audit?.ok(result.incomplete||!result.used.length||result.used.some(r=>known.get(r.name)!=='system')?'review':'complete');
    }catch(_){
     if(live()){
+     audit?.fail();
      heading('字体信息待核实',true);
      advice.textContent='未能完成检查。可继续编辑，或在 Word 或 WPS 中核对原稿字体。';
     }
-   }finally{if(live())retry.disabled=false}
+   }finally{
+    if(scan===audit)scan=null;
+    if(live())retry.disabled=false;else audit?.cancel('changed');
+   }
   },0);
  }
  retry.onclick=start;

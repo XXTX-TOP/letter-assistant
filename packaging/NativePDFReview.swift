@@ -71,6 +71,7 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
         return copy
     }
 
+    var diagnostic: ((StaticString)->Void)?
     @objc func openPDF(_ sender: Any?) {
         let chosen: URL?
         if let selectURL {
@@ -85,11 +86,18 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
             panel.resolvesAliases = false
             chosen = panel.runModal() == .OK ? panel.url : nil
         }
-        guard let chosen else { return }
+        guard let chosen else { diagnostic?("picker");return }
+        diagnostic?("start")
         do {
             let document = try Self.readOnlyDocument(chosen)
             show(document)
+            diagnostic?("ok")
         } catch {
+            switch error {
+            case ReviewError.limit: diagnostic?("limit")
+            case ReviewError.protected: diagnostic?("invalid")
+            default: diagnostic?("read")
+            }
             let alert = NSAlert()
             alert.messageText = "无法打开 PDF"
             switch error {

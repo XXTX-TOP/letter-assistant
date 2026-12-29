@@ -48,10 +48,10 @@ function openDailyLedger(getDocument,accept){
   $('ledgerHomes').open=$('ledgerGroups').open=false;
   raw.readOnly=false;raw.value='';raw.focus();message('');
  };
- let worker=null,plan=null,snapshot='',homes=[],page=0;
+ let worker=null,plan=null,snapshot='',homes=[],page=0,scan=null;
  function stop(){if(worker)worker.terminate();worker=null}
  function clear(){
-  stop();homes=[];plan=null;snapshot='';raw.value='';
+  scan?.cancel();scan=null;stop();homes=[];plan=null;snapshot='';raw.value='';
   for(const id of ['ledgerRates','ledgerSummary','ledgerRooms'])$(id).replaceChildren();
  }
  function close(){
@@ -101,18 +101,21 @@ function openDailyLedger(getDocument,accept){
   message('');frame.scrollTop=0;ready.focus({preventScroll:true});
  }
  function fail(e){
-  stop();message(e.message||'无法汇总。请检查台账和当前草稿。');
+  scan?.fail();scan=null;stop();message(e.message||'无法汇总。请检查台账和当前草稿。');
   check.disabled=raw.readOnly=false;
  }
  function run(){
   const source=raw.value;
-  if(!source.trim())return message('请先粘贴表头和完整台账。');
-  if(source.length>api.limit)return message('台账超过 400 万字，请仅复制需要的列。');
+  scan?.cancel('changed');
+  const log=scan=globalThis.letterLog?.operation?.('DAILY_SCAN','web','verify');
+  if(!source.trim()){log?.fail('empty');return message('请先粘贴表头和完整台账。')}
+  if(source.length>api.limit){log?.fail('limit');return message('台账超过 400 万字，请仅复制需要的列。')}
+  log?.at('parse');
   raw.readOnly=check.disabled=true;message('正在核对问题编号、房号和统计口径…');
   const finish=result=>{
-   if(!frame.isConnected)return;
-   stop();
-   try{show(result);raw.value=''}catch(e){fail(e)}
+   if(!frame.isConnected){log?.cancel('changed');return}
+   stop();log?.at('paint');
+   try{show(result);raw.value='';log?.ok();scan=null}catch(e){fail(e)}
   };
   const local=()=>{
    stop();try{finish(api.parse(source,project))}catch(e){fail(e)}
@@ -153,11 +156,14 @@ function openDailyLedger(getDocument,accept){
  check.onclick=run;
  use.onclick=()=>{
   if(!plan||!ready.checked)return;
+  const log=globalThis.letterLog?.operation?.('DAILY_APPLY','web','verify');
   try{
    if(JSON.stringify(projectDocs.normalize(getDocument()))!==snapshot)throw Error('原稿已变化。请关闭后重新汇总。');
    const draft=projectDocs.normalize(plan.next);
-   if(accept(draft)){close();notify('已更新日报统计。原始台账没有写入草稿。')}
-  }catch(e){message(e.message)}
+   log?.at('commit');
+   if(accept(draft)){log?.ok();close();notify('已更新日报统计。原始台账没有写入草稿。')}
+   else log?.cancel('declined');
+  }catch(e){log?.fail();message(e.message)}
  };
  frame.oncancel=e=>{e.preventDefault();close()};
  frame.onkeydown=e=>{e.stopPropagation();if(e.key==='Escape'&&!e.isComposing){e.preventDefault();close()}};

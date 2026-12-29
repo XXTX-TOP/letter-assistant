@@ -1,0 +1,350 @@
+{
+ "文书助手": [
+  "文書助手",
+  "文書助手",
+  "Document Assistant",
+  "Assistente de documentos"
+ ],
+ "在 Word 中载入模板、同步填写、修改选中文字并检查排版及字体。": [
+  "在 Word 載入範本、同步填寫、編輯所選文字及檢查版面和字型。",
+  "在 Word 載入範本、同步填寫、編輯所選文字並檢查版面配置與字型。",
+  "Load templates, fill linked fields, edit selections and check layout and fonts in Word.",
+  "Carregue modelos, preencha campos ligados, edite selecções e verifique a paginação e os tipos de letra no Word."
+ ],
+ "文书": [
+  "文書",
+  "文件",
+  "Documents",
+  "Documentos"
+ ],
+ "文字": [
+  "文字",
+  "文字",
+  "Text",
+  "Texto"
+ ],
+ "段落": [
+  "段落",
+  "段落",
+  "Paragraph",
+  "Parágrafo"
+ ],
+ "检查": [
+  "檢查",
+  "檢查",
+  "Review",
+  "Revisão"
+ ],
+ "新建": [
+  "新增",
+  "新增",
+  "New",
+  "Novo"
+ ],
+ "导入": [
+  "匯入",
+  "匯入",
+  "Import",
+  "Importar"
+ ],
+ "填写": [
+  "填寫",
+  "填寫",
+  "Fill in",
+  "Preencher"
+ ],
+ "选区": [
+  "選取範圍",
+  "選取範圍",
+  "Selection",
+  "Selecção"
+ ],
+ "字体": [
+  "字型",
+  "字型",
+  "Font",
+  "Tipo de letra"
+ ],
+ "字号": [
+  "字型大小",
+  "字型大小",
+  "Font size",
+  "Tamanho"
+ ],
+ "加粗": [
+  "粗體",
+  "粗體",
+  "Bold",
+  "Negrito"
+ ],
+ "下划线": [
+  "底線",
+  "底線",
+  "Underline",
+  "Sublinhado"
+ ],
+ "标红": [
+  "標紅",
+  "標紅",
+  "Red text",
+  "Vermelho"
+ ],
+ "颜色": [
+  "顏色",
+  "色彩",
+  "Colour",
+  "Cor"
+ ],
+ "样式": [
+  "樣式",
+  "樣式",
+  "Style",
+  "Estilo"
+ ],
+ "缩进": [
+  "縮排",
+  "縮排",
+  "Indent",
+  "Avanço"
+ ],
+ "行距": [
+  "行距",
+  "行距",
+  "Line spacing",
+  "Entrelinha"
+ ],
+ "对齐": [
+  "對齊",
+  "對齊",
+  "Alignment",
+  "Alinhamento"
+ ],
+ "选区参数": [
+  "選取範圍資料",
+  "選取範圍資訊",
+  "Selection properties",
+  "Propriedades"
+ ],
+ "排版": [
+  "版面",
+  "版面配置",
+  "Layout",
+  "Paginação"
+ ],
+ "查字体": [
+  "檢查字型",
+  "檢查字型",
+  "Check fonts",
+  "Verificar tipos de letra"
+ ],
+ "全部模板…": [
+  "所有範本…",
+  "所有範本…",
+  "All templates…",
+  "Todos os modelos…"
+ ],
+ "整改告知书": [
+  "整改告知書",
+  "改善告知書",
+  "Defect notification",
+  "Aviso de correcção"
+ ],
+ "黑色": [
+  "黑色",
+  "黑色",
+  "Black",
+  "Preto"
+ ],
+ "红色": [
+  "紅色",
+  "紅色",
+  "Red",
+  "Vermelho"
+ ],
+ "蓝色": [
+  "藍色",
+  "藍色",
+  "Blue",
+  "Azul"
+ ],
+ "绿色": [
+  "綠色",
+  "綠色",
+  "Green",
+  "Verde"
+ ],
+ "深灰": [
+  "深灰",
+  "深灰",
+  "Dark grey",
+  "Cinzento escuro"
+ ],
+ "正文": [
+  "正文",
+  "本文",
+  "Body text",
+  "Corpo do texto"
+ ],
+ "一级标题": [
+  "標題 1",
+  "標題 1",
+  "Heading 1",
+  "Título 1"
+ ],
+ "二级标题": [
+  "標題 2",
+  "標題 2",
+  "Heading 2",
+  "Título 2"
+ ],
+ "三级标题": [
+  "標題 3",
+  "標題 3",
+  "Heading 3",
+  "Título 3"
+ ],
+ "顶格": [
+  "不縮排",
+  "不縮排",
+  "No indent",
+  "Sem avanço"
+ ],
+ "首行一字": [
+  "首行縮排一字",
+  "首行縮排一字",
+  "First line: 1 character",
+  "Primeira linha: 1 carácter"
+ ],
+ "首行两字": [
+  "首行縮排兩字",
+  "首行縮排兩字",
+  "First line: 2 characters",
+  "Primeira linha: 2 caracteres"
+ ],
+ "左对齐": [
+  "靠左對齊",
+  "靠左對齊",
+  "Align left",
+  "Alinhar à esquerda"
+ ],
+ "居中": [
+  "置中",
+  "置中",
+  "Centre",
+  "Centrar"
+ ],
+ "右对齐": [
+  "靠右對齊",
+  "靠右對齊",
+  "Align right",
+  "Alinhar à direita"
+ ],
+ "两端对齐": [
+  "左右對齊",
+  "左右對齊",
+  "Justify",
+  "Justificar"
+ ],
+ "在空白稿中直接插入常用文书，或浏览全部模板。": [
+  "在空白稿插入常用文書，或瀏覽所有範本。",
+  "在空白文件插入常用文件，或瀏覽所有範本。",
+  "Insert a common document in a blank file or browse all templates.",
+  "Insira um documento habitual num ficheiro em branco ou consulte os modelos."
+ ],
+ "导入本机的 Word、DOTX 或助手模板。": [
+  "從本機匯入 Word、DOTX 或助手範本。",
+  "從本機匯入 Word、DOTX 或助手範本。",
+  "Import a local Word file, DOTX or Assistant template.",
+  "Importe um ficheiro Word, DOTX ou modelo local do assistente."
+ ],
+ "识别当前文种，在右侧直接修改对应的原文。": [
+  "辨識文種，在右側編輯對應原文。",
+  "辨識文件類型，在右側編輯對應原文。",
+  "Identify this document and edit the original from the pane on the right.",
+  "Identifique o tipo de documento e edite o original no painel direito."
+ ],
+ "连接已选中的普通文字，编辑后只同步到该位置。": [
+  "連結所選純文字，只在該處同步修改。",
+  "連結所選純文字，僅同步該處的變更。",
+  "Link selected plain text and sync edits only there.",
+  "Ligue o texto simples seleccionado e sincronize apenas nesse local."
+ ],
+ "更改选中文字的字体，字体需已在本机安装。": [
+  "為所選文字套用本機已安裝的字型。",
+  "將所選文字改為本機已安裝的字型。",
+  "Apply a locally installed font to the selected text.",
+  "Aplique um tipo de letra instalado localmente ao texto seleccionado."
+ ],
+ "更改选中文字的字号。": [
+  "調整所選文字大小。",
+  "變更所選文字的字型大小。",
+  "Change the size of the selected text.",
+  "Altere o tamanho do texto seleccionado."
+ ],
+ "切换选中文字的粗体。": [
+  "切換所選文字的粗體。",
+  "切換所選文字的粗體。",
+  "Toggle bold on the selection.",
+  "Active ou desactive o negrito na selecção."
+ ],
+ "切换选中文字的单下划线。": [
+  "切換所選文字的單底線。",
+  "切換所選文字的單底線。",
+  "Toggle single underline on the selection.",
+  "Active ou desactive o sublinhado simples na selecção."
+ ],
+ "将选中文字直接设为红色。": [
+  "將所選文字改為紅色。",
+  "將所選文字設為紅色。",
+  "Make the selected text red.",
+  "Passe o texto seleccionado a vermelho."
+ ],
+ "选择文字颜色。": [
+  "選擇文字顏色。",
+  "選擇文字色彩。",
+  "Choose a text colour.",
+  "Escolha a cor do texto."
+ ],
+ "对选中段落应用公文样式。": [
+  "為所選段落套用公文樣式。",
+  "將公文樣式套用至所選段落。",
+  "Apply a document style to selected paragraphs.",
+  "Aplique um estilo aos parágrafos seleccionados."
+ ],
+ "按当前字号，可在所选段落设置首行缩进。": [
+  "依現有字型大小設定所選段落首行縮排。",
+  "依目前字型大小設定所選段落的首行縮排。",
+  "Indent the first line of selected paragraphs using the current font size.",
+  "Ajuste o avanço da primeira linha segundo o tamanho de letra actual."
+ ],
+ "设置选中段落的行距。": [
+  "設定所選段落行距。",
+  "設定所選段落的行距。",
+  "Set line spacing for selected paragraphs.",
+  "Defina a entrelinha dos parágrafos seleccionados."
+ ],
+ "调整所选段落的对齐方式。": [
+  "調整所選段落的對齊方式。",
+  "調整所選段落的對齊方式。",
+  "Change paragraph alignment for the selection.",
+  "Altere o alinhamento dos parágrafos seleccionados."
+ ],
+ "随当前选区读取字体、段落、实际物理页与原始 OOXML。": [
+  "讀取所選範圍的字型、段落、實際頁面及原始 OOXML。",
+  "讀取選取範圍的字型、段落、實際頁面和原始 OOXML。",
+  "Inspect fonts, paragraphs, physical pages and raw OOXML for the selection.",
+  "Consulte tipos de letra, parágrafos, páginas físicas e OOXML original da selecção."
+ ],
+ "读取当前稿件在 Word 中的实际分页，检查标题和落款。": [
+  "讀取 Word 實際分頁，核對標題及署名。",
+  "讀取 Word 實際分頁，檢查標題與署名。",
+  "Use actual Word pagination to check the title and sign-off.",
+  "Confira o título e a assinatura na paginação efectiva do Word."
+ ],
+ "核对当前文档使用的字体与本机字库。": [
+  "比對文件字型與本機字型庫。",
+  "比對文件字型與本機字型庫。",
+  "Compare document fonts with locally available fonts.",
+  "Compare os tipos de letra do documento com os disponíveis localmente."
+ ]
+}

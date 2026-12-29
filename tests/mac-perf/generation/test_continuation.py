@@ -413,6 +413,137 @@ class ContinuationTests(unittest.TestCase):
         self.assertEqual(model.edges,{})
         self.assertEqual(model.inside_token("现场清",direct),direct)
 
+    def test_compound_survives_two_committed_pieces(self):
+        # The same local model can encode a partly typed word in two
+        # pieces and the complete word in just one. No previous reply needed.
+        model = TokenModel()
+        pieces = {1: "正", 2: "文", 3: "供", 4: "水", 5: "供水管网", 6: "供水管道",
+                  7: "供水。", 8: "供水已恢复", 9: "水泵房", 10: "供水"}
+        model.tokenizer = SimpleNamespace(decode=lambda ids: "".join(pieces[i] for i in ids))
+        direct = ["方案", "计划", "时间"]
+        model.ids = [1, 2, 3, 4]
+        model.edges = {2: [(12, 7), (11, 8), (10, 5), (9, 6), (8, 3)], 3: [(9, 4)]}
+        self.assertEqual(model.inside_token("核对供水", direct), ["管网", "方案", "管道"])
+        self.assertEqual(model.inside_token("核对排水", direct), direct)
+        model.edges[3] = [(13, 9), (11, 4)]
+        # A stronger partial token at the nearest boundary still wins.
+        self.assertEqual(model.inside_token("核对供水", direct)[0], "泵房")
+        model.ids = [1, 2, 10]
+        model.edges = {2: [(11, 10), (10, 5), (9, 6)]}
+        # A shorter token with a higher score wins against a longer one.
+        # Keep the latter as an alternative instead of discarding the word.
+        self.assertEqual(model.inside_token("核对供水", direct), ["方案", "管网", "计划"])
+        self.assertEqual(direct, ["方案", "计划", "时间"])
+
+    def test_compound_respects_shortlist_and_direct_choices(self):
+        model = TokenModel()
+        pieces = {1: "请", 2: "供水", 3: "供水管网", 4: "供", 5: "水", 6: "供水管道",
+                  7: "供\ufffd", 8: "\ufffd水"}
+        pieces.update({n: "其他" for n in range(10, 18)})
+        model.tokenizer = SimpleNamespace(decode=lambda ids: "".join(pieces[i] for i in ids))
+        direct = ["方案", "时间"]
+        model.ids = [1, 2]
+        model.edges = {1: [(10, 2), (8, 3)]}
+        self.assertEqual(model.inside_token("请供水", []), [])
+        self.assertEqual(model.inside_token("请供水", ["管网", "方案"]), ["管网", "方案"])
+        model.edges[1] = [(20, 2)] + [(n, n) for n in range(17, 10, -1)] + [(9, 3)]
+        self.assertEqual(model.inside_token("请供水", direct), direct)
+        model.ids = [1, 4, 5]
+        model.edges = {1: [(n, n) for n in range(17, 9, -1)] + [(8, 6)], 2: [(10, 5)]}
+        self.assertEqual(model.inside_token("请供水", direct), direct)
+        model.ids = [1, 7, 8]
+        model.edges = {1: [(10, 3)], 2: [(10, 8)]}
+        self.assertEqual(model.inside_token("请供水", direct), direct)
+
+    def test_compound_filters_both_join_and_scope(self):
+        model = TokenModel()
+        pieces = {1: "请", 2: "复", 3: "核", 4: "复核已完成", 5: "复核编号",
+                  6: "复核五日", 7: "复核中", 8: "复核\ufffd", 9: "复核通过"}
+        model.ids = [1, 2, 3]
+        model.edges = {1: [(11, 4), (10, 5), (9, 6), (8, 8), (7, 9), (6, 2)], 2: [(8, 3)]}
+        model.tokenizer = SimpleNamespace(decode=lambda ids: "".join(pieces[i] for i in ids))
+        self.assertEqual(model.inside_token("请复核", []), [])
+        model.edges[1].insert(5, (6.5, 7))
+        self.assertEqual(model.inside_token("请复核", []), ["中"])
+        self.assertEqual(model.inside_token("核", []), [])
+        model.clear()
+        self.assertEqual(model.inside_token("请复核", []), [])
+
+    def test_compound_append_backspace_replays_only_missing_rows(self):
+        class Window(TokenModel):
+            def encode(self, text, **kwargs):
+                return list(map(ord, text))
+
+            def decode(self, ids):
+                if ids == [95]:
+                    return "供水管网"
+                if len(ids) == 1 and ids[0] > 255:
+                    return chr(ids[0])
+                return super().decode(ids)
+
+            def step(self, incoming, width):
+                result = super().step(incoming, width)
+                if width != 1:
+                    tokens = [[95, 90] if t == ord("查") else [90, 91]
+                              for t in incoming[-worker.EDGE_ROWS:]]
+                    self._record_edges(tokens, [[4, 2]] * len(tokens))
+                return result
+
+        def ask(model, text, scope=SCOPE):
+            first = []
+            options, timings = model.generate(text, scope, threading.Event(), float("inf"),
+                                             lambda words, _: first.append(words))
+            depth = len(model.ids)
+            self.assertEqual(sorted(model.edges), [depth-2, depth-1, depth])
+            self.assertEqual(model.cache[0].tokens, model.ids)
+            return first, options, timings[1]
+
+        m = Window()
+        for text in ("请查", "请查供", "请查供水", "请查供水项目", "请查供水", "请看供水"):
+            first, words, kept = ask(m, text)
+            self.assertEqual((first, words), ask(Window(), text)[:2])
+            if text == "请查供水":
+                self.assertEqual(first[0][0], "管网")
+                self.assertGreater(kept, 0)
+            if text == "请看供水":
+                self.assertNotIn("管网", words)
+        self.assertEqual(ask(m, "请查供水", ("b"*32, KIND, "body"))[2], 0)
+
+    def test_first_input_probe_checks_each_revision_window(self):
+        # The reference and the candidate use exactly the same measuring script.
+        spec = importlib.util.spec_from_file_location("first_input", Path(__file__).with_name("first_input.py"))
+        probe = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(probe)
+
+        class Fixture:
+            def __init__(self, rows, width=256, offset=0):
+                self.rows, self.width, self.offset = rows, width, offset
+
+            def prime(self):
+                self.clear()
+
+            def clear(self):
+                self.edges = {}
+
+            def generate(self, text, *_):
+                size = len(text) + 4
+                self.cache = [SimpleNamespace(offset=size)]
+                self.edges = {d+self.offset: [None]*self.width for d in range(size-self.rows+1, size+1)}
+                return [], [size, 0, 1, 2]
+
+        reference = SimpleNamespace(eligible=worker.eligible, LIFETIME=worker.LIFETIME)
+        self.assertEqual(worker.EDGE_ROWS, 3)
+        for version, rows in ((reference, 2), (worker, 3)):
+            with self.subTest(rows=rows):
+                valid = probe.check_boundaries(version, common, Fixture(rows))
+                self.assertEqual([row["equal"] for row in valid], [14, 14])
+                self.assertEqual([row["scoreRows"] for row in valid], [rows, rows])
+                for bad in (Fixture(5-rows), Fixture(rows, 255), Fixture(rows, offset=-1)):
+                    with self.assertRaisesRegex(RuntimeError, "prediction boundaries|score window"):
+                        probe.check_boundaries(version, common, bad)
+        with self.assertRaisesRegex(RuntimeError, "score window"):
+            probe.check_boundaries(SimpleNamespace(EDGE_ROWS=2), common, Fixture(2))
+
     def test_reset_on_inconsistent_cache_layer(self):
         model = TokenModel()
         model.generate("请核对", SCOPE, threading.Event(), float("inf"), lambda *_: None)
@@ -527,6 +658,72 @@ class ContinuationTests(unittest.TestCase):
         model.step = step
         output = self.run_worker(model, Pipe(job(1, prefix="本次巡检发现")))
         self.assertEqual(output, [(job(1)["id"], phase, ["部分", "情况"]) for phase in ("first", "end")])
+
+    def test_chinese_spelling_keeps_the_scored_branch_and_slot(self):
+        model = TokenModel()
+        model.top = [90, 91, 92, 95]
+        words = {90: "歩", 91: "步", 92: "方向", 93: "調整", 94: "。", 95: "路線"}
+        model.decode = lambda ids: "".join(words[i] for i in ids)
+        output = self.run_worker(model, Pipe(job(1, prefix="請分")))
+        # Both scripts use 步. A duplicate spelling must not cost another
+        # option, change the original token id or transliterate ordinary Han.
+        first = ["步", "方向", "路線"]
+        self.assertEqual(output, [(job(1)["id"], "first", first),
+                                  (job(1)["id"], "end", first + ["步調整"])])
+        model.ids = [1, 2]
+        words.update({2: "同", 80: "同歩"})
+        model.edges = {1: [(8, 80), (7, 2)]}
+        self.assertEqual(model.inside_token("核對同", ["頻"]), ["步", "頻"])
+
+    def test_filter_unsupported_operating_condition_before_display(self):
+        model = TokenModel()
+        model.top = [90, 91, 92, 93]
+        words = {90: "记录", 91: "平稳", 92: "日志", 93: "说明"}
+        model.decode = lambda ids: words[ids[0]] if len(ids) == 1 else "。"
+        result = self.run_worker(model, Pipe(job(1, prefix="冷却塔运行")))
+        self.assertEqual(result, [(job(1)["id"], phase, ["记录", "日志", "说明"])
+                                  for phase in ("first", "end")])
+        for left, right in [
+            ("送风机运行情况", "良好"), ("冷却泵运转状况良", "好"), ("机组工况", "稳定"),
+            ("照明设施运行", "平稳"), ("機組運行狀況", "良好"), ("冷機運行", "穩定"),
+            ("机组运行稳定，泵组运行良", "好"), ("投入使用后风机运行", "稳定"),
+        ]:
+            self.assertFalse(worker.acceptable(left, right), (left, right))
+        for left, right in [
+            ("请核对机组是否运行", "稳定"), ("请确保送风机运转", "稳定"), ("若机组运行情况", "良好"),
+            ("请检查运行", "稳定性"), ("运行情况", "良好与否"), ("设备运行情况良好后请", "复核"),
+            ("请评估设备运行情况", "说明"), ("请保持系统运行", "平稳"), ("請確保機組運行", "穩定"),
+            ("电梯运行", "记录"), ("请提供检修后的", "运行情况"), ("服务态度", "良好"),
+            ("设备应运行", "平稳"), ("设备运行", "稳定后再测试"), ("请统计运行", "良好率"),
+        ]:
+            self.assertTrue(worker.acceptable(left, right), (left, right))
+
+    def test_skip_new_status_only_and_promote_other_model_tokens(self):
+        model = TokenModel()
+        model.top = [92, 91, 90]
+        words = {92: "不稳定", 91: "需复核", 90: "需核对"}
+        model.decode = lambda ids: words[ids[0]] if len(ids) == 1 else "。"
+        output = self.run_worker(model, Pipe(job(1, prefix="设备信号仍")))
+        self.assertEqual(output, [(job(1)["id"], phase, ["需复核", "需核对"]) for phase in ("first", "end")])
+
+    def test_top_three_rejected_does_not_silence_remaining_tokens(self):
+        model = TokenModel()
+        model.top = [90, 91, 92, 93, 94, 95, 96, 97]
+        words = ["齐全", "完整", "齐", "足以判断", "完整", "足以推断", "足以说明", "完整"]
+        model.decode = lambda ids: words[ids[0]-90] if len(ids) == 1 else "。"
+        output = self.run_worker(model, Pipe(job(1, prefix="提交的资料尚不")))
+        self.assertEqual(output, [(job(1)["id"], phase, ["足以判断", "足以推断", "足以说明"])
+                                  for phase in ("first", "end")])
+
+    def test_only_an_already_typed_question_can_take_the_status_token(self):
+        for text, expected in [("请核实排风是否恢", ["复", "复正常"]), ("排风尚未恢", [])]:
+            model = TokenModel()
+            model.top = [90, 91, 92, 93, 94, 95]
+            pieces = {90: "原", 91: "常", 92: "复", 93: "复并通过验收", 94: "复正常", 95: "复三台"}
+            model.decode = lambda ids: pieces[ids[0]] if len(ids)==1 else "。"
+            phases = ("first", "end") if expected else ("end",)
+            result = self.run_worker(model, Pipe(job(1, prefix=text)))
+            self.assertEqual(result, [(job(1)["id"], phase, expected) for phase in phases])
 
     def test_no_private_label_or_decision_created_at_join(self):
         for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),

@@ -427,6 +427,7 @@ const proofCenter=(()=>{
  async function run(engine,file=null,prior=null){
   if(busy||!open()||!readyForProof())return;
   const id=++pass,trial=!!prior,count=engine==='wordCount';
+  const log=globalThis.letterLog?.operation?.(engine==='wps'?'PROOF_WPS':count||engine==='word'?'PROOF_WORD':'PROOF_PDF');
   job={id,wire:bridge(),engine};retained=true;
   lock(true);clear();progress('准备中…','正在读取当前稿件的预览…');
   try{
@@ -438,6 +439,7 @@ const proofCenter=(()=>{
    if(native&&!await personalFonts.ready(false,draft()))throw Error(cancelled);
    await document.fonts.ready;check(s,id);
    let m;
+   log?.at('verify');
    if(projectUI.active){
     m=projectUI.check(false);
     if(!m)throw Error($('report').textContent||'请先检查左侧填写内容。');
@@ -461,24 +463,28 @@ const proofCenter=(()=>{
    if(native){
     collapse();
     progress('生成副本…','正在生成临时 Word 副本…');
-    job.building=true;
+    log?.at('copy');job.building=true;
     try{doc=await docx(m)}finally{job.building=false}
    }else progress('校验中…','正在核对所选文件…');
    check(s,id);
    if(!readyForProof())throw Error($('flash').textContent);
    if(engine==='wps')progress('选择目录','请为 WPS 选择可读写的临时目录。');
+   log?.at(native?'paginate':'read');
    const value=engine==='json'?{report:await readFile(file)}:await nativeResult(engine,doc||file,id,s);
    try{
     check(s,id);
+    log?.at('compare');
     if(count||value.pageCount){
      paintCount(s,expected,value.pageCount);
      if(!count)$('proofHelp').textContent='Word 只返回了总页数，没有完整的逐页文字。请使用已有 PDF 核对细节。';
-     watch();return;
+     watch();log?.ok(expected===value.pageCount?'complete':'review');return;
     }
     const result=layoutCheck.compare(preview,value.report);
+    log?.at('paint');
     paint({...value,s,engine,m,doc,preview,result,trial});
     watch();
     badge(result.warnings.length?'查看差异':'查看结果',result.warnings.length?'warn':'done','查看本次精准排版校验');
+    log?.ok(result.warnings.length?'review':'complete');
    }catch(error){release(value.viewID);throw error}
   }catch(e){
    if(pass===id){
@@ -486,10 +492,11 @@ const proofCenter=(()=>{
     const error=typeof e==='string'?e:e?.message;
     const detail=error?.includes('未能完全清理')?error:job.reason||(e?.name==='AbortError'?cancelled:error);
     const stopped=detail===cancelled,stale=detail===invalidated;
+    if(stale||stopped)log?.cancel(stale?'changed':'cancel');else log?.fail();
     status(detail||'本次无法取得实际版式，请使用同一稿件导出的 PDF 或 JSON 复核。',stale?'warn':stopped?'':'error');
     badge(stale?'稿件已改':stopped?'已取消':'查看提示',stopped?'':'warn','查看本次精准排版校验');
    }
-  }finally{job=null;lock(false)}
+  }finally{log?.cancel('changed');job=null;lock(false)}
  }
  async function save(output){
   if(busy||!current?.result||!open()||!readyForProof())return;

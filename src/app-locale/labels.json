@@ -1,0 +1,37 @@
+{
+  "regional.closeWarning": [
+    "地区文稿尚未保存。请返回地区编辑器，先将草稿保存到文件。",
+    "地區文件尚未儲存。請返回地區編輯器，先將草稿儲存為檔案。",
+    "地區文件尚未儲存。請回到地區編輯器，先將草稿儲存為檔案。",
+    "The regional document has unsaved changes. Return to the regional editor and save the draft to a file first.",
+    "O documento regional tem alterações por guardar. Volte ao editor regional e guarde primeiro o rascunho num ficheiro."
+  ],
+  "surface.scope": [
+    "界面语言立即生效。文稿语言、地区和纸张用于新建地区文书。现有文稿的文字和排版保持不变。",
+    "介面語言即時生效。文件語言、地區及紙張設定適用於新建的地區文件。現有文件的文字及格式維持不變。",
+    "介面語言會立即生效。文件語言、地區及紙張設定適用於新建的地區文件。現有文件的文字及格式維持不變。",
+    "The interface language changes immediately. The other settings apply to new regional documents. Text and layout in open documents stay unchanged.",
+    "O idioma da interface muda de imediato. As outras definições aplicam-se aos novos documentos regionais. O texto e a formatação dos documentos abertos mantêm-se."
+  ],
+  "surface.notices": ["通知与提示","通知與提示","通知與提醒","Notices and reminders","Avisos e lembretes"],
+  "surface.engineering": ["工程与报事","工程及報事","工程與報修","Engineering and requests","Obras e pedidos"],
+  "surface.incident": ["突发事件","突發事件","突發事件","Incident report","Relatório de incidente"],
+  "surface.handover": ["承接查验汇报","接管驗收報告","點交查驗報告","Handover report","Relatório de entrega"],
+  "surface.group": ["集团整改汇报","集團整改報告","集團改善報告","Group rectification report","Relatório de correcção do grupo"],
+  "surface.documentTitle": ["文书标题","文件標題","文件標題","Document title","Título do documento"],
+  "surface.meetingTitle": ["会议名称","會議名稱","會議名稱","Meeting title","Título da reunião"],
+  "surface.meetingBody": ["会议内容","會議內容","會議內容","Meeting details","Conteúdo da reunião"],
+  "surface.recipient": ["主送对象 *","收件人 *","受文者 *","Addressee *","Destinatário *"],
+  "surface.optional": ["称谓 / 主送（选填）","稱謂 / 收件人（選填）","稱謂 / 受文者（選填）","Salutation / addressee (optional)","Saudação / destinatário (opcional)"],
+  "surface.grid": ["明细表与补充说明","明細表及補充說明","明細表及補充說明","Details and notes","Quadro e notas"],
+  "surface.tasks": ["工作事项、责任与时限","工作事項、責任及期限","工作事項、責任與期限","Tasks, owners and deadlines","Tarefas, responsáveis e prazos"],
+  "surface.options": ["版头、附件、页码与字体","頁首、附件、頁碼及字型","頁首、附件、頁碼與字型","Header, attachments, page numbers and fonts","Cabeçalho, anexos, paginação e tipos de letra"],
+  "surface.minutes": ["版头、期号与字体","頁首、期號及字型","頁首、期號與字型","Header, issue number and fonts","Cabeçalho, edição e tipos de letra"],
+  "surface.original": ["原表页眉、页码与字体","原表頁首、頁碼及字型","原表頁首、頁碼與字型","Original header, page numbers and fonts","Cabeçalho original, paginação e tipos de letra"],
+  "surface.pdf": ["导出 PDF","匯出 PDF","匯出 PDF","Export PDF","Exportar PDF"],
+  "surface.return": ["返回填写","返回填寫","返回填寫","Back to form","Voltar ao formulário"],
+  "surface.native": ["独立编辑","獨立編輯","獨立編輯","Separate editor","Editor separado"],
+  "surface.nativeHint": ["在独立窗口编辑纯文本正文（⌥⌘E），预览和草稿同步更新","在獨立視窗編輯純文字正文（⌥⌘E），同步更新預覽及草稿","在獨立視窗編輯純文字本文（⌥⌘E），同步更新預覽和草稿","Edit plain text in a separate window (⌥⌘E). The preview and draft update together.","Edite o texto simples numa janela separada (⌥⌘E). A pré-visualização e o rascunho são actualizados em conjunto."],
+  "surface.columnsHint": ["左侧原生输入，右侧查看排版（⇧⌥⌘E）","左側原生輸入，右側預覽排版（⇧⌥⌘E）","左側原生輸入，右側預覽排版（⇧⌥⌘E）","Type on the left and preview on the right (⇧⌥⌘E)","Edite à esquerda e veja a pré-visualização à direita (⇧⌥⌘E)"],
+  "surface.columns": ["分栏编辑","分欄編輯","分欄編輯","Split editor","Editor dividido"]
+}

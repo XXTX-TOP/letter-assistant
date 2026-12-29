@@ -13,6 +13,10 @@ if [[ "$(/usr/bin/sw_vers -productVersion | cut -d. -f1)" -lt 26 ]]; then
   exit 2
 fi
 readonly arch=arm64
+if [[ "${LETTER_PERSONAL_PREVIEW:-0}" == 1 && "${LETTER_PREVIEW:-0}" != 1 ]];then
+  echo 'Personal settings are confined to the preview app.' >&2
+  exit 2
+fi
 cd "$(dirname "$0")/.."
 python3 build.py --macos
 python3 packaging/ofd/build.py
@@ -26,7 +30,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-OFL.txt fonts/Font-notice.txt packaging/Letter.icns packaging/update-ed25519.pub "$app/Contents/Resources/"
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 # Tiny signed, fixed provider code/manifest only; no runtime or model weights.
-cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py local_ai/completion.py local_ai/completion_candidates.json local_ai/completion_grammar.json "$app/Contents/Resources/"
+cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py local_ai/completion.py local_ai/continuation.py local_ai/completion_candidates.json local_ai/completion_grammar.json "$app/Contents/Resources/"
 cp dist/macos/OFDReader.html packaging/ofd/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
@@ -37,8 +41,8 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then peerID=com.xxtx.letter-assistant.prev
 codesign --force --sign - --identifier "$peerID" --options runtime "$app/Contents/MacOS/LetterPeer"
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 cp packaging/DocKindModel.json "$app/Contents/Resources/"
-if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
-  cp local_ai/continuation.py "$app/Contents/Resources/"
+if [[ "${LETTER_PREVIEW:-0}" == 1 && "${LETTER_PERSONAL_PREVIEW:-0}" == 1 ]]; then
+  cp packaging/personal-options.js "$app/Contents/Resources/"
 fi
 chmod 644 "$app/Contents/Resources/"*
 python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"
@@ -79,11 +83,32 @@ if [[ "${LETTER_PREVIEW:-0}" == 1 ]]; then
   plutil -replace CFBundleIdentifier -string com.xxtx.letter-assistant.preview "$app/Contents/Info.plist"
   plutil -replace CFBundleExecutable -string LetterPreview "$app/Contents/Info.plist"
   plutil -replace CFBundleDisplayName -string "工作联系函助手预览" "$app/Contents/Info.plist"
+  if [[ "${LETTER_PERSONAL_PREVIEW:-0}" == 1 ]]; then
+    plutil -replace CFBundleDisplayName -string "工作联系函助手 · 个人体验版" "$app/Contents/Info.plist"
+    plutil -insert LetterPersonalPreview -bool true "$app/Contents/Info.plist"
+    # Only the read-only version notifier may resolve this public key.
+    cp "$app/Contents/Resources/update-ed25519.pub" "$app/Contents/Resources/release-notice-ed25519.pub"
+  fi
   mv "$app/Contents/MacOS/LetterAssistant" "$app/Contents/MacOS/LetterPreview"
   mv "$app/Contents/Resources/update-ed25519.pub" "$tmpdir/unused.pub"
+  test ! -e "$app/Contents/Resources/update-ed25519.pub"
+  if [[ "${LETTER_PERSONAL_PREVIEW:-0}" == 1 ]]; then
+    cmp packaging/update-ed25519.pub "$app/Contents/Resources/release-notice-ed25519.pub"
+  fi
 fi
 python3 -B packaging/helpbook.py "$app"
 plutil -lint "$app/Contents/Info.plist"
+# Ship the generation provider in every Mac build. Only the personal
+# preview can carry persistent opt-ins.
+test -s "$app/Contents/Resources/continuation.py"
+cmp local_ai/continuation.py "$app/Contents/Resources/continuation.py"
+if [[ "${LETTER_PERSONAL_PREVIEW:-0}" != 1 ]]; then
+  test ! -e "$app/Contents/Resources/personal-options.js"
+  if plutil -extract LetterPersonalPreview raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+    echo 'Unexpected personal defaults in Mac bundle.' >&2
+    exit 2
+  fi
+fi
 # An arm64-only executable also needs the macOS platform in the bundle.
 # Check both the native binary and the metadata before signing.
 test "$(plutil -extract CFBundleSupportedPlatforms.0 raw "$app/Contents/Info.plist")" = MacOSX

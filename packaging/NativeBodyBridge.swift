@@ -128,6 +128,13 @@ import WebKit
         id = msg.id
         token = nonce
         input = editor
+        editor.evidence.report={ [weak self] seq,action,metrics in
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.token==nonce, !self.blocked,let view=self.web,self.accepts(view) else{return}
+                view.callAsyncJavaScript("globalThis.letterNativeBody?.hintReceipt?.(sid,seq,action,metrics)",
+                    arguments:["sid":self.id,"seq":seq,"action":action.rawValue,"metrics":metrics],in:nil,in:.page,completionHandler:nil)
+            }
+        }
         blocked = false
         finishing = false
         closeRequested = false

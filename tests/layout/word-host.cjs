@@ -409,7 +409,7 @@ async function taskPane(page){
  const data=await fixture();
  const html=source('taskpane.html');
  assert.deepEqual(Array.from(html.matchAll(/<script\b[^>]*src="([^"]+)"/g),m=>m[1]),
-  ['https://appsforoffice.microsoft.com/lib/1/hosted/office.js','rules.js','collector.js','inspect.js','editing.js','commands.js','taskpane.js']);
+  ['https://appsforoffice.microsoft.com/lib/1/hosted/office.js','rules.js','collector.js','inspect.js','labels.js','editing.js','commands.js','taskpane.js']);
  // Strip external references before parsing. All scripts, CSS and the
  // synthetic host are injected from this checkout, even on a networked VM.
  const markup=html.replace(/<script\b[^>]*><\/script>/g,'').replace(/<link\b[^>]*>/g,'');

@@ -18,42 +18,53 @@ const backupUI=(()=>{
   pending=null;$('packRestore').hidden=true;$('packDiff').replaceChildren();
  }
  function clear(){$('packPass').value='';$('packAgain').value=''}
- async function run(fn){
+ async function run(code,fn){
   if(busy)return;
   busy=true;
   const fields=[...panel.querySelectorAll('button,select,input')].filter(t=>!t.disabled);
   for(const field of fields)field.disabled=true;
-  try{await fn()}
+  const log=globalThis.letterLog?.operation?.(code);
+  try{await fn(log)}
   catch(e){
+   log?.fail(e?.name==='QuotaExceededError'?'quota':'error');
    reset();say(e?.name==='QuotaExceededError'?'存储空间不足，未写入本次恢复。请保留备份。':
     /[\u3400-\u9fff]/.test(e?.message)?e.message:'无法完成。请核对文件是否完整、空间是否足够。',true);
   }finally{
+   log?.cancel('declined');
    clear();for(const field of fields)field.disabled=false;busy=false;
   }
  }
- async function save(){
-  reset();
+ async function save(log){
+  reset();log?.at('verify');
   const password=$('packPass').value;
   if(password!==$('packAgain').value)throw Error('两次口令不一致，请重新输入。');
   const scoped=$('packScope').value==='filtered';
   const stale=()=>scoped&&scopeEpoch!==null&&scopeEpoch!==filing.metadataEpoch;
   const changed='台账已变动，请返回台账重新核对筛选范围后再备份。';
-  if(stale())return say(changed,true);
+  if(stale()){log?.cancel('changed');return say(changed,true)}
   if(project&&!scoped&&!confirm('当前筛选项目为“'+project+'”。选择“全部留档”将同时备份其他项目的原稿、照片和跟进依据。确认备份全部项目？'))return say('已取消。');
   if(!password&&!confirm('备份含原件、照片和跟进依据。留空口令将保存未加密的文件，仅适合由你保管的位置。继续吗？'))return say('已取消。');
   say('正在读取台账…');
+  log?.at('pack');
   const {file,data,count}=await archivePack.pack(scoped?filtered:null,password,progress,scoped?scopeSnapshot:null);
-  if(stale())return say(changed,true);
+  if(stale()){log?.cancel('changed');return say(changed,true)}
   const name='发文台账-'+dispatchRules.local().replace(/[-:]/g,'')+(password?'-加密':'')+'.letterpack';
   say('正在准备保存…');
-  const saved=await download(file,name);
+  log?.at('save');
+  // Assembly and delivery are different outcomes. The file bridge records
+  // the save/cancel/failure without conflating a failed write and a cancel.
+  const task=download(file,name);
+  log?.ok(task?'requested':'download');
+  const saved=await task;
   if(saved===false)return say('未保存本次备份。');
   say((saved?'已保存并校验':'已生成，请在下载目录核对')+'　'+count+' 份登记，'+data.length+' 个独立文件，'+(file.size/1048576).toFixed(2)+' MB。');
  }
- async function preview(files,native){
+ async function preview(files,native,log){
   reset();if(!files.length)return;
   say('正在检查文件，请稍候…');
+  log?.at('parse');
   pending=native?await archivePack.windows(files,progress):await archivePack.parse(files[0],$('packPass').value,progress);
+  log?.at('paint');
   const r=pending.preview;
   say(describe(r)+(r.conflicts.length?'　冲突项将跳过。':''));
   for(const c of r.conflicts.slice(0,25)){
@@ -66,12 +77,14 @@ const backupUI=(()=>{
   if(r.conflicts.length>25)$('packDiff').append('以上为前 25 条冲突，请分批导入或核对原始登记。');
   $('packRestore').hidden=!(r.added||r.extended||r.repair);
   if($('packRestore').hidden)pending=null;
+  log?.ok(r.conflicts.length?'conflict':'complete');
  }
- async function restore(){
+ async function restore(log){
   if(!pending)return;
   if(!confirm('仅恢复核对通过且没有冲突的记录。请确认备份来源可信，发出和销项等内容仍需原始凭据核实。继续吗？'))return;
   const job=pending;reset();
-  const result=await job.restore();
+  log?.at('commit');
+  const result=await job.restore();log?.ok();
   say('已恢复　'+describe(result)+'。当前编辑稿保持不变。');
  }
  function build(pane){
@@ -111,13 +124,13 @@ const backupUI=(()=>{
    <div class="packResult"><span id="packInfo" role="status"></span><button type="button" class="primary" id="packRestore" hidden>确认恢复</button></div>`;
   pane.append(panel);
   $('packBack').onclick=close;
-  $('packSave').onclick=()=>run(save);
-  $('packRestore').onclick=()=>run(restore);
+  $('packSave').onclick=()=>run('BACKUP_MAKE',save);
+  $('packRestore').onclick=()=>run('BACKUP_LOAD',restore);
   $('packWinFolder').hidden=!('webkitdirectory' in $('packFolder'))||!!window.webkit?.messageHandlers?.fileStream;
   for(const [id,selector] of [['packSelect','packFile'],['packWin','packWinFile'],['packWinFolder','packFolder']]){
    const input=$(selector);
    $(id).onclick=()=>{input.value='';input.click()};
-   input.onchange=()=>{const files=Array.from(input.files);input.value='';run(()=>preview(files,id!=='packSelect'))};
+   input.onchange=()=>{const files=Array.from(input.files);input.value='';run('BACKUP_CHECK',log=>preview(files,id!=='packSelect',log))};
   }
  }
  function open(pane,ids,selectedProject='',queryEpoch=null,snapshot=null){

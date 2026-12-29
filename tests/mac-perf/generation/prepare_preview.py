@@ -1,7 +1,7 @@
 """Create a non-distributable test application in a separate guest directory."""
 from pathlib import Path
 import subprocess as sp
-import os, re, shutil, sys
+import os, plistlib, re, shutil, sys
 
 here = Path(__file__).resolve().parent
 root = here.parents[2]
@@ -16,6 +16,11 @@ assert Path("/dev/console").stat().st_uid==os.getuid()
 src=Path((lab/"compile.log").read_text().splitlines()[-1]).resolve()
 assert src.name=="工作联系函助手.app" and src.parent.parent==lab/"build"
 sp.run(["codesign","--verify","--strict","--deep",src],check=True)
+# Stable builds also ship continuation.py. Check the ordinary preview
+# identity before copying anything into the non-distributable fixture.
+info=plistlib.loads((src/"Contents/Info.plist").read_bytes())
+assert info.get("CFBundleIdentifier")=="com.xxtx.letter-assistant.preview"
+assert info.get("CFBundleExecutable")=="LetterPreview" and "LetterPersonalPreview" not in info
 out=lab/sys.argv[1]
 assert re.fullmatch(r"check[0-9]{1,5}",out.name) and out.parent==lab
 out.mkdir(mode=0o700)

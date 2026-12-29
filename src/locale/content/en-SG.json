@@ -1,0 +1,22 @@
+{
+  "template.unitDaily": "Daily in-unit rectification report",
+  "template.handover": "Handover and defects rectification progress",
+  "template.worksInspection": "Inspection report for building works",
+  "template.reinspection": "Follow-up inspection report",
+  "template.lift": "Lift servicing notice",
+  "template.renovation": "Renovation works reminder",
+  "template.powerCut": "Scheduled power supply interruption",
+  "template.parking": "Basement car park washing notice",
+  "template.garden": "Estate landscaping notice",
+  "template.liftSchedule": "Monthly lift servicing schedule",
+  "template.defectOrder": "Notice to rectify building defects",
+  "template.retention": "Request for release of retention sum",
+  "template.serviceRequest": "Maintenance request form",
+  "project.unit": "Block and unit no.",
+  "term.number": "Unit no.",
+  "term.recheck": "Follow-up inspection",
+  "panel.unit": "e.g. 1-101, added to title and addressee",
+  "panel.owners": "e.g. Dear unit owners",
+  "panel.overdue": "Follow-up on overdue items",
+  "panel.works": "Scope of works"
+}

@@ -28,6 +28,20 @@ fail() {
 }
 
 if pgrep -x LetterAssistant >/dev/null; then fail "Unexpected existing app instance on disposable runner"; fi
+# This job installs the candidate it just built, never a historical package.
+resources="$app/Contents/Resources"
+source_root=$(cd "$(dirname "$0")/.." && pwd)
+test "$(/usr/bin/plutil -extract CFBundleIdentifier raw "$app/Contents/Info.plist")" = com.xxtx.letter-assistant
+test "$(/usr/bin/plutil -extract CFBundleExecutable raw "$app/Contents/Info.plist")" = LetterAssistant
+if /usr/bin/plutil -extract LetterPersonalPreview raw "$app/Contents/Info.plist" >/dev/null 2>&1; then
+  fail "Unexpected personal defaults in installed production app"
+fi
+test ! -e "$resources/personal-options.js"
+for worker in continuation.py completion.py qwen.py; do
+  test -s "$resources/$worker" && test ! -L "$resources/$worker" &&
+    cmp -s "$source_root/local_ai/$worker" "$resources/$worker" || fail "Installed Qwen provider mismatch"
+done
+echo "PASS installed Qwen3 generation and shortlist resources, no personal defaults"
 # Use the actual installed bundle via LaunchServices. The opt-in only
 # activates the unchanged native readiness query and a static marker;
 # no document, filename, address or content is logged.

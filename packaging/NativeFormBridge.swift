@@ -159,6 +159,25 @@ import WebKit
             if active?.id == session && !marking { dismiss() }
             return
         }
+        if op == "pausePDF" || op == "resumePDF" {
+            guard let edit = active, edit.id == session, let field = overlay as? NativeFormControl,
+                  !marking, !edit.failed, !changingMode, recovery.isEmpty,
+                  field.pdfHeld == (op == "resumePDF") else { return }
+            // Never transfer a retained undo manager to a new field or replay
+            // unacknowledged input into a newer draft.
+            if let seq = data["seq"] as? Int, seq == edit.next {
+                if op == "pausePDF" {
+                    if field.pausePDF() { return }
+                } else if edit.outstanding == 0, edit.acceptedSeq == seq,
+                          let box = Self.frame(data, in: view.bounds, flipped: view.isFlipped) {
+                    field.frame = box
+                    if field.resumePDF() { return }
+                }
+            }
+            dismiss()
+            release(session, in: view)
+            return
+        }
         var refused = op == "open"
         defer { if refused { release(session, in:view) } }
         guard let window = view.window, window.isVisible, window.attachedSheet == nil,
@@ -190,6 +209,14 @@ import WebKit
                                             length: length, send: { [weak self] action, value, range in
             self?.send(edit, action, value, range)
         }) else { return }
+        field.setHintReport { [weak self,weak edit] seq,action,metrics in
+            DispatchQueue.main.async { [weak self,weak edit] in
+                guard let self,let edit,self.active === edit,!edit.failed,
+                      let view=self.web,self.accepts(view) else{return}
+                view.callAsyncJavaScript("globalThis.letterFormFields?.hintReceipt?.(session,seq,action,metrics)",
+                    arguments:["session":edit.id,"seq":seq,"action":action.rawValue,"metrics":metrics],in:nil,in:.page,completionHandler:nil)
+            }
+        }
         field.setHintCancellation { [weak self, weak edit] session, seq in
             // A normal keystroke supersedes the old request in apply(). Wait
             // one turn to avoid a second WebKit call for every character.
