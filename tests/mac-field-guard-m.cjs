@@ -86,40 +86,6 @@ function fixture(kind='工作联系函'){
  return {env,bridge,api,semantic,title,body,open,edit,emit,advance,offers,requests,payloads,pending,messages};
 }
 
-test('center entry offers only the current, focused, editable title or body to AppKit',()=>{
- for(const kind of ['工作联系函','对外通知']){
-  for(const name of ['title','body']){
-   const f=fixture(kind),el=f[name],{env,bridge,messages}=f;
-   env.document.hasFocus=()=>true;
-   env.document.activeElement=el;
-   const openFromCenter=()=>bridge.enterFromCenter(el);
-   assert.equal(openFromCenter(),false,'no direct-editor auto attachment');
-   env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:true})};
-   assert.equal(openFromCenter(),false);
-   env.letterDocumentCenter.state=()=>({active:true,loaded:true,home:false});
-   f.emit('compositionstart',el);
-   assert.equal(openFromCenter(),false);
-   f.emit('compositionend',el);
-   env.document.hasFocus=()=>false;
-   assert.equal(openFromCenter(),false);
-   env.document.hasFocus=()=>true;
-   env.document.activeElement=null;
-   assert.equal(openFromCenter(),false);
-   env.document.activeElement=el;
-   el.styled=true;assert.equal(openFromCenter(),false);
-   el.styled=false;
-   env.activeSaves=1;assert.equal(openFromCenter(),false);env.activeSaves=0;
-   assert.equal(messages.length,0);
-   el.value='复核施工安排';el.setSelectionRange(2,4);
-   assert.equal(openFromCenter(),true);
-   assert.equal(messages[0].predictionField,name);
-   assert.equal(messages[0].start,2);assert.equal(messages[0].length,2);
-   assert.equal(openFromCenter(),false);
-   assert.equal(messages.length,1);
-  }
- }
-});
-
 const prose='对方正在梳理这部分';
 async function pendingEdit(kind){
  const f=fixture(kind);
@@ -640,4 +606,105 @@ test('maintenance checks show useful choices without inserting or importing a pu
  }
  f.messages.length=0;f.edit('设备检修，暂缓核对');await f.advance(0);
  assert.deepEqual(f.offers(),[]);
+});
+
+test('center entry offers only the current, focused, editable title or body to AppKit',()=>{
+ for(const kind of ['工作联系函','对外通知']){
+  for(const name of ['title','body']){
+   const f=fixture(kind),el=f[name],{env,bridge,messages}=f;
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=el;
+   const openFromCenter=()=>bridge.enterFromCenter(el);
+   assert.equal(openFromCenter(),false,'no direct-editor auto attachment');
+   env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:true})};
+   assert.equal(openFromCenter(),false);
+   env.letterDocumentCenter.state=()=>({active:true,loaded:true,home:false});
+   f.emit('compositionstart',el);
+   assert.equal(openFromCenter(),false);
+   f.emit('compositionend',el);
+   env.document.hasFocus=()=>false;
+   assert.equal(openFromCenter(),false);
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=null;
+   assert.equal(openFromCenter(),false);
+   env.document.activeElement=el;
+   el.styled=true;assert.equal(openFromCenter(),false);
+   el.styled=false;
+   env.activeSaves=1;assert.equal(openFromCenter(),false);env.activeSaves=0;
+   assert.equal(messages.length,0);
+   el.value='复核施工安排';el.setSelectionRange(2,4);
+   assert.equal(openFromCenter(),true);
+   assert.equal(messages[0].predictionField,name);
+   assert.equal(messages[0].start,2);assert.equal(messages[0].length,2);
+   assert.equal(openFromCenter(),false);
+   assert.equal(messages.length,1);
+  }
+ }
+});
+
+test('cold center activation waits for the real vault status and drops stale focus requests',async()=>{
+ const source=require('node:fs').readFileSync(path.join(root,'src/mac-vault.js'),'utf8');
+ for(const race of ['before','during','ime','move','revision','focus','click','tab','leave','save','failed']){
+  const {env,title,bridge,advance,emit,messages}=fixture();
+  let done,home=false;
+  const ops=[];
+  env.webkit.messageHandlers.letterVault={postMessage({op}){
+   ops.push(op);
+   return new Promise(resolve=>{done=resolve});
+  }};
+  vm.runInNewContext(source,env);
+  env.document.hasFocus=()=>true;
+  env.document.activeElement=title;
+  env.letterDocumentCenter={state:()=>({active:true,loaded:true,home})};
+  if(race==='during')await advance(32);
+  title.value='设备维护';title.setSelectionRange(2,2);
+  assert.equal(bridge.enterFromCenter(title),false,'do not open ahead of status');
+  if(race!=='during')await advance(32);
+  assert.deepEqual(ops,['status']);
+  assert.equal(env.letterVault.busy,true);
+  assert.equal(messages.length,0);
+  if(race==='ime'){emit('compositionstart',title);emit('compositionend',title)}
+  if(race==='move')title.setSelectionRange(3,3);
+  if(race==='revision')env.revision++;
+  if(race==='focus'){emit('focusout',title);emit('focusin',title)}
+  if(race==='click')emit('pointerdown',title);
+  if(race==='tab')emit('keydown',title,{key:'Tab'});
+  if(race==='leave')home=true;
+  if(race==='save')env.activeSaves++;
+  done(race==='failed'?{error:'offline'}:{connected:false});
+  await advance(32);
+  assert.equal(env.letterVault.busy,false);
+  assert.equal(title.value,'设备维护');
+  assert.equal(messages.length,['before','during','failed'].includes(race)?1:0,race);
+  if(messages.length)assert.deepEqual([messages[0].op,messages[0].start,messages[0].length],['open',2,0]);
+ }
+});
+
+test('center keeps an attached vault editable while waiting for its first reconciliation',async()=>{
+ const {env,body,bridge,advance,messages}=fixture();
+ const ops=[];
+ let finish;
+ Object.assign(env.filing,{flush:async()=>{},summary:async()=>[]});
+ env.webkit.messageHandlers.letterVault={postMessage({op}){
+  ops.push(op);
+  if(op==='status')return {connected:true,id:'fake'};
+  return new Promise(resolve=>{finish=resolve});
+ }};
+ vm.runInNewContext(require('node:fs').readFileSync(path.join(root,'src/mac-vault.js'),'utf8'),env);
+ env.document.hasFocus=()=>true;
+ env.document.activeElement=body;
+ env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:false})};
+ assert.equal(bridge.enterFromCenter(body),false);
+ await advance(35);
+ assert.deepEqual(ops,['status']);
+ assert.equal(messages.length,0);
+ await advance(60);
+ assert.deepEqual(ops,['status','list']);
+ assert.equal(messages.length,0);
+ assert.equal(env.letterVault.busy,true);
+ finish({cursor:'empty',added:[],removed:[]});
+ await advance(1);
+ assert.equal(env.letterVault.busy,false);
+ assert.equal(messages.length,1);
+ assert.equal(messages[0].predictionField,'body');
 });

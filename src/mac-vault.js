@@ -6,6 +6,21 @@ function attachVault(bridge){
  if(!bridge)return;
  const A=filing;
  let session={},status='自动同步关闭',running=false,connecting=false,attention=false,drop=false;
+ // The status read starts on the second frame. A field attached on the
+ // first frame would immediately lose its native editor when busy changes.
+ // Only one pending handoff is needed, even across repeated navigation.
+ let starting=true,onStarted=null;
+ function deferStartup(fn){
+  if(!starting)return false;
+  onStarted=fn;
+  return true;
+ }
+ function finishStartup(){
+  if(!starting||running||connecting)return;
+  starting=false;
+  const fn=onStarted;onStarted=null;
+  if(fn)queueMicrotask(fn);
+ }
  let root,queued=0,latest=null,seen=new Map(),incoming=new Map(),dirty=new Set(),uploaded=new Set(),conflicts=[];
  const note=(label,error=false)=>{
   status=label;attention=error;
@@ -243,6 +258,7 @@ function attachVault(bridge){
     if(retries<4)schedule([4000,15000,45000,120000][retries++]);
    }else retries=0;
    paint();
+   finishStartup();
   }
  }
  async function disconnect(){
@@ -254,14 +270,16 @@ function attachVault(bridge){
    try{await receipts(s=>s('checked').delete(receiptRange(previous)),'readwrite')}catch(_){}
    await connected(result);
    note(result.forgot?'已断开，原目录中的文件均保留。':'已断开。请在钥匙串访问中检查本机保存的密钥。',!result.forgot);
-  }catch(e){note(e.message,true)}finally{drop=false;connecting=false;paint()}
+  }catch(e){note(e.message,true)}finally{drop=false;connecting=false;paint();finishStartup()}
  }
  async function connect(auto=false){
   if(running||connecting||session.connected)return;
   connecting=true;paint();
   try{await connected(await request(auto?'status':'connect'))}
   catch(e){note(e.message,true);if(auto)session.stale=true}
-  finally{connecting=false;paint()}
+  // An attached vault schedules an initial reconciliation. Let that finish
+  // too. The web field stays editable throughout, including on slow disks.
+  finally{connecting=false;paint();if(!session.connected)finishStartup()}
  }
  function paint(){
   if(!root)return;
@@ -314,7 +332,7 @@ function attachVault(bridge){
  window.addEventListener('pageshow',e=>{if(e.persisted)schedule()});
  // A disabled installation does not open the ledger at startup.
  requestAnimationFrame(()=>requestAnimationFrame(()=>connect(true)));
- return {show,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
+ return {show,deferStartup,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
   get issue(){return attention},get busy(){return running||connecting}};
 }
 window.letterVault=attachVault(window.webkit?.messageHandlers?.letterVault);

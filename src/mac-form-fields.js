@@ -408,9 +408,15 @@ function open(el){
 function enterFromCenter(el){
  const state=globalThis.letterDocumentCenter?.state();
  if(!state?.loaded||!state.active||state.home||active||!el||el!==document.activeElement||
-    document.hasFocus?.()!==true||blocked())return false;
+    document.hasFocus?.()!==true||marked||previewSync.imePending)return false;
  const title=projectUI.active?'docTitle':'subject',body=projectUI.active?'docBody':'body';
  if(el!==$(title)&&el!==$(body)||el.inputMode==='numeric'||el.inputMode==='decimal')return false;
+ const token=intent,identity=letterIdentity,rev=revision,stamp=projectUI.stamp;
+ const start=el.selectionStart,end=el.selectionEnd;
+ if(globalThis.letterVault?.deferStartup?.(()=>{
+  if(token===intent&&identity===letterIdentity&&rev===revision&&stamp===projectUI.stamp&&
+     start===el.selectionStart&&end===el.selectionEnd)enterFromCenter(el);
+ }))return false;
  return open(el);
 }
 function navigate(s,direction){
@@ -495,12 +501,14 @@ function applyValue(s,message,log){
 }
 // Use the browser's first click hit-test and its UTF-16 caret, never a focus
 // listener on startup or an input event. An in-progress IME stays in WebKit.
-document.addEventListener('compositionstart',e=>{marked=e.target;invalidate()},true);
+document.addEventListener('compositionstart',e=>{intent++;marked=e.target;invalidate()},true);
 document.addEventListener('compositionend',()=>{marked=null},true);
 function loseFocus(){
+ intent++;
  if(active){active.unfocused=true;active.nativeSeq=null;withdraw(active)}
 }
 document.addEventListener('focusout',e=>{
+ if(!active)intent++;
  if(marked===e.target)marked=null;
  if(active?.el===e.target)loseFocus();
 },true);

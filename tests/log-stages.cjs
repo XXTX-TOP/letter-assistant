@@ -10,7 +10,7 @@ const ctx=vm.createContext({
  document:{fonts:{ready:Promise.resolve()},addEventListener:noop,body:{classList:{contains:()=>false,add:noop,remove:noop}}},
  window:{addEventListener:noop},$:()=>({querySelectorAll:()=>[{}]}),notify:noop,open:yes,ready:yes,readyForProof:yes,
  check:noop,watch:noop,badge:noop,release:noop,close:noop,status:noop,draft:noop,bridge:noop,
- stamp:()=>1,paint:noop,paintCount:noop,collapse:noop,clear:noop,progress:noop,lock:noop,
+ stamp:()=>1,paint:noop,finishStartup:noop,paintCount:noop,collapse:noop,clear:noop,progress:noop,lock:noop,
  busy:false,pass:0,job:null,retained:false,songReady:Promise.resolve(),personalFonts:{ready:yes},
  projectUI:{active:true,check:()=>({}),openDraft:yes,stamp:2},projectDocs:{format:'synthetic'},
  cancelled:'synthetic-cancel',invalidated:'synthetic-stale',

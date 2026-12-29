@@ -140,17 +140,54 @@ async function elapsed(page,name) {
   return ms;
 }
 
+// Group post-GC V8 self sizes, not the contents of the synthetic document.
+// Never write a heap snapshot, its string table, or arbitrary class names.
+function groups(data) {
+  const {nodes,snapshot:{meta},strings}=data, fields=meta.node_fields;
+  const ti=fields.indexOf('type'), ni=fields.indexOf('name'), si=fields.indexOf('self_size');
+  assert.ok(ti>=0 && ni>=0 && si>=0 && nodes.length%fields.length===0);
+  const types=meta.node_types[ti], known=new Set(['Array','Map','Set','Object','Promise','RegExp','WeakRef',
+    'ArrayBuffer','Uint8Array','Uint8ClampedArray','HTMLCanvasElement','HTMLImageElement','HTMLDivElement']);
+  const buckets=Object.create(null);
+  for(let i=0;i<nodes.length;i+=fields.length) {
+    const type=types[nodes[i+ti]], name=strings[nodes[i+ni]];
+    const key=type==='object' && known.has(name) ? 'js.'+name :
+      ['array','code','closure','string','native','object','hidden','concatenated string','sliced string',
+        'regexp','number','object shape'].includes(type) ? type : 'other';
+    const bucket=buckets[key]??={nodes:0,bytes:0};
+    bucket.nodes++;
+    bucket.bytes+=nodes[i+si];
+  }
+  return buckets;
+}
+async function inventory(cdp) {
+  const chunks=[];
+  const save=({chunk})=>chunks.push(chunk);
+  cdp.on('HeapProfiler.addHeapSnapshotChunk',save);
+  try {
+    await cdp.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});
+    return groups(JSON.parse(chunks.join('')));
+  } finally {
+    cdp.off('HeapProfiler.addHeapSnapshotChunk',save);
+    chunks.length=0;
+  }
+}
+
 async function sample(page,cdp,cycle) {
   // Keep idle/GC outside all event-to-frame intervals.
   const idleTimedOut = await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() =>
     requestAnimationFrame(() => requestIdleCallback(deadline => resolve(deadline.didTimeout),{timeout:2000})))));
   await cdp.send('HeapProfiler.collectGarbage');
   await cdp.send('HeapProfiler.collectGarbage');
-  const {usedSize} = await cdp.send('Runtime.getHeapUsage');
+  const {usedSize,embedderHeapUsedSize,backingStorageSize} = await cdp.send('Runtime.getHeapUsage');
   const {documents,nodes,jsEventListeners} = await cdp.send('Memory.getDOMCounters');
   const previousPanelAlive = await page.evaluate(() => window.__letterCycleProbe.retained());
   const panelAges=await page.evaluate(()=>window.__letterCycleProbe.panelAges());
-  return {cycle,idleTimedOut,usedBytes:usedSize,documents,nodes,jsEventListeners,previousPanelAlive,panelAges};
+  // Capture only after a completed, sampled trip. Keep these forced collections
+  // visible in the result and out of the input/home/resume timing intervals.
+  const sizes=cycle===sampleEvery||cycle===cycles ? await inventory(cdp) : undefined;
+  return {cycle,idleTimedOut,usedBytes:usedSize,embedderHeapUsedSize,backingStorageSize,
+    documents,nodes,jsEventListeners,previousPanelAlive,panelAges,sizes};
 }
 
 async function checkDraft(page,draft,home) {
@@ -288,6 +325,14 @@ async function run() {
 }
 
 function selfTest() {
+  const sizes=groups({
+    snapshot:{meta:{node_fields:['type','name','self_size'],node_types:[['object','string','code']]}},
+    strings:['Array','PrivateLabel'],nodes:[0,0,12,0,1,4,1,1,17,1,0,25,2,1,11]
+  });
+  assert.deepEqual(sizes['js.Array'],{nodes:1,bytes:12});
+  assert.deepEqual(sizes.string,{nodes:2,bytes:42});
+  assert.equal(sizes.object.bytes,4);assert.equal(sizes.code.bytes,11);
+  assert.ok(!JSON.stringify(sizes).includes('PrivateLabel'));
   assert.deepEqual(stats([4,2,1,9]),{n:4,p50:2,p95:9,p99:9,max:9});
   assert.throws(() => stats([]));
   assert.throws(() => stats([1,NaN]));
