@@ -232,6 +232,7 @@ jobs:
           node tests/log-saves.cjs
           node tests/log-catalog.cjs
           node tests/log-locale.cjs
+          node tests/personal-preview.cjs
           node tests/log-panel.cjs
           node tests/log-idle.cjs
           node tests/log-codes.cjs

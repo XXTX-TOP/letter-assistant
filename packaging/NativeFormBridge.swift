@@ -252,6 +252,7 @@ import WebKit
         else if #available(macOS 14, *) {
             let field = overlay as? NativeFormControl
             args["nativeFocused"] = field?.ownsInputFocus == true
+            if changed, field?.reportingShortCommit == true { args["confirmedTail"] = true }
             if changed { field?.trackSuggestion(session: edit.id, seq: edit.next) }
             else { field?.clearSuggestion() }
         }

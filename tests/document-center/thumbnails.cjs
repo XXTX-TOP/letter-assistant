@@ -51,8 +51,61 @@ function fixture(){
   navigator:{sendBeacon:network},indexedDB:{open:network},localStorage:{getItem:network,setItem:network}};
  vm.createContext(sandbox);vm.runInContext(code,sandbox);
  const service=sandbox.createLetterThumbnails({store:{async resolve(){cases.reads++;throw Error()}}});
- return {service,events,requests,buffers,cases,text,paper,p,img,attrs,root};
+ return {service,events,requests,buffers,cases,text,paper,p,img,attrs,root,sandbox};
 }
+function asyncImage(){
+ const f=fixture(),doc=f.paper.ownerDocument,make=doc.createElement,requests=[],reads=[];
+ doc.createElement=type=>Object.assign(make(type),{
+  toBlob(cb,type,q){requests.push({cb,type,q,canvas:this})},
+  toDataURL(){throw Error('synchronous raster encode on a capable host')}
+ });
+ f.sandbox.FileReader=class {
+  readAsDataURL(blob){reads.push(blob.type);this.result=blob.value;this.onload()}
+ };
+ return {...f,jobs:requests,reads,tick:()=>new Promise(done=>setImmediate(done))};
+}
+test('share asynchronous encoding, skip oversized base64 and allow the second live reader',async()=>{
+ const {service,paper,jobs,reads,tick,buffers}=asyncImage(),r=row();
+ await service.capture(r,paper);
+ const a=new AbortController(),first=service.thumbnail(r,a.signal),second=service.thumbnail(r);
+ await tick();assert.equal(jobs.length,1);assert.equal(jobs[0].type,'image/png');
+ a.abort();jobs[0].cb({type:'image/png',size:200000});await tick();
+ assert.deepEqual(reads,[]);assert.equal(jobs.length,2);
+ assert.equal(jobs[1].type,'image/jpeg');assert.equal(jobs[1].q,.86);
+ const jpeg='data:image/jpeg;base64,AA==';
+ jobs[1].cb({type:'image/jpeg',size:1,value:jpeg});
+ assert.equal(await first,'');assert.equal(await second,jpeg);
+ assert.equal(await service.thumbnail(r),jpeg);assert.equal(jobs.length,2);
+ assert.deepEqual(reads,['image/jpeg']);assert.equal(jobs[0].canvas.width,0);
+ assert.ok(buffers.every(buf=>!buf.some(Boolean)));
+});
+test('a second grid stays under the canvas cap while the first grid retires',async()=>{
+ const {service,paper,jobs,reads,tick}=asyncImage();
+ const first=[];
+ for(let i=1;i<=4;i++){await service.capture(row(i),paper);first.push(service.thumbnail(row(i)))}
+ await tick();assert.equal(jobs.length,4);service.clear();
+ await service.capture(row(5),paper);
+ const fifth=service.thumbnail(row(5));await tick();
+ assert.equal(jobs.length,4,'avoid a new batch of canvases');
+ for(const job of jobs)job.cb({type:'image/png',size:1,value:uri});
+ assert.deepEqual(await Promise.all(first),['','','','']);await tick();
+ assert.equal(jobs.length,5);assert.deepEqual(reads,[]);
+ jobs[4].cb({type:'image/png',size:1,value:uri});
+ assert.equal(await fifth,uri);assert.deepEqual(reads,['image/png']);
+ assert.ok(jobs.every(job=>job.canvas.width===0));
+});
+test('an abandoned cover skips its read and can be requested later, a cleared cover cannot',async()=>{
+ const {service,paper,jobs,reads,tick}=asyncImage(),r=row();
+ await service.capture(r,paper);
+ const stop=new AbortController(),pending=service.thumbnail(r,stop.signal);
+ await tick();stop.abort();jobs[0].cb({type:'image/png',size:200000});
+ assert.equal(await pending,'');assert.equal(jobs.length,1);assert.equal(service.cached(r),true);
+ const again=service.thumbnail(r);await tick();
+ assert.equal(jobs.length,2);service.clear();
+ jobs[1].cb({type:'image/png',size:1,value:uri});
+ assert.equal(await again,'');assert.deepEqual(reads,[]);assert.equal(service.cached(r),false);
+ assert.equal(jobs[1].canvas.width,0);
+});
 test('cold and mismatched requests are silent, hidden first sheet uses laid-out positions, pixels encode once on demand',async()=>{
  const {service,events,cases,requests,buffers,root}=fixture();
  const r=row();

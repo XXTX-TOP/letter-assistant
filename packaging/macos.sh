@@ -42,7 +42,7 @@ codesign --force --sign - --identifier "$peerID" --options runtime "$app/Content
 codesign --verify --strict "$app/Contents/MacOS/LetterPeer"
 cp packaging/DocKindModel.json "$app/Contents/Resources/"
 if [[ "${LETTER_PREVIEW:-0}" == 1 && "${LETTER_PERSONAL_PREVIEW:-0}" == 1 ]]; then
-  cp packaging/personal-options.js "$app/Contents/Resources/"
+  python3 -IB packaging/personal_options.py > "$app/Contents/Resources/personal-options.js"
 fi
 chmod 644 "$app/Contents/Resources/"*
 python3 -B packaging/doc_kind_model.py "$tmpdir/DocKindModel.mlmodel"

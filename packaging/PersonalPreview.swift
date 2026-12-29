@@ -59,6 +59,8 @@ final class PersonalPreview: NSObject, NSWindowDelegate {
     private let hint=NSTextField(wrappingLabelWithString:"")
     private var retry:NSButton?
     private var allowsRetry=false
+    private var modelStatus="正在打开编辑器…"
+    var onHome: (() -> Bool)?
     var change: ((Setting,Bool)->Void)?
     var retryAI: (()->Void)?
     init(page:URL){trustedPage=page.resolvingSymlinksInPath()}
@@ -70,6 +72,12 @@ final class PersonalPreview: NSObject, NSWindowDelegate {
         item.target=self
         menu.insertItem(item,at:1)
         preferencesEntry=item
+    }
+    // The home page shares preferences, never the editor/AI startup lifecycle.
+    func attachPreferences(_ page:WKWebView){
+        guard Self.enabled,preferencesEntry != nil,page.url?.resolvingSymlinksInPath()==trustedPage else{return}
+        web=page
+        if panel?.isVisible == true {refresh()}
     }
     func attach(_ page:WKWebView){
         guard Self.enabled,preferencesEntry != nil,page.url?.resolvingSymlinksInPath()==trustedPage else{return}
@@ -84,12 +92,14 @@ final class PersonalPreview: NSObject, NSWindowDelegate {
         refreshButtons()
     }
     func showStatus(_ text:String,retryable:Bool) {
-        status.stringValue=text
+        modelStatus=text
         allowsRetry=retryable
         refreshButtons()
     }
     private func refreshButtons(){
-        retry?.isEnabled=allowsRetry && Self.predicts
+        let home=onHome?() == true
+        status.stringValue=home && Self.predicts ? "打开文稿时按需加载本机模型。" : modelStatus
+        retry?.isEnabled = !home && allowsRetry && Self.predicts
         for (key,button) in buttons {
             button.state = (key.native ? Self.value(key) : webState[key.rawValue]==true) ? .on : .off
             if key.native {
@@ -126,7 +136,7 @@ final class PersonalPreview: NSObject, NSWindowDelegate {
         sender.isEnabled=false
         web.callAsyncJavaScript("return window.letterPersonal?.apply(name,on)===true",
             arguments:["name":key.rawValue,"on":on],in:nil,in:.page){[weak self,weak web] result in
-            guard let self,let web,self.web===web else{return}
+            guard let self,let web,self.web===web,web.url?.resolvingSymlinksInPath()==self.trustedPage else{return}
             if (try? result.get() as? Bool) != true { self.hint.stringValue="设置未保存，请检查本机存储空间。" }
             self.refresh()
         }

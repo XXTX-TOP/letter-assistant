@@ -537,8 +537,14 @@ function applyValue(s,message,log){
   }
   if(text&&(changed||s.el.selectionStart!==start||s.el.selectionEnd!==start+length))s.el.setSelectionRange(start,start+length);
   if(changed){
+   const prior=s.value,event=new Event('input',{bubbles:true});
+   const tail=message.confirmedTail===true&&message.nativeFocused===true&&action==='change'&&
+    s.kind==='multiline'&&(s.el.id==='body'||s.el.id==='docBody')&&!length&&start===value.length&&
+    value.length>prior.length&&value.length-prior.length<=2&&
+    !/[\r\n]/.test(value.slice(prior.length))&&value.startsWith(prior);
    s.dirty=true;s.value=value;
-   s.el.dispatchEvent(new Event('input',{bubbles:true}));
+   if(tail)s.commitEvent=event;
+   try{s.el.dispatchEvent(event)}finally{if(tail)s.commitEvent=null}
    if(s.other){
     // Trimming a structured row or a topic can leave the composition unchanged.
     if(!(s.part||s.key==='topicName')||projectUI.stamp!==s.stamp)s.stamp++;
@@ -654,7 +660,10 @@ function mountSuggestionPreferences(dialog){
  dialog.append(label,help);
 }
 const experimentEnabled=()=>explore;
+// Allow a preview scheduling hint without making synthetic events trusted.
+const confirmedTail=e=>!!e&&active?.applying===true&&active.commitEvent===e&&
+ active.el===e.target&&active.el.value===active.value;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
 Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,placeNotice,enterFromCenter,
- experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
+ confirmedTail,experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();

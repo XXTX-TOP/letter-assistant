@@ -34,6 +34,7 @@ function createLivePreview(){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
   if(e.inputType==='insertText')return e.isTrusted===true&&e.data?.length<=2;
+  if(!e.inputType&&globalThis.letterFormFields?.confirmedTail?.(e))return true;
   // Corrections, deletions and change/input repair can arrive without
   // insertText metadata. Prove a small edit against the last painted body
   // before advancing it. This hint changes scheduling only, never trust,

@@ -149,6 +149,21 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  area.value=lengthy+'复';send('compositionend');clock(0);
  assert.equal(values.at(-1),lengthy+'复');frame();clock(65);
  assert.equal(values.length,count+3);
+ // A native short tail confirmation can advance a long letter or template.
+ // A repeated write in the same frame must still wait for that frame.
+ for(const id of ['body','docBody']){
+  const field={id,value:lengthy+'设备'},e={target:field,type:'input'},out=[];
+  sandbox.letterFormFields={confirmedTail:event=>event===e};
+  assert.equal(sync.promptInput({...e}),false);
+  assert.equal(sync.promptInput({...e,isComposing:true}),false);
+  sync.request(()=>out.push(field.value),id,sync.promptInput(e),e);
+  clock(0);assert.deepEqual(out,[lengthy+'设备']);
+  field.value+='台';
+  sync.request(()=>out.push(field.value),id,sync.promptInput(e),e);
+  field.value+='账';clock(0);assert.equal(out.length,1);
+  frame();clock(65);assert.deepEqual(out,[lengthy+'设备',lengthy+'设备台账']);
+  delete sandbox.letterFormFields;
+ }
  // Refocusing before the repair task must not record unpainted text as
  // already seen. No trailing input/change or second keystroke is supplied.
  send('compositionstart');composing('zui');frame();

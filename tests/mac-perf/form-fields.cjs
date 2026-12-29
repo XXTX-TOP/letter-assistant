@@ -42,7 +42,8 @@ function fixture(withInline=false){
     if(event.type==='beforeinput')this.before?.();
     if(event.type==='input'){
      if(this.form===entry)ctx.revision++;else ctx.projectUI.stamp++;
-     this.onInput?.();
+     if(this.onInput)Object.defineProperty(event,'target',{value:this,configurable:true});
+     this.onInput?.(event);
     }
     if(event.type==='blur'&&id==='seq')this.value=this.value.padStart(3,'0');
     return true;
@@ -350,6 +351,37 @@ function native(id='body',attrs={}){
  const edit=(value,extra={})=>t.send({seq:++seq,value,start:value.length,...extra});
  const hints=()=>t.messages.filter(m=>m.op==='suggest');
  return {...t,el,edit,hints};
+}
+// Use the actual preview scheduler with the form bridge, including its synchronous
+// Event dispatch. A confirmation is a scheduling hint for only this event.
+for(const id of ['body','docBody']){
+ const old='一二三四'.repeat(600),t=native(id,{value:old,selectionStart:old.length,selectionEnd:old.length});
+ const {ctx,el}=t,code=fs.readFileSync('src/preview.js','utf8');
+ ctx.webkit.messageHandlers.letterDesktop={};ctx.window.webkit=ctx.webkit;
+ ctx.bodyPlan={plainKey:'test',source:old};
+ const sync=vm.runInNewContext(code.slice(code.indexOf('function createLivePreview('),code.indexOf('const previewSync='))+'\ncreateLivePreview()',ctx);
+ let sent,fast;
+ el.onInput=e=>{
+  sent=e;fast=sync.promptInput(e);
+  assert.equal(sync.promptInput({target:el,type:'input',confirmedTail:true}),false);
+  assert.equal(e.isTrusted,false);
+ };
+ const commit=(suffix,expected,extra={})=>{
+  const value=el.value+suffix;
+  fast=undefined;
+  assert.equal(t.edit(value,{nativeFocused:true,confirmedTail:true,...extra}),true);
+  assert.equal(fast,expected,id+' '+suffix);
+  assert.equal(sync.promptInput(sent),false,'no replay after dispatch');
+  assert.equal(el.value,value);ctx.bodyPlan.source=value;
+ };
+ commit('设备',true);commit('台',true);commit('账',true);
+ commit('甲',false,{nativeFocused:false});commit('乙',false,{confirmedTail:false});
+ commit('\n',false);commit('原样粘贴',false);
+ commit('选',false,{start:el.value.length,length:1});
+ commit('𠮷',true);
+ const replacement='异'+el.value.slice(1)+'字';
+ assert.equal(t.edit(replacement,{nativeFocused:true,confirmedTail:true}),true);
+ assert.equal(fast,false,'bulk update with a small length delta');
 }
 {
  const t=native(),value='𠮷\n消',session=t.messages[0].session;

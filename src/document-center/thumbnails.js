@@ -181,13 +181,35 @@
   // references to source photographs or the editor's detached DOM alive.
   return ctx.getImageData(0,0,canvas.width,canvas.height);
  }
- function encode(pixels){
+ async function encode(pixels,needed){
   // Delay encoding until a visible cell actually asks. Prefer crisp PNG text,
   // but bound photo-heavy output before sending it across the native bridge.
   const canvas=globalThis.document.createElement('canvas');
   try{
    canvas.width=pixels.width;canvas.height=pixels.height;
-   canvas.getContext('2d',{alpha:false}).putImageData(pixels,0,0);
+   // Snapshot pixels already live on the CPU. Avoid a GPU upload/readback
+   // pair on this encode-only surface.
+   canvas.getContext('2d',{alpha:false,willReadFrequently:true}).putImageData(pixels,0,0);
+   if(typeof canvas.toBlob==='function'&&typeof globalThis.FileReader==='function'){
+    // Don't allocate a large base64 string just to throw it away. Check the
+    // exact encoded length before reading, including the data-URL header.
+    for(const type of ['image/png','image/jpeg']){
+     const blob=await new Promise(resolve=>canvas.toBlob(resolve,type,type==='image/jpeg' ? .86 : undefined));
+     if(!needed())return null;
+     if(!blob||!blob.size||blob.type!==type)return '';
+     const prefix='data:'+type+';base64,';
+     if(prefix.length+4*Math.ceil(blob.size/3)>MAX.encoded)continue;
+     const data=await new Promise((resolve,reject)=>{
+      const reader=new FileReader();
+      reader.onload=()=>resolve(reader.result);
+      reader.onabort=reader.onerror=()=>reject(Error('Unavailable cover'));
+      reader.readAsDataURL(blob);
+     });
+     return data?.startsWith(prefix)&&data.length<=MAX.encoded&&acceptable.test(data)?data:'';
+    }
+    return '';
+   }
+   // Older offline views without a Blob reader retain their bounded path.
    let data=canvas.toDataURL('image/png');
    if(data.length>MAX.encoded)data=canvas.toDataURL('image/jpeg',.86);
    return data.length<=MAX.encoded&&acceptable.test(data)?data:'';
@@ -196,7 +218,7 @@
  // The store is deliberately not queried here. A visible row grants no right
  // to load its attachments, reopen an external file or restore a draft.
  globalThis.createLetterThumbnails=function createLetterThumbnails(_options={}){
-  const cache=new Map();
+  const cache=new Map(),encodings=new Set();
   let bytes=0,epoch=0,closed=false;
   function remove(id){
    const item=cache.get(id);
@@ -208,7 +230,7 @@
   function remember(id,item){
    if(cache.has(id))cache.delete(id);
    cache.set(id,item);
-   while(bytes>MAX.bytes||cache.size>MAX.entries)remove(cache.keys().next().value);
+   while(cache.size&&(bytes+(staged?.data.byteLength||0)>MAX.bytes||cache.size>MAX.entries))remove(cache.keys().next().value);
   }
   let staged;
   function drop(){
@@ -258,6 +280,33 @@
    const ready=prepare(surface);
    return ready?ready(id===row.id&&version===row.version?row:null):false;
   }
+  // The web grid has four image slots. A new grid can overlap completions
+  // from the previous grid. Bound the working canvases across both.
+  async function ensureEncoded(id,item,current){
+   const readers=item.readers||(item.readers=new Set());
+   readers.add(current);
+   try{
+    while(current()&&!item.data){
+     if(!item.encoding){
+      if(encodings.size>=4){await Promise.race(encodings);continue}
+      const needed=()=>{for(const live of readers)if(live())return true;return false};
+      const job=encode(item.pixels,needed).catch(()=>'').then(data=>{
+       if(data===null||!needed())return;
+       if(!data){remove(id);return}
+       // Publish before releasing the in-flight slot. A second cell must
+       // never start a second encoding between completion and delivery.
+       bytes-=item.cost;item.pixels.data.fill(0);item.pixels=null;
+       item.data=data;item.cost=data.length*2;bytes+=item.cost;
+       remember(id,item);
+      }).finally(()=>{
+       encodings.delete(job);item.encoding=null;
+      });
+      encodings.add(job);item.encoding=job;
+     }
+     await item.encoding;
+    }
+   }finally{readers.delete(current)}
+  }
   async function thumbnail(row,signal){
    if(closed||signal?.aborted||!valid(row))return '';
    const {id,version}=row,at=epoch,item=cache.get(id);
@@ -267,14 +316,8 @@
    await Promise.resolve();
    if(!current())return '';
    try{
-    if(!item.data){
-     const data=encode(item.pixels);
-     if(!current())return '';
-     if(!data){remove(id);return ''}
-     bytes-=item.cost;item.pixels.data.fill(0);item.pixels=null;
-     item.data=data;item.cost=data.length*2;bytes+=item.cost;
-    }
-    remember(id,item);
+    if(!item.data)await ensureEncoded(id,item,current);
+    else remember(id,item);
     return current()?item.data:'';
    }catch{if(current())remove(id);return ''}
   }

@@ -269,7 +269,8 @@
      const [m,fn,l,label]=journal.rules[e.code],r=rows.insertRow();
      cell(r,stamp(e.time));cell(r,levelName[l],'log'+l);cell(r,m);
      const c=r.insertCell();c.append(node('strong',t(label)+(e.repeat>1?' × '+e.repeat:'')));
-     c.append(node('small',e.code+' · '+fn+' · #'+e.id+(e.trace?' · '+t('链')+' '+e.trace:'')+(e.parent?' · '+t('上级')+' #'+e.parent:'')));
+     const key=fn&&fn!==e.code?e.code+' · '+fn:e.code;
+     c.append(node('small',key+' · #'+e.id+(e.trace?' · '+t('链')+' '+e.trace:'')+(e.parent?' · '+t('上级')+' #'+e.parent:'')));
      if(Object.keys(e.values).length)c.append(node('small',details(e)));
      cell(r,e.ms?fixed(e.ms)+' ms':'—');
     }

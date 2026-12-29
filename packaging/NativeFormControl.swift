@@ -190,6 +190,8 @@ import CoreText
             !editor.isHiddenOrHasHiddenAncestor
     }
 
+    var reportingShortCommit: Bool { editor?.reportingShortCommit == true }
+
     func clearSuggestion() { editor?.discardSuggestion() }
 
     // During PDF capture the web form is hidden. Keep AppKit's edit history
@@ -1662,6 +1664,7 @@ struct FormTailLayout {
     }
 
     private var changing = false
+    private(set) var reportingShortCommit = false
     var rejectedInput: ((String) -> Void)?
     private var pending: (target: NSRange, original: String, selection: NSRange)?
     var composing: Bool { changing || pending != nil || hasMarkedText() }
@@ -1814,7 +1817,15 @@ struct FormTailLayout {
         discardSuggestion()
         guard !changing, let raw = (value as? NSAttributedString)?.string ?? value as? String else { return }
         changing = true
-        defer { finishInput(reportChange: true) }
+        // A marked insertion loses its inputType when crossing into WKWebView.
+        // Scope the scheduling hint to the synchronous, confirmed report only.
+        let marked = pending != nil
+        var shortTail = false
+        defer {
+            reportingShortCommit = shortTail
+            finishInput(reportChange: true)
+            reportingShortCommit = false
+        }
         let target: NSRange
         if let pending {
             guard range.location == NSNotFound || range == markedRange() || range == pending.target,
@@ -1826,6 +1837,8 @@ struct FormTailLayout {
         guard valid(target, in: old), accepts(text),
               text.utf16.count <= cap - (old.length - target.length) else { NSSound.beep(); return }
         choices.editing(from: target.location)
+        shortTail = marked && target.length == 0 && target.location == old.length &&
+            (1...2).contains(text.utf16.count) && !text.contains("\n")
         super.insertText(text, replacementRange: target)
     }
 

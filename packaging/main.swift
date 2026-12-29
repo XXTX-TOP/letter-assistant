@@ -291,6 +291,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
 #if LETTER_PERSONAL_PREVIEW
+        personal.attachPreferences(webView)
         attachPersonalEditor()
 #endif
 #if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
@@ -438,6 +439,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
 #if LETTER_PERSONAL_PREVIEW
         if preview && PersonalPreview.enabled {
+            personal.onHome={ [weak self] in self?.browser?.visible == true }
             personal.install(on:config,menu:appMenu)
             personal.change={ [weak self] key,value in self?.applyPersonal(key,value) }
             personal.retryAI={ [weak self] in self?.startPersonalIfReady() }

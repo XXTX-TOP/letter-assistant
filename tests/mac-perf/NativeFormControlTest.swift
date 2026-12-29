@@ -650,6 +650,31 @@ import AppKit
         precondition(events.last?.0 == "previous")
         body.retire()
         events.removeAll()
+        var reports: [Bool] = []
+        weak var observed: NativeFormControl?
+        let tail = NativeFormControl(kind: "multiline", label: "正文", value: "测试", limit: 40,
+                                     start: 2, length: 0) { action, _, _ in
+            if action == "change" { reports.append(observed?.reportingShortCommit == true) }
+        }!
+        observed = tail
+        let area = input(tail)
+        func commit(_ result: String) {
+            area.setMarkedText("test", selectedRange: NSRange(location: 4, length: 0), replacementRange: implicit)
+            precondition(tail.isComposing && !tail.reportingShortCommit)
+            area.insertText(result, replacementRange: implicit)
+            precondition(!tail.reportingShortCommit)
+        }
+        commit("设备")
+        precondition(reports == [true] && area.string == "测试设备")
+        area.insertText("台", replacementRange: implicit)
+        precondition(reports.last == false)
+        commit("账目表")
+        precondition(reports.last == false)
+        area.setSelectedRange(NSRange(location: 0, length: 2))
+        commit("实际")
+        precondition(reports.last == false && area.string == "实际设备台账目表")
+        precondition(reports.filter { $0 }.count == 1)
+        tail.retire()
         let single = make("text", "收文单位")!
         input(single).insertNewline(nil)
         precondition(events.last?.0 == "done")

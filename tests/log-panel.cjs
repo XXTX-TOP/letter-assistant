@@ -27,6 +27,8 @@ const log=ctx.letterLog;
  tabs.get('chains').onclick();
  const table=()=>flatten(byId('logList'));
  assert.match(table(),/前文保护/);assert.match(table(),/模型选词/);
+ assert.match(table(),/CP_SHOWN · #/);
+ assert.doesNotMatch(table(),/\b(CP_[A-Z_]+) · \1\b/);
  byId('logFind').value=String(log.report().proof[0].trace);byId('logFind').oninput();
  assert.match(table(),/明确采纳/);byId('logFind').value='';
  tabs.get('daily').onclick();await new Promise(r=>setImmediate(r));

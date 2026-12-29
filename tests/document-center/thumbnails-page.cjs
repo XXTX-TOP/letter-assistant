@@ -44,11 +44,12 @@ try{
  const sourceURL=URL.createObjectURL(new Blob([art],{type:'image/svg+xml'}));
  document.querySelector('#brand').src=sourceURL;
  let calls=0,pixels=null;
- const orig=HTMLCanvasElement.prototype.toDataURL;
- HTMLCanvasElement.prototype.toDataURL=function(m,q){
+ const orig=HTMLCanvasElement.prototype.toBlob;
+ HTMLCanvasElement.prototype.toDataURL=()=>{throw Error('synchronous cover')};
+ HTMLCanvasElement.prototype.toBlob=function(callback,m,q){
   calls++;
   pixels=this.getContext('2d').getImageData(0,0,this.width,this.height);
-  return orig.call(this,m,q);
+  return orig.call(this,callback,m,q);
  };
  window.addEventListener('load',async()=>{
   const put=v=>document.body.setAttribute('data-result',v);
