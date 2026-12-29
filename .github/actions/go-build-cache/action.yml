@@ -11,7 +11,32 @@ outputs:
 runs:
   using: composite
   steps:
+    - id: native
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        CACHE_TARGET: ${{ inputs.target }}
+        GOTOOLCHAIN: local
+        GOPROXY: 'off'
+      run: |
+        set -euo pipefail
+        test "$RUNNER_OS:$RUNNER_ARCH:$(/usr/bin/uname -m)" = macOS:ARM64:arm64
+        case "$CACHE_TARGET" in
+          darwin-arm64|peer-tests-macOS-ARM64) ;;
+          *) echo 'Unexpected Mac Go build target' >&2; exit 1 ;;
+        esac
+        host=$(go env GOHOSTOS GOHOSTARCH GOOS GOARCH)
+        test "$host" = $'darwin\narm64\ndarwin\narm64'
+        cache=$(go env GOCACHE)
+        version=$(go env GOVERSION)
+        # Bash 3.2 can continue after a failed compound test even with -e.
+        [[ "$cache" == /* && "$cache" != / && -n "$version" ]] || exit 1
+        # Command substitution strips trailing newlines. Validate the raw path too.
+        value="$cache$version${GOCACHE:-}"
+        [[ "$value" != *$'\r'* && "$value" != *$'\n'* ]] || exit 1
+        printf 'path=%s\nversion=%s\n' "$cache" "$version" >> "$GITHUB_OUTPUT"
     - id: go
+      if: runner.os != 'macOS'
       shell: pwsh
       env:
         CACHE_TARGET: ${{ inputs.target }}
@@ -32,7 +57,7 @@ runs:
     - id: restore
       uses: actions/cache@v4
       with:
-        path: ${{ steps.go.outputs.path }}
-        key: go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-${{ hashFiles('collab/**/*.go', 'packaging/build_peer.py') }}
+        path: ${{ steps.native.outputs.path || steps.go.outputs.path }}
+        key: go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.native.outputs.version || steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-${{ hashFiles('collab/**/*.go', 'packaging/build_peer.py') }}
         restore-keys: |
-          go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-
+          go-build-v1-${{ runner.os }}-${{ runner.arch }}-${{ inputs.target }}-${{ steps.native.outputs.version || steps.go.outputs.version }}-${{ hashFiles('collab/go.mod', 'collab/go.sum') }}-
