@@ -85,6 +85,50 @@ function printingField(){
  assert.equal(el.value,'设备台账');
  return {t,el,api};
 }
+// The post-save status in a short window straddled the bottom right hit
+// point. Keep the notice readable and the edit live; never ignore a hit.
+for(const mode of ['right','above','no-room','covered','subsequent']){
+ const {t,el,api}=printingField();
+ const wide=mode==='right'||mode==='covered'||mode==='subsequent';
+ t.ctx.innerWidth=wide?820:415;t.ctx.innerHeight=460;
+ el.getBoundingClientRect=()=>({x:18,y:mode==='no-room'?2:232,width:370,height:mode==='no-room'?410:180});
+ const base={x:wide?305:103,y:391,width:210,height:44};
+ const flash=t.element('flash','',{style:{},hidden:true,getBoundingClientRect(){
+  const [dx=0,dy=0]=(this.style.translate||'').split(' ').map(x=>parseFloat(x)||0);
+  return {...base,x:base.x+dx,y:base.y+dy};
+ }});
+ const hits=[];
+ t.ctx.document.elementFromPoint=(x,y)=>{
+  const {x:u,y:v,width:w,height:h}=flash.getBoundingClientRect();
+  hits.push([x,y]);
+  if(x>=u&&x<u+w&&y>=v&&y<v+h)return flash;
+  return mode==='covered'&&x>380&&y>400?{}:el;
+ };
+ const preview=fs.readFileSync('src/preview.js','utf8');
+ const timer=t.ctx.setTimeout;
+ t.ctx.setTimeout=(fn,ms)=>ms===4300?1:timer(fn,ms);
+ t.ctx.clearTimeout=()=>{};t.ctx.flashTimeout=0;
+ vm.runInNewContext(preview.slice(preview.indexOf('function notify(s)'),preview.indexOf('function getDraft()')),t.ctx);
+ t.ctx.filing.printing=false;api.endPDF();
+ t.ctx.notify('PDF 已保存并归档，可在发文台账中查看。');
+ assert.equal(flash.hidden,false);
+ const box=flash.getBoundingClientRect();
+ assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=t.ctx.innerWidth&&box.y+box.height<=t.ctx.innerHeight);
+ hits.length=0;t.tick();
+ if(mode==='covered'||mode==='no-room'){
+  assert.equal(t.messages.at(-1).op,'invalidate',mode);
+ }else{
+  assert.equal(t.messages.at(-1).op,'resumePDF',mode);
+  assert.equal(hits.length,9);
+  assert.equal(el.value,'设备台账');
+  assert(t.send({seq:2,value:'设备台',start:3}));
+  if(mode==='subsequent'){
+   api.release(t.messages[0].session);
+   t.ctx.notify('后续提示');
+   assert.equal(flash.style.translate,'');
+  }
+ }
+}
 {
  const {t,el,api}=printingField();
  t.ctx.filing.printing=false;api.endPDF();t.tick();

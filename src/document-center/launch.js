@@ -51,7 +51,7 @@
   if(!view)append('laCenterView');
   if(!view)return;
   // WebKit may release editor fonts / ranges immediately on hiding the sheet.
-  const cover=active&&!notice?view.prepareCover?.():null;
+  const cover=active&&!notice?view.prepareCover?.(editor):null;
   editing=false;
   root.hidden=false;
   doc.body.classList.add('laHome');

@@ -80,7 +80,9 @@
    // has changed that draft. The normal writer still detects later conflicts.
    photoDrafts.checkWriter(letter);
   }
-  return openValidatedDraft(draft,'',source);
+  const opened=await openValidatedDraft(draft,'',source);
+  if(opened&&source==='activePhoto')photoDrafts.bindPhoto(row.kind,row.version);
+  return opened;
  }
  async function file(f){
   if(!f||!canHide())return false;
@@ -104,11 +106,14 @@
   if(!canHide()||!await wordSession.open(list))return null;
   return wordSession.currentFile;
  }
- function cover(last,images){
+ function cover(last,images,previous){
   if(reading()||projectUI.unwritten||previewSync.imePending||photoDrafts.busy||
      (!projectUI.active&&(!revision||savedRevision!==revision)))return;
   const kind=projectUI.kind,version=photoDrafts.active(kind);
-  if(!version&&(!last||images.cached(last)))return;
+  const matches=r=>r.kind===kind&&r.source==='photo'&&!r.pinned&&r.version===version;
+  if(version){
+   if(!photoDrafts.ownsPhoto(kind,version)||images.cached(previous.find(matches)))return;
+  }else if(!last||images.cached(last))return;
   const identity=letterIdentity,rev=revision,stamp=projectUI.stamp;
   const paper=$('desk').querySelector('.frame .paper');
   const publish=paper&&images.prepare(paper);
@@ -116,9 +121,9 @@
   return (rows,receipt)=>{
    const same=rows&&receipt===last&&letterIdentity===identity&&rev===revision&&
     stamp===projectUI.stamp&&kind===projectUI.kind&&version===photoDrafts.active(kind);
-   publish(same?rows.find(r=>r.kind===kind&&(version?
-    r.source==='photo'&&!r.pinned&&r.version===version:
-    r.id===last.id&&r.version===last.version&&r.source==='recovery')):null);
+   if(!same||(version&&!photoDrafts.ownsPhoto(kind,version)))return publish(null);
+   publish(version?rows.find(matches):rows.find(r=>
+    r.kind===kind&&r.id===last.id&&r.version===last.version&&r.source==='recovery'));
   };
  }
  function setAppearance(mode){

@@ -135,8 +135,8 @@ window.letterDocumentCenter.bind(context=>{
   const row=rows.find(r=>r.id===id&&r.version===version&&!r.missing);
   return visible&&row?images.thumbnail(row):'';
  }
- function prepareCover(){
-  try{return editor?.cover?.(activeSave,images)}catch{return null}
+ function prepareCover(current){
+  try{return current?.cover?.(activeSave,images,rows)}catch{return null}
  }
  async function show(hasActive,warning,current,cover){
   if(visible)return;

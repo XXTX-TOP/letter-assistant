@@ -48,11 +48,20 @@ async function markerRetry(){
  const writer=editor();
  await writer.save(draft('甲'),'甲');
  const original=writer.active(kind),other=editor();
+ // Sharing an active storage marker does not mean the other editor ever
+ // opened the photo draft. Its paper must not supply this revision's cover.
+ assert.equal(writer.ownsPhoto(kind,original),true);
+ assert.equal(other.ownsPhoto(kind,original),false);
+ other.bindPhoto(kind,original);
+ assert.equal(other.ownsPhoto(kind,original),true);
+ other.restoredLetter(false);
+ assert.equal(other.ownsPhoto(kind,original),false);
  rejectMarker=true;
  await assert.rejects(writer.save(draft('乙'),'乙'),/无法标记/);
  const failed=tables.heads.get(id).revision;
  assert.notEqual(failed,original);
  assert.equal(writer.active(kind),original);
+ assert.equal(writer.ownsPhoto(kind,original),false);
  assert.equal((await writer.read(id,failed)).body,'乙');
  rejectMarker=false;
  await assert.rejects(other.save(draft('另一窗'),'竞争'),/其他窗口/);
@@ -63,6 +72,8 @@ async function markerRetry(){
  assert.equal(commits,2);
  console.log('After marker refusal:',{commits,unchangedMarker:writer.active(kind)===original});
  assert.equal(await writer.save(draft('乙'),'乙'),true);
+ assert.equal(writer.ownsPhoto(kind,writer.active(kind)),true);
+ assert.equal(other.ownsPhoto(kind,writer.active(kind)),false);
  await check(editor(),'乙');
  await assert.rejects(other.save(draft('另一窗'),'竞争'),/其他窗口/);
  // A newer edit can arrive during the older commit. It must inherit the

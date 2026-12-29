@@ -160,12 +160,46 @@ async function elapsed(page,name) {
 // Group post-GC V8 self sizes, not the contents of the synthetic document.
 // Never write a heap snapshot, its string table, or arbitrary class names.
 function nativeGroup(name) {
+  if (/^blink::(?:UndoStep|UndoStack|InsertIntoTextNodeCommand|TypingCommand|DeleteSelectionCommand|InsertTextCommand)/.test(name)) return 'editing';
+  if (/^blink::(?:NetworkResourcesData|Inspector|DevTools|SourceLocation)/.test(name)) return 'inspection';
+  if (/^blink::(?:HeapVectorBacking|HeapHashTableBacking|HeapDequeBacking|HeapLinkedHashSet)/.test(name)) return 'containers';
+  if (/^blink::(?:ComputedGrid|cssvalue::|FontSelector|RuleSet|Selector|MatchedProperties)/.test(name)) return 'style';
   if (/^blink::(?:ComputedStyle|Style|CSS|HashTrieNode<blink::CSS|ImmutableCSS)/.test(name)) return 'style';
   if (/^blink::(?:Layout|Inline|Physical|Paint|Fragment|HarfBuzz|ShapeResult|Font)/.test(name)) return 'layout';
   if (/^blink::(?:Performance|TaskAttribution|Observer|Timer|DOMTimer)/.test(name)) return 'timing';
   if (/^blink::(?:IDB|Storage|Blob|File|Image|Resource|Cached|Canvas)/.test(name)) return 'data';
   if (/^blink::(?:.*Event|.*Listener|Script|V8|Abort|Callback|Function|Promise)/.test(name)) return 'callbacks';
   if (/^(?:HTML|Text$|Document$|blink::(?:DOM|HTML|Node|Tree|Element|Document)|Detached )/.test(name)) return 'document';
+  return 'other';
+}
+// Classify shapes by fixed public property names only, never by values.
+// These are leads, not proof that an object belongs to a specific module.
+function shapeReader(meta,edges,strings) {
+  const fields=meta.edge_fields, width=fields.length;
+  const type=fields.indexOf('type'), name=fields.indexOf('name_or_index');
+  assert.ok(type>=0 && name>=0 && edges.length%width===0);
+  const kinds=meta.edge_types[type];
+  const mask=new Map([['mono',1],['trace',2],['code',4],['values',8],
+    ['version',16],['id',32],['title',64],['kind',128],['row',256],['key',512],
+    ['source',1024],['surface',2048],['reason',4096]]);
+  return (offset,end) => {
+    let m=0;
+    for (let j=offset;j<end;j+=width) {
+      if (kinds[edges[j+type]]==='property') m|=mask.get(strings[edges[j+name]])||0;
+    }
+    if ((m&15)===15) return 'logEntry';
+    if ((m&240)===240) return 'catalogRow';
+    if ((m&768)===768) return 'rowRef';
+    if ((m&7168)===7168) return 'eventAxes';
+    if ((m&48)===48) return 'versionRef';
+    if (m&1024) return 'hasSource';
+    return 'other';
+  };
+}
+function codeGroup(name) {
+  if (/bytecode/i.test(name)) return 'bytecode';
+  if (/baseline|instruction stream/i.test(name)) return 'compiled';
+  if (/feedback|deopt/i.test(name)) return 'feedback';
   return 'other';
 }
 function groups(data) {
@@ -175,7 +209,12 @@ function groups(data) {
   const types=meta.node_types[ti], known=new Set(['Array','Map','Set','Object','Promise','RegExp','WeakRef',
     'ArrayBuffer','Uint8Array','Uint8ClampedArray','HTMLCanvasElement','HTMLImageElement','HTMLDivElement']);
   const buckets=Object.create(null);
+  const count=fields.indexOf('edge_count');
+  const shape=count>=0 ? shapeReader(meta,data.edges,strings) : null;
+  let next=0;
   for(let i=0;i<nodes.length;i+=fields.length) {
+    const start=next;
+    if(shape)next+=nodes[i+count]*meta.edge_fields.length;
     const type=types[nodes[i+ti]], name=strings[nodes[i+ni]];
     const key=type==='object' && known.has(name) ? 'js.'+name :
       ['array','code','closure','string','native','object','hidden','concatenated string','sliced string',
@@ -183,13 +222,14 @@ function groups(data) {
     const bucket=buckets[key]??={nodes:0,bytes:0};
     bucket.nodes++;
     bucket.bytes+=nodes[i+si];
-    if (type==='native') {
-      const category=nativeGroup(name);
+    if (type==='native'||(shape&&key==='js.Object')||type==='code') {
+      const category=type==='native'?nativeGroup(name):type==='code'?codeGroup(name):shape(start,next);
       const sub=(bucket.groups??=Object.create(null))[category]??={nodes:0,bytes:0};
       sub.nodes++;
       sub.bytes+=nodes[i+si];
     }
   }
+  if(shape)assert.equal(next,data.edges.length);
   return buckets;
 }
 async function inventory(cdp) {
@@ -370,6 +410,19 @@ function selfTest() {
   assert.deepEqual(sizes.native.groups.style,{nodes:1,bytes:36});
   assert.deepEqual(sizes.native.groups.other,{nodes:1,bytes:12});
   assert.ok(!JSON.stringify(sizes).includes('PrivateLabel'));
+  const classified=groups({
+    snapshot:{meta:{node_fields:['type','name','self_size','edge_count'],node_types:[['object','native','code']],
+      edge_fields:['type','name_or_index','to_node'],edge_types:[['property','internal']]}},
+    strings:['Object','mono','trace','code','values','PrivateLabel','blink::UndoStep','blink::NetworkResourcesData::ResourceData','(instruction stream)'],
+    nodes:[1,6,15,1,0,0,44,5,1,7,18,0,2,8,20,0,0,0,24,1],
+    edges:[1,5,4, 0,1,0,0,2,0,0,3,0,0,4,0,1,5,0, 0,5,0]
+  });
+  assert.deepEqual(classified['js.Object'].groups.logEntry,{nodes:1,bytes:44});
+  assert.deepEqual(classified['js.Object'].groups.other,{nodes:1,bytes:24});
+  assert.equal(classified.native.groups.editing.bytes,15);
+  assert.equal(classified.native.groups.inspection.bytes,18);
+  assert.equal(classified.code.groups.compiled.bytes,20);
+  assert.ok(!JSON.stringify(classified).includes('PrivateLabel'));
   assert.deepEqual(stats([4,2,1,9]),{n:4,p50:2,p95:9,p99:9,max:9});
   assert.throws(() => stats([]));
   assert.throws(() => stats([1,NaN]));

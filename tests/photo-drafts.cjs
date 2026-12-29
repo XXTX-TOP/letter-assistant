@@ -82,6 +82,34 @@ const {chromium}=require('playwright-core');
     sha:r.photos[0],one:r.photos[0]===r.photos[1],all:(await filing.summary()).length};
   });
   assert.deepEqual({...ref,sha:0},{msg:'',prev:true,photoCount:2,headCount:1,sha:0,one:true,all:0});
+  // Reuse the real editor and its committed photo revision. The editor
+  // deep link initially has no home view. The first trip must still get a
+  // cover and the second must avoid another page walk and pixel read.
+  const covers=await p.evaluate(async()=>{
+   const proto=CanvasRenderingContext2D.prototype,read=proto.getImageData,api=letterDocumentCenter;
+   let pulls=0,previous='';
+   proto.getImageData=function(...args){
+    if(Math.max(this.canvas.width,this.canvas.height)===360)pulls++;
+    return read.apply(this,args);
+   };
+   const visit=async()=>{
+    const home=await api.home(),id=document.querySelector('[data-lc-row^="p-"]')?.dataset.lcRow;
+    const image=await api.image(id,photoDrafts.active('工作联系函'));
+    const match=!previous||image===previous;
+    previous=image;
+    await api.action('resume');
+    return {home,pulls,hasPage:image.startsWith('data:image/'),match};
+   };
+   try{
+    render();
+    await document.fonts.ready;
+    await Promise.all([...document.querySelectorAll('.frame .paper img')].map(img=>img.decode()));
+    return [await visit(),await visit()];
+   }
+   finally{proto.getImageData=read}
+  });
+  assert.deepEqual(covers,Array(2).fill({home:true,pulls:1,hasPage:true,match:true}));
+  console.log('Verified an unchanged photo draft reuses its first-page raster',covers);
   await p.reload();await p.waitForFunction(()=>!pending&&blocks.length===1);
   const reloaded=await p.evaluate(async()=>{
    const data=getDraft();
@@ -116,6 +144,18 @@ const {chromium}=require('playwright-core');
   const other=await page();
   await other.waitForFunction(()=>!pending&&blocks.length===1);
   assert.equal(await p.evaluate(async()=>{$('body').value='另一窗口不得覆盖';revision++;return window.letterFinishWrites()}),'');
+  // The second window can see the current marker, but its untouched paper
+  // still belongs to the earlier edition. It must never illustrate the new one.
+  const foreign=await other.evaluate(async()=>{
+   const kind='工作联系函',api=letterDocumentCenter;
+   const id='p-'+await filing.digest(new Blob([photoDrafts.working(kind)]));
+   if(!await api.home())throw Error('cannot return to center');
+   const v=photoDrafts.active(kind),row=document.querySelector('[data-lc-row="'+id+'"]');
+   const image=await api.image(id,v);
+   await api.action('resume');
+   return [!!row,!!v,!!image,$('body').value];
+  });
+  assert.deepEqual(foreign,[true,true,false,'最新稿𠮷']);
   assert.match(await other.evaluate(async()=>{$('body').value='过期编辑';revision++;return window.letterFinishWrites()}),/没有完整暂存/);
   await other.close();
   const result=await p.evaluate(async()=>{

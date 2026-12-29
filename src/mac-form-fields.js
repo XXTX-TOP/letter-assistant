@@ -361,6 +361,23 @@ function beginPDF(){
 function endPDF(){
  if(active?.pdfHeld)schedule();
 }
+// The web status banner must not occupy a native control's hit area, in
+// particular between endPDF() and the next frame. Move only our own status,
+// preferring the preview side. A genuine obstruction still fails geometry().
+function placeNotice(){
+ const flash=$('flash');
+ if(!flash?.style)return;
+ flash.style.translate='';
+ if(!active?.anchor?.isConnected||flash.hidden||document.hidden)return;
+ const {x,y,width:w,height:h}=active.anchor.getBoundingClientRect();
+ const {x:left,y:top,width,height}=flash.getBoundingClientRect();
+ if(!width||!height||!w||!h||left>=x+w||left+width<=x||top>=y+h||top+height<=y)return;
+ const gap=10;
+ if(x+w+width+2*gap<=innerWidth)flash.style.translate=Math.ceil(x+w+gap-left)+'px 0px';
+ else if(y>=height+2*gap)flash.style.translate='0px '+Math.floor(y-gap-height-top)+'px';
+ else if(x>=width+2*gap)flash.style.translate=Math.floor(x-gap-width-left)+'px 0px';
+ else if(y+h+height+2*gap<=innerHeight)flash.style.translate='0px '+Math.ceil(y+h+gap-top)+'px';
+}
 function refresh(){
  frame=0;
  const s=active;
@@ -638,6 +655,6 @@ function mountSuggestionPreferences(dialog){
 }
 const experimentEnabled=()=>explore;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,enterFromCenter,
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,placeNotice,enterFromCenter,
  experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();
