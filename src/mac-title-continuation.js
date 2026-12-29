@@ -29,7 +29,7 @@ const letterTitleContinuation=(()=>{
   ['调整事','项','宜'],['注意事','项'],['损坏修','复']
  ];
  function suggest(input){
-  const {left,kind,room=64}=input??{};
+  const {left,kind,room=64,paired=false}=input??{};
   const forms=endings.get(kind);
   if(!forms||!Number.isSafeInteger(room)||room<1||typeof left!=='string'||left.length>180||
      !/^[\u3400-\u9fff、（）《》 ]+$/u.test(left))return [];
@@ -97,8 +97,12 @@ const letterTitleContinuation=(()=>{
    if(about&&/(?:项|宜|施|复|排)$/u.test(tails[0]))offer(tails[0]+'的'+forms[0]);
    return out;
   }
+  if(topic.length>=4&&topic.endsWith('巡检')){
+   const label=genre(topic)[0];
+   return offer(about?'的'+label:label,'情况','记录','计划');
+  }
   if(about&&topic.length>=3&&!topic.endsWith('的工作')&&
-     (titleSubject.test(topic)||workNoun.test(topic)||/^(?:开展|举办|组织|加强|推进|完善|规范|优化|征集|申请|购置|采购|增设|调整|修订|印发|召开).{2,}$/u.test(topic))){
+     (paired||titleSubject.test(topic)||workNoun.test(topic)||/^(?:开展|举办|组织|加强|推进|完善|规范|优化|征集|申请|购置|采购|增设|调整|修订|印发|召开).{2,}$/u.test(topic))){
    for(const form of genre(topic))offer('的'+form);
    if(!/(?:事项|事宜|工作|安排|情况|问题|会议|活动)$/u.test(topic))offer('有关事项','相关事宜');
    return out;
@@ -127,5 +131,6 @@ const letterTitleContinuation=(()=>{
   // A plan can be the subject of a notice. A final genre cannot.
   return complete.test(line)&&!(/^关于/u.test(line)&&/(?:计划|方案|安排)$/u.test(line));
  }
- return Object.freeze({suggest,finished});
+ return Object.freeze({suggest,finished,label:kind=>endings.get(kind)?.[0]||'',
+  subject:line=>titleSubject.test(line)||workNoun.test(line)});
 })();

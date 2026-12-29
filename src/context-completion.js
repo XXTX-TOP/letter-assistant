@@ -153,6 +153,23 @@ const letterContextCompletion=(()=>{
  // of the total number of collocations and of the length of the draft.
  /* MAC_CONTEXT_MODULES */
  const office=/* MAC_OFFICE_WORDS_V1 */ null;
+ // A title can put the object on either side of the verb. Only consider
+ // exact, reviewed pairs, never a loose overlap such as 排水管 / 排水沟.
+ const titleActions=new Map(office?.actions);
+ const verbWidths=[...new Set([...titleActions.keys()].map(s=>s.length))];
+ function pairedTitle(line){
+  if(!line.startsWith('关于'))return false;
+  const topic=line.slice(2);
+  // Office objects have at most 12 characters. A location before the
+  // compound is irrelevant. Do not scan the document or the whole table.
+  for(const n of verbWidths){
+   if(titleActions.get(topic.slice(-n))?.some(noun=>noun.length>1&&topic.endsWith(noun,topic.length-n)))return true;
+   for(let width=2;width<=Math.min(12,topic.length-n);width++){
+    if(titleActions.get(topic.slice(-width-n,-width))?.includes(topic.slice(-width)))return true;
+   }
+  }
+  return false;
+ }
  let lexicon;
  function vocabulary(){
   if(lexicon)return lexicon;
@@ -386,8 +403,7 @@ const letterContextCompletion=(()=>{
  }
  function wordChoices(clause,previous,heading,kind,title,room){
   if(clause.length<2||/(?:天数|户数|次数|层数|笔数|总数|人数)$/u.test(clause))return null;
-  const ending=title&&/^关于/u.test(clause)?
-   (notice.test(kind)?'通知':kind.endsWith('函')?'函':kind.includes('报告')?'报告':kind.includes('请示')?'请示':''):'';
+  const ending=title&&/^关于/u.test(clause)?letterTitleContinuation.label(kind):'';
   const map=vocabulary();
   const items=[];
   let longest=0;
@@ -418,11 +434,15 @@ const letterContextCompletion=(()=>{
     }
     if(group==='action'){
      if(title&&/^(?:请|敬请)/u.test(head))continue;
+     // Partial overlap can suggest the wrong object in reverse order,
+     // e.g. 排水管清理 + 排水沟. Keep the normal body and partial-word path.
+     if(title&&ending&&n===root.length&&letterTitleContinuation.subject(root))continue;
      if(n===root.length&&(!topical||(!head&&!previous&&!heading)))continue;
     }
     if(group&&n===2&&term!==root&&tail!==root&&!topical&&n<root.length&&found.length>1)continue;
     const suffix=term.slice(n);
     if(!suffix||suffix.length>room||clause.endsWith(term))continue;
+    if(title&&suffix.length>=2&&head.endsWith(suffix))continue;
     const repeats=previous.includes(term)||heading.includes(term);
     const context=previous.includes(root)||heading.includes(root);
     if(n===2&&!topical&&!repeats&&tail===root&&(!head||!/(?:做好|请|安排|检查|复查|核查|确认|组织|协调|提供|转交|开展|核实|提交|针对|明确|保持|保障|负责|关于|完善|建议|进行|做好|注意|涉及|采取|加强|更换|安装|维修|计划|施工|现场|车库|电梯|标注|设置|停用|提前|其他|年内|清理|安排好|排查|相关|地下)$/u.test(head)))continue;
@@ -436,6 +456,7 @@ const letterContextCompletion=(()=>{
    }
   }
   if(!items.length){
+   if(title&&clause.endsWith('巡检'))return null;
    const slot=slotChoices(clause,previous,heading,room);
    if(!title&&slot)return {...slot,fromSlot:true};
    if(!ending||!slot)return slot;
@@ -1003,7 +1024,8 @@ const letterContextCompletion=(()=>{
    if(!allowed.test(line)||letterTitleContinuation.finished(line))return null;
    // “关于 … 的通知” and a standalone “… 调整通知” have different
    // connectors. A loose 通 in the first frame can be part of a noun.
-   const forms=letterTitleContinuation.suggest({left:value,kind,room});
+   const paired=pairedTitle(line);
+   const forms=letterTitleContinuation.suggest({left:value,kind,room,paired});
    if(notice.test(kind)&&/^关于.*[^的]通$/u.test(line)){
     // Explicit events allow the shorter title without 的. Do not guess
     // between 通道 and 通知 for a bare technical noun.
@@ -1011,17 +1033,26 @@ const letterContextCompletion=(()=>{
      return ranked(forms,room);
     return null;
    }
+   // Once a typed 的 + genre prefix matches this document, don't
+   // reinterpret 的通 as 通水试验 or append a second 的函.
+   if(forms.length&&!forms[0].startsWith('的')&&line.lastIndexOf('的')>=2&&
+      letterTitleContinuation.finished(line+forms[0]))return ranked(forms,room);
    // An unfinished object should win over a generic document ending.
    const slots=letterTitleSlots.suggest({left:value,kind,room,heading:safeHeading});
-   if(slots.length)return extend(slots);
+   const hasEnding=forms[0]?.startsWith('的')&&(paired||letterTitleContinuation.subject(line));
+   if(slots.length)return extend(slots,hasEnding?[forms[0]]:[]);
+   // 巡检 is a complete action, not the first half of 检查 or 检修.
+   // A known compound (e.g. 巡检卡) may still be selected in the picker.
+   if(forms.length&&line.endsWith('巡检'))return {...ranked(forms,room),completeTitle:true};
    const predicted=predict();
-   if(predicted.length)return extend(predicted,forms);
+   if(predicted.length)return extend(hasEnding?predicted.slice(0,4):predicted,forms);
    const related=associationsForWord();
    if(related.length&&!forms.length)return extend(related);
    if(forms.length){
     const lexical=words();
     // Finish an unfinished word before offering a whole title ending.
     const options=lexical?.alternatives??(lexical?[lexical.suffix]:[]);
+    if(paired&&hasEnding)return ranked([forms[0],...options,...forms],room);
     if(!/(?:的|通|请|台|总|报|公)$/u.test(line)&&options.length&&
        forms[0].startsWith('的'))return options[0].length===1?lexical:ranked([...options,...forms],room);
     return ranked([...forms,...options],room);
