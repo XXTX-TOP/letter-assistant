@@ -185,13 +185,26 @@ class Model:
                     break
         for label, (ids, cache, edges, saved) in frames.items():
             self.cache = cache
-            for token, key in starts.items():
+            def remember(token, key):
                 seq = self.tokenizer.encode(label + key, add_special_tokens=False)
                 if seq != list(ids) + [token]:
-                    continue
+                    return
                 self.ids, self.edges = seq, edges
                 saved[token] = tuple(self.step([token], 8))
                 self.reset_to(len(ids))
+
+            for token, key in starts.items():
+                remember(token, key)
+            # The two labels may share a first character. Only fill unused
+            # slots, never displace a single-character start. A two-Han IME
+            # commit may itself be one token. Match within this label only.
+            for _, token in edges.get(len(ids), ())[:32]:
+                if len(saved) >= 8:
+                    break
+                key = self.tokenizer.decode([token])
+                if (len(key) == 2 and HAN.fullmatch(key) and token not in saved
+                        and eligible(sibling(), key) and acceptable("", key)):
+                    remember(token, key)
             self.clear()
 
     def step(self, incoming, width):

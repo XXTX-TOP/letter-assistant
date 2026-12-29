@@ -101,6 +101,35 @@ class PublicStarts(TokenModel):
         return result
 
 
+class WordStarts(PublicStarts):
+    """Small public distributions for testing word starts with and without spare slots."""
+    pieces = {110: "现将", 111: "有关", 112: "敬请", 113: "确认", 114: "如需", 115: "随附",
+              116: "电话", 117: "批复", 118: "合格", 119: "开票", 120: "退回"}
+
+    def encode(self, text, *, add_special_tokens):
+        seq = super().encode(text, add_special_tokens=add_special_tokens)
+        key = text.split("：", 1)[1]
+        # One public piece tokenizes differently after a field separator.
+        if key == "批复":
+            return [seq[0], 85]
+        if key == "退回":
+            return seq
+        return next((seq[:2] + [t] for t, word in self.pieces.items() if word == key), seq)
+
+    def decode(self, ids):
+        if len(ids) == 1 and ids[0] in self.pieces:
+            return self.pieces[ids[0]]
+        return super().decode(ids)
+
+    def step(self, incoming, width):
+        result = super().step(incoming, width)
+        if width == 8:
+            first = (110, 112, 114) if self.ids[0] == 81 else (111, 115, 119)
+            stream = [116, 118, 117, 120, first[0], *map(ord, "审查拟核"), *first[1:]]
+            self.edges[2] = [(30-i, t) for i, t in enumerate(stream)]
+        return result
+
+
 class Pipe:
     """The real reader thread waits for each end before seeing the next input."""
     def __init__(self, *records):
@@ -219,6 +248,100 @@ class ContinuationTests(unittest.TestCase):
             self.assertEqual(delivered[-1][1:], (count+2, [4, 3]))
             model.generate("核", ("b"*32, KIND, field), threading.Event(), float("inf"), report)
             self.assertEqual(delivered[-1][1:], (count+3, [3, 0]))
+
+    def test_word_start_uses_only_spare_rows_after_a_full_token_match(self):
+        for field, key, expected in (("body", "现将", {110, 112, 114}),
+                                     ("title", "有关", {111, 115, 119})):
+            model = WordStarts()
+            model.prime()
+            firsts = model._initial[model._label(KIND, field)]
+            self.assertEqual(set(firsts[3]), set(map(ord, "审查拟核")) | expected)
+            self.assertTrue(all(layer.tokens == firsts[0] for layer in firsts[1]))
+            self.assertLessEqual(len(model.prompts), 2 + 16)
+            before, received = len(model.prompts), []
+            scope = (SCOPE[0], KIND, field)
+            def reply(options, times):
+                received.append((options, len(model.prompts), times[:2]))
+            result, _ = model.generate(key, scope, threading.Event(), float("inf"), reply)
+            self.assertEqual(received[0][1:], (before, [3, 0]))
+            self.assertEqual(len(model.prompts), before + 1)
+            self.assertTrue(all(layer.tokens == model.ids for layer in model.cache))
+            self.assertFalse(model._initial)
+            cold = WordStarts()
+            fresh = []
+            full, _ = cold.generate(key, scope, threading.Event(), float("inf"),
+                                    lambda words, _: fresh.append(words))
+            self.assertEqual((received[0][0], result), (fresh[0], full))
+
+    def test_word_start_cannot_use_a_foreign_label_or_retokenized_key(self):
+        for text, field, kind in [("有关", "body", KIND), ("现将", "title", KIND),
+                                  ("批复", "body", KIND), ("退回", "body", KIND),
+                                  ("有关", "title", "通知"), ("现将核", "body", KIND)]:
+            model = WordStarts()
+            model.prime()
+            before, seen = len(model.prompts), []
+            model.generate(text, (SCOPE[0], kind, field), threading.Event(), float("inf"),
+                           lambda *_: seen.append(len(model.prompts)))
+            self.assertEqual(seen, [before + 1], (field, text))
+
+    def test_word_start_cancellation_clears_the_public_row_and_prefix(self):
+        model = WordStarts()
+        model.prime()
+        stop = threading.Event()
+        before = len(model.prompts)
+        values, _ = model.generate("现将", SCOPE, stop, float("inf"), lambda *_: stop.set())
+        self.assertTrue(stop.is_set())
+        self.assertEqual(values, [])
+        self.assertEqual(len(model.prompts), before)
+        self.assertEqual((model._initial, model.ids, model.cache, model.edges), ({}, (), None, {}))
+
+    def test_full_single_character_budget_is_preserved_and_remaining_rows_are_bounded(self):
+        class Spread(WordStarts):
+            def step(self, incoming, width):
+                top = super().step(incoming, width)
+                if width == 8:
+                    lead = self.first_keys[self.ids[0]]
+                    stream = [110, 111, 112, 114, 115, 119, *map(ord, lead)]
+                    self.edges[2] = [(40-i, t) for i, t in enumerate(stream)]
+                return top
+
+        for other, free in (("递交检验", 0), ("递交检核", 1), ("审查拟核", 4)):
+            model = Spread()
+            model.first_keys = {81: "审查拟核", 82: other}
+            model.prime()
+            expected = set(map(ord, "审查拟核" + other)) | set([110, 111, 112, 114][:free])
+            self.assertEqual(len(model.prompts), 18)
+            for ids, layers, _, starts in model._initial.values():
+                self.assertEqual(set(starts), expected)
+                self.assertTrue(all(layer.tokens == ids for layer in layers))
+
+    def test_no_word_preparation_on_cpu_or_before_opt_in(self):
+        model = WordStarts()
+        self.assertEqual(model.prompts, [])
+        model.metal = False
+        model.prime()
+        self.assertEqual(len(model.prompts), 2)
+        self.assertTrue(all(not s[3] for s in model._initial.values()))
+
+    def test_public_probe_records_hits_without_changing_the_replay(self):
+        probe = importlib.util.spec_from_file_location("first_input", Path(__file__).with_name("first_input.py"))
+        check = importlib.util.module_from_spec(probe)
+        probe.loader.exec_module(check)
+        for text, single, hit in [("现将", True, True), ("退回", False, False), ("有关", True, False)]:
+            model = WordStarts()
+            model.prime()
+            count = len(model.prompts)
+            self.assertEqual(check.start_plan(model, KIND, "body", text),
+                             dict(singleToken=single, precomputed=hit, publicRows=14, fieldRows=7))
+            self.assertEqual(len(model.prompts), count)
+            seen = []
+            got, _ = model.generate(text, SCOPE, threading.Event(), float("inf"),
+                                    lambda words, _: seen.append(words))
+            check.verify_replay(model, worker, text, SCOPE, seen[0], got)
+            with self.assertRaisesRegex(RuntimeError, "replay mismatch"):
+                check.verify_replay(model, worker, text, SCOPE, [], got)
+            with self.assertRaisesRegex(RuntimeError, "replay mismatch"):
+                check.verify_replay(model, worker, text, SCOPE, seen[0], [])
 
     def test_unpredicted_retokenized_and_expired_starts_must_infer(self):
         for key, kind, expired in (("函", KIND, False), ("并", KIND, False), ("核实", KIND, False),
