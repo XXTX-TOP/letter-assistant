@@ -330,10 +330,12 @@
     return rows.slice(0,LIMIT.heads);
    }catch{issues.add('photoUnavailable');return []}
   }
-  async function fromHead(h){
+  async function fromHead(h,photoIDs){
    if(!h||!str(h.kind)||h.kind.length>120||typeof h.id!=='string'||typeof h.revision!=='string'||!hex.test(h.revision)||!time(h.time)||
      (h.pinned?!/^pin:\d{1,10}(?:-\d{1,10}){3}$/.test(h.id):h.id!=='work:'+h.kind))return null;
-   const id='p-'+await hash(h.id);
+   // The public slot id is a pure function of the exact storage key. A
+   // version, timestamp, title or pin state must still come from this read.
+   const id=photoIDs?.get(h.id)||'p-'+await hash(h.id);
    const row={id,version:h.revision,title:label(h.label)||label(h.kind),kind:label(h.kind),project:'',format:'json',modified:h.time,
     source:'photo',pinned:!!h.pinned,missing:false};
    return {row,key:h.id};
@@ -346,9 +348,13 @@
    const ticket=++scan,found=new Map(),active=new Set();
    const source=options.blank||(typeof projectDocs==='undefined'?null:projectDocs);
    const previous=new Map();
+   let photoIDs;
    const sameLibrary=templateSource===source?refs:null;
    if(sameLibrary){
-    for(const {key,row} of sameLibrary.values())if(row.source==='recovery')previous.set(key,row);
+    for(const {key,row} of sameLibrary.values()){
+     if(row.source==='recovery')previous.set(key,row);
+     else if(row.source==='photo')(photoIDs??=new Map()).set(key,row.id);
+    }
    }
    for(const name of ['truncated','recoveryInvalid','photoInvalid','shelfInvalid'])issues.delete(name);
    if(!globalThis.crypto?.subtle||typeof TextEncoder==='undefined')issues.add('digestUnavailable');
@@ -370,7 +376,7 @@
    }
    for(const head of await photos){
     if(issues.has('digestUnavailable'))break;
-    const entry=await fromHead(head);
+    const entry=await fromHead(head,photoIDs);
     if(!entry){issues.add('photoInvalid');continue}
     if(!head.pinned&&get(PHOTO+'.active.'+head.kind)===head.revision)active.add(head.kind);
     add(entry);

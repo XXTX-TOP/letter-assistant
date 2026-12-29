@@ -166,11 +166,23 @@
  const fields=['page','paragraph','available','need','reserve','pages','prior','reused','hit','miss','bytes',
                'count','revision','rendered','delay','input','ime','generation','coalesced','mode','recovered','heap','cpu','rss'];
  const number=x=>typeof x==='number'&&Number.isFinite(x)&&Math.abs(x)<1e15;
- const safe=data=>{
-  const clean={};
-  if(bounded(data?.source,axes.source.length-1)&&data.source>=13)clean.source=data.source;
-  if(data)for(const k of fields){const value=data[k];if(number(value))clean[k]=value}
-  return clean;
+ // The in-memory ring often contains many saves with exactly the same
+ // fixed source and no counters. Share only a frozen enum or the empty
+ // record. No dates, timings, document numbers or user strings are keys.
+ // Public reads and older stored sessions must still get separate copies.
+ const emptyFields=Object.freeze({}),sourceFields=[];
+ const safe=(data,share=false)=>{
+  if(!data)return share?emptyFields:{};
+  const raw=data.source,source=bounded(raw,axes.source.length-1)&&raw>=13?raw:0;
+  let clean;
+  for(const k of fields){
+   const value=data[k];if(!number(value))continue;
+   if(!clean)clean=source?{source}:{};
+   clean[k]=value;
+  }
+  if(clean)return clean;
+  if(!share)return source?{source}:{};
+  return source?(sourceFields[source]??=Object.freeze({source})):emptyFields;
  };
  const clock=()=>performance.now(), now=()=>Date.now();
  function uid(){
@@ -816,10 +828,8 @@
   const failure=isFault(code,named);
   const level=named?(failure?'WARN':'DEBUG'):rules[code][2];
   if((level==='TRACE'||level==='DEBUG')&&!enabled(module))return 0;
-  if(!stageEvent){
-   const stage=bounded(values?.source,axes.source.length-1)&&values.source>=13?values.source:0;
-   rollups.collect(code,0,stage,0,ms>0?ms:undefined);
-  }
+  const payload=stageEvent?values:safe(values,true);
+  if(!stageEvent)rollups.collect(code,0,payload.source??0,0,ms>0?ms:undefined);
   const prev=ring[(slot+capacity-1)%capacity];
   const trouble=level==='ERROR'||level==='FATAL'||code==='MARK'||failure;
   if(!chain&&prev?.code===code&&prev.doc===doc&&stamp-prev.time<1000&&code!=='MARK'&&!values){
@@ -829,7 +839,7 @@
    if(trouble||mode||tail)schedule();changed();return prev.id;
   }
   const row={time:stamp,mono,id:++sequence,doc,trace:number(chain)?chain:0,
-             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:stageEvent?values:safe(values)};
+             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:payload};
   retain(row);
   ring[slot]=row;slot=(slot+1)%capacity;used=Math.min(used+1,capacity);
   if(diagnosticCodes.includes(code))lastDiagnostic=row.id;

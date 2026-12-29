@@ -577,6 +577,30 @@ const frameMarkup=new class extends WeakMap {
 function pageMarkup(start,parts,footer){return start+parts.join('')+footer+'</article>'}
 const frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
 const projectFrames=new WeakMap();
+const emptyLetterText='在左侧填写正文，内容将在这里自动排版。';
+const emptyLetterParagraph='<div class="para dim" data-offset="0">'+emptyLetterText+'</div>';
+// The first line and the empty hint have the same single caret anchor.
+// Keep the measured wrapper, table and signature if every surrounding byte
+// still matches. A heading, marked run, image, split or escaped text takes
+// the full path. Preserve attribute order for a byte-identical cold render.
+function patchFirstLine(frame,start,parts,footer){
+ if(parts.length!==3)return false;
+ const nodes=frameCursors.get(frame);
+ if(nodes?.length!==1)return false;
+ const node=nodes[0],text=node.firstChild,blank=parts[1]===emptyLetterParagraph;
+ if(node.dataset.offset!=='0'||node.childNodes.length!==1||text.nodeType!==3||
+    node.className!==(blank?'para':'para dim')||!frame.contains(node))return false;
+ const value=blank?text.data:/^<div data-offset="0" class="para">([^<&]+)<\/div>$/.exec(parts[1])?.[1];
+ if(!value||value.length>768||/[<&]/.test(value))return false;
+ const from=blank?'<div data-offset="0" class="para">'+value+'</div>':emptyLetterParagraph;
+ if(frameMarkup.get(frame)!==start+parts[0]+from+parts[2]+footer+'</article>')return false;
+ if(blank)node.removeAttribute('data-offset');
+ else node.removeAttribute('class');
+ node.className=blank?'para dim':'para';
+ if(blank)node.dataset.offset='0';
+ text.data=blank?emptyLetterText:value;
+ return true;
+}
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
 // the whole page (including its original wrapper and footer) before writing
@@ -703,7 +727,8 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
   if(changedHeader||frameMarkup.get(frame)!==markup){
    const before=!changedHeader&&prior?.[i];
    const priorMarkup=before&&m.project&&pageMarkup(stationery?'':start,before,footer);
-   if(!before||!patchPlainParagraph(frame,before,parts,priorMarkup)){
+   const firstLine=!m.project&&!changedHeader&&pp.length===1&&!before&&patchFirstLine(frame,start,parts,footer);
+   if(!firstLine&&(!before||!patchPlainParagraph(frame,before,parts,priorMarkup))){
     frame.innerHTML=stationery?stationery.start+markup:markup;
     if(changedHeader){
      if(stationery)noticeHeaders.set(frame,stationery);else noticeHeaders.delete(frame);
@@ -1012,7 +1037,7 @@ function render(target,m){
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
- const placeholder='<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>';
+ const placeholder=emptyLetterParagraph;
  // On a fresh letter the title, signature and placeholder are independent
  // multi-element blocks. Give each its own formatting context at the same
  // width and origin as #measure. One write before the first layout read.

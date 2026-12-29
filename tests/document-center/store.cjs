@@ -463,6 +463,38 @@ test('centre rescan: reuse verified summaries but detect equal-length edits and 
  assert.ok(!s.reads.includes(P+kind),'an absent row forced another catalogue scan');
 });
 
+test('reuse only carry-over photo slot identities, never mutable header fields or a stale body',async()=>{
+ const s=memory(),events=[],kind='工作联系函',id='work:'+kind;
+ const headers=[
+  {id,kind,revision:'a'.repeat(64),label:'演示原件',time:100},
+  {id:'pin:1-2-3-4',kind,revision:'b'.repeat(64),label:'固定样本一',time:55,pinned:true},
+  {id:'pin:3-4-5-6',kind,revision:'c'.repeat(64),label:'固定样本二',time:50,pinned:true}
+ ];
+ let hashes=0,reads=0;
+ const crypto={subtle:{digest(...args){hashes++;return webcrypto.subtle.digest(...args)}}};
+ const store=env(s,{crypto,indexedDB:photoDB(headers,events)}).open({readPhoto:async()=>{reads++;return draft()}});
+ const initial=await store.list(),key=initial[0].id;
+ assert.equal(hashes,3);
+ initial[0].id='p-'+'0'.repeat(64);
+ headers[0]={...headers[0],label:'演示改稿',revision:'e'.repeat(64),time:121};
+ headers.reverse();hashes=0;
+ const latest=await store.list();
+ assert.equal(hashes,0,'same original slots were hashed again on return');
+ assert.equal(latest[0].id,key);assert.equal(latest[0].version,'e'.repeat(64));
+ assert.equal(latest[0].modified,121);assert.equal(latest[0].title,'演示改稿');
+ assert.equal(reads,0);await stale(store.resolve(key,'a'.repeat(64)));
+ headers[0]={...headers[0],id:'pin:8-8-8-8'};
+ headers[1]={...headers[1],revision:'bad'};
+ hashes=0;
+ const after=await store.list();
+ assert.equal(hashes,1);assert.equal(after.length,2);
+ assert.ok(!initial.some(r=>r.id===after[1].id));
+ assert.ok(store.status().issues.includes('photoInvalid'));
+ headers[2].revision='f'.repeat(64);
+ await stale(store.resolve(key,'e'.repeat(64)));
+ assert.equal(reads,0,'displaced revision must be rejected before opening photo bytes');
+});
+
 test('centre photo selection: bookmark and recheck one image draft without rescanning its neighbours',async()=>{
  const s=memory(),events=[],kind='工作联系函',key='work:'+kind,rev='a'.repeat(64);
  const headers=[

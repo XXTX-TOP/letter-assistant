@@ -18,6 +18,30 @@ const {execFileSync}=require('node:child_process');
   page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
   await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
+  await page.evaluate(()=>{
+   const body=$('body'),paper=()=>$('sheets').querySelector('.paper');
+   function write(s){
+    body.value=s;body.setSelectionRange(s.length,s.length);render('body');
+    const el=paper().querySelector('[data-offset]');
+    if(frameCursors.get(paper().parentNode)?.[0]!==el||el.dataset.offset!=='0')throw Error('first caret');
+    if(s&&!s.includes('\n')&&el.textContent!==s)throw Error('first paragraph text changed');
+   }
+   function compare(value,reuse){
+    const old=paper(),head=old.querySelector('.subject'),sign=old.querySelector('.sign');
+    write(value);
+    const current=paper(),live=current.outerHTML;
+    const kept=current===old&&head&&current.querySelector('.subject')===head&&sign&&current.querySelector('.sign')===sign;
+    if(!!kept!==reuse)throw Error('unexpected first-line reuse');
+    write('不同的前段\n另一个段落');resetMetrics();write(value);
+    if(live!==paper().outerHTML)throw Error('first line differs from complete pagination');
+   }
+   restore({...defaults(),subject:'首段试验',org:'测试部门',to:'示例接收人',date:'2026-12-27',body:'',sync:true,embed:false});render();
+   compare('请核查电梯状态',true);compare('',true);
+   compare('工具🔧 & <文字>',false);compare('',false);
+   compare('第一段',true);
+   $('subject').value='另一主题';compare('',false);
+   if(!paper().querySelector('.subject').textContent.includes('另一主题'))throw Error('stale subject');
+  });
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
    const manual=$('guideData').textContent;

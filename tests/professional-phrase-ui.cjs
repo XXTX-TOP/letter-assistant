@@ -98,7 +98,16 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(()=>{
    const original=Element.prototype.getBoundingClientRect, range=Range.prototype.getBoundingClientRect;
    window.__ghostGeometry=[];
+   const changes=new MutationObserver(()=>{});
+   window.__ghostProbe={read:0,writes:0};
    Element.prototype.getBoundingClientRect=function(){
+    if(this.classList?.contains('letterCompletionMirror')){
+     changes.disconnect();
+     changes.observe(this,{childList:true,subtree:true,characterData:true,attributes:true});
+    }else if(this.parentElement?.classList.contains('letterCompletionMirror')){
+     window.__ghostProbe.read++;
+     window.__ghostProbe.writes+=changes.takeRecords().length;
+    }
     const r=original.call(this);
     if(this.classList?.contains('letterCompletionMirror')||this.parentElement?.classList.contains('letterCompletionMirror'))
      window.__ghostGeometry.push([this.tagName,r.x,r.y,r.width,r.height]);
@@ -110,16 +119,23 @@ const {execFileSync}=require('node:child_process');
      window.__ghostGeometry.push(['range',r.x,r.y,r.width,r.height]);
     return r;
    };
-   window.__restoreGhostGeometry=()=>{Element.prototype.getBoundingClientRect=original;Range.prototype.getBoundingClientRect=range;delete window.__ghostGeometry;delete window.__restoreGhostGeometry};
+   window.__restoreGhostGeometry=()=>{
+    changes.disconnect();Element.prototype.getBoundingClientRect=original;Range.prototype.getBoundingClientRect=range;
+    const probe=window.__ghostProbe;
+    delete window.__ghostProbe;delete window.__ghostGeometry;delete window.__restoreGhostGeometry;
+    return probe;
+   };
   });
   await type('合成文字用于验证自动换行。'.repeat(8)+'\n消防');
   await hint.waitFor({state:'visible'});await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+  let probe;
   try{await overlay.waitFor({state:'visible',timeout:5000});}
   catch(error){console.log('Synthetic scrolled caret geometry',JSON.stringify(await page.evaluate(()=>{
    const e=$('body'),r=e.getBoundingClientRect(),cs=getComputedStyle(e);
    return {clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,line:cs.lineHeight,rect:[r.x,r.y,r.width,r.height],mirror:window.__ghostGeometry};
   })));throw error;}
-  finally{await page.evaluate(()=>window.__restoreGhostGeometry());}
+  finally{probe=await page.evaluate(()=>window.__restoreGhostGeometry());}
+  assert(probe.read>=2&&probe.writes===0,'a layout write between ghost geometry reads '+JSON.stringify(probe));
   const scrolled=await geometry();assert(scrolled.scroll>0&&scrolled.mirrorEmpty,JSON.stringify(scrolled));
   await body.evaluate(e=>{e.scrollTop=0});await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
   assert.equal(await hint.getAttribute('data-presentation'),'strip');

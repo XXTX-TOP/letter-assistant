@@ -115,7 +115,7 @@
   return known;
  }
  const attached=new Map();
- let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
+ let overlay=null,mirror=null,mirrorPrefix=null,mirrorMarker=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
  let generation=0,timer=null,queuedCaret=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
  const beforeIME=new WeakMap();
@@ -149,8 +149,10 @@
   overlay=document.createElement('span');overlay.className='letterCompletionGhost';overlay.hidden=true;
   overlay.setAttribute('aria-hidden','true');
   mirror=document.createElement('div');mirror.className='letterCompletionMirror';mirror.setAttribute('aria-hidden','true');
-  mirrorPrefix=document.createElement('span');mirrorSuffix=document.createElement('span');
-  mirror.append(mirrorPrefix,mirrorSuffix);document.body.append(overlay,mirror);
+  mirrorPrefix=document.createElement('span');mirrorMarker=document.createElement('span');mirrorSuffix=document.createElement('span');
+  mirrorMarker.style.cssText='display:inline-block;width:0;vertical-align:top;padding:0;margin:0;border:0';
+  mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;text-indent:0;left:0;top:0';
+  mirror.append(mirrorPrefix,mirrorMarker,mirrorSuffix);document.body.append(overlay,mirror);
  }
  function hideGhost(){
   if(ghostFrame!=null){cancelAnimationFrame(ghostFrame);ghostFrame=null}
@@ -201,12 +203,15 @@
   for(const key of ['overflowWrap','wordBreak','lineBreak','hyphens','tabSize'])mirror.style[key]=cs[key];
   // A zero-width inline-block of one full line marks the insertion point,
   // while the preceding glyph Range proves it has not moved to the next
-  // visual row. Measure the suggestion separately so it cannot reflow text.
+  // visual row. The separate, absolutely positioned suffix stays out of
+  // line layout. Populate both probes before the first geometry read so
+  // measuring the candidate cannot force a second style/layout pass.
   let x,y,w,mirrorScale;
   try{
    mirrorPrefix.textContent=s.value.slice(0,s.pos);
-   mirrorSuffix.style.cssText='display:inline-block;width:0;height:'+line+'px;vertical-align:top;padding:0;margin:0;border:0';
-   const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect(),last=mirrorPrefix.firstChild;
+   mirrorMarker.style.height=mirrorSuffix.style.height=line+'px';
+   mirrorSuffix.textContent=s.suffix;
+   const a=mirror.getBoundingClientRect(),marker=mirrorMarker.getBoundingClientRect(),last=mirrorPrefix.firstChild;
    if(!last||last.nodeType!==Node.TEXT_NODE)return;
    const range=document.createRange();range.setStart(last,last.length-1);range.setEnd(last,last.length);
    const glyph=range.getBoundingClientRect();
@@ -217,9 +222,8 @@
    // visible row. Font glyph bounds may be smaller than the actual linebox.
    if(glyph.width<=0||Math.abs(glyph.right-marker.left)>1.5*mirrorScale||
       glyph.top+glyph.height/2<marker.top||glyph.top+glyph.height/2>marker.bottom)return;
-   mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;height:'+line+'px;text-indent:0;left:0;top:0';
-   mirrorSuffix.textContent=s.suffix;w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
-  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent='';mirrorSuffix.style.cssText=''}
+   w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
   if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
   const visibleX=x-field.scrollLeft,visibleY=y-field.scrollTop;
   // Do not paint a wrapped or clipped candidate on top of another line;

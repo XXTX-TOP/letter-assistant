@@ -7,7 +7,7 @@ const ctx={navigator:{},window:{addEventListener(){}},document:{addEventListener
 const anchor=" add('START');connect();";
 assert.equal(script.split(anchor).length,2);
 vm.runInNewContext(script.replace(anchor,anchor+
- 'globalThis.inspect={size:()=>ruleIDs.size,staticCount,operations,suffixes,dictionary,isOperation,countKey,isFault,measures,'+
+ 'globalThis.inspect={events,size:()=>ruleIDs.size,staticCount,operations,suffixes,dictionary,isOperation,countKey,isFault,measures,'+
  'get:key=>typeof ruleNumber==="function"?ruleNumber(key):ruleIDs.get(key)};'),ctx);
 const api=ctx.inspect;
 const names=Object.keys(api.operations),tags=Object.keys(api.suffixes);
@@ -43,3 +43,37 @@ for(let i=all.length-1;i>=0;i--){
 }
 assert.equal(keys.size,full);assert.equal(api.size(),full);
 console.log('PASS on-demand event codes, reverse lookup, original ids, labels and rejection of unknown input');
+// Exactly one fixed source tuple per origin on repeated saves. Event
+// numbers and document identities still advance. Never intern user data.
+{
+ const j=ctx.letterLog;
+ const stages=[];
+ for(const tag of [13,13,15,13]){
+  j.newDocument();
+  j.add('SAVE',{source:tag,comment:'synthetic',bytes:'not numeric'},7);
+  stages.push(api.events().at(-1));
+ }
+ const count=new Set(stages.map(e=>e.values)).size;
+ console.log('four isolated saves retained',count,'source-only field objects');
+ assert.equal(count,2);
+ assert.equal(new Set(stages.map(e=>e.doc)).size,4);
+ assert.equal(new Set(stages.map(e=>e.id)).size,4);
+ assert.deepEqual(stages.map(e=>e.values.source),[13,13,15,13]);
+ assert(stages.every(e=>Object.isFrozen(e.values)&&Object.keys(e.values).join(',')==='source'));
+ const report=j.report();
+ report.events.at(-1).values.source=14;
+ assert.equal(report.events.at(-2).values.source,15);
+ assert.equal(j.report().events.at(-1).values.source,13);
+ j.add('SAVE',{source:13,count:2.25,bytes:127},7);
+ const other=api.events().at(-1);
+ assert.equal(other.values.bytes,127);assert.equal(other.values.count,2.25);
+ assert.notEqual(other.values,stages[0].values);
+ j.add('SAVE',{source:13,bytes:0},7);
+ assert.equal(api.events().at(-1).values.bytes,0);
+ const input={get source(){return this.called++===0?13:'synthetic'},called:0};
+ j.add('SAVE',input);
+ assert.equal(input.called,1);
+ assert.equal(api.events().at(-1).values.source,13);
+ assert.equal(api.events().at(-1).values,stages[0].values);
+}
+console.log('PASS immutable sparse fields, distinct events and numeric data, isolated readers');
