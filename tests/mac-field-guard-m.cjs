@@ -708,3 +708,45 @@ test('center keeps an attached vault editable while waiting for its first reconc
  assert.equal(messages.length,1);
  assert.equal(messages[0].predictionField,'body');
 });
+
+test('clicking a partly visible body can expose it without accepting a clipped overlay',()=>{
+ for(const kind of ['工作联系函','对外通知']){
+  for(const scenario of ['bottom','top','no room','still clipped','obscured','other focus','typing','selection','outside','zoomed','read-only','held','other writer']){
+   const {env,emit,body,messages}=fixture(kind);
+   const rect={x:25,y:scenario==='top'?42:380,width:286,height:125};
+   const port={top:100,bottom:460,left:10,right:350};
+   if(scenario==='no room')port.top=355;
+   let moves=0;
+   const panel={clientHeight:port.bottom-port.top,scrollHeight:930,getBoundingClientRect:()=>port};
+   body.closest=q=>q==='section.editor'?panel:null;
+   body.getBoundingClientRect=()=>({...rect,top:rect.y,bottom:rect.y+125});
+   body.scrollIntoView=o=>{
+    moves++;
+    assert.equal(o.block,'nearest');
+    assert.equal(o.behavior,'instant');
+    if(scenario==='still clipped')return;
+    rect.y=scenario==='top'?121:321;
+    if(scenario==='selection')body.setSelectionRange(0,1);
+   };
+   body.value='甲𠮷乙';body.setSelectionRange(3,3);
+   env.document.activeElement=scenario==='other focus'?null:body;
+   env.document.elementFromPoint=(_,y)=>y>=port.top&&y<=port.bottom&&
+     (scenario!=='obscured'||y<400)?body:null;
+   if(scenario==='zoomed')env.visualViewport={scale:2};
+   if(scenario==='typing')emit('compositionstart',body);
+   if(scenario==='held')env.photoDrafts.busy=true;
+   if(scenario==='other writer')env.photoDrafts.checkWriter=()=>{throw Error('other writer')};
+   if(scenario==='read-only')body.matches=q=>q.startsWith('textarea')||q.includes('readonly');
+   emit('click',body,{clientX:42,clientY:scenario==='top'?124:scenario==='outside'?517:418});
+   const valid=['top','bottom'].includes(scenario);
+   assert.equal(moves,Number(valid||['still clipped','selection'].includes(scenario)),scenario);
+   assert.equal(messages.length,Number(valid),scenario);
+   if(valid){
+    assert.equal(messages[0].op,'open');
+    assert.equal(messages[0].start,3);
+    assert.equal(messages[0].rect.y,rect.y);
+    assert.equal(messages[0].value,body.value);
+   }
+  }
+ }
+});

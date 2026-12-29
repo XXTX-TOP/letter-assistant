@@ -380,11 +380,30 @@ function refresh(){
 function schedule(){
  if(active&&!frame)frame=requestAnimationFrame(refresh);
 }
-function open(el){
+// A click can land in a body field whose last lines are below the editor
+// pane. Expose only that field, then repeat the full native hit test. A
+// clipped, oversized or covered control keeps the ordinary web editor.
+function revealClick(el,event){
+ if(!Number.isFinite(event?.clientX)||!Number.isFinite(event.clientY)||el!==document.activeElement||
+    !['body','docBody','subject','docTitle'].includes(el.id)||
+    (globalThis.visualViewport?.scale??1)!==1||document.elementFromPoint(event.clientX,event.clientY)!==el)return;
+ const pane=el.closest('section.editor');
+ if(!pane||pane.scrollHeight<=pane.clientHeight)return;
+ const box=el.getBoundingClientRect(),area=pane.getBoundingClientRect();
+ if(box.height>pane.clientHeight||box.x<area.left||box.x+box.width>area.right||
+    (box.top>=area.top&&box.bottom<=area.bottom)||event.clientY<area.top||event.clientY>=area.bottom)return;
+ const a=el.selectionStart,b=el.selectionEnd;
+ el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ if(el!==document.activeElement||a!==el.selectionStart||b!==el.selectionEnd||
+    blocked()||activeSaves||photoDrafts.busy||previewSync.composing(el))return;
+ return geometry(el);
+}
+function open(el,event){
  if(blocked()||activeSaves||photoDrafts.busy)return false;
  const field=describe(el);
  if(!field||styled(field))return false;
- const {anchor,kind,label,limit}=field,pos=geometry(anchor),documentKind=projectUI.kind;
+ const {anchor,kind,label,limit}=field,documentKind=projectUI.kind;
+ const pos=geometry(anchor)||(event&&anchor===el&&writer(documentKind)&&revealClick(el,event));
  if(!pos||!writer(documentKind))return false;
  if(active?.anchor===anchor&&current(active)){active.unfocused=false;return true}
  invalidate(true);
@@ -536,7 +555,7 @@ document.addEventListener('click',e=>{
   // Allow the original radio click/input to finish before recording revision.
   const identity=letterIdentity,token=++intent;
   setTimeout(()=>{if(token===intent&&identity===letterIdentity&&el.checked&&!active)open(el)},0);
- }else if(e.detail===1&&open(el)&&el.type==='date')e.preventDefault();
+ }else if(e.detail===1&&open(el,e)&&el.type==='date')e.preventDefault();
 });
 for(const type of ['beforeinput','input','change'])document.addEventListener(type,e=>{
  if(active&&!active.applying&&active.form===e.target.form)invalidate();

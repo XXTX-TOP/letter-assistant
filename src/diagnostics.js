@@ -154,7 +154,7 @@
  }
  const isOperation=code=>ruleNumber(code)>=staticCount;
  const isStage=code=>isOperation(code)||own(activity,code);
- const measures=(code,operation)=>operation?!code.endsWith('_BEGIN'):metricStages.has(code);
+ const measures=(code,operation=isOperation(code))=>operation?!code.endsWith('_BEGIN'):metricStages.has(code);
  const isFault=(code,operation=isOperation(code))=>operation?code.endsWith('_FAIL'):faults.has(code);
  // All four dimensions come from bounded, immutable lists. Use a mixed
  // radix integer only inside the maps. Stored records still use the public
