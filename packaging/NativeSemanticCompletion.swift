@@ -470,7 +470,7 @@ enum ContinuationPolicy {
     private static let finding = try! NSRegularExpression(pattern:#"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))"#)
     private static let qualifier = try! NSRegularExpression(pattern:#"如$|(?:是否|有无|可能|疑似|一旦|若|如果|假如|如有|如发现|以便|应及时|有助于|请排查|需排查)[\u3400-\u9fff]{0,6}$"#)
     private static let listRequest = try! NSRegularExpression(pattern:#"(?:请|需)(?:提供|列出|整理|汇总|登记|报送|核对|记录)[\u3400-\u9fff]{0,4}$"#)
-    private static let observation = try! NSRegularExpression(pattern:#"(?=((?:仍然?|尚|依旧|依然)(?:不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"#)
+    private static let observation = try! NSRegularExpression(pattern:#"(?=((?:管理|台账|登记|[记纪]录|填报|[归歸]档|操作)不规[范範]|(?:仍然?|尚|依旧|依然)(?:不规[范範]|不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"#)
     private static let operatingState = try! NSRegularExpression(pattern:#"(?=((?:[运運][行转轉](?:情[况況]|[状狀][况況态態])?|工[况況])(?:良好|平稳|稳定)(?!性|度|率|[与與]否|[后後]再)))"#)
     private static let objective = try! NSRegularExpression(pattern:#"(?:(?:确保|保障|保持|[维維]持|使(?!用)|以便|力[争爭]|促[进進]|要求|可否|[应應][当當])[\u3400-\u9fff]{0,8}|[应應须須需])$"#)
     private static let conditional = try! NSRegularExpression(pattern:#"(?:如(?!实|期|常|约|今|下|此)|倘若|假设|能否|会否|避免|防止|预防)[\u3400-\u9fff]{0,6}$"#)

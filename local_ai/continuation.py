@@ -59,7 +59,7 @@ LIST_REQUEST = re.compile(r"(?:请|需)(?:提供|列出|整理|汇总|登记|报
 # Keep the evidence rule for hazards separate. Requests for an inventory of
 # previously observed issues are not an assertion about current conditions.
 OBSERVATION = re.compile(
-    r"(?=((?:仍然?|尚|依旧|依然)(?:不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|"
+    r"(?=((?:管理|台账|登记|[记纪]录|填报|[归歸]档|操作)不规[范範]|(?:仍然?|尚|依旧|依然)(?:不规[范範]|不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|"
     r"(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"
 )
 # No inferred operating condition. Keep questions, objectives and nouns.
