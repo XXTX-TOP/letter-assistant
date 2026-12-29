@@ -60,9 +60,23 @@
   const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
   if(!title){
    if(result.exploratory)return nativeOptions(field,prefix,room)||result;
+   if(prefix.length>120)return result;
+   if(!result.fromSlot&&!result.rootTie){
+    // Let the user stop at an independently recognized word (消防) when
+    // context suggests a longer noun (消防设施). Never truncate a phrase
+    // ourselves, promote an ambiguous option or displace a visible choice.
+    if(result.complete||!/^[\u3400-\u9fff]{2,}$/u.test(result.suffix)||
+       (result.alternatives&&(!result.ranked||result.alternatives.length>=5)))return result;
+    const word=nativeOptions(field,prefix,room);
+    if(!word)return result;
+    const choices=result.alternatives||[result.suffix];
+    const shorter=(word.alternatives||[word.suffix]).filter(x=>
+     x&&x.length<result.suffix.length&&result.suffix.startsWith(x)&&!choices.includes(x));
+    if(!shorter.length)return result;
+    return {...result,alternatives:[...choices,...shorter].slice(0,5),ranked:true};
+   }
    // A one-character slot must not trump a recognised longer noun.
    // Keep richer contextual actions when the user has started a request.
-   if(!(result.fromSlot||result.rootTie)||prefix.length>120)return result;
    const noun=nativeOptions(field,prefix,room);
    if(result.rootTie)return noun?.alternatives?noun:result;
    if(noun?.suffix?.length===1&&noun.suffix!==result.suffix)return noun;
@@ -86,6 +100,10 @@
   const typed=field.value,tail=result.suffix;
   if(typed.endsWith('的')||/(?:会议纪|会议记|工作总)$/u.test(typed))return result;
   if(known.suffix===tail)return result;
+  if(result.completeTitle){
+   const alternatives=[...new Set([...(result.alternatives||[tail]),known.suffix])].slice(0,5);
+   return {suffix:tail,alternatives,ranked:true};
+  }
   return known;
  }
  const attached=new Map();
