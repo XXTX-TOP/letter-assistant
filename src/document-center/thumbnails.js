@@ -35,7 +35,10 @@
   if(!visibleBox(box)||!(w>=120&&h>=120&&w<=4096&&h<=4096)||page.isConnected===false)refuse();
   const scale=Math.min(1,MAX.side/Math.max(w,h));
   canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
-  const ctx=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
+  // The preview is rescaled on displays with different subpixel layouts.
+  // Keep an alpha-capable drawing surface so text uses portable grayscale
+  // antialiasing. Fill the entire page white before any marks are drawn.
+  const ctx=canvas.getContext('2d',{alpha:true,willReadFrequently:true});
   if(!ctx)refuse();
   ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);
   ctx.fillStyle='#fff';ctx.fillRect(0,0,w,h);

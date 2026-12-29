@@ -17,8 +17,13 @@ class Supplement(unittest.TestCase):
 
     def test_surface(self):
         rows=audit.audit(self.data)
-        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=560,runtime=4,fixed=4,identifier=6))
-        self.assertEqual(sum(len(r['locations']) for r in rows),663)
+        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561,runtime=4,fixed=4,identifier=6))
+        self.assertEqual(sum(len(r['locations']) for r in rows),665)
+        back=[r for r in rows if 'center.back' in r['keys']]
+        self.assertEqual(len(back),1)
+        self.assertEqual(sorted((f,k) for f,_,k in back[0]['locations']),
+                         [('src/header.html','aria-label'),('src/header.html','title')])
+        rows=[r for r in rows if 'center.back' not in r['keys']]
         # Keep the original static inventory and require each new visible entry.
         examples={'src/hk-correspondence/shell.html','src/regions/en-GB/index.html',
                   'src/app-locale/actions.html','src/app-locale/settings.html'}

@@ -14,6 +14,9 @@ const bundle = JSON.parse(execFileSync('python3', ['-B', 'tools/locale_content.p
 const ui = vm.runInNewContext(fs.readFileSync(path.join(core, 'index.js'), 'utf8') + '\nletterLocale',
   {Intl, letterLocaleResources: {profiles, ...bundle}});
 const tags = ['zh-Hans-CN','zh-Hant-HK','zh-Hant-MO','zh-Hant-TW','en-GB','en-US','en-SG','pt-MO'];
+const center={};
+vm.runInNewContext(fs.readFileSync(path.join(root,'src/document-center/strings.js'),'utf8'),center);
+for(const tag of tags)assert.equal(ui.text(tag,'center.back'),center.letterCenterStrings(tag).returnCenter,tag);
 assert.equal(ui.normalize('zh-Hans'), 'zh-Hans-CN');
 assert.equal(ui.text('fr', 'menu.save'), '保存草稿');
 assert.equal(ui.text('pt-MO', 'missing.test'), 'missing.test');

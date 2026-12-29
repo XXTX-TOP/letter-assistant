@@ -557,7 +557,19 @@ function measureParagraphs(measure,known,collect){
  });
  finish();
 }
-const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
+// A shifted page already owns its exact parts. Keep only the latest set
+// until a comparison or edit actually needs the canonical string.
+const frameMarkup=new class extends WeakMap {
+ get(frame){
+  const saved=super.get(frame);
+  if(!saved||typeof saved==='string')return saved;
+  const html=pageMarkup(saved.start,saved.parts,saved.footer);
+  super.set(frame,html);
+  return html;
+ }
+}();
+function pageMarkup(start,parts,footer){return start+parts.join('')+footer+'</article>'}
+const frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
 const projectFrames=new WeakMap();
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
@@ -667,7 +679,6 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    const cached=projectFrames.get(frame);
    if(cached?.parts===parts&&cached.start===(stationery||start)&&cached.footer===footer)continue;
   }
-  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   if(i>=until&&!changedHeader){
    const nodes=frameCursors.get(frame);
    if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
@@ -676,13 +687,16 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
     for(let j=0;j<positions.length;j++){
      if(positions[j]!==null)nodes[j].setAttribute('data-offset',positions[j]);
     }
-    frameMarkup.set(frame,markup);
+    // shiftedParts allocated a fresh array. editPlainLine always reads
+    // this page's markup before changing a part in place.
+    frameMarkup.set(frame,{start:stationery?'':start,parts,footer});
     continue;
    }
   }
+  const markup=pageMarkup(stationery?'':start,parts,footer);
   if(changedHeader||frameMarkup.get(frame)!==markup){
    const before=!changedHeader&&prior?.[i];
-   const priorMarkup=before&&m.project&&(stationery?'':start)+before.join('')+footer+'</article>';
+   const priorMarkup=before&&m.project&&pageMarkup(stationery?'':start,before,footer);
    if(!before||!patchPlainParagraph(frame,before,parts,priorMarkup)){
     frame.innerHTML=stationery?stationery.start+markup:markup;
     if(changedHeader){

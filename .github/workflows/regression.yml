@@ -103,11 +103,14 @@ jobs:
           if-no-files-found: error
       - uses: ./.github/actions/npm-test-cache
       - name: Verify draft identity, bounded thumbnails and offline document center controls
+        id: center
         run: |
           set -euo pipefail
           export LA_CHROME="$(command -v google-chrome)"
           python3 -B build.py
           node tests/word-run-style.cjs
+          node --unhandled-rejections=strict tests/word-deflate-input.cjs
+          node tests/document-center/completion-route.cjs
           node tests/document-center/catalog.cjs
           node tests/document-center/store.cjs
           node tests/document-center/thumbnails.cjs
@@ -117,12 +120,16 @@ jobs:
           node tests/document-center/view-preferences.cjs
           node tests/document-center/OFD-transfer.cjs
       - name: Verify cold launch, cancellation, file reopening and favorite retention
+        if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
         run: node tests/document-center/launch.cjs dist/LetterAssistant.html chrome
       - name: Measure 100 document center and editor round trips with heap samples
+        if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
+        id: switching
         run: |
           node tests/document-center/performance.cjs --self-test
           node tests/document-center/performance.cjs dist/LetterAssistant.html chrome "$RUNNER_TEMP/center-performance.json"
       - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && steps.switching.outcome == 'success' }}
         with:
           name: document-center-performance
           retention-days: 7
@@ -216,6 +223,7 @@ jobs:
           node tests/log-catalog.cjs
           node tests/log-locale.cjs
           node tests/log-panel.cjs
+          node tests/log-idle.cjs
           node tests/log-retention.cjs --stress
           node tests/log-overhead-ui.cjs --check-plan
       - name: Exercise language selection, regional drafts and exported content offline

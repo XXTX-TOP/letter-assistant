@@ -175,6 +175,8 @@ const loadEditorFaces=()=>Promise.all(['Letter Song','Letter Fang'].map(
 let earlyEditorFaces;
 if(window.webkit?.messageHandlers?.letterDesktop){
  document.documentElement.classList.add('macOffice');
+ if((location.hash==='#editor'||window.letterInitialEditor===true)&&document.fonts?.load)
+  earlyEditorFaces=loadEditorFaces().then(rows=>rows.every(row=>row.length),()=>false);
 }
 </script>
 </head>

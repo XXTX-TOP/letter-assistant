@@ -606,8 +606,34 @@
  const backlog=[],counts=new Map(),lastFault=new Map();
  let drainTimer=null,draining=false,discarded=0,burst=0,windowStart=0;
  const detail=module=>mode===1&&enabled(module);
+ // Keep the timestamp taken at the actual event. While the user is
+ // typing, let input, rendering and the next prediction outrank building
+ // the history rows. Explicit reads, document changes and exit still flush.
+ function unscheduleBatch(){
+  const ticket=drainTimer;
+  if(ticket===null)return;
+  drainTimer=null;
+  if(ticket.idle)globalThis.cancelIdleCallback(ticket.id);
+  else clearTimeout(ticket.id);
+ }
+ function scheduleBatch(){
+  if(drainTimer!==null)return;
+  const ticket=drainTimer={idle:false,id:null};
+  const drain=()=>{
+   if(drainTimer!==ticket)return;
+   drainTimer=null;consumeBatch();
+  };
+  if(typeof globalThis.requestIdleCallback==='function'&&typeof globalThis.cancelIdleCallback==='function'){
+   try{
+    ticket.id=globalThis.requestIdleCallback(drain,{timeout:120});
+    ticket.idle=true;
+    return;
+   }catch{}
+  }
+  ticket.id=setTimeout(drain,24);
+ }
  function consumeBatch(){
-  if(drainTimer!==null){clearTimeout(drainTimer);drainTimer=null}
+  unscheduleBatch();
   if(draining||!backlog.length)return;
   draining=true;
   try{
@@ -621,7 +647,7 @@
   changed();
  }
  function clearActivity(){
-  if(drainTimer!==null)clearTimeout(drainTimer);
+  unscheduleBatch();
   wordsLeft=0;ticketWords.fill(0);
   drainTimer=null;backlog.length=0;counts.clear();lastFault.clear();discarded=burst=0;
  }
@@ -666,7 +692,7 @@
   if(bounded(count,65535))values.count=count;
   const timed=number(ms)&&ms>=0&&ms<=600000&&measures(code);
   backlog.push({code,values,ms:timed?ms:0,trace,time:now(),mono,doc,epoch:modeEpoch,timed});
-  if(drainTimer===null)drainTimer=setTimeout(consumeBatch,24);
+  scheduleBatch();
  }
  // Draw small batches of independent 48-bit IDs. No global generation
  // counter and no WebCrypto round trip on each committed keystroke.
@@ -794,7 +820,7 @@
  }
  function configure(m,group=''){
   if(!recording()){
-   m=0;delivery++;clearTimeout(drainTimer);drainTimer=null;backlog.length=0;
+   m=0;delivery++;unscheduleBatch();backlog.length=0;
   }else consumeBatch();
   mode=Number.isInteger(m)&&m>=0&&m<modes.length?m:0;
   scope=mode&&modules.includes(group)?group:'';

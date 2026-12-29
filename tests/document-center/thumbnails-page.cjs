@@ -54,7 +54,6 @@ try{
    const svc=createLetterThumbnails({store:{resolve(){throw Error()}}});
    const row={source:'recovery',id:'r-'+'1'.repeat(64),version:'b'.repeat(64)};
    if(!await svc.capture(row,document.querySelector('main')))return put('capture');
-   URL.revokeObjectURL(sourceURL);
    if(calls)return put('early');
    const image=await svc.thumbnail(row);
    if(!image.startsWith('data:image/png;base64,iVBOR')||calls!==1)return put('encode');
@@ -70,6 +69,40 @@ try{
    }
    svc.close();
    const ok=heading>=25&&first>=25&&second>=25&&green>=500&&blue>=500&&red===0;
+   // Diagnostic control for Linux LCD text. Replay this one synthetic
+   // sheet with an opaque backing surface, counting red pixels by region.
+   // No thresholds or pass conditions depend on the control.
+   const context=HTMLCanvasElement.prototype.getContext;
+   HTMLCanvasElement.prototype.getContext=function(kind,options){
+    return context.call(this,kind,options?.willReadFrequently?{...options,alpha:false}:options);
+   };
+   const opaque=createLetterThumbnails({});
+   if(!await opaque.capture(row,document.querySelector('main')))return put('control-capture');
+   await opaque.thumbnail(row);opaque.close();
+   HTMLCanvasElement.prototype.getContext=context;
+   let redText=0,redOther=0;
+   for(let n=0;n<pixels.data.length;n+=4){
+    if(pixels.data[n]>200&&pixels.data[n+1]<140&&pixels.data[n+2]<140){
+     const y=Math.floor(n/4/pixels.width);
+     if(y>=26&&y<=114)redText++;
+     else redOther++;
+    }
+   }
+   document.documentElement.dataset.reference=redText+'-'+redOther;
+   // Ensure a deliberately INCLUDED red mark remains detectable.
+   document.querySelector('.dim').classList.remove('dim');
+   const marker=document.querySelector('.paper span');
+   marker.style.cssText='top:780px;left:100px;width:64px;height:64px;background:#f00;color:#f00';
+   const positive=createLetterThumbnails({});
+   if(!await positive.capture(row,document.querySelector('main')))return put('positive-capture');
+   await positive.thumbnail(row);positive.close();
+   URL.revokeObjectURL(sourceURL);
+   let positiveCount=0;
+   for(let n=0;n<pixels.data.length;n+=4){
+    const y=Math.floor(n/4/pixels.width);
+    if(y>=250&&y<=274&&pixels.data[n]>200&&pixels.data[n+1]<140&&pixels.data[n+2]<140)positiveCount++;
+   }
+   if(positiveCount<250)return put('red-control');
    put([ok?'ok':'pixels',pixels.width,pixels.height,heading,first,second,green,blue,red].join('-'));
   }catch{put('failed')}
  });
@@ -82,7 +115,10 @@ try{
  if(proc.error)throw proc.error;
  assert.equal(proc.status,0,'headless shell failed '+(proc.signal||proc.status));
  const result=proc.stdout.match(/<body data-result="([a-z0-9-]+)"/)?.[1]||'no-result';
+ const reference=proc.stdout.match(/data-reference="(\d+-\d+)"/)?.[1];
+ console.log('opaque comparison, red pixels in text band and elsewhere:',reference);
  assert.match(result,/^ok-257-360-\d+-\d+-\d+-\d+-\d+-0$/);
+ assert.match(reference,/^\d+-0$/);
  console.log('single hidden scaled sheet, heading, two lines, raster, vector blob, excluded red pixels:',result);
 }finally{
  fs.rmSync(dir,{recursive:true,force:true});

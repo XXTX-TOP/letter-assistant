@@ -153,3 +153,4 @@ console.log('PASS combining, keycap, ZWJ, flag, variation sequence and generated
  console.log('PASS first paragraph removal, stale caret, undo/redo and raw suffix reconstruction');
 }
 require('./mixed-caret.cjs');
+require('./rebase-markup.cjs');

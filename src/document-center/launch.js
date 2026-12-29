@@ -16,7 +16,7 @@
  }
  function initEditor(){
   if(editor)return editor;
-  if(window.webkit?.messageHandlers?.letterDesktop&&document.fonts?.load)
+  if(window.webkit?.messageHandlers?.letterDesktop&&document.fonts?.load&&!earlyEditorFaces)
    earlyEditorFaces=loadEditorFaces().then(rows=>rows.every(row=>row.length),()=>false);
   append('laEditorView');
   if(!editor)throw new Error('editor load');
@@ -100,8 +100,14 @@
    if(e.type==='drop'&&!doc.querySelector('dialog[open]'))view.drop(Array.from(e.dataTransfer.files));
   }
  }
- doc.addEventListener('compositionstart',()=>{composing=true},true);
- doc.addEventListener('compositionend',()=>{composing=false},true);
+ // A search box can disappear while its marked text is still active.
+ // Its late compositionend must never commit another field's input.
+ doc.addEventListener('compositionstart',e=>{
+  if(editing&&!root.contains(e.target))composing=e.target;
+ },true);
+ doc.addEventListener('compositionend',e=>{
+  if(composing===e.target)composing=false;
+ },true);
  root.addEventListener('keydown',e=>{if(!editing)e.stopPropagation()});
  root.addEventListener('input',e=>{if(!editing)e.stopPropagation()});
  root.addEventListener('change',e=>{if(!editing)e.stopPropagation()});
