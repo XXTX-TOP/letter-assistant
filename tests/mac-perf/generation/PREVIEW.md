@@ -71,4 +71,31 @@ done
 
 运行 `phrases-body`、`phrases-sheet`、`phrases-split`，可检查原位、独立和分栏正文的短语排序。它们使用原生控件提交合成文字，核对画面、Esc、Tab、撤销、预览和草稿，模型请求数必须为零。这三项单列，不计入拼音或模型测量。
 
+### 用系统拼音检查跨段引用
+
+在同一授权隔离客机上单独运行这三项。沿用上面的专用空目录，每项都要求进程正常退出、输入源恢复、两次确认和两张当前窗口截图。若已做过其他检查，先将上一项的记录归档。
+
+```sh
+set -eu
+for editor in body sheet split; do
+  topic="reference-$editor"
+  test ! -e events.txt
+  test ! -e "$topic.txt"
+  test ! -e "$topic-1.png"
+  test ! -e "$topic-2.png"
+  /usr/bin/open -n -W "$PWD/Probe.app" --args "$topic" --guest-test
+  grep -Fx "PASS previous input source restored" events.txt
+  grep -Fx "PASS $editor SCIM 2 commits, 3 current-line requests including seed, reference Esc Tab undo" events.txt
+  grep -Fx "PASS private preview $topic" events.txt
+  test "$(grep -c "^REFERENCE $editor commit=" events.txt)" -eq 2
+  test -s "$topic-1.png"
+  test -s "$topic-2.png"
+  mv events.txt "$topic.txt"
+done
+```
+
+上一段「档案中有消防水泵运行记录。」与下一段开头「请先调取」分两次由控件提交。先输入 `xiao` 后按 Esc，再用系统简体拼音输入 `xiaofang` 和 `shuibeng`，分别按空格确认。选字不符时保留失败记录，禁止代填。未上屏的文字不得进入模型、草稿和预览。第一次确认后应出现「水泵运行记录」，按 Esc 保留原文。第二次确认后按 Tab 仅补「运行记录」，⌘Z 一次还原。校验每步光标、正文、预览和本地草稿。
+
+跨段名称来自本地上下文。模型只接收当前行的三次已确认前缀，包含开头的一次。每次拼音确认分别记录按键到观察到上屏的时间和上屏到观察到本地提示绘制的时间，单位为微秒。模型自身计时由 `STAGE` 另记。此处的两次输入不用于估算总体的 P95。
+
 `Probe.app` 专用于测量，不能交付。主应用使用构建日志末行指向的未注入程序。窗口记录分别检查首次确认、连续确认、未上屏的组词、原生选择、草稿、预览及撤销。跨段词库用例和快速连续输入使用原生控件提交，单独统计。还需对分发文件单独解压、复核应用标识及程序签名、启动、正常退出。
