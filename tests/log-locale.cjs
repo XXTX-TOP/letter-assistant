@@ -53,6 +53,23 @@ for(const file of ['src/locale/editor.js','src/hk-correspondence/editor.js',
  assert(/catch\s*\(\w+\)\s*\{\s*log\?\.fail\(\)/.test(block),file);
 }
 // Use the actual HK document adapter and a stub writer to check the boundary.
+// Translate fixed labels, never the evidence identifiers or filter values.
+const catalog=JSON.parse(source('src/app-locale/journal.json'));
+const entries=Object.entries(catalog),sources=new Set(entries.map(([,row])=>row[0]));
+assert.equal(sources.size,entries.length);
+const holes=value=>value.match(/\{[a-z]+\}/gi)?.sort()||[];
+for(const [key,row] of entries){
+ assert(key.startsWith('journal.')&&row.length===5);
+ for(const text of row){
+  assert(typeof text==='string'&&text.trim().length&&!/[<>]/u.test(text));
+  assert.deepEqual(holes(text),holes(row[0]),key);
+ }
+}
+const cp=Object.entries(journal.rules).filter(([code])=>code.startsWith('CP_')).map(([,rule])=>rule[3]);
+for(const label of [...journal.modes,...journal.modules,...Object.values(journal.axes).flat(),...cp]){
+ assert(sources.has(label),'Missing fixed diagnostic label: '+label);
+}
+console.log('PASS',entries.length,'fixed labels, all diagnostic dimensions and',cp.length,'completion phases');
 // A rejected Word assembly must be reported, without logging the exception.
 const hk=source('src/hk-correspondence/editor.js');
 const word=hk.slice(hk.indexOf("action('word',"),hk.indexOf('\n});',hk.indexOf("action('word',"))+4);

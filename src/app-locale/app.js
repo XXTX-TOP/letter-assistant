@@ -92,7 +92,16 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
   }
  }
  const choices=letterLocaleUI.mount(byID('laLocaleChoices'),{initial,onChange:changed});
- const api=Object.freeze({get:()=>current,open,setUI:tag=>choices.setUI(tag),text,templateName,keywords});
+ // Resolve only the diagnostic panel's fixed labels. Keep the persisted
+ // event codes, counters, filter values and evidence language independent.
+ let journalKeys;
+ function journalLabel(label,values){
+  if(typeof label!=='string'||current.ui===base&&!values)return label;
+  if(!journalKeys)journalKeys=new Map(Object.entries(letterLocaleResources.baseLabels)
+   .filter(([key])=>key.startsWith('journal.')).map(([key,value])=>[value,key]));
+  return text(journalKeys.get(label),label,values);
+ }
+ const api=Object.freeze({get:()=>current,open,setUI:tag=>choices.setUI(tag),text,templateName,keywords,journalLabel});
  const chrome=bindLocaleChrome(doc,letterLocaleResources,api);
  Object.defineProperty(window,'letterAppLocale',{value:api});
  doc.addEventListener('compositionstart',()=>{composing=true},true);

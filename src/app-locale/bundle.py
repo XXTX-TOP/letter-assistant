@@ -23,6 +23,13 @@ def embed(html: str, root: Path, native: bool) -> str:
     modules = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(modules)
     labels = json.loads(_read(here / 'labels.json'))
+    journal = json.loads(_read(here / 'journal.json'))
+    originals = set()
+    for key, row in journal.items():
+        if not key.startswith('journal.') or key in labels or not row or row[0] in originals:
+            raise ValueError('Invalid or ambiguous journal label: ' + key)
+        originals.add(row[0])
+        labels[key] = row
     version = json.loads(_read(root / '.codex-plugin/plugin.json'))['version']
     if not re.fullmatch(r'[0-9a-zA-Z.+-]+', version):
         raise ValueError('Invalid version in language resources')

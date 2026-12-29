@@ -113,6 +113,30 @@ async function run(page,file,shell){
  await page.evaluate(()=>letterAppLocale.setUI('zh-CN'));
  assert.equal((await pin.textContent()).trim(),'工作联系函');
  assert.equal((await el('save').textContent()).trim(),'保存草稿');
+ if(!shell){
+  // Reopen the same diagnostic panel in another language. The filter and
+  // log retain their internal values and local AI stays explicitly opt-in.
+  const before=await page.inputValue('#body');
+  const cases=[['en-US','Statistics and retention','Completion'],['pt-MO','Estatísticas e retenção','Sugestões'],
+   ['zh-CN','统计与留存','补全']];
+  for(const [ui,daily,scope] of cases){
+   await page.evaluate(tag=>letterAppLocale.setUI(tag),ui);
+   await el('logButton').click();
+   assert.equal(await page.locator('[data-logtab=daily]').innerText(),daily);
+   assert.equal(await el('logCenter').getAttribute('lang'),(await state()).ui);
+   if(ui==='en-US'){
+    await el('logMode').selectOption('1');
+    await el('logScope').selectOption('补全');
+   }
+   assert.equal(await el('logScope').inputValue(),'补全');
+   assert.equal(await page.locator('#logScope option:checked').textContent(),scope);
+   assert.equal(await el('logAIEnable').isChecked(),false);
+   assert.deepEqual(await page.evaluate(()=>[letterLog.mode,letterLog.scope]),[1,'补全']);
+   if(ui==='zh-CN')await el('logMode').selectOption('0');
+   await el('logClose').click();await el('logCenter').waitFor({state:'hidden'});
+  }
+  assert.equal(await page.inputValue('#body'),before);
+ }
  if(shell){
   await page.evaluate(()=>{
    Object.defineProperty(window,'localStorage',{get(){throw new Error('disabled')}});

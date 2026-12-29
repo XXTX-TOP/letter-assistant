@@ -142,9 +142,27 @@ async function once(folder,file,mode,api){
   if(mode==='diagnostic'){
    await page.click('#logButton');
    await page.selectOption('#logMode','1');await page.selectOption('#logScope','补全');
-   await page.click('#logClose');await page.waitForFunction(()=>letterLog.mode===1&&letterLog.scope==='补全');
+   // Observe the actual dialog close event, including its cleanup. A
+   // Playwright waitForFunction here installs an entire second copy of
+   // its selector engine in the main world of only this variant.
+   await page.evaluate(()=>{
+    const panel=document.getElementById('logCenter');
+    if(!panel?.open)throw Error('Diagnostic panel did not open');
+    window.__journalClosed=new Promise(resolve=>panel.addEventListener('close',()=>resolve(true),{once:true}));
+   });
+   await page.click('#logClose');
+   assert.equal(await page.evaluate(async()=>{
+    try{
+     return await new Promise(resolve=>{
+      const timeout=setTimeout(()=>resolve(false),5000);
+      window.__journalClosed.then(()=>{clearTimeout(timeout);resolve(true)});
+     });
+    }finally{delete window.__journalClosed}
+   }),true);
   }
-  if(mode==='normal')assert.equal(await page.evaluate(()=>letterLog.mode),0);
+  const state=await page.evaluate(()=>[globalThis.letterLog?.mode??-1,globalThis.letterLog?.scope??'',
+   !!document.getElementById('logCenter')?.open]);
+  assert.deepEqual(state,[{off:-1,normal:0,diagnostic:1}[mode],mode==='diagnostic'?'补全':'',false]);
   const initialHeap=await heap(page);
   const cases=[['变频恒压供水',/开放术语：机组/],['现场核查，值守交接清',/开放术语：单/],
    ['请协助明确异常事项的后续处理及反',/常用表达：馈安排。/]];
