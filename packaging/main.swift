@@ -399,6 +399,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             let button=NSToolbarItem(itemIdentifier:.init("localPrediction"))
             button.target=self
             button.action=prediction.action
+#if LETTER_PERSONAL_PREVIEW
+            if PersonalPreview.enabled {button.action = #selector(pressPersonalPrediction)}
+#endif
             button.isBordered=true
             button.autovalidates=false
             button.visibilityPriority = .high
@@ -639,6 +642,17 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         semanticCompletion.toggle(window:window)
     }
+#if LETTER_PERSONAL_PREVIEW
+    // A personal preference survives a worker's idle exit. The menu always
+    // toggles that preference, but the inactive toolbar button offers to load.
+    @objc private func pressPersonalPrediction(){
+        if PersonalPreview.predicts && !semanticCompletion.activePrediction && !semanticCompletion.isAuthorized {
+            startPersonalIfReady()
+            return
+        }
+        togglePrediction()
+    }
+#endif
     @objc private func togglePrediction(){
 #if LETTER_PERSONAL_PREVIEW
         if PersonalPreview.enabled {

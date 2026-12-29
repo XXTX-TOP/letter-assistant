@@ -46,6 +46,23 @@ async function main(){
  assert.ok(signals.every(s=>s.aborted));
  assert.ok(images.every(im=>!im.onload&&!im.onerror&&!im.src));
  assert.ok(!slots[2].firstElementChild.hidden);
+ const drawn=[];
+ const local=ctx.previews(()=>{throw Error('unexpected image reader')},(row,signal)=>{
+  const raster={width:250,height:360,remove(){this.removed=true},setAttribute(){}};
+  drawn.push({signal,raster});
+  return raster;
+ });
+ const one={isConnected:true,firstElementChild:{hidden:false},querySelector(){return null},append(e){this.cover=e}};
+ local.watch(one,{id:'test'});intersect([seen(one)]);intersect([seen(one,false)]);
+ await turn();assert.equal(drawn.length,0);
+ intersect([seen(one)]);await turn();
+ assert.equal(drawn.length,1);assert.equal(one.cover,drawn[0].raster);assert.ok(one.firstElementChild.hidden);
+ intersect([seen(one,false)]);
+ assert.ok(drawn[0].signal.aborted&&one.cover.removed);assert.equal(one.cover.width+one.cover.height,0);
+ assert.equal(one.firstElementChild.hidden,false);
+ intersect([seen(one)]);await turn();assert.equal(drawn.length,2);
+ local.destroy();
+ assert.equal(one.cover.width+one.cover.height,0);assert.equal(images.length,6);
  console.log('PASS thumbnail I/O and decoding share four slots; stale, failed and detached images release their source and callbacks');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

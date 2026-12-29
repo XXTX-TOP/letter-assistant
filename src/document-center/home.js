@@ -145,7 +145,9 @@ window.letterDocumentCenter.bind(context=>{
   settings();notice=warning;busy=true;
   const log=record('CENTER_HOME','read');
   try{
-   if(!native&&!uiHost)uiHost=globalThis.mountLetterCenter(root,{action,thumbnail:(row,signal)=>images.thumbnail(row,signal)});
+   if(!native&&!uiHost)uiHost=globalThis.mountLetterCenter(root,{
+    action,surface:images.surface,thumbnail:(row,signal)=>images.thumbnail(row,signal)
+   });
    render();
    if(!native)root.querySelector('.lc-title')?.focus({preventScroll:true});
    // Publish before creating cells. A native cell can request its image

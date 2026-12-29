@@ -307,6 +307,26 @@
     }
    }finally{readers.delete(current)}
   }
+  // In a web tile the captured raster and its destination are in the same
+  // document. Copy it once to a disposable canvas. No URI, new image request,
+  // compression, reader or decoder is needed. The Swift host still needs a
+  // bounded encoded result to cross its process boundary.
+  function surface(row,signal){
+   if(closed||signal?.aborted||!valid(row))return null;
+   const {id,version}=row,item=cache.get(id);
+   if(!item?.pixels||item.version!==version)return null;
+   let canvas;
+   try{
+    canvas=globalThis.document.createElement('canvas');
+    canvas.width=item.pixels.width;canvas.height=item.pixels.height;
+    canvas.getContext('2d',{alpha:false}).putImageData(item.pixels,0,0);
+    if(signal?.aborted||cache.get(id)!==item||row.id!==id||row.version!==version||row.missing){
+     discard(canvas);return null;
+    }
+    remember(id,item);
+    return canvas;
+   }catch{discard(canvas);return null}
+  }
   async function thumbnail(row,signal){
    if(closed||signal?.aborted||!valid(row))return '';
    const {id,version}=row,at=epoch,item=cache.get(id);
@@ -322,6 +342,6 @@
    }catch{if(current())remove(id);return ''}
   }
   function close(){closed=true;invalidate()}
-  return {thumbnail,capture,prepare,cached,invalidate,clear:invalidate,close};
+  return {surface,thumbnail,capture,prepare,cached,invalidate,clear:invalidate,close};
  };
 })();

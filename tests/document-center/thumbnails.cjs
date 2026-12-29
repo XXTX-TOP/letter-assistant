@@ -53,6 +53,23 @@ function fixture(){
  const service=sandbox.createLetterThumbnails({store:{async resolve(){cases.reads++;throw Error()}}});
  return {service,events,requests,buffers,cases,text,paper,p,img,attrs,root,sandbox};
 }
+test('a local tile gets the exact stored pixels without encoding or opening the document',async()=>{
+ const {service,paper,events,requests,buffers,cases}=fixture(),r=row();
+ assert.equal(await service.capture(r,paper),true);
+ const stop=new AbortController();stop.abort();
+ for(const wrong of [{...r,missing:true},{...r,version:'d'.repeat(64)},{...r,source:'external'}]){
+  assert.equal(service.surface(wrong),null);
+ }
+ assert.equal(service.surface(r,stop.signal),null);
+ assert.equal(events.some(e=>e[0]==='blit'),false);
+ const first=service.surface(r),second=service.surface(r);
+ assert.notEqual(first,second);
+ assert.equal(first.width*first.height*4,buffers[0].byteLength);
+ assert.deepEqual(events.filter(e=>e[0]==='blit'),Array(2).fill(['blit',first.width,first.height]));
+ assert.equal(events.some(e=>e[0]==='encoded'),false);
+ assert.deepEqual(requests,[]);assert.equal(cases.reads,0);
+ service.clear();assert.equal(service.surface(r),null);assert.ok(!buffers[0].some(Boolean));
+});
 function asyncImage(){
  const f=fixture(),doc=f.paper.ownerDocument,make=doc.createElement,requests=[],reads=[];
  doc.createElement=type=>Object.assign(make(type),{

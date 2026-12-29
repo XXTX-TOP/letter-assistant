@@ -58,8 +58,13 @@ try{
    const row={source:'recovery',id:'r-'+'1'.repeat(64),version:'b'.repeat(64)};
    if(!await svc.capture(row,document.querySelector('main')))return put('capture');
    if(calls)return put('early');
+   const tile=svc.surface(row);
+   if(!tile||tile.width!==257||tile.height!==360||calls)return put('tile');
+   const live=tile.getContext('2d').getImageData(0,0,tile.width,tile.height);
+   tile.width=tile.height=0;
    const image=await svc.thumbnail(row);
    if(!image.startsWith('data:image/png;base64,iVBOR')||calls!==1)return put('encode');
+   if(live.data.length!==pixels.data.length||!live.data.every((v,i)=>v===pixels.data[i]))return put('tile-mismatch');
    if(pixels.width!==257||pixels.height!==360)return put('aspect');
    let heading=0,first=0,second=0,green=0,blue=0,red=0;
    for(let n=0;n<pixels.data.length;n+=4){

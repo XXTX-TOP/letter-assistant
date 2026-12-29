@@ -9,13 +9,16 @@ import subprocess
 
 
 source = Path("packaging/main.swift").read_text(encoding="utf-8")
+assert "if PersonalPreview.enabled {button.action = #selector(pressPersonalPrediction)}" in source
+assert "action:#selector(togglePrediction)" in source and "button.action=prediction.action" in source
 
 
 def method(name):
     """Top-level LetterApp methods end at the next four-space closing brace."""
-    start = source.index(f"    private func {name}(")
-    end = source.index("\n    }", start)
-    return source[start:end + 6] + "\n"
+    plain = source.replace("@objc private func ", "private func ")
+    start = plain.index(f"    private func {name}(")
+    end = plain.index("\n    }", start)
+    return plain[start:end + 6] + "\n"
 
 
 swift = r"""
@@ -63,6 +66,8 @@ final class Surface {
 }
 final class Services {
     var isBusyForDiagnostic = false
+    var activePrediction = false
+    var isAuthorized = false
     var stoppingPersonalWorker = false
     var isBusy = false
     var starts = 0
@@ -86,13 +91,16 @@ final class App {
     let web = Page()
     private var personalStart = UUID()
     private var openedPersonal = false
+    var toggles = 0
+    func togglePrediction() { toggles += 1 }
+    func toolbar() { pressPersonalPrediction() }
     func route(home: Bool) {
         browser?.visible = home
         if !home { browser?.loaded = true }
         routeChanged(home: home)
     }
 """ + "".join(method(name) for name in (
-    "routeChanged", "attachPersonalEditor", "startPersonalIfReady", "startPersonal"
+    "routeChanged", "attachPersonalEditor", "startPersonalIfReady", "startPersonal", "pressPersonalPrediction"
 )) + r"""
 }
 let app = App(), clock = DispatchQueue.main
@@ -133,6 +141,38 @@ precondition(ai.starts == 1, "obsolete retry in center")
 app.route(home: false)
 clock.drain()
 precondition(ai.starts == 2 && app.personal.attached == 1, "idle worker did not restart")
+// The editor can remain in place for the full idle interval. The toolbar
+// says Load, whereas the menu still says Turn Off. Do not change consent.
+ai.isBusyForDiagnostic = false
+app.toolbar()
+clock.drain()
+precondition(ai.starts == 3 && app.toggles == 0, "loading a stopped worker changed the preference")
+ai.activePrediction = true
+ai.isAuthorized = true
+app.toolbar()
+precondition(app.toggles == 1 && ai.starts == 3, "running worker no longer has its off action")
+ai.activePrediction = false
+ai.isAuthorized = false
+ai.isBusyForDiagnostic = false
+PersonalPreview.predictSetting = false
+app.toolbar()
+precondition(app.toggles == 2 && ai.starts == 3, "disabled setting bypassed explicit toggle")
+PersonalPreview.predictSetting = true
+app.window?.attachedSheet = true
+app.toolbar()
+app.window?.attachedSheet = nil
+precondition(ai.starts == 3 && app.toggles == 2, "modal panel allowed a reload")
+ai.stoppingPersonalWorker = true
+app.toolbar()
+PersonalPreview.predictSetting = false
+ai.stoppingPersonalWorker = false
+clock.drain()
+precondition(ai.starts == 3 && app.toggles == 2, "reloaded despite intervening opt-out")
+PersonalPreview.predictSetting = true
+app.route(home: true)
+app.toolbar()
+clock.drain()
+precondition(ai.starts == 3 && app.toggles == 2, "model started in the center")
 // A loading editor cannot attach after it has been parked.
 let loading = App()
 loading.web.isLoading = true
@@ -156,7 +196,11 @@ app.route(home: false)
 clock.drain()
 precondition(ai.starts == 0 && app.personal.attached == 0)
 #endif
-print("PASS simulated center transitions, editor attachment and local prediction start policy")
+#if LETTER_PERSONAL_PREVIEW
+print("PASS personal preview model start, idle toolbar reload, opt-out, modal and home isolation")
+#else
+print("PASS ordinary build never starts prediction while switching routes")
+#endif
 """
 
 for flags in (["-D", "LETTER_PERSONAL_PREVIEW"], []):

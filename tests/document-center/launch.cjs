@@ -150,8 +150,14 @@ async function exercise(page, fileCopy) {
   assert.equal(await rows.first().getAttribute('data-lc-row'),letterId);
   await cancelNew();
   assert.deepEqual(await state(),{home:true,loaded:true,active:true});
+  const cover=letter.locator('canvas.lc-image');
+  await cover.waitFor({state:'visible'});
+  const tile=await cover.elementHandle();
+  assert.ok(await tile.evaluate(c=>c.width>0&&c.height>0&&c.getAttribute('aria-hidden')==='true'));
   await action('resume').click();
   await verifyLetter();
+  assert.deepEqual(await tile.evaluate(c=>[c.isConnected,c.width,c.height]),[false,0,0]);
+  await tile.dispose();
   await home('#body');
 
   await star.click();

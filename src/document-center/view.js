@@ -116,7 +116,7 @@
 
  // Observe real sheet visibility. Version changes and recycled or hidden
  // tiles invalidate both the request and any late image-decoding callback.
- function previews(thumbnail) {
+ function previews(thumbnail, surface) {
   const records = new Map();
   let running = 0;
   function pump() {
@@ -129,7 +129,22 @@
     slot.tried = true;
     running++;
     const valid = () => slot.job === job && !job.signal.aborted && slot.node.isConnected;
-    Promise.resolve().then(() => valid() && thumbnail(slot.row, job.signal)).then(data => {
+    Promise.resolve().then(() => {
+     if (!valid()) return;
+     if (surface) {
+      const tile = surface(slot.row, job.signal);
+      if (tile) {
+       if (!valid()) { tile.width = tile.height = 0; return; }
+       tile.className = 'lc-image';
+       tile.setAttribute('aria-hidden','true');
+       slot.surface = tile;
+       slot.node.append(tile);
+       slot.node.firstElementChild.hidden = true;
+       return;
+      }
+     }
+     return thumbnail(slot.row, job.signal);
+    }).then(data => {
      if (!valid() || typeof data !== 'string' ||
          !/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/.test(data)) return;
      const image = el('img','image');
@@ -168,6 +183,11 @@
     slot.stopDecode?.();
     slot.job = null;
     slot.tried = false;
+    if (slot.surface) {
+     slot.surface.width = slot.surface.height = 0;
+     slot.surface.remove();
+     slot.surface = null;
+    }
     const image = slot.node.querySelector('img');
     image?.removeAttribute('src');
     image?.remove();
@@ -206,12 +226,12 @@
   };
  }
 
- globalThis.mountLetterCenter = function mountLetterCenter(root, {action, thumbnail}) {
+ globalThis.mountLetterCenter = function mountLetterCenter(root, {action, thumbnail, surface}) {
   const panel = el('section','',root);
   panel.className = 'la-center';
   panel.setAttribute('role','main');
   const tiles = new Map();
-  const images = previews(thumbnail);
+  const images = previews(thumbnail, surface);
   const labels = new Map();
   const controls = new Map();
   const bind = (node,key) => { labels.set(node,key); return node; };
