@@ -87,6 +87,18 @@ function host(left='',right='',other=false){
 }
 
 for(const side of [false,true])for(const other of [false,true]){
+ test((side?'split':'sheet')+' '+(other?'docBody':'body')+' keeps the short word selectable without moving the Tab target',async()=>{
+  const right='\n保留下一段。',t=host('请检查',right,other);
+  const grant=t.enable(),session=await t.open(side);
+  const hint=t.commit('消');
+  assert.equal(hint.suffix,'防设施');
+  assert.equal(hint.ranked,true);
+  assert.deepEqual(Array.from(hint.alternatives),['防设施','防']);
+  assert.deepEqual({...hint.prediction},{field:'body',kind:t.kind,prefix:'请检查消',grant});
+  t.commit('防');
+  assert.equal(t.api.finish(session,2,'请检查消防'.length,0),true);
+  assert.equal(t.body.value,'请检查消防'+right);
+ });
  test((side?'split':'sheet')+' '+(other?'docBody':'body')+' sends each confirmed prefix once, without adopting the offer',async()=>{
   const left='档案中有消防水泵运行记录。\n',right='\n保留后段原文。';
   const t=host(left,right,other),grant=t.enable(),session=await t.open(side);
