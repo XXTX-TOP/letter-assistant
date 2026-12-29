@@ -3,6 +3,7 @@ require('./hosted-only.cjs');
 const assert=require('node:assert/strict'),path=require('node:path'),{pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
 (async()=>{
+ await require('./photo-marker-retry.cjs')();
  const browser=await chromium.launch({channel:process.argv[3]||'chrome',headless:true});
  try{
   const context=await browser.newContext({offline:true}),errors=[];

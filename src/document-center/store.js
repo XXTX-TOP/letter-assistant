@@ -287,13 +287,21 @@
    }catch{issues.add('storageDenied')}
    return result;
   }
-  async function fromText(raw,key,saved,prior){
+  async function fromText(raw,key,saved,prior,shelfRefs){
    if(!raw)return null;
    if(raw.length>LIMIT.raw){issues.add('truncated');return null}
    // Always verify the full revision. Neither matching lengths nor a slot
    // name is reliable, even when the storage event has not yet arrived.
-   const verified=prior?await versionOf(raw):null;
+   const verified=prior||shelfRefs?await versionOf(raw):null;
    if(prior&&verified===prior.version)return {row:prior,key};
+   const pinned=!key&&['手动保存','另存时'].includes(saved.reason);
+   // The shelf is frequently reordered. Its rows are addressed by the
+   // digest of the entire draft, not by index or label. The original
+   // version also binds the save time. Never cache the parsed draft.
+   if(shelfRefs){
+    const row=shelfRefs.get('s-'+verified)?.row;
+    if(row?.source==='shelf'&&row.modified===saved.time&&row.pinned===pinned)return {row,key};
+   }
    const d=JSON.parse(raw);
    const project=d?.format===projectFormat;
    const kind=project?str(d.kind):letterKind;
@@ -307,7 +315,6 @@
    const title=label([d.sheet?.headline,d.subject,d.title,group,d.rect?.room,d.sheet?.room,d.sheet?.site,d.sheet?.place].find(str))||kind;
    const digest=verified||await versionOf(raw),id=key?prior?.id||'r-'+await hash(key):'s-'+digest;
    const version=key?digest:await hash(digest+'|'+saved.time);
-   const pinned=!key&&['手动保存','另存时'].includes(saved.reason);
    const row={id,version,title,kind,project:group,format:'json',modified:key?0:saved.time,source:key?'recovery':'shelf',pinned,missing:false};
    return {row,key,draft:d};
   }
@@ -339,8 +346,9 @@
    const ticket=++scan,found=new Map(),active=new Set();
    const source=options.blank||(typeof projectDocs==='undefined'?null:projectDocs);
    const previous=new Map();
-   if(templateSource===source){
-    for(const {key,row} of refs.values())if(row.source==='recovery')previous.set(key,row);
+   const sameLibrary=templateSource===source?refs:null;
+   if(sameLibrary){
+    for(const {key,row} of sameLibrary.values())if(row.source==='recovery')previous.set(key,row);
    }
    for(const name of ['truncated','recoveryInvalid','photoInvalid','shelfInvalid'])issues.delete(name);
    if(!globalThis.crypto?.subtle||typeof TextEncoder==='undefined')issues.add('digestUnavailable');
@@ -375,7 +383,7 @@
    const shelf=[];
    for(const r of getShelf()){
     try{
-     const entry=await fromText(r.raw,null,r);
+     const entry=await fromText(r.raw,null,r,null,sameLibrary);
      if(entry)shelf.push({row:entry.row,key:null});
     }catch{issues.add('shelfInvalid')}
    }
@@ -476,7 +484,7 @@
    commit(data);
    return status().persistent;
   }
-  async function recordSave(key,raw,when=now(),previousVersion=''){
+  async function recordSave(key,raw,when=now(),previousVersion='',onCommit){
    if(!slot(key)||typeof raw!=='string'||!time(when)||get(key)!==raw)return null;
    const start=metadata().clears;
    let entry;
@@ -492,7 +500,10 @@
    }
    refs.set(row.id,{key,row});
    const data=metadata();
-   return update(data,row,'saved',when,previousVersion,start!==data.clears);
+   const saved=update(data,row,'saved',when,previousVersion,start!==data.clears);
+   // Publish the exact committed version before another microtask can save.
+   onCommit?.(saved);
+   return saved;
   }
   async function rememberFile(input){
    const file=fileInfo(input);

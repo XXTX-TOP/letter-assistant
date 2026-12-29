@@ -172,11 +172,14 @@ window.letterDocumentCenter.bind(context=>{
  function saved(key,raw,prior){
   const marker={key,version:'',id:''};
   activeSave=marker;
-  const predecessor=prior?.version||(prior?.raw?()=>store.versionOf(prior.raw):'');
-  pending(store.recordSave(key,raw,Date.now(),predecessor).then(row=>{
-   if(row){marker.version=row.version;marker.id=row.id}
-  }));
-  return marker;
+  // Share one lazy proof, never a chain of intermediate draft snapshots.
+  // Only the opaque marker is visible to the preview/thumbnail session.
+  const predecessor=prior?.version||prior?.predecessor||(prior?.raw?()=>store.versionOf(prior.raw):'');
+  const receipt={version:'',predecessor};
+  pending(store.recordSave(key,raw,Date.now(),predecessor,row=>{
+   receipt.version=marker.version=row.version;marker.id=row.id;
+  }).finally(()=>{receipt.predecessor=''}));
+  return receipt;
  }
  // File objects are session-scoped and bounded. No path, permission token
  // or copy of the file is stored by the browser. A restart requires reselect.

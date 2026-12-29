@@ -3,24 +3,30 @@ const letterLocaleUI=(()=>{
  'use strict';
  const l=typeof module!=='undefined'&&module.exports?require('./index.js'):letterLocale;
  const preference='letter.office.ui.v1';
- const hooks={'.top .brand h1':'app.title','#fresh':'menu.new','#open':'menu.open','#backDraft':'menu.back','#save':'menu.save',
-  '#importWord':'menu.importWord','#saveWord':'menu.saveWord','#export':'menu.export',
-  '#formatRed':'menu.red','#formatClear span':'menu.clear','#fontToggle':'menu.font','#formatBold span':'menu.bold','#formatUnderline span':'menu.underline',
-  '#themeMenu [data-theme="light"]':'menu.light','#themeMenu [data-theme="dark"]':'menu.dark',
-  '#themeMenu [data-theme="system"]':'menu.auto','.catalogHead strong':'menu.catalogTitle',
-  '#fit':'menu.fit','.navs .follow':'menu.follow','#wordSize span:first-child':'menu.wordSize','#review':'menu.review',
-  '#layoutProofButton':'menu.proof','#printPdf span':'menu.print','#wordLibrary':'menu.templatesLocal',
-  '#filingButton':'menu.ledger','#shelfButton':'menu.recent','#guideButton':'menu.manual','#logButton':'menu.log'};
- const alt={'#railShow':'menu.catalog','#railHide':'menu.hideCatalog','#appearance':'menu.appearance',
-  '#formatBold':'menu.bold','#formatUnderline':'menu.underline','#typeFilter':'field.search',
-  '#quickTypes':'menu.pins','#catalog':'menu.catalogTitle','#themeMenu':'menu.appearance','#railShade':'menu.hideCatalog',
-  '#formatRed':'menu.red','button[data-color="000000"]':'menu.black','button[data-color="0000FF"]':'menu.blue',
-  '#formatColor':'menu.custom','#formatClear':'menu.clear','#jumpToggle':'menu.jump','#less':'menu.zoomLess',
-  '#plus':'menu.zoomMore','#fit':'menu.fit','#bodyFontMenu':'menu.font','#wordSize':'menu.wordSize','#guideButton':'menu.manual'};
- const titles={'#importWord':'hint.import','#fontToggle':'hint.setFont','#formatClear':'hint.clear',
-  'label.picker':'menu.custom','#logButton':'hint.log'};
- const shortcuts={'#railShow':'⌘ / Ctrl + K','#typeFilter':'⌘ / Ctrl + K','#guideButton':'F1',
-  '#formatBold':'Ctrl / ⌘ B','#formatUnderline':'Ctrl / ⌘ U'};
+ // The editor has its own label bindings. Only opt-in hosts need these
+ // selector tables, shared across subsequent language changes.
+ let hostTables;
+ function buildHostTables(){
+  const hooks={'.top .brand h1':'app.title','#fresh':'menu.new','#open':'menu.open','#backDraft':'menu.back','#save':'menu.save',
+   '#importWord':'menu.importWord','#saveWord':'menu.saveWord','#export':'menu.export',
+   '#formatRed':'menu.red','#formatClear span':'menu.clear','#fontToggle':'menu.font','#formatBold span':'menu.bold','#formatUnderline span':'menu.underline',
+   '#themeMenu [data-theme="light"]':'menu.light','#themeMenu [data-theme="dark"]':'menu.dark',
+   '#themeMenu [data-theme="system"]':'menu.auto','.catalogHead strong':'menu.catalogTitle',
+   '#fit':'menu.fit','.navs .follow':'menu.follow','#wordSize span:first-child':'menu.wordSize','#review':'menu.review',
+   '#layoutProofButton':'menu.proof','#printPdf span':'menu.print','#wordLibrary':'menu.templatesLocal',
+   '#filingButton':'menu.ledger','#shelfButton':'menu.recent','#guideButton':'menu.manual','#logButton':'menu.log'};
+  const alt={'#railShow':'menu.catalog','#railHide':'menu.hideCatalog','#appearance':'menu.appearance',
+   '#formatBold':'menu.bold','#formatUnderline':'menu.underline','#typeFilter':'field.search',
+   '#quickTypes':'menu.pins','#catalog':'menu.catalogTitle','#themeMenu':'menu.appearance','#railShade':'menu.hideCatalog',
+   '#formatRed':'menu.red','button[data-color="000000"]':'menu.black','button[data-color="0000FF"]':'menu.blue',
+   '#formatColor':'menu.custom','#formatClear':'menu.clear','#jumpToggle':'menu.jump','#less':'menu.zoomLess',
+   '#plus':'menu.zoomMore','#fit':'menu.fit','#bodyFontMenu':'menu.font','#wordSize':'menu.wordSize','#guideButton':'menu.manual'};
+  const titles={'#importWord':'hint.import','#fontToggle':'hint.setFont','#formatClear':'hint.clear',
+   'label.picker':'menu.custom','#logButton':'hint.log'};
+  const shortcuts={'#railShow':'⌘ / Ctrl + K','#typeFilter':'⌘ / Ctrl + K','#guideButton':'F1',
+   '#formatBold':'Ctrl / ⌘ B','#formatUnderline':'Ctrl / ⌘ U'};
+  return {hooks,alt,titles,shortcuts};
+ }
  // Unknown host keys keep the visible label. A missing translation must not replace DOM content with its key.
  function label(ui,key,previous){
   const value=l.text(ui,key);
@@ -47,6 +53,7 @@ const letterLocaleUI=(()=>{
  // Stable chrome only. Some old native routes still use button.textContent as a key.
  // The host must bind entries by ID before it localises pins; never walk body text.
  function hostChrome(root,ui){
+  const {hooks,alt,titles,shortcuts}=hostTables??=buildHostTables();
   for(const [selector,key] of Object.entries(hooks)){
    const el=root.querySelector(selector);
    const node=el&&Array.from(el.childNodes).find(n=>n.nodeType===3&&n.data.trim());

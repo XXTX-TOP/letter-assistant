@@ -7,6 +7,9 @@ const photoDrafts=(()=>{
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
  const tasks=new Map(),seen=new Map(),epochs=new Map();
+ // IndexedDB may commit before localStorage rejects the recovery marker.
+ // Remember only this editor's committed revision, never its draft bytes.
+ const unpublished=new Map();
  function open(){
   if(connection)return connection;
   connection=new Promise((ok,fail)=>{
@@ -42,9 +45,11 @@ const photoDrafts=(()=>{
  const slotFor=kind=>kind==='工作联系函'?'letter':'project';
  function watchText(kind,key,raw,resuming=false){
   textSlots.set(slotFor(kind),{kind,key,raw,continuing:resuming});
+  unpublished.delete(working(kind));
   seen.set(working(kind),active(kind));
  }
  function restoredLetter(resuming){
+  unpublished.delete(working('工作联系函'));
   const slot=textSlots.get('letter');
   if(slot){slot.continuing=resuming;slot.receipt=null}
  }
@@ -52,8 +57,10 @@ const photoDrafts=(()=>{
   const slot=textSlots.get(slotFor(kind));
   ensure(slot?.kind===kind&&slot.key===key,'当前文种已更改，请先另存当前文件。');
   checkWriter(kind);
+  // Superseded saves may never publish a centre revision. Keep the last
+  // verified predecessor only along this live writer, not by slot name.
   const prior=slot.continuing&&slot.raw&&!active(kind)
-   ?(slot.receipt?.version?{version:slot.receipt.version}:{raw:slot.raw}):null;
+   ?(slot.receipt?.version||slot.receipt?.predecessor?slot.receipt:{raw:slot.raw}):null;
   if(raw===null)localStorage.removeItem(key);
   else localStorage.setItem(key,raw);
   slot.raw=raw;slot.written=raw!==null;slot.displaced=false;
@@ -100,6 +107,7 @@ const photoDrafts=(()=>{
   tasks.delete(id);
   epochs.set(id,{});
   if(active(kind))localStorage.removeItem(prefix+kind);
+  unpublished.delete(id);
   seen.set(id,'');
  }
  // Snapshot captures strings synchronously. The image bytes are immutable,
@@ -130,7 +138,10 @@ const photoDrafts=(()=>{
     if(pinned)ensure(headers.filter(h=>h.pinned).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
     if(!pinned){
      checkWriter(kind);
-     if(seen.get(id))ensure(old?.revision===seen.get(id),'其他窗口已更新这份带图草稿，请先另存文件。');
+     // checkWriter still checks the published marker against the opening
+     // baseline. A retry must additionally match the last committed head.
+     const expected=unpublished.get(id)||seen.get(id);
+     if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
     }
     A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
     if(old)collect(s,headers,old,photos);
@@ -143,8 +154,9 @@ const photoDrafts=(()=>{
    // externally displaced working draft.
    if(epochs.get(id)!==epoch||(!current()&&!tasks.has(id)))return false;
    checkWriter(kind);
-   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision)}
-   catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
+   try{localStorage.setItem(prefix+kind,revision)}
+   catch{unpublished.set(id,revision);throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
+   seen.set(id,revision);unpublished.delete(id);
   }
   return current();
  }
@@ -202,6 +214,7 @@ const photoDrafts=(()=>{
    ensure(old&&old.revision===h.revision,'这份草稿已有新版本，请重新打开草稿箱。');
    collect(s,rows,old);s('heads').delete(h.id);s('text').delete(h.id);
   }),'readwrite');
+  unpublished.delete(h.id);
   if(!h.pinned&&active(h.kind)===h.revision){
    localStorage.removeItem(prefix+h.kind);
    seen.set(h.id,'');

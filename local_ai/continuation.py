@@ -317,6 +317,9 @@ class Model:
             fragment = "".join(self.tokenizer.decode([t]) for t in self.ids[at:])
             if not HAN.fullmatch(fragment) or not prefix.endswith(fragment):
                 continue
+            # An offered 歩行 is shown as 步行. When the next key is 步,
+            # compare that display spelling too, never rewrite the prompt.
+            match_display = "步" in fragment
             lower = False
             for rank, (_, candidate) in enumerate(scores):
                 # Limit extra work to the same shortlist as direct decoding.
@@ -332,7 +335,10 @@ class Model:
                 if stale is not None and stale():
                     return []
                 word = self.tokenizer.decode([candidate])
-                if not word.startswith(fragment) or not HAN.fullmatch(word):
+                if not word.startswith(fragment) and not (
+                        match_display and self._spelling(word).startswith(fragment)):
+                    continue
+                if not HAN.fullmatch(word):
                     continue
                 tail = self._spelling(word[len(fragment):])
                 if not acceptable(prefix, tail) or tail in winners:

@@ -747,6 +747,32 @@ class ContinuationTests(unittest.TestCase):
         model.edges = {1: [(8, 80), (7, 2)]}
         self.assertEqual(model.inside_token("核對同", ["頻"]), ["步", "頻"])
 
+    def test_displayed_spelling_stays_ranked_across_the_caret(self):
+        model = TokenModel()
+        pieces = {1: "核查", 2: "步", 3: "歩行", 4: "步道", 5: "步行", 6: "道", 7: "调度",
+                  8: "歩", 9: "歩已完成", 10: "歩编号", 11: "初", 12: "初歩方案"}
+        model.decode = lambda ids: "".join(pieces[t] for t in ids)
+        model.ids = [1]
+        _, shown, branch = model._options("核查", [3, 4, 5], lambda: False)
+        self.assertEqual((shown, branch), (["步行", "步道"], (3, "步行")))
+
+        # The user types the displayed first character, not the model's raw glyph.
+        model.ids = [1, 2]
+        for row in ([(10, 3), (9, 4), (7, 2)], [(10, 3), (9, 4), (8, 5), (7, 2)]):
+            model.edges = {1: row}
+            _, offered, _ = model._options("核查步", [6, 7], lambda: False)
+            self.assertEqual(offered, ["行", "道", "调度"])
+        self.assertEqual(model.ids, [1, 2])
+        model.edges = {1: [(10, 9), (9, 10), (8, 2), (7, 3)]}
+        self.assertEqual(model.inside_token("核查步", ["道"]), ["道"])
+        model.ids = [1, 8]
+        model.edges = {1: [(10, 3), (9, 8)]}
+        self.assertEqual(model.inside_token("核查歩", ["道"]), ["行", "道"])
+        model.ids = [1, 11, 2]
+        model.edges = {1: [(10, 12), (9, 11)]}
+        self.assertEqual(model.inside_token("核查初步", ["安排"]), ["方案", "安排"])
+        self.assertEqual(model.inside_token("核查初稿", ["安排"]), ["安排"])
+
     def test_filter_unsupported_operating_condition_before_display(self):
         model = TokenModel()
         model.top = [90, 91, 92, 93]

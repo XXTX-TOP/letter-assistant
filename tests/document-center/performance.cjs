@@ -43,6 +43,18 @@ function observe() {
   if (window !== top || location.protocol !== 'file:') return;
   const get = selector => document.querySelector(selector);
   let phase, frame, expected = '', original, retired;
+  let inputStart, domMs;
+  function updatedText() {
+    const lines = document.querySelectorAll('#sheets .paper .para[data-offset]');
+    return lines.length && Array.from(lines,n => n.textContent).join('').endsWith(expected);
+  }
+  // Capture text readiness separately from the existing prepaint rAF
+  // sample. Do not force layout or drive the application's render queue.
+  const mutations = new MutationObserver(() => {
+    if (phase!=='edit' || !updatedText()) return;
+    domMs=performance.now()-inputStart;
+    mutations.disconnect();
+  });
   // Track just weak handles. One recently clicked panel retained by the
   // browser is distinguishable from accumulating old mounted generations.
   const retiredRing = new Array(8);
@@ -74,8 +86,7 @@ function observe() {
     if (state.home || !state.loaded || !state.active || panel || !body ||
         body.disabled || body.readOnly || body.closest('[hidden],[inert]') || !body.getClientRects().length) return false;
     if (name!=='edit') return true;
-    const lines = document.querySelectorAll('#sheets .paper .para[data-offset]');
-    return lines.length && Array.from(lines,n => n.textContent).join('').endsWith(expected);
+    return updatedText();
   }
   function begin(name, start=performance.now()) {
     if (phase || frame) throw Error('Overlapping document center actions');
@@ -99,14 +110,18 @@ function observe() {
     }
   },true);
   addEventListener('input', event => {
-    if (expected && event.isTrusted && event.target.id==='body') begin('edit');
+    if (!expected || !event.isTrusted || event.target.id!=='body') return;
+    inputStart=performance.now();
+    domMs=null;
+    begin('edit',inputStart);
+    mutations.observe(get('#sheets'),{childList:true,subtree:true,characterData:true});
   },true);
   window.__letterCycleProbe={
     measured:name => frame?.name===name,
     arm:line => { expected=line; },
     take(name) {
       if (frame?.name!==name || !ready(name)) throw Error('Not ready: '+name);
-      const value=frame.ms;
+      const value=name==='edit'?{ms:frame.ms,domMs}:frame.ms;
       frame=null; expected='';
       if (name==='open') original=new WeakRef(get('#body'));
       if (original && original.deref()!==get('#body')) throw Error('Editor replaced');
@@ -135,13 +150,24 @@ function observe() {
 async function elapsed(page,name) {
   const done = await page.waitForFunction(key => window.__letterCycleProbe?.measured(key),name);
   await done.dispose();
-  const ms = await page.evaluate(key => window.__letterCycleProbe.take(key),name);
+  const result = await page.evaluate(key => window.__letterCycleProbe.take(key),name);
+  const ms=name==='edit'?result.ms:result;
   assert.ok(Number.isFinite(ms) && ms>=0,name);
-  return ms;
+  if (name==='edit') assert.ok(Number.isFinite(result.domMs) && result.domMs>=0,'Missing preview mutation');
+  return result;
 }
 
 // Group post-GC V8 self sizes, not the contents of the synthetic document.
 // Never write a heap snapshot, its string table, or arbitrary class names.
+function nativeGroup(name) {
+  if (/^blink::(?:ComputedStyle|Style|CSS|HashTrieNode<blink::CSS|ImmutableCSS)/.test(name)) return 'style';
+  if (/^blink::(?:Layout|Inline|Physical|Paint|Fragment|HarfBuzz|ShapeResult|Font)/.test(name)) return 'layout';
+  if (/^blink::(?:Performance|TaskAttribution|Observer|Timer|DOMTimer)/.test(name)) return 'timing';
+  if (/^blink::(?:IDB|Storage|Blob|File|Image|Resource|Cached|Canvas)/.test(name)) return 'data';
+  if (/^blink::(?:.*Event|.*Listener|Script|V8|Abort|Callback|Function|Promise)/.test(name)) return 'callbacks';
+  if (/^(?:HTML|Text$|Document$|blink::(?:DOM|HTML|Node|Tree|Element|Document)|Detached )/.test(name)) return 'document';
+  return 'other';
+}
 function groups(data) {
   const {nodes,snapshot:{meta},strings}=data, fields=meta.node_fields;
   const ti=fields.indexOf('type'), ni=fields.indexOf('name'), si=fields.indexOf('self_size');
@@ -157,6 +183,12 @@ function groups(data) {
     const bucket=buckets[key]??={nodes:0,bytes:0};
     bucket.nodes++;
     bucket.bytes+=nodes[i+si];
+    if (type==='native') {
+      const category=nativeGroup(name);
+      const sub=(bucket.groups??=Object.create(null))[category]??={nodes:0,bytes:0};
+      sub.nodes++;
+      sub.bytes+=nodes[i+si];
+    }
   }
   return buckets;
 }
@@ -263,7 +295,7 @@ async function exercise(page,cdp,url,events) {
     await page.locator('#body').press('Control+End');
     await page.evaluate(line => window.__letterCycleProbe.arm(line),draft.body.split('\n').at(-1));
     await page.keyboard.insertText(char);
-    const editMs=await elapsed(page,'edit');
+    const {ms:editMs,domMs}=await elapsed(page,'edit');
     await page.locator('#laGoHome').click();
     const homeMs=await elapsed(page,'home');
     const id=await checkDraft(page,draft,true);
@@ -272,7 +304,7 @@ async function exercise(page,cdp,url,events) {
     await panel.locator('[data-lc-action="resume"]').click();
     const resumeMs=await elapsed(page,'resume');
     await checkDraft(page,draft,false);
-    raw.push({cycle:index,editMs,homeMs,resumeMs});
+    raw.push({cycle:index,editMs,domMs,homeMs,resumeMs});
     if (index%sampleEvery===0) heap.push(await sample(page,cdp,index));
   }
   assert.equal(page.url(),url);
@@ -280,7 +312,7 @@ async function exercise(page,cdp,url,events) {
   assert.equal(raw.length,cycles);
   assert.equal(heap.length,1+cycles/sampleEvery);
   const summary={};
-  for (const key of ['editMs','homeMs','resumeMs']) summary[key]=stats(raw.map(row => row[key]));
+  for (const key of ['editMs','domMs','homeMs','resumeMs']) summary[key]=stats(raw.map(row => row[key]));
   return {coldMs,openMs,initial,summary,raw,longTasks,heap,heapTrend:trend(heap)};
 }
 
@@ -326,12 +358,17 @@ async function run() {
 
 function selfTest() {
   const sizes=groups({
-    snapshot:{meta:{node_fields:['type','name','self_size'],node_types:[['object','string','code']]}},
-    strings:['Array','PrivateLabel'],nodes:[0,0,12,0,1,4,1,1,17,1,0,25,2,1,11]
+    snapshot:{meta:{node_fields:['type','name','self_size'],node_types:[['object','string','code','native']]}},
+    strings:['Array','PrivateLabel','blink::ComputedStyle','blink::PrivateLabel'],
+    nodes:[0,0,12,0,1,4,1,1,17,1,0,25,2,1,11,3,2,36,3,3,12]
   });
   assert.deepEqual(sizes['js.Array'],{nodes:1,bytes:12});
   assert.deepEqual(sizes.string,{nodes:2,bytes:42});
   assert.equal(sizes.object.bytes,4);assert.equal(sizes.code.bytes,11);
+  assert.equal(sizes.native.nodes,2);
+  assert.equal(sizes.native.bytes,48);
+  assert.deepEqual(sizes.native.groups.style,{nodes:1,bytes:36});
+  assert.deepEqual(sizes.native.groups.other,{nodes:1,bytes:12});
   assert.ok(!JSON.stringify(sizes).includes('PrivateLabel'));
   assert.deepEqual(stats([4,2,1,9]),{n:4,p50:2,p95:9,p99:9,max:9});
   assert.throws(() => stats([]));

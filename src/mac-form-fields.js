@@ -422,20 +422,46 @@ function open(el,event){
   log?.ok('requested');return true;
  }catch{log?.fail();active=null;return false}
 }
-// A document-center transition is an explicit navigation, like Tab. Keep
-// startup, focus from scripts and marked text entirely in the original editor.
+// Only an explicit transition from the center can wait for window focus.
+// WebKit can show a frame before AppKit has restored its first responder.
+// The timer only discards an abandoned handoff. It never opens a control.
+let cancelCenterFocus;
+function waitForCenterFocus(resume){
+ const now=()=>globalThis.performance?.now?.()??Date.now();
+ const until=now()+1000;
+ const clear=()=>{
+  clearTimeout(timer);
+  globalThis.removeEventListener('focus',focused);
+  cancelCenterFocus=null;
+ };
+ const focused=e=>{
+  if(!e.isTrusted)return;
+  clear();
+  if(now()<=until)queueMicrotask(resume);
+ };
+ const timer=setTimeout(clear,1000);
+ cancelCenterFocus=clear;
+ globalThis.addEventListener('focus',focused);
+}
 function enterFromCenter(el){
+ cancelCenterFocus?.();
  const state=globalThis.letterDocumentCenter?.state();
  if(!state?.loaded||!state.active||state.home||active||!el||el!==document.activeElement||
-    document.hasFocus?.()!==true||marked||previewSync.imePending)return false;
+    document.hidden||marked||previewSync.imePending)return false;
  const title=projectUI.active?'docTitle':'subject',body=projectUI.active?'docBody':'body';
  if(el!==$(title)&&el!==$(body)||el.inputMode==='numeric'||el.inputMode==='decimal')return false;
  const token=intent,identity=letterIdentity,rev=revision,stamp=projectUI.stamp;
- const start=el.selectionStart,end=el.selectionEnd;
- if(globalThis.letterVault?.deferStartup?.(()=>{
+ const start=el.selectionStart,end=el.selectionEnd,value=el.value;
+ const resume=()=>{
   if(token===intent&&identity===letterIdentity&&rev===revision&&stamp===projectUI.stamp&&
-     start===el.selectionStart&&end===el.selectionEnd)enterFromCenter(el);
- }))return false;
+     start===el.selectionStart&&end===el.selectionEnd&&value===el.value&&
+     document.hasFocus?.()===true&&el===document.activeElement)enterFromCenter(el);
+ };
+ if(document.hasFocus?.()!==true){
+  if(typeof globalThis.removeEventListener==='function')waitForCenterFocus(resume);
+  return false;
+ }
+ if(globalThis.letterVault?.deferStartup?.(resume))return false;
  return open(el);
 }
 function navigate(s,direction){
@@ -523,6 +549,7 @@ function applyValue(s,message,log){
 document.addEventListener('compositionstart',e=>{intent++;marked=e.target;invalidate()},true);
 document.addEventListener('compositionend',()=>{marked=null},true);
 function loseFocus(){
+ cancelCenterFocus?.();
  intent++;
  if(active){active.unfocused=true;active.nativeSeq=null;withdraw(active)}
 }
@@ -566,7 +593,10 @@ for(const type of ['resize','scroll']) {
 }
 globalThis.addEventListener('storage',()=>{if(active&&!writer(active.documentKind))invalidate()});
 globalThis.addEventListener('pagehide',invalidate);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)withdraw(active);schedule()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){cancelCenterFocus?.();withdraw(active)}
+ schedule();
+});
 document.addEventListener('selectionchange',()=>{
  const s=active;
  if(s?.request&&!s.applying&&(s.el.selectionStart!==s.start||s.el.selectionEnd!==s.start))withdraw(s);

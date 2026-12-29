@@ -750,3 +750,49 @@ test('clicking a partly visible body can expose it without accepting a clipped o
   }
  }
 });
+
+test('center focus arriving behind WebKit visibility can attach only the untouched control',async()=>{
+ for(const event of ['focus','vault','repeat','timeout','blur','hide','inactive','edit','selection','revision','draft','field','home','marked','tap','typing','stale','fake','disabled','save']){
+  const {env,title,body,bridge,emit,advance,messages}=fixture(event==='vault'?'对外通知':'工作联系函');
+  let front=false,home=false,afterStatus,handlers=new Set();
+  const orig=env.addEventListener;
+  env.addEventListener=(key,fn)=>key==='focus'?handlers.add(fn):orig(key,fn);
+  env.removeEventListener=(key,fn)=>{if(key==='focus')handlers.delete(fn)};
+  const focus=(isTrusted=true)=>{for(const h of [...handlers])h({isTrusted})};
+  const el=event==='vault'?body:title;
+  env.letterDocumentCenter={state:()=>({active:true,loaded:true,home})};
+  env.document.activeElement=el;env.document.hasFocus=()=>front;
+  el.value='检修记录';el.setSelectionRange(2,3);
+  if(event==='vault')env.letterVault={deferStartup(fn){if(afterStatus)return false;afterStatus=fn;return true}};
+  assert.equal(bridge.enterFromCenter(el),false);
+  if(event==='repeat')assert.equal(bridge.enterFromCenter(el),false);
+  assert.equal(messages.length,0);
+  await advance(event==='timeout'?1500:72);
+  if(event==='blur')emit('window:blur',env);
+  if(event==='hide'){env.document.hidden=true;emit('visibilitychange',env.document);env.document.hidden=false}
+  if(event==='edit')el.value='设备记录';
+  if(event==='selection')el.setSelectionRange(1,2);
+  if(event==='revision')env.revision++;
+  if(event==='draft')env.letterIdentity=Symbol();
+  if(event==='field')env.document.activeElement=body;
+  if(event==='home')home=true;
+  if(event==='marked'){emit('compositionstart',el);emit('compositionend',el)}
+  if(event==='tap')emit('pointerdown',el);
+  if(event==='typing')emit('keydown',el,{key:'a'});
+  if(event==='disabled')bridge.setEnabled(false);
+  if(event==='save')env.activeSaves=1;
+  front=event!=='inactive';
+  focus(event!=='fake');
+  if(event==='stale')emit('focusout',el);
+  await advance(1);
+  if(event==='vault'){assert.equal(messages.length,0);assert.equal(typeof afterStatus,'function');afterStatus()}
+  await advance(10);
+  const ok=['focus','vault','repeat'].includes(event);
+  assert.equal(messages.length,Number(ok),event);
+  if(ok)assert.deepEqual([messages[0].op,messages[0].start,messages[0].length],['open',2,1]);
+  await advance(1500);
+  assert.equal(handlers.size,0,event+' focus listener released');
+  front=true;focus();await advance(10);
+  assert.equal(messages.length,Number(ok),event+' no replay');
+ }
+});

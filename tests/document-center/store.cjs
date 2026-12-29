@@ -58,6 +58,57 @@ test('cold view reads only the known local keys, suppresses untouched seeded for
  assert.deepEqual(attempts,[]);
 });
 
+test('center refresh reuses verified shelf labels, never a body, pin or timestamp from an older row',async()=>{
+ const s=memory();
+ const one=shelved(draft('合成甲','甲'.repeat(2304)),102);
+ const two=shelved(draft('合成乙','乙'.repeat(2304)),101);
+ const three=shelved(draft('合成丙','丙'.repeat(2304)),103);
+ const bodies=new Set([one.raw,two.raw,three.raw]);
+ let parses=0,checks=0;
+ const {open,sandbox}=env(s,{
+  JSON:{stringify:json,parse(raw){if(bodies.has(raw))parses++;return JSON.parse(raw)}},
+  crypto:{subtle:{digest(name,bytes){checks++;return webcrypto.subtle.digest(name,bytes)}}}
+ });
+ const store=open();
+ s.map.set(SHELF,json([one,two,three]));
+ const original=portable(await store.list());
+ assert.equal(original.length,3);assert.equal(parses,3);
+ parses=checks=0;
+ s.map.set(SHELF,json([three,two,one]));
+ const refreshed=portable(await store.list());
+ assert.deepEqual(refreshed,original);
+ assert.equal(parses,0,'unchanged bodies should not be parsed again');
+ assert.equal(checks,3,'each shelf body must still be verified');
+ const before=original.find(r=>r.title==='合成乙');
+ const changed=shelved(draft('合成丁','丁'.repeat(2304)),101);
+ assert.equal(changed.raw.length,two.raw.length);
+ bodies.add(changed.raw);
+ s.map.set(SHELF,json([three,changed,one]));
+ const update=await store.list();
+ assert.equal(parses,1,'only one changed label needs to be derived');
+ await stale(store.resolve(before.id,before.version));
+ const current=update.find(r=>r.title==='合成丁');
+ assert.equal((await store.resolve(current.id,current.version)).body,'丁'.repeat(2304));
+ assert.equal(parses,2,'a real open must read the current body');
+ const unpinned={...changed,reason:'自动保存'};
+ s.map.set(SHELF,json([unpinned]));
+ const [automatic]=await store.list();
+ assert.equal(automatic.pinned,false);
+ s.map.set(SHELF,json([{...changed,time:104}]));
+ const [retimed]=await store.list();
+ assert.equal(retimed.pinned,true);assert.equal(retimed.modified,104);
+ assert.notEqual(retimed.version,current.version);
+ await stale(store.resolve(current.id,current.version));
+ const prior=parses;
+ sandbox.projectDocs=project;
+ await store.list();
+ assert.equal(parses,prior+1,'metadata from another template library was not reused');
+ s.map.set(SHELF,json([{...one,raw:'{}'},three]));
+ assert.equal((await store.list()).length,1);
+ assert.ok(store.status().issues.includes('shelfInvalid'));
+ assert.equal(s.writes.length,0,'refreshing or reading must leave storage untouched');
+});
+
 test('manual and recovery versions are distinct, duplicated shelf contents collapse, changed slots are never opened',async()=>{
  const s=memory(),{open,attempts}=env(s),store=open();
  const d=draft(),before=json(d),next=json(draft('另一个版本'));
@@ -264,6 +315,48 @@ test('equal timestamp opens preserve chronology across restart without a star re
  const [a,b]=await store.list();
  await store.touch(a.id);await store.touch(b.id);await store.toggle(a.id);
  const rows=await open().list();assert.equal(rows[0].id,b.id);assert.equal(rows[1].favorite,true);
+});
+
+test('overlapping writer receipts retain only a verified live document star',async()=>{
+ for(const scenario of ['rapid','committed','new','cut','unstar','stale']){
+  const s=memory(),tasks=[];
+  s.removeItem=k=>s.map.delete(k);
+  const {open,sandbox}=env(s,{localStorage:s,filing:{},pending:task=>tasks.push(task),
+   dispatchRules:{ensure(ok,message){assert.ok(ok,message)}}});
+  const read=name=>fs.readFileSync(path.join(__dirname,'../../src/'+name+'.js'),'utf8');
+  const home=read('document-center/home'),store=sandbox.store=open();
+  const start=home.indexOf('function saved(key,raw,prior)'),end=home.indexOf('// File objects are session-scoped',start);
+  assert.ok(start>0&&end>start);
+  sandbox.letterDocumentCenter=vm.runInContext('let activeSave;'+home.slice(start,end)+';({saved})',sandbox);
+  const writer=vm.runInContext(read('photo-drafts')+';photoDrafts',sandbox);
+  const kind='工作联系函',encode=body=>json(draft('相同主题',body));
+  const save=body=>writer.saveText(kind,LETTER,encode(body));
+  s.map.set(LETTER,encode('甲'));
+  const original=(await store.list())[0];
+  await store.toggle(original.id,original.version);
+  if(scenario==='stale')s.map.set(LETTER,encode('非原收藏内容'));
+  writer.watchText(kind,LETTER,s.map.get(LETTER),scenario!=='new');
+  if(scenario==='committed'){
+   // A writer can act between the synchronous metadata commit and Promise.then.
+   const set=s.setItem;
+   s.setItem=function(k,v){
+    set.call(s,k,v);
+    if(k===META){this.setItem=set;queueMicrotask(()=>save('丙'))}
+   };
+  }
+  if(scenario==='unstar')await store.toggle(original.id,original.version);
+  save('乙');
+  if(scenario==='cut')writer.restoredLetter(false);
+  if(scenario!=='committed'){save('乙二');save('丙')}
+  for(const task of tasks)await task;
+  assert.ok(tasks.length>=2);
+  const fresh=open(),latest=(await fresh.list())[0];
+  assert.equal(latest.id,original.id);
+  assert.equal(latest.version,await store.versionOf(encode('丙')));
+  assert.equal((await fresh.resolve(latest.id,latest.version)).body,'丙');
+  assert.equal(latest.favorite,['rapid','committed'].includes(scenario),scenario);
+  assert.ok(!s.map.get(META).includes('相同主题'));
+ }
 });
 
 test('centre continuation: require an exact prior revision to keep a star on edited text',async()=>{

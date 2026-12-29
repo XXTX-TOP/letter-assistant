@@ -6,6 +6,7 @@ const assert=require('node:assert/strict'),{execFileSync}=require('node:child_pr
 const root=path.join(__dirname,'../..');
 
 module.exports=function check(file){
+ require('./host-tables.cjs');
  const html=fs.readFileSync(file,'utf8'),blocks=new Map(),reads=[];
  for(const item of html.matchAll(/<script type="application\/json" id="(laI18n-[A-Za-z0-9-]+)">([^<]*)<\/script>/gu)){
   assert(!blocks.has(item[1]),'duplicate '+item[1]);
