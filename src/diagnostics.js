@@ -106,7 +106,8 @@
   MAC_WRITE:['原生编辑','原生写回'],
   LOCAL_OCR:['本机工具','图像识别'],LOCAL_VOICE:['本机工具','离线语音'],
   LOCAL_PDF:['本机工具','PDF 审阅'],LOCAL_OFD:['本机工具','OFD 阅读'],
-  LOCAL_TEXT:['本机工具','文字复核'],VOICE_ASSETS:['本机工具','语音资源准备']
+  LOCAL_TEXT:['本机工具','文字复核'],VOICE_ASSETS:['本机工具','语音资源准备'],
+  REGION_INIT:['设置','地区编辑器初始化']
  });
  for(const [name,[module,label]] of Object.entries(operations)){
   for(const [kind,msg] of Object.entries({BEGIN:'开始',OK:'完成',CANCEL:'取消',FAIL:'失败'})){

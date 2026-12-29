@@ -96,9 +96,10 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
  // event codes, counters, filter values and evidence language independent.
  let journalKeys;
  function journalLabel(label,values){
-  if(typeof label!=='string'||current.ui===base&&!values)return label;
-  if(!journalKeys)journalKeys=new Map(Object.entries(letterLocaleResources.baseLabels)
-   .filter(([key])=>key.startsWith('journal.')).map(([key,value])=>[value,key]));
+  if(typeof label!=='string')return label;
+  if(current.ui===base)return values?label.replace(/\{([A-Za-z]+)\}/gu,(token,k)=>
+   Object.prototype.hasOwnProperty.call(values,k)?String(values[k]):token):label;
+  if(!journalKeys)journalKeys=letterLocaleResources.journalKeys();
   return text(journalKeys.get(label),label,values);
  }
  const api=Object.freeze({get:()=>current,open,setUI:tag=>choices.setUI(tag),text,templateName,keywords,journalLabel});

@@ -15,6 +15,41 @@ def _before(html, anchor, content):
     return html.replace(anchor, content + '\n' + anchor, 1)
 
 
+def _tables(data, packed):
+    """Keep unused translations in inert, offline JSON, outside the startup JS heap."""
+    chrome = set('app menu field editor layout format library file project header panel hint settings surface'.split())
+    common = set('app menu file settings region surface compact status msg template library'.split())
+    partitions = {name: {} for name in ('common', 'other', 'journal')}
+    partitions['catalog'] = data['catalog']
+    sources = {}
+    for key, row in data['messages'].items():
+        namespace = key.partition('.')[0]
+        group = 'journal' if namespace == 'journal' else 'common' if namespace in common else 'other'
+        partitions[group][key] = row
+        if namespace in chrome and '{' not in row[0]:
+            sources.setdefault(row[0], key)
+    small = {name: data[name] for name in ('profiles', 'examples')}
+    small['restored'] = {k: data['messages'][k] for k in ('menu.export', 'file.blank')}
+    small['common'] = sorted(common)
+    small['identityCatalog'] = all(row[0] == name for name, row in data['catalog'].items()) and not (
+        data['variants'].get(data['profiles']['default'], {}).get('catalog'))
+    small['special'] = list(data['variants'])
+    tables = {'chrome': list(sources.items())}
+    for group, rows in partitions.items():
+        tables[group + '-keys'] = list(rows)
+        for index, column in enumerate(data['profiles']['columns']):
+            tables[group + '-' + column] = [row[index] for row in rows.values()]
+    for language, overrides in data['variants'].items():
+        tables['variants-' + language] = overrides
+    blocks = []
+    for key, value in tables.items():
+        if not re.fullmatch('[a-zA-Z0-9-]+', key):
+            raise ValueError('Unsafe locale table identifier')
+        blocks.append('<script type="application/json" id="laI18n-' + key + '">' +
+                      packed(value) + '</script>')
+    return '\n'.join(blocks), small
+
+
 def embed(html: str, root: Path, native: bool) -> str:
     """The browser and native builds share UI vocabulary and catalogue IDs."""
     source = root / 'src'
@@ -33,7 +68,11 @@ def embed(html: str, root: Path, native: bool) -> str:
     version = json.loads(_read(root / '.codex-plugin/plugin.json'))['version']
     if not re.fullmatch(r'[0-9a-zA-Z.+-]+', version):
         raise ValueError('Invalid version in language resources')
-    resources = modules.locales(True, extra_messages=labels).replace('%%VERSION%%', version)
+    data = modules.locale_data(True, extra_messages=labels)
+    blocks, small = _tables(data, modules.packed)
+    blocks = blocks.replace('%%VERSION%%', version)
+    resources = _read(here / 'tables.js').replace('/*__DATA__*/', modules.packed(small))
+    resources = (resources + '\n' + modules.runtime()).replace('%%VERSION%%', version)
     css = _read(here / 'style.css')
     # Keep the browser branches of the four UMD-style modules in embedded hosts.
     js = '\n'.join(["(function(module){'use strict';", resources, _read(here / 'chrome.js'),
@@ -43,5 +82,5 @@ def embed(html: str, root: Path, native: bool) -> str:
     html = _before(html, '</head>', '<style id="laLocaleStyle">\n' + css + '</style>')
     html = _before(html, '<aside id="officeNews"', _read(here / 'actions.html'))
     # Bind only the static shell, before the editor can populate it with user data.
-    setup = _read(here / 'settings.html') + '\n<script id="laAppLocale">\n' + js + '\n</script>'
+    setup = _read(here / 'settings.html') + '\n' + blocks + '\n<script id="laAppLocale">\n' + js + '\n</script>'
     return _before(html, '<script type="text/plain" id="ledgerDigestSource">', setup)

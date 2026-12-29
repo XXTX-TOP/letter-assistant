@@ -151,6 +151,31 @@ const {pathToFileURL}=require('node:url');
   assert.equal(await p.evaluate(()=>window.historyReads),2,'stale history retained on close');
   await p.click('#logClear');await p.waitForFunction(()=>$('logFeedback').textContent.includes('已清空'));
   assert(await p.evaluate(()=>!letterLog.archives().length&&!letterLog.incident().length));
+  await p.click('#logClose');
+  await p.fill('#body','测试稿件暂存');
+  // The browser closes a dialog synchronously but dispatches its "close"
+  // event later. Keep newer user focus and don't tear down a reopened panel.
+  await p.click('#logButton');
+  const focusAfterClose=await p.evaluate(async()=>{
+   const panel=document.getElementById('logCenter'),editor=document.getElementById('body');
+   const closed=()=>new Promise(ok=>panel.addEventListener('close',()=>ok(),{once:true}));
+   const next=closed(),text=editor.value,start=Math.min(2,text.length),end=Math.min(4,text.length);
+   document.getElementById('logClose').click();
+   editor.focus();editor.setSelectionRange(start,end,'backward');
+   await next;
+   const retained=document.activeElement===editor&&editor.value===text&&
+    editor.selectionStart===start&&editor.selectionEnd===end&&editor.selectionDirection==='backward';
+   showLetterLog();
+   const old=closed();panel.close();showLetterLog();
+   document.getElementById('logFind').value='CP_INPUT';
+   await old;
+   const reopened=panel.open&&document.getElementById('logFind').value==='CP_INPUT'&&
+    document.getElementById('logList').childElementCount>0;
+   const last=closed();panel.close();await last;
+   return {retained,reopened,restored:document.activeElement===editor,
+    cleared:document.getElementById('logFind').value===''&&!panel.open};
+  });
+  assert.deepEqual(focusAfterClose,{retained:true,reopened:true,restored:true,cleared:true});
   assert.deepEqual(failures,[]);assert.deepEqual(external,[]);
   console.log('Offline log panel: composition, render, pagination, filters, privacy, local exports, history rotation and cleanup passed.');
  }finally{await browser.close()}

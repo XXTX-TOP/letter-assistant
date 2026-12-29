@@ -99,6 +99,7 @@ const letterLocale=(()=>{
  }
  function get(tag,table,key){
   const l=normalize(tag)||languageMatch(tag)||base;
+  if(data.lookup)return data.lookup(l,table,key)??key;
   const row=own(data[table],key)?data[table][key]:null;
   const special=data.variants?.[l]?.[table];
   const backup=table==='messages'&&own(data.baseLabels,key)?data.baseLabels[key]:null;
@@ -111,6 +112,11 @@ const letterLocale=(()=>{
  }
  function templateName(id,ui,otherwise=id){
   // Optional adapters supply their own IDs. A translated label never registers an adapter.
+  if(data.lookup){
+   if(typeof id!=='string')return id;
+   const language=normalize(ui)||languageMatch(ui)||base;
+   return data.lookup(language,'catalog',id)??data.lookup(language,'messages','template.'+id)??otherwise;
+  }
   if(typeof id!=='string'||own(data.catalog,id))return get(ui,'catalog',id);
   const key='template.'+id;
   return own(data.messages,key)||own(data.baseLabels,key)?get(ui,'messages',key):otherwise;

@@ -22,7 +22,7 @@ def data(directory, key):
     return json.loads(read(directory / (key + '.json')))
 
 
-def locales(content=False, *, extra_messages=None):
+def locale_data(content=False, *, extra_messages=None):
     res = {k: data(HERE, k) for k in ('profiles', 'messages', 'catalog', 'variants', 'examples')}
     if content:
         tool = SRC.parent / 'tools' / 'locale_content.py'
@@ -42,8 +42,16 @@ def locales(content=False, *, extra_messages=None):
         res['messages'][key] = row
     # Keep independent defaults even when an optional host drops an entire label.
     res['baseLabels'] = {key: row[0] for key, row in res['messages'].items()}
-    return '\n'.join(['const letterLocaleResources=' + packed(res) + ';'] +
-                     [read(HERE / (key + '.js')) for key in ('index', 'coverage', 'document', 'controls')])
+    return res
+
+
+def runtime():
+    return '\n'.join(read(HERE / (key + '.js')) for key in ('index', 'coverage', 'document', 'controls'))
+
+
+def locales(content=False, *, extra_messages=None):
+    res = locale_data(content, extra_messages=extra_messages)
+    return 'const letterLocaleResources=' + packed(res) + ';\n' + runtime()
 
 
 def engine():

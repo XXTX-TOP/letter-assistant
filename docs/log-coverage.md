@@ -31,6 +31,7 @@
 | Mac 菜单 | packaging/MacWorkspace.swift | 通过工作台进入语言设置 | →UI_LANGUAGE | tests/log-locale.cjs | 仅记录实际偏好写入，菜单打开不计保存，原生操作待验 |
 | 个人体验设置 | packaging/PersonalPreview.swift | 通过受信页面设置网页偏好 | →PREVIEW_PREF | tests/log-locale.cjs | 只覆盖转交网页的选项，原生偏好另验 |
 | 个人网页偏好 | packaging/personal-options.js | 保存与回读 | PREVIEW_PREF | tests/log-locale.cjs | 只记结果，不记设置名和值，关闭日志后不再记录 |
+| 地区文书入口 | src/region-host/launcher.js | 首次创建地区编辑器 | REGION_INIT | tests/region-host/check.cjs | 只计首次初始化，未打开时不创建窗口，切换文种保留当前内容，单独记录后续保存结果 |
 | 地区工作台 | src/region-host/host.js | 读取、恢复、保存、导出 | REGION_OPEN REGION_SAVE REGION_WORD | tests/region-host/check.cjs | 已验取消、损坏、迟到、保存回执及双语导出，浏览器仅完成请求不证明写入 |
 | 香港独立页 | src/hk-correspondence/editor.js | 生成 Word 内容 | REGION_BUILD | tests/log-locale.cjs | 有日志宿主时才记录，合成写入器成功和失败均验过 |
 | 多语独立页 | src/locale/editor.js | 生成 Word 内容 | REGION_BUILD | tests/log-locale.cjs | 可选日志绑定静检，独立页未接日志时不记录 |

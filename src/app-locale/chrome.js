@@ -1,7 +1,8 @@
 // Only the shell owns these labels. No text lookup ever traverses a draft,
 // a pasted document, a preview page, a list of files or the live editor value.
 function bindLocaleChrome(doc, resources, api) {
- const base='zh-Hans-CN', sourceKeys=new Map();
+ const base='zh-Hans-CN';
+ let sourceKeys=resources.chromeKeys();
  const direct=el=>Array.from(el.childNodes).find(n=>n.nodeType===3&&n.data.trim());
  const byID=id=>doc.getElementById(id);
  const slots=[];
@@ -12,13 +13,9 @@ function bindLocaleChrome(doc, resources, api) {
  const originals=new WeakMap();
  let menuObserver=null;
 
- for(const [key,source] of Object.entries(resources.baseLabels)){
-  if(!/^(?:app|menu|field|editor|layout|format|library|file|project|header|panel|hint|settings|surface)\./u.test(key)
-    ||source.includes('{')||sourceKeys.has(source))continue;
-  sourceKeys.set(source,key);
- }
  function label(source){
   if(api.get().ui===base)return source;
+  if(!sourceKeys)sourceKeys=resources.chromeKeys();
   const key=sourceKeys.get(source);
   return key?api.text(key,source):source;
  }
@@ -107,7 +104,7 @@ function bindLocaleChrome(doc, resources, api) {
   if(restoredButtons.has(id)){
    // Export may restore its icon and the label from a different UI language.
    const key=restoredButtons.get(id);
-   if(!resources.messages[key].includes(node.data))return;
+   if(!resources.restored[key].includes(node.data))return;
    const next=api.text(key,node.data);
    if(node.data!==next)node.data=next;
    return;
@@ -150,6 +147,9 @@ function bindLocaleChrome(doc, resources, api) {
   for(const el of doc.querySelectorAll('.top,#catalog,#draftHeading,#projectHeading,.view>.tool,.byline,#laLocaleActions'))el.lang=ui;
   applyStatic();
   for(const id of names)refresh(id);
+  // All static slots have captured their original text at this point.
+  // The default language uses them directly, including after a switch back.
+  if(ui===base)sourceKeys=null;
  }
  return {apply,start};
 }

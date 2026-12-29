@@ -123,8 +123,8 @@ win.letterAppLocale={get:()=>({...prefs})};
 win.confirm=()=>approve;
 vm.runInContext(engine+'\n'+locales+'\nObject.assign(window,{letterLocale,letterLocaleUI,letterLocaleDocument});',ctx);
 vm.runInContext(code,ctx);
-const button=doc.getElementById('laRegionalButton'), dialog=doc.getElementById('laRegionalDialog');
-const root=dialog.firstElementChild.shadowRoot;
+const button=doc.getElementById('laRegionalButton');
+let dialog,root;
 const at=key=>root.getElementById('laR-'+key);
 const input=key=>at('fields').all.find(n=>n.name===key);
 const edit=(key,s)=>{const f=input(key);assert(f,key);f.value=s;f.emit('input')};
@@ -137,13 +137,19 @@ async function load(blob) {
 }
 async function main(){
   assert.equal(button.textContent,'地区文书');
-  assert.equal(at('template').all.filter(n=>n.tag==='option').length,20);
+  assert.equal(app.isOpen(),false);assert.equal(app.hasUnsaved(),false);
+  assert.equal(await app.action('save'),false);
+  assert(!doc.getElementById('laRegionalDialog'),'ordinary draft must not allocate the editor');
   primary.isConnected=true;
   primary.focus();primary.selectionStart=2;primary.selectionEnd=6;
   let blocked=false;
   button.emit('mousedown',{preventDefault(){blocked=true}});
   if(!blocked)button.focus();
   button.click();draws();
+  dialog=doc.getElementById('laRegionalDialog');
+  root=dialog.firstElementChild.shadowRoot;
+  recorded('REGION_INIT_OK','已完成');
+  assert.equal(at('template').all.filter(n=>n.tag==='option').length,20);
   assert(app.isOpen());
   assert.equal(events.at(-1).detail.open,true);
   assert(!app.hasUnsaved());
@@ -227,6 +233,7 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   await loading;assert.equal(input('first.title').value,'Changed while opening');
   recorded('REGION_OPEN_CANCEL','上下文已变');
   assert.equal(primary.value,'Main draft (unsaved)');
+  assert.equal(ctx.letterLog.report().events.filter(e=>e.code==='REGION_INIT_OK').length,1);
   console.log('PASS regional host · synthetic bilingual draft/Word, language and template identity, IME, cancelled and late I/O');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

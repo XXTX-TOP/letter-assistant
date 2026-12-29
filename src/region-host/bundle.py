@@ -20,13 +20,17 @@ def script(root: Path) -> str:
     # editor scripts (including the optional online stationery host) stay out.
     source = '\n'.join((
         "(function(module) {\n'use strict';",
+        read('src/region-host/labels.js'),
+        "function createRegionalEditor(button) {",
         *(read(path) for path in _MODELS),
         "const regionalMO = (() => { const globalThis = Object.create(null);",
         read('regions/mo/macau.js'),
         read('regions/mo/word.js'),
         "return globalThis.LetterMacau; })();",
         *(read('src/region-host/' + path) for path in
-          ('catalog.js', 'labels.js', 'preview.js', 'host.js')),
+          ('catalog.js', 'preview.js', 'host.js')),
+        "return mountRegionalEditor(button);\n}",
+        read('src/region-host/launcher.js'),
         "})();",
     ))
     if '</script' in source.lower():

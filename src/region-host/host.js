@@ -1,21 +1,11 @@
-function installRegionalEditor() {
+function mountRegionalEditor(button) {
   const byId = id => document.getElementById(id);
-  const slot = byId('laRegionalSlot') || document.querySelector('.editor');
-  if (!slot || byId('laRegionalButton')) return;
   const el = regionNode, locale = window.letterLocale, business = window.letterLocaleDocument;
   const app = window.letterAppLocale;
   if (!locale || !business || !app) throw Error('Load the locale host before regional documents');
   const prefs = () => app.get();
   let words = regionalLabels(locale,prefs().ui);
   const t = (key,values) => words.t(key,values);
-  const button = el('button', null, t('entry'), 'link');
-  button.type = 'button';
-  button.id = 'laRegionalButton';
-  button.setAttribute('aria-haspopup','dialog');
-  button.setAttribute('aria-controls','laRegionalDialog');
-  button.setAttribute('aria-expanded','false');
-  if (slot.id === 'laRegionalSlot') slot.append(button);
-  else slot.prepend(button);
 
   // The modal stays mounted while hidden. Neither a language change nor returning
   // to the ordinary editor overwrites an unfinished regional document.
@@ -391,10 +381,6 @@ function installRegionalEditor() {
     return true;
   }
 
-  // Capture the active draft field before a mouse press can move focus to
-  // the launcher. Keyboard activation keeps its normal focus semantics.
-  button.addEventListener('mousedown',event => event.preventDefault());
-  button.addEventListener('click',open);
   file.addEventListener('change',() => {
     const ticket = intent;
     intent = null;
@@ -436,8 +422,6 @@ function installRegionalEditor() {
     if (isOpen()) preview.fit();
   }).observe(pages.parentElement);
   else window.addEventListener('resize',() => {if (isOpen()) preview.fit();});
-  window.letterRegional = Object.freeze({isOpen,hasUnsaved,action,open});
   readLanguage();
+  return Object.freeze({isOpen,hasUnsaved,action,open});
 }
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded',installRegionalEditor,{once:true});
-else installRegionalEditor();

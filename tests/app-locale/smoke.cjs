@@ -156,6 +156,7 @@ async function main(){
  let browser;
  try{
   if(shell)fs.writeFileSync(file,execFileSync('python3',['-IB',path.join(__dirname,'fixture.py')],{maxBuffer:2**20}));
+  else require('./tables.cjs')(file);
   browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.LA_CHROME||undefined,
    args:['--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run']});
   const page=await browser.newPage({locale:'en-US',offline:true,acceptDownloads:false,viewport:{width:1360,height:940}});

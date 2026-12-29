@@ -373,17 +373,23 @@
    const current=selection();if(!current){draw();return}
    download(new Blob([JSON.stringify(current,null,2)],{type:'application/json'}),'诊断报告.json');
   };
-  panel.addEventListener('close',()=>{
-   cancelDiagnostic();unsubscribe?.();clearTimeout(refreshTimer);refreshTimer=null;
-   resetHistory();journal.releaseArchives();stored=[];prior=undefined;
-   byId('logSession').length=1;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
-   if(previous?.isConnected)previous.focus({preventScroll:true});previous=null;
-  });
+  // A native dialog queues its close event. Another field or a reopened
+  // viewer may already own focus by the time the event is delivered.
+  panel.addEventListener('close',()=>{if(!panel.open&&unsubscribe)releaseView(true)});
   byId('logClose').onclick=()=>panel.close();
+ }
+ function releaseView(restoreFocus){
+  const target=previous;previous=null;
+  cancelDiagnostic();unsubscribe();unsubscribe=null;clearTimeout(refreshTimer);refreshTimer=null;
+  resetHistory();journal.releaseArchives();stored=[];prior=undefined;
+  byId('logSession').length=1;byId('logSession').value='0';byId('logFind').value='';byId('logFeedback').textContent='';byId('logList').replaceChildren();shown=[];
+  const active=document.activeElement;
+  if(restoreFocus&&target?.isConnected&&(!active||active===document.body||panel.contains(active)))target.focus({preventScroll:true});
  }
  function show(){
   if(!panel)init();
   if(panel.open)return;
+  if(unsubscribe)releaseView(false);
   applyLabels();
   previous=document.activeElement;
   if(panel.showModal)panel.showModal();

@@ -1,4 +1,6 @@
 // Leave the printed names, addresses, statutory labels and document terms in their original language.
+const regionalColumn = ui => ui.startsWith('en-') ? 2 : ui === 'pt-MO' ? 3 : ui.startsWith('zh-Hant') ? 1 : 0;
+const regionalEntry = ['地区文书','地區文書','Regional documents','Documentos regionais'];
 function regionalLabels(locale, ui) {
   const shared = {
     primary:'settings.document', secondary:'settings.secondary', paper:'settings.paper', rules:'settings.region',
@@ -7,7 +9,7 @@ function regionalLabels(locale, ui) {
     businessLetter:'prompt.letter', businessNotice:'prompt.notice'
   };
   const rows = {
-    entry:['地区文书','地區文書','Regional documents','Documentos regionais'],
+    entry:regionalEntry,
     general:['通用双语','通用雙語','Bilingual','Bilingue'],
     back:['返回主稿','返回主稿','Back to editor','Voltar ao editor'],
     retained:['返回后保留本次输入，退出应用前请保存草稿。','返回後保留本次輸入，退出程式前請儲存草稿。',
@@ -51,7 +53,7 @@ function regionalLabels(locale, ui) {
     second:['第二语言','第二語言','Second language','Segundo idioma']
   };
   shared.hk_font = 'menu.font';
-  const index = ui.startsWith('en-') ? 2 : ui === 'pt-MO' ? 3 : ui.startsWith('zh-Hant') ? 1 : 0;
+  const index = regionalColumn(ui);
   const t = (key, values) => {
     const k = key.replace(/^@/u,'');
     if (Object.hasOwn(rows,k)) return rows[k][index];
