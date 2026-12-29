@@ -78,13 +78,29 @@
    ctx.drawImage(node,r.x+(r.w-width)/2,r.y+(r.h-height)/2,width,height);
    drawn++;
   }
+  // WebKit's check() can reject the entire list even when local Songti
+  // already rendered the text and the bundled fallback was never requested.
+  // Omit only the unused secondary face in our known stack. A missing
+  // primary font, an in-flight face or any remaining failed check is fatal.
+  let unused;
+  function fontFor(prefix,family,text){
+   const faces=doc.fonts,font=prefix+family;
+   if(!faces?.check||faces.check(font,text))return font;
+   if(faces.status!=='loaded'||!family.includes('Letter Song'))refuse();
+   if(unused===undefined){
+    const match=Array.from(faces).filter(f=>/^["']?Letter Song["']?$/.test(f.family));
+    unused=match.length===1&&match[0].status==='unloaded';
+   }
+   if(!unused)refuse();
+   const local=family.replace(/(,\s*SimSun),\s*(?:"Letter Song"|'Letter Song'|Letter Song)(?=,)/,'$1');
+   if(local===family||!faces.check(prefix+local,text))refuse();
+   return prefix+local;
+  }
   function words(text,css,r,fit=true){
    if(!text.trim()||!onPage(r))return;
    const size=logical(css.fontSize),family=css.fontFamily||'serif';
    if(!(size>0&&size<=320)||family.length>1024||/url\s*\(/i.test(family))refuse();
-   const font=(css.fontStyle||'normal')+' '+(css.fontWeight||'400')+' '+size+'px '+family;
-   // Don't trigger an outstanding font download for a hidden page.
-   if(doc.fonts?.check&&!doc.fonts.check(font,text))refuse();
+   const font=fontFor((css.fontStyle||'normal')+' '+(css.fontWeight||'400')+' '+size+'px ',family,text);
    ctx.font=font;ctx.fillStyle=css.color||'#111';
    ctx.textBaseline='middle';ctx.textAlign='left';ctx.direction=css.direction==='rtl'?'rtl':'ltr';
    const width=ctx.measureText(text).width;
@@ -194,29 +210,53 @@
    cache.set(id,item);
    while(bytes>MAX.bytes||cache.size>MAX.entries)remove(cache.keys().next().value);
   }
+  let staged;
+  function drop(){
+   staged?.data.fill(0);
+   staged=null;
+  }
   function invalidate(){
    epoch++;
+   drop();
    for(const id of cache.keys())remove(id);
+  }
+  function cached(row){
+   return !!row?.version&&cache.get(row.id)?.version===row.version;
+  }
+  // Keep at most one unpublished page. Never hand its bytes or DOM to the
+  // center. WebKit can evict document faces as soon as the view is hidden.
+  function prepare(surface){
+   drop();
+   if(closed)return null;
+   const at=epoch;
+   let canvas;
+   try{
+    const page=surface?.matches?.('.paper')?surface:surface?.querySelector?.('.paper');
+    if(!page?.ownerDocument||page.ownerDocument!==globalThis.document||page.isConnected===false)return null;
+    canvas=page.ownerDocument.createElement('canvas');
+    const pixels=snapshot(page,canvas);
+    if(closed||at!==epoch){pixels.data.fill(0);return null}
+    while(bytes+pixels.data.byteLength>MAX.bytes&&cache.size)remove(cache.keys().next().value);
+    staged=pixels;
+    return publish.bind(null,pixels);
+   }catch{return null}
+   finally{discard(canvas)}
+  }
+  function publish(pixels,row){
+   if(staged!==pixels)return false;
+   if(closed||!valid(row)){drop();return false}
+   staged=null;
+   const {id,version}=row,cost=pixels.data.byteLength;
+   remove(id);bytes+=cost;
+   remember(id,{version,pixels,cost,data:''});
+   return true;
   }
   async function capture(row,surface){
    if(closed||!valid(row))return false;
-   const {id,version}=row,at=epoch;
-   let canvas;
-   try{
-    remove(id);
-    const page=surface?.matches?.('.paper')?surface:surface?.querySelector?.('.paper');
-    if(!page?.ownerDocument||page.ownerDocument!==globalThis.document||page.isConnected===false)return false;
-    canvas=page.ownerDocument.createElement('canvas');
-    // Read the DOM in this turn. An await before reading the live ranges could
-    // capture a different document under the version supplied by the caller.
-    const pixels=snapshot(page,canvas);
-    if(closed||at!==epoch||id!==row.id||version!==row.version)return false;
-    const cost=pixels.data.byteLength;
-    bytes+=cost;
-    remember(id,{version,pixels,cost,data:''});
-    return true;
-   }catch{return false}
-   finally{discard(canvas)}
+   const {id,version}=row;
+   remove(id);
+   const ready=prepare(surface);
+   return ready?ready(id===row.id&&version===row.version?row:null):false;
   }
   async function thumbnail(row,signal){
    if(closed||signal?.aborted||!valid(row))return '';
@@ -239,6 +279,6 @@
    }catch{if(current())remove(id);return ''}
   }
   function close(){closed=true;invalidate()}
-  return {thumbnail,capture,invalidate,clear:invalidate,close};
+  return {thumbnail,capture,prepare,cached,invalidate,clear:invalidate,close};
  };
 })();

@@ -403,6 +403,16 @@ function open(el){
   log?.ok('requested');return true;
  }catch{log?.fail();active=null;return false}
 }
+// A document-center transition is an explicit navigation, like Tab. Keep
+// startup, focus from scripts and marked text entirely in the original editor.
+function enterFromCenter(el){
+ const state=globalThis.letterDocumentCenter?.state();
+ if(!state?.loaded||!state.active||state.home||active||!el||el!==document.activeElement||
+    document.hasFocus?.()!==true||blocked())return false;
+ const title=projectUI.active?'docTitle':'subject',body=projectUI.active?'docBody':'body';
+ if(el!==$(title)&&el!==$(body)||el.inputMode==='numeric'||el.inputMode==='decimal')return false;
+ return open(el);
+}
 function navigate(s,direction){
  // The next editable field may belong to WebKit (calendar, number,
  // datalist, rich text, paste-aware grid). Navigate first, offer the
@@ -571,6 +581,6 @@ function mountSuggestionPreferences(dialog){
 }
 const experimentEnabled=()=>explore;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,enterFromCenter,
  experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();

@@ -29,11 +29,16 @@
   label();
   const field=previous?.isConnected&&!previous.disabled?previous:reading()?$('backDraft'):
    projectUI.active?document.querySelector('#docEditor [data-doc="title"]'):$('subject');
+  const start=document.activeElement;
   requestAnimationFrame(()=>{
    if(router.state().home)return;
-   field?.focus({preventScroll:true});
+   const untouched=document.activeElement===start&&!previewSync.imePending;
+   if(untouched)field?.focus({preventScroll:true});
    previewSync.flush();
-   if(!reading())zoom();
+   if(!reading()){
+    zoom();
+    if(untouched)globalThis.letterFormFields?.enterFromCenter?.(field);
+   }
   });
  }
  function allowForm(){
@@ -99,15 +104,22 @@
   if(!canHide()||!await wordSession.open(list))return null;
   return wordSession.currentFile;
  }
- function cover(rows,last){
+ function cover(last,images){
   if(reading()||projectUI.unwritten||previewSync.imePending||photoDrafts.busy||
      (!projectUI.active&&(!revision||savedRevision!==revision)))return;
   const kind=projectUI.kind,version=photoDrafts.active(kind);
-  const row=rows.find(r=>r.kind===kind&&(version?
-   r.source==='photo'&&!r.pinned&&r.version===version:
-   last&&r.id===last.id&&r.version===last.version&&r.source==='recovery'));
+  if(!version&&(!last||images.cached(last)))return;
+  const identity=letterIdentity,rev=revision,stamp=projectUI.stamp;
   const paper=$('desk').querySelector('.frame .paper');
-  if(row&&paper)return {row,paper};
+  const publish=paper&&images.prepare(paper);
+  if(!publish)return;
+  return (rows,receipt)=>{
+   const same=rows&&receipt===last&&letterIdentity===identity&&rev===revision&&
+    stamp===projectUI.stamp&&kind===projectUI.kind&&version===photoDrafts.active(kind);
+   publish(same?rows.find(r=>r.kind===kind&&(version?
+    r.source==='photo'&&!r.pinned&&r.version===version:
+    r.id===last.id&&r.version===last.version&&r.source==='recovery')):null);
+  };
  }
  function setAppearance(mode){
   const choice=Array.from($('themeMenu').children).find(n=>n.dataset.theme===mode);

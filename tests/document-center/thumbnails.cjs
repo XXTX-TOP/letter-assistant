@@ -71,6 +71,44 @@ test('cold and mismatched requests are silent, hidden first sheet uses laid-out 
  assert.deepEqual(events.find(a=>a[0]==='blit'),['blit',257,360]);
  assert.ok(!buffers[0].some(x=>x));assert.equal(cases.reads,0);assert.deepEqual(requests,[]);
 });
+test('snapshot before WebKit hides the editor, publish only once after the matching save',async()=>{
+ const {service,paper,events,buffers,requests}=fixture(),r=row(),doc=paper.ownerDocument;
+ doc.fonts={check:()=>true};
+ const publish=service.prepare(paper);
+ doc.fonts.check=()=>false;
+ assert.equal(await service.thumbnail(r),'');
+ assert.equal(events.some(a=>a[0]==='encoded'),false);
+ assert.equal(publish(r),true);
+ assert.equal(publish(row(2)),false);
+ assert.equal(service.cached(r),true);
+ assert.equal(service.cached({...r,version:'e'.repeat(64)}),false);
+ assert.equal(await service.thumbnail(r),uri);
+ assert.equal(service.prepare(paper),null,'never force an unloaded font');
+ doc.fonts.check=()=>true;
+ const mismatch=service.prepare(paper);
+ assert.equal(mismatch(null),false);
+ assert.equal(mismatch(row(2)),false);
+ assert.ok(!buffers.at(-1).some(Boolean));
+ const late=service.prepare(paper);
+ service.clear();assert.ok(!buffers.at(-1).some(Boolean));
+ assert.equal(late(r),false);assert.equal(await service.thumbnail(r),'');
+ assert.deepEqual(requests,[]);
+});
+test('WebKit can leave an unused bundled fallback unloaded behind a local font',async()=>{
+ const {service,paper,requests,p}=fixture(),doc=paper.ownerDocument;
+ const face={family:'Letter Song',status:'unloaded'},seen=[];
+ doc.fonts=Object.assign([face],{status:'loaded',check:spec=>{seen.push(spec);return !spec.includes('Letter Song')}});
+ p.css.fontFamily='OriginalSong, 宋体, SimSun, "Letter Song", Songti SC, serif';
+ assert.equal(await service.capture(row(),paper),true);
+ assert.ok(seen.some(s=>s.endsWith('OriginalSong, 宋体, SimSun, Songti SC, serif')));
+ face.status='loading';assert.equal(await service.capture(row(),paper),false);
+ face.status='error';assert.equal(await service.capture(row(),paper),false);
+ face.status='unloaded';p.css.fontFamily='Letter Song, serif';
+ assert.equal(await service.capture(row(),paper),false,'first-choice missing face may not be substituted');
+ p.css.fontFamily='Local, Letter Song, Missing, serif';doc.fonts.check=()=>false;
+ assert.equal(await service.capture(row(),paper),false,'keep checking the actual local face');
+ assert.deepEqual(requests,[]);
+});
 test('abort, replacement, clear and teardown cancel late requests and discard pixels',async()=>{
  const {service,paper,buffers,events}=fixture(),r=row();
  await service.capture(r,paper);

@@ -833,32 +833,78 @@ private struct CenterFilters: View {
     }
 }
 
+private struct TemplateCard: ButtonStyle {
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovering = false
+    let blank: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
+        let highlighted = enabled && (hovering || configuration.isPressed)
+        let accent = Color.accentColor
+        let outline = highlighted || blank ? accent : Color(nsColor: .separatorColor)
+        return configuration.label
+            .frame(maxWidth: .infinity, minHeight: 78, alignment: .leading)
+            .padding(.horizontal, 15)
+            .background {
+                shape.fill(Color(nsColor: .controlBackgroundColor))
+                shape.fill(accent.opacity(configuration.isPressed ? 0.16 : highlighted ? 0.09 : blank ? 0.055 : 0))
+                shape.strokeBorder(outline, lineWidth: contrast == .increased ? 2 : 1)
+            }
+            .contentShape(shape)
+            .onHover { hovering = $0 }
+            .opacity(enabled ? 1 : 0.55)
+    }
+}
+
 private struct CenterTemplates: View {
     let state: DocumentCenterState
 
+    // Match the stable catalog identifier, never its translated display name.
+    private func symbol(_ id: String) -> String {
+        switch id {
+        case "工作联系函", "函": return "envelope"
+        case "会议纪要", "会议通知", "约谈记录表": return "person.2"
+        case "公告", "通知", "印发通知", "对外通知", "温馨提示": return "megaphone"
+        case "报告", "请示", "项目请示": return "doc.text.magnifyingglass"
+        case "项目合同", "合同", "协议": return "signature"
+        default: return "doc.text"
+        }
+    }
+
+    private func icon(_ name: String) -> some View {
+        Image(systemName: name)
+            .font(.system(size: 20, weight: .medium))
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 30)
+            .accessibilityHidden(true)
+    }
+
     var body: some View {
         let choices = state.index.matchingTemplates(state.templateSearch, group: state.group)
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 190), spacing: 12)], spacing: 12) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 205, maximum: 310), spacing: 14)], spacing: 14) {
             Button { state.create() } label: {
-                Label(state.t("blank"), systemImage: "doc.badge.plus")
-                    .font(.headline).frame(maxWidth: .infinity, minHeight: 66)
+                HStack(spacing: 12) {
+                    icon("doc.badge.plus")
+                    Text(state.t("blank")).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                }
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(TemplateCard(blank: true))
             ForEach(choices) { template in
                 Button { state.create(template) } label: {
                     HStack(spacing: 12) {
-                        Image(systemName: "doc.text").font(.title2).foregroundStyle(.secondary)
+                        icon(symbol(template.id))
                         VStack(alignment: .leading, spacing: 4) {
                             Text(template.label).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                             if !template.group.isEmpty {
-                                Text(template.group).foregroundStyle(.secondary).lineLimit(1)
+                                Text(template.group).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
                             }
                         }
                         Spacer(minLength: 0)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 66)
                 }
-                .buttonStyle(.bordered).help(template.label)
+                .buttonStyle(TemplateCard(blank: false)).help(template.label)
             }
         }
         .controlSize(.large).disabled(state.busy).padding(5)

@@ -86,6 +86,40 @@ function fixture(kind='工作联系函'){
  return {env,bridge,api,semantic,title,body,open,edit,emit,advance,offers,requests,payloads,pending,messages};
 }
 
+test('center entry offers only the current, focused, editable title or body to AppKit',()=>{
+ for(const kind of ['工作联系函','对外通知']){
+  for(const name of ['title','body']){
+   const f=fixture(kind),el=f[name],{env,bridge,messages}=f;
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=el;
+   const openFromCenter=()=>bridge.enterFromCenter(el);
+   assert.equal(openFromCenter(),false,'no direct-editor auto attachment');
+   env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:true})};
+   assert.equal(openFromCenter(),false);
+   env.letterDocumentCenter.state=()=>({active:true,loaded:true,home:false});
+   f.emit('compositionstart',el);
+   assert.equal(openFromCenter(),false);
+   f.emit('compositionend',el);
+   env.document.hasFocus=()=>false;
+   assert.equal(openFromCenter(),false);
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=null;
+   assert.equal(openFromCenter(),false);
+   env.document.activeElement=el;
+   el.styled=true;assert.equal(openFromCenter(),false);
+   el.styled=false;
+   env.activeSaves=1;assert.equal(openFromCenter(),false);env.activeSaves=0;
+   assert.equal(messages.length,0);
+   el.value='复核施工安排';el.setSelectionRange(2,4);
+   assert.equal(openFromCenter(),true);
+   assert.equal(messages[0].predictionField,name);
+   assert.equal(messages[0].start,2);assert.equal(messages[0].length,2);
+   assert.equal(openFromCenter(),false);
+   assert.equal(messages.length,1);
+  }
+ }
+});
+
 const prose='对方正在梳理这部分';
 async function pendingEdit(kind){
  const f=fixture(kind);

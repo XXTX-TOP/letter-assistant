@@ -50,11 +50,13 @@
  function center(notice=''){
   if(!view)append('laCenterView');
   if(!view)return;
+  // WebKit may release editor fonts / ranges immediately on hiding the sheet.
+  const cover=active&&!notice?view.prepareCover?.():null;
   editing=false;
   root.hidden=false;
   doc.body.classList.add('laHome');
   freeze();
-  return view.show(active,notice,editor);
+  return view.show(active,notice,editor,cover);
  }
  async function leave(){
   if(!editing||opening||composing||!editor.canHide())return false;

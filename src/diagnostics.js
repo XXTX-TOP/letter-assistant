@@ -154,13 +154,13 @@
  }
  const isOperation=code=>ruleNumber(code)>=staticCount;
  const isStage=code=>isOperation(code)||own(activity,code);
- const measures=code=>isOperation(code)?!code.endsWith('_BEGIN'):metricStages.has(code);
- const isFault=code=>isOperation(code)?code.endsWith('_FAIL'):faults.has(code);
+ const measures=(code,operation)=>operation?!code.endsWith('_BEGIN'):metricStages.has(code);
+ const isFault=(code,operation=isOperation(code))=>operation?code.endsWith('_FAIL'):faults.has(code);
  // All four dimensions come from bounded, immutable lists. Use a mixed
  // radix integer only inside the maps. Stored records still use the public
  // codes so an update may add or reorder rules without renumbering history.
- function countKey(code,surface,source,reason){
-  return ((ruleNumber(code)*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
+ function countKey(code,surface,source,reason,id=ruleNumber(code)){
+  return ((id*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
  }
  const own=(obj,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(obj,k);
  const fields=['page','paragraph','available','need','reserve','pages','prior','reused','hit','miss','bytes',
@@ -229,7 +229,8 @@
  }
  // setTimeout may be suspended during sleep. Apply the wall-clock
  // deadline at the read/record boundary as well as in the timer.
- const enabled=module=>mode>0&&(!scope||scope===module)&&now()<until;
+ const enabledAt=(module,stamp)=>mode>0&&(!scope||scope===module)&&(stamp??now())<until;
+ const enabled=module=>enabledAt(module);
  // Never expose mutable ring/incident entries to diagnostic readers.
  const copyEvent=e=>({...e,values:{...e.values}});
  function recent(list){
@@ -271,8 +272,7 @@
   let day=-1,boundary=0,begin=0,retention=30,revision=0,unavailable=false,prunedOn=-1;
   let historyDB=null,opening=null,saveTimer=null,pruneTimer=null,writing=null;
   let pending=new Map();
-  function today(){
-   const ms=now();
+  function today(ms=now()){
    if(ms<begin||ms>=boundary){
     const d=new Date(ms);
     day=Math.floor(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/dayMS);
@@ -294,9 +294,9 @@
    const list=new Array(edges.length).fill(0);
    b.bins.set(code,list);return list;
   }
-  function collect(code,surface,source,reason,ms,key){
+  function collect(code,surface,source,reason,ms,key,stamp){
    if(!recording())return;
-   const d=today();
+   const d=today(stamp);
    let b=pending.get(d);
    if(!b){
     if(pending.size>=maxDays)pending.delete(pending.keys().next().value);
@@ -618,7 +618,7 @@
  // refreshes UI. Only explicit, unexpired diagnostic sessions get edit IDs.
  const backlog=[],counts=new Map(),lastFault=new Map();
  let drainTimer=null,draining=false,discarded=0,burst=0,windowStart=0;
- const detail=module=>mode===1&&enabled(module);
+ const detail=(module,stamp)=>mode===1&&enabledAt(module,stamp);
  // Keep the timestamp taken at the actual event. While the user is
  // typing, let input, rendering and the next prediction outrank building
  // the history rows. Explicit reads, document changes and exit still flush.
@@ -676,16 +676,20 @@
   }
   return {counts:totals,discarded:bounded(s?.discarded,1e9)?s.discarded:0};
  }
- function observe(code,surface,source,reason,count,ms,trace=0,record=true){
-  if(!recording())return;
-  if(!isStage(code))return;
-  const key=countKey(code,surface,source,reason);
+ // Both synchronous callers check recording immediately before dispatch.
+ // Do not cache permission across events. The rollup and the eventual
+ // history write each recheck consent at their own storage boundary.
+ function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now()){
+  const id=ruleNumber(code),operation=id>=staticCount;
+  if(id===undefined||!operation&&!own(activity,code))return;
+  const key=countKey(code,surface,source,reason,id);
   const old=counts.get(key);
   if(old)old.n=Math.min(1e9,old.n+1);
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
-  rollups.collect(code,surface,source,reason,measures(code)?ms:undefined,key);
-  const fault=isFault(code);
+  const metric=measures(code,operation);
+  rollups.collect(code,surface,source,reason,metric?ms:undefined,key,stamp);
+  const fault=isFault(code,operation);
   if(!record||(!trace&&!fault))return;
   const mono=clock();
   if(fault){
@@ -703,8 +707,8 @@
   burst++;
   const values={surface,source,reason};
   if(bounded(count,65535))values.count=count;
-  const timed=number(ms)&&ms>=0&&ms<=600000&&measures(code);
-  backlog.push({code,values,ms:timed?ms:0,trace,time:now(),mono,doc,epoch:modeEpoch,timed});
+  const timed=metric&&number(ms)&&ms>=0&&ms<=600000;
+  backlog.push({code,values,ms:timed?ms:0,trace,time:stamp,mono,doc,epoch:modeEpoch,timed});
   scheduleBatch();
  }
  // Draw small batches of independent 48-bit IDs. No global generation
@@ -731,7 +735,10 @@
    elapsed,active:()=>!!id&&current()&&detail('补全'),
    step(code,source,reason,count,ms){
     if(!current()||typeof code!=='string'||!code.startsWith('CP_'))return;
-    try{observe(code,surface,enumIndex('source',source),enumIndex('reason',reason),count,ms,id&&detail('补全')?id:0)}
+    try{
+     const stamp=now();
+     observe(code,surface,enumIndex('source',source),enumIndex('reason',reason),count,ms,id&&detail('补全',stamp)?id:0,true,stamp);
+    }
     catch{} // an unavailable observer must not change a candidate or edit
    }
   };
@@ -804,16 +811,17 @@
  }
  function storeRow(code,values,ms,chain,parent,stamp=now(),mono=clock()){
   if(!recording())return 0;
-  const named=isOperation(code);
-  const module=named?operations[names[Math.floor((ruleNumber(code)-staticCount)/outcomes.length)]][0]:rules[code][0];
-  const level=named?(isFault(code)?'WARN':'DEBUG'):rules[code][2];
+  const key=ruleNumber(code),named=key>=staticCount,stageEvent=named||own(activity,code);
+  const module=named?operations[names[Math.floor((key-staticCount)/outcomes.length)]][0]:rules[code][0];
+  const failure=isFault(code,named);
+  const level=named?(failure?'WARN':'DEBUG'):rules[code][2];
   if((level==='TRACE'||level==='DEBUG')&&!enabled(module))return 0;
-  if(!isStage(code)){
+  if(!stageEvent){
    const stage=bounded(values?.source,axes.source.length-1)&&values.source>=13?values.source:0;
    rollups.collect(code,0,stage,0,ms>0?ms:undefined);
   }
   const prev=ring[(slot+capacity-1)%capacity];
-  const trouble=level==='ERROR'||level==='FATAL'||code==='MARK'||isFault(code);
+  const trouble=level==='ERROR'||level==='FATAL'||code==='MARK'||failure;
   if(!chain&&prev?.code===code&&prev.doc===doc&&stamp-prev.time<1000&&code!=='MARK'&&!values){
    prev.repeat++;prev.time=stamp;
    const elapsed=number(ms)?ms:0;
@@ -821,7 +829,7 @@
    if(trouble||mode||tail)schedule();changed();return prev.id;
   }
   const row={time:stamp,mono,id:++sequence,doc,trace:number(chain)?chain:0,
-             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:isStage(code)?values:safe(values)};
+             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:stageEvent?values:safe(values)};
   retain(row);
   ring[slot]=row;slot=(slot+1)%capacity;used=Math.min(used+1,capacity);
   if(diagnosticCodes.includes(code))lastDiagnostic=row.id;

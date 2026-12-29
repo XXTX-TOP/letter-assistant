@@ -121,20 +121,24 @@ window.letterDocumentCenter.bind(context=>{
   return task;
  }
  function externalRefs(){return rows.filter(r=>r.source==='external').map(r=>r.id.slice(2))}
- async function refresh(){
+ async function refresh(cover){
   const stamp=++ticket;
   await Promise.allSettled([...pendingWrites]);
   if(stamp!==ticket||!visible)return;
   const all=await store.list();
   if(stamp!==ticket||!visible)return;
   rows=all.map(row=>row.source==='external'&&(lost.has(row.id)||(!native&&!files.has(row.id)))?{...row,missing:true}:row);
+  if(cover)cover(rows,activeSave);
   render();
  }
  async function image(id,version){
   const row=rows.find(r=>r.id===id&&r.version===version&&!r.missing);
   return visible&&row?images.thumbnail(row):'';
  }
- async function show(hasActive,warning,current){
+ function prepareCover(){
+  try{return editor?.cover?.(activeSave,images)}catch{return null}
+ }
+ async function show(hasActive,warning,current,cover){
   if(visible)return;
   active=hasActive;editor=current;visible=true;
   title=d.title;htmlLanguage=d.documentElement.lang;
@@ -144,15 +148,12 @@ window.letterDocumentCenter.bind(context=>{
    if(!native&&!uiHost)uiHost=globalThis.mountLetterCenter(root,{action,thumbnail:(row,signal)=>images.thumbnail(row,signal)});
    render();
    if(!native)root.querySelector('.lc-title')?.focus({preventScroll:true});
-   await refresh();
-   // Bind an image only to the exact persisted revision of the visible page.
-   if(!warning&&active&&visible&&editor){
-    const cover=editor.cover(rows,activeSave);
-    if(cover&&await images.capture(cover.row,cover.paper))render();
-   }
+   // Publish before creating cells. A native cell can request its image
+   // immediately and will not request an unchanged revision a second time.
+   await refresh(cover);
    log?.ok();
   }catch{notice='storeWarning';log?.fail()}
-  finally{settled()}
+  finally{cover?.(null);settled()}
  }
  function hide(){
   visible=false;ticket++;
@@ -326,5 +327,5 @@ window.letterDocumentCenter.bind(context=>{
  }
  window.addEventListener('storage',queueRefresh);
  window.addEventListener('pagehide',()=>{clearTimeout(timer);images.clear()});
- return {action,show,hide,drop,file,image,saved,selected};
+ return {action,show,hide,drop,file,image,saved,selected,prepareCover};
 });
