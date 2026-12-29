@@ -1,6 +1,6 @@
 'use strict';
-// Optional paired test on a hosted, disposable Linux runner. No workflow is
-// changed by this file. It never opens an installed editor or user profile.
+// Paired regression on a hosted, disposable Linux runner. It never opens
+// an installed editor or user profile.
 const fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const {pathToFileURL}=require('node:url');
 const variants=['off','normal','diagnostic'];
@@ -23,21 +23,23 @@ const median=values=>{const a=values.slice().sort((x,y)=>x-y);return (a[Math.flo
 function summary(rows){
  assert(rows.length===orders.length);
  const data={};
- for(const k of ['startup','initialHeap','warmHeap','logicalBytes','dbBytes','allocatedBytes']){
+ for(const k of ['startup','preUIHeap','driverHeap','initialHeap','warmHeap','logicalBytes','dbBytes','allocatedBytes']){
   const v=rows.map(r=>r[k]);assert(v.every(x=>Number.isFinite(x)&&x>=0),k);
   data[k]=median(v);
  }
  const all=rows.flatMap(r=>r.warm);assert.equal(all.length,12*orders.length);
- for(const k of ['handlerMs','eventToHintMs','eventToFrameMs']){
+ for(const k of ['handlerMs','actualTimerMs','scheduleToHintMs','eventToHintMs','eventToFrameMs']){
   const ns=all.map(x=>x[k]);assert(ns.every(x=>Number.isFinite(x)&&x>=0),k);
   for(const p of [50,95,99])data[k+'P'+p]=q(ns,p/100);
  }
  data.coldP95=q(rows.map(r=>r.cold.eventToHintMs),.95);
+ data.rounds=rows.map(r=>({preUIHeap:r.preUIHeap,driverHeap:r.driverHeap,initialHeap:r.initialHeap,
+  cold:r.cold.eventToHintMs,warm:r.warm.map(v=>[v.actualTimerMs,v.scheduleToHintMs,v.eventToHintMs,v.eventToFrameMs])}));
  return data;
 }
 function compare(samples){
  const failures=[];
- for(const m of variants.slice(1))for(const k of ['startup','initialHeap','warmHeap','eventToHintMsP95']){
+ for(const m of variants.slice(1))for(const k of ['startup','preUIHeap','initialHeap','warmHeap','eventToHintMsP95']){
   assert(samples.off[k]>0&&samples[m][k]>0);
   if(samples[m][k]>samples.off[k]*1.15)failures.push(m+'/'+k);
  }
@@ -66,14 +68,18 @@ function selfTest(){
  const compiled=journal.replace('%%VERSION%%','1.6.18').replace('%%DIAGNOSTIC_COMMIT%%','f'.repeat(40));
  assert.equal(off('before\n'+compiled+'\nafter'),'before\n;\n\nafter');
  assert.throws(()=>off(compiled+compiled));assert.throws(()=>off(compiled.replace('const schema=1','const schema=2')));
- const datum={eventToHintMs:20,eventToFrameMs:25,handlerMs:3};
- const rows=orders.map(()=>({startup:125,initialHeap:1000,warmHeap:2000,logicalBytes:0,dbBytes:10,
+ const datum={eventToHintMs:20,eventToFrameMs:25,handlerMs:3,actualTimerMs:10,scheduleToHintMs:7};
+ const rows=orders.map(()=>({startup:125,preUIHeap:900,driverHeap:980,initialHeap:1000,warmHeap:2000,logicalBytes:0,dbBytes:10,
   allocatedBytes:20,cold:datum,warm:Array.from({length:12},()=>datum)}));
  const a=summary(rows);
  const data={off:a,normal:{...a},diagnostic:{...a}};
  assert.equal(compare(data).length,0);
  data.normal.initialHeap=1151;data.diagnostic.eventToHintMsP95=24;
  assert.deepEqual(compare(data),['normal/initialHeap','diagnostic/eventToHintMsP95']);
+ data.normal.preUIHeap=1036;
+ assert.deepEqual(compare(data),['normal/preUIHeap','normal/initialHeap','diagnostic/eventToHintMsP95']);
+ assert.equal(a.rounds.flatMap(r=>r.warm).length,72);
+ assert.throws(()=>summary(rows.map((r,i)=>i?r:{...r,warm:r.warm.slice(1)})));
  console.log('PASS fixture-only controls, order, aggregation, 15% negative controls. No browser ran.');
 }
 async function inspect(mode){
@@ -125,6 +131,14 @@ async function once(folder,file,mode,api){
     subject:'虚构提示延迟验收',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});
    render();
   });
+  // Playwright lazily installs its selector helpers on first use. Measure
+  // before injection, then give *every* variant an identical real locator
+  // check. The diagnostic panel itself still counts against initialHeap.
+  const preUIHeap=await heap(page);
+  const body=page.locator('#body');
+  await body.waitFor({state:'visible'});
+  assert(await body.isEditable());
+  const driverHeap=await heap(page);
   if(mode==='diagnostic'){
    await page.click('#logButton');
    await page.selectOption('#logMode','1');await page.selectOption('#logScope','补全');
@@ -141,7 +155,7 @@ async function once(folder,file,mode,api){
   const disk=await page.evaluate(inspect,mode);
   assert(disk.valid,'missing storage or unexpected origin/trace');
   assert.equal(errors,0);assert.equal(external,0);
-  result={startup,initialHeap,warmHeap,logicalBytes:disk.logicalBytes,cold,warm};
+  result={startup,preUIHeap,driverHeap,initialHeap,warmHeap,logicalBytes:disk.logicalBytes,cold,warm};
  }finally{await context.close()}
  return {...result,...measureDirectory(path.join(profile,'Default','IndexedDB'))};
 }
@@ -166,11 +180,21 @@ async function hosted(){
   }
   const totals=Object.fromEntries(variants.map(k=>[k,summary(data[k])]));
   const failures=compare(totals);
+  // One small line per round keeps all 216 observations readable in CI.
+  for(const mode of variants){
+   const perRound=totals[mode].rounds;delete totals[mode].rounds;
+   perRound.forEach((r,index)=>console.log(JSON.stringify({mode,index,...r})));
+  }
   console.log(JSON.stringify({rounds:orders.length,warmPerRound:12,totals,failures,realModelCalls:0,
+   warmColumns:['actualTimerMs','scheduleToHintMs','eventToHintMs','eventToFrameMs'],
    disk:'logical journal JSON and whole disposable IndexedDB directory after profile close',
    boundaries:'offline Chromium, synthetic inputs, no physical IME or native paint timing'}));
   if(failures.length)process.exitCode=1;
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 }
 if(process.argv[2]==='--check-plan')selfTest();
-else hosted().catch(()=>{console.error('Diagnostic comparison incomplete. No result.');process.exitCode=1});
+else hosted().catch(e=>{
+ const location=String(e?.stack||'').match(/(?:log-overhead|inline-completion-latency)-ui\.cjs:\d+:\d+/)?.[0];
+ console.error('Diagnostic comparison incomplete. No result.',location||'no location');
+ process.exitCode=1;
+});

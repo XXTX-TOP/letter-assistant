@@ -91,7 +91,7 @@ const {pathToFileURL}=require('node:url');
   await p.waitForFunction(()=>$('logList').textContent.includes('已取消'));
   assert(!(await p.innerText('#logList')).includes('取消后不得显示'));
   // Different severe code only; simulate elapsed throttle window.
-  await p.evaluate(()=>{const now=Date.now;Date.now=()=>now()+61000;letterLog.add('DIFF')});
+  await p.evaluate(()=>{window.originalDiagnosticNow=Date.now;Date.now=()=>window.originalDiagnosticNow()+61000;letterLog.add('DIFF')});
   await p.waitForFunction(()=>diagCalls.filter(x=>x.op==='review').length===2);
   // A malicious or stale/free-text model response is never displayed.
   await p.evaluate(()=>diagResolve({ok:true,text:'清理缓存并删除文件'}));
@@ -103,6 +103,12 @@ const {pathToFileURL}=require('node:url');
   await p.waitForFunction(()=>$('logList').textContent.includes('实验排查顺序'));
   assert.match(await p.innerText('#logList'),/并非根因或操作建议/);
   await p.uncheck('#logAIEnable');
+  // Only the cooldown scenario uses an advanced clock. Never persist that
+  // simulated future date on the interrupted sessions used after reload.
+  await p.evaluate(()=>{
+   Date.now=window.originalDiagnosticNow;
+   delete window.originalDiagnosticNow;
+  });
   await p.click('[data-logtab=issues]');
   for(const id of ['logExport','logSummary']){
    const [file]=await Promise.all([p.waitForEvent('download'),p.click('#'+id)]);
@@ -119,6 +125,7 @@ const {pathToFileURL}=require('node:url');
    const db=await new Promise((ok,bad)=>{const r=indexedDB.open('letter.diagnostics');r.onsuccess=()=>ok(r.result);r.onerror=bad});
    const tx=db.transaction('sessions','readwrite'),store=tx.objectStore('sessions'),data=log.report();
    for(let i=1;i<=11;i++)store.put({...data,date:Date.now()-1000*i,session:i.toString(16).padStart(16,'0')});
+   store.put({...data,date:Date.now()+3600000,session:'ffffffffffffffff'});
    await new Promise((ok,bad)=>{tx.oncomplete=ok;tx.onabort=bad});db.close();
   });
   await p.addInitScript(()=>{
@@ -133,6 +140,7 @@ const {pathToFileURL}=require('node:url');
   await p.waitForFunction(()=>letterLog.storage==='本机');
   assert.equal(await p.evaluate(()=>window.historyReads),0,'eager event history load');
   await p.waitForFunction(()=>letterLog.archives().length===7);
+  assert(await p.evaluate(()=>letterLog.archives().every(r=>r.session!=='ffffffffffffffff'&&r.date<=Date.now()+60000)));
   assert.equal(await p.evaluate(()=>window.historyReads),1,'redundant event history loads');
   await p.click('#logButton');await p.selectOption('#logSession','1');await p.click('[data-logtab=issues]');
   assert.match(await p.innerText('#logList'),/WRITE/);

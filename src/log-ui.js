@@ -17,14 +17,20 @@
  const logButton=byId('logButton'),normalButtonTitle=logButton.title;
  function reviewBadge(){
   badgeTimer=null;
+  const wasUnseen=unseen;
   const rows=journal.diagnosticSnapshot(),codes=new Set(rows.map(r=>r.code));
   if(!codes.size){knownCodes.clear();unseen=false}
   for(const code of codes)if(!knownCodes.has(code)){knownCodes.add(code);unseen=true}
+  if(unseen===wasUnseen)return;
   logButton.title=unseen?'有新的严重本机故障；打开诊断中心查看排查建议':normalButtonTitle;
   logButton.setAttribute('aria-label',unseen?'诊断日志：有新的严重故障':'诊断日志');
   logButton.style.outline=unseen?'2px solid #b45309':'';
  }
- journal.subscribe(()=>{if(!badgeTimer)badgeTimer=setTimeout(reviewBadge,500)});
+ journal.subscribe(()=>{
+  // Successful edits need neither a badge scan nor DOM mutations. Continue
+  // watching a previously seen fault until it leaves the snapshot.
+  if(!badgeTimer&&(knownCodes.size||journal.hasDiagnostic!==false))badgeTimer=setTimeout(reviewBadge,500);
+ });
  function makeViewer(){
  const fixed=x=>x===0?'＜1':x.toFixed(2);
  const stamp=t=>new Date(t).toLocaleTimeString('zh-CN',{hour12:false});

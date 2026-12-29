@@ -165,9 +165,18 @@ async function main(){
   const general=at('template').value;
   choose('tw-letter');edit('issuer','示例');
   choose(general);assert.equal(input('first.body').value,body);
+  // A browser can collapse the textarea range as the modal returns focus.
+  primary.selectionDirection='backward';
+  primary.setSelectionRange=(start,end,direction)=>{
+    primary.selectionStart=start;primary.selectionEnd=end;primary.selectionDirection=direction;
+  };
+  const nativeClose=dialog.close.bind(dialog);
+  dialog.close=()=>{nativeClose();primary.setSelectionRange(0,0,'none')};
   await app.action('close');assert(!app.isOpen());assert.equal(events.at(-1).detail.open,false);
   assert.equal(doc.activeElement===primary,true,'opening button must not steal focus from the main draft');
   assert.deepEqual([primary.selectionStart,primary.selectionEnd],[2,6]);
+  assert.equal(primary.selectionDirection,'backward');
+  dialog.close=nativeClose;
   button.click();draws();assert.equal(input('second.title').value,'Leitura');
   await app.action('print'); assert.equal(files.length,0);
   const composing=input('first.body');

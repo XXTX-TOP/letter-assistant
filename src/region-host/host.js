@@ -329,13 +329,25 @@ function installRegionalEditor() {
     pending = 0;
     readId++;
     revision++;
+    // The browser may collapse a textarea selection while dialog.close()
+    // returns focus. Snapshot the live range here, not when the modal opened.
+    const restore = prior?.isConnected && prior !== document.body ? prior : button;
+    const range = typeof restore.setSelectionRange === 'function' &&
+      Number.isInteger(restore.selectionStart) && Number.isInteger(restore.selectionEnd) ?
+      [restore.selectionStart,restore.selectionEnd,restore.selectionDirection] : null;
+    const text = range && restore.value;
+    const scroll = range && [restore.scrollLeft,restore.scrollTop];
+    prior = null;
     dialog.close();
     button.setAttribute('aria-expanded','false');
     updateStatus();
     announce();
-    const restore = prior?.isConnected && prior !== document.body ? prior : button;
-    prior = null;
+    if (restore !== button && !restore.isConnected) return button.focus({preventScroll:true});
     restore.focus({preventScroll:true});
+    if (range && document.activeElement === restore && restore.value === text) {
+      restore.setSelectionRange(...range);
+      [restore.scrollLeft,restore.scrollTop] = scroll;
+    }
   }
   async function action(kind) {
     if (!isOpen() || busy || !current) return false;

@@ -120,6 +120,13 @@
 
  for(const a of Object.values(rules))Object.freeze(a);
  Object.freeze(rules);
+ // All four dimensions come from bounded, immutable lists. Use a mixed
+ // radix integer only inside the maps. Stored records still use the public
+ // codes so an update may add or reorder rules without renumbering history.
+ const ruleIDs=new Map(Object.keys(rules).map((key,i)=>[key,i]));
+ function countKey(code,surface,source,reason){
+  return ((ruleIDs.get(code)*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
+ }
  const own=(obj,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(obj,k);
  const fields=['page','paragraph','available','need','reserve','pages','prior','reused','hit','miss','bytes',
                'count','revision','rendered','delay','input','ime','generation','coalesced','mode','recovered','heap','cpu','rss'];
@@ -144,6 +151,7 @@
  const modes=['正常','诊断','性能','实验'],modules=Array.from(new Set(Object.values(rules).map(r=>r[0])));
  let mode=0,scope='',until=0,extendLimit=0,modeTimer,modeEpoch=0,doc=1,sequence=0,trace=0;
  let ring=new Array(capacity),used=0,slot=0,archive=[],incident=null,tail=0;
+ let lastDiagnostic=0;
  let db=null,dirty=false,timer,storage='连接中',epoch=0;
  // Diagnostic preference belongs to the private preview only. A transition
  // off invalidates in-flight metering even if the user turns logging on again.
@@ -238,8 +246,8 @@
    return day;
   }
   const blank=date=>({date,counts:new Map(),bins:new Map(),lost:0});
-  function count(b,code,surface,source,reason,n){
-   const k=code+'-'+surface+'-'+source+'-'+reason,old=b.counts.get(k);
+  function count(b,code,surface,source,reason,n,k=countKey(code,surface,source,reason)){
+   const old=b.counts.get(k);
    if(old)old[4]=plus(old[4],n);
    else if(b.counts.size<maxKeys)b.counts.set(k,[code,surface,source,reason,n]);
    else b.lost=plus(b.lost,n);
@@ -251,7 +259,7 @@
    const list=new Array(edges.length).fill(0);
    b.bins.set(code,list);return list;
   }
-  function collect(code,surface,source,reason,ms){
+  function collect(code,surface,source,reason,ms,key){
    if(!recording())return;
    const d=today();
    let b=pending.get(d);
@@ -259,7 +267,7 @@
     if(pending.size>=maxDays)pending.delete(pending.keys().next().value);
     b=blank(d);pending.set(d,b);
    }
-   count(b,code,surface,source,reason,1);
+   count(b,code,surface,source,reason,1,key);
    if(number(ms)&&ms>=0&&ms<=600000){
     const list=bins(b,code);
     if(list){
@@ -581,8 +589,9 @@
   if(draining||!backlog.length)return;
   draining=true;
   try{
+   const cutoff=now()-lifetime;
    for(const item of backlog){
-    if(item.doc!==doc||item.epoch!==modeEpoch||item.time<now()-lifetime)continue;
+    if(item.doc!==doc||item.epoch!==modeEpoch||item.time<cutoff)continue;
     storeRow(item.code,item.values,item.ms,item.trace,0,item.time,item.mono);
     if(item.timed)sample(item.code,item.ms);
    }
@@ -609,12 +618,12 @@
  function observe(code,surface,source,reason,count,ms,trace=0,record=true){
   if(!recording())return;
   if(!own(activity,code))return;
-  const key=code+'/'+surface+'/'+source+'/'+reason;
+  const key=countKey(code,surface,source,reason);
   const old=counts.get(key);
   if(old)old.n=Math.min(1e9,old.n+1);
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
-  rollups.collect(code,surface,source,reason,metricStages.has(code)?ms:undefined);
+  rollups.collect(code,surface,source,reason,metricStages.has(code)?ms:undefined,key);
   const fault=faults.has(code);
   if(!record||(!trace&&!fault))return;
   const mono=clock();
@@ -752,6 +761,7 @@
              parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:own(activity,code)?values:safe(values)};
   retain(row);
   ring[slot]=row;slot=(slot+1)%capacity;used=Math.min(used+1,capacity);
+  if(diagnosticCodes.includes(code))lastDiagnostic=row.id;
   if(trouble&&(!tail||code==='MARK')){
    incident=events().slice(-32);tail=16;
   }else if(tail){incident.push(row);tail--}
@@ -768,7 +778,9 @@
   until=mode?now()+10*60000:0;
   extendLimit=mode===1?until+50*60000:0;
   if(mode)modeTimer=setTimeout(()=>configure(0),10*60000);
-  add('MODE',{mode});
+  // Disabling personal logging suppresses MODE as well. Observers still
+  // need the state transition to remove their listeners immediately.
+  if(!add('MODE',{mode}))changed();
  }
  function extend(){
   if(mode!==1||now()>=until||until>=extendLimit)return false;
@@ -779,7 +791,7 @@
  async function clear(){
   const daily=rollups.erase();
   epoch++;clearActivity();trails.clear();releaseArchives();dirty=false;clearTimeout(timer);timer=null;
-  ring=new Array(capacity);slot=used=tail=0;incident=null;samples.clear();modeEpoch++;changed();
+  ring=new Array(capacity);slot=used=tail=lastDiagnostic=0;incident=null;samples.clear();modeEpoch++;changed();
   if(!db){await daily;return false}
   try{const sessions=await new Promise(resolve=>{
    const tx=db.transaction('sessions','readwrite');
@@ -790,9 +802,13 @@
  // timestamps, arbitrary counters or strings. Only current-session severe
  // codes and fixed coarse buckets derived from an already bounded ring.
  const diagnosticCodes=Object.freeze(['PROCESS','JS','PROMISE','STALE','FAILED','DIFF','WRITE','WORD_FAIL','FILE_FAIL']);
+ const hasDiagnostic=()=>lastDiagnostic>0&&sequence-lastDiagnostic<64;
  function diagnosticSnapshot(){
+  if(!hasDiagnostic())return [];
   const grouped=new Map();
-  for(const e of recent(events().slice(-64))){
+  const tail=[];
+  for(let i=Math.min(used,64);i>0;i--)tail.push(ring[(slot+capacity-i)%capacity]);
+  for(const e of recent(tail)){
    if(!e||!diagnosticCodes.includes(e.code))continue;
    const previous=grouped.get(e.code)||{count:0,ms:0};
    previous.count=Math.min(20,previous.count+(Number.isFinite(e.repeat)&&e.repeat>0?Math.min(20,Math.floor(e.repeat)):1));
@@ -830,6 +846,7 @@
   history:rollups.read,retainDays:rollups.setDays,clear,events:currentEvents,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
   newDocument(){consumeBatch();doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
+  get hasDiagnostic(){return hasDiagnostic()},
   incident:currentIncident,subscribe(fn){listeners.add(fn);return ()=>listeners.delete(fn)}});
  window.addEventListener('error',e=>add(e.target===window?'JS':'RESOURCE'),true);
  window.addEventListener('unhandledrejection',()=>add('PROMISE'));

@@ -158,8 +158,11 @@
 
  // Defer observers, bridge callbacks and the trace graph until the
  // user enables collection. Ordinary input keeps the original scheduler.
+ // Detailed completion receipts live above this block. Only attach the
+ // layout/preview observers for a scope that actually needs them.
+ const observesPreview=()=>!!journal.mode&&(!journal.scope||['输入','预览','排版','性能'].includes(journal.scope));
  const detach=journal.subscribe(()=>{
-  if(journal.mode){detach();install()}
+  if(observesPreview()){detach();install()}
  });
  function install(){
  const now=()=>performance.now(),version=()=>projectUI?.active?projectUI.stamp:revision;
@@ -182,8 +185,8 @@
    pending=input=ime=null;
   }
  };
- function request(paint,target,prompt){
-  if(!installed)return original(paint,target,prompt);
+ function request(paint,target,prompt,event){
+  if(!installed)return original(paint,target,prompt,event);
   const time=now(),id=journal.trace(),revision=version();
   const t={id,revision,epoch:journal.epoch,start:input?.at??time,wait:time,ime,
    hit:0,miss:0,coalesced:pending?pending.coalesced+1:0,parent:0};
@@ -225,7 +228,7 @@
      });
     }
    }
-  },target,prompt);
+  },target,prompt,event);
  }
  function start(e){
   if(e.target.closest?.('#entry,#docEditor'))input={at:now()};
@@ -241,8 +244,9 @@
   });
  }
  function setup(){
-  if(installed===!!journal.mode)return;
-  installed=!!journal.mode;
+  const enabled=observesPreview();
+  if(installed===enabled)return;
+  installed=enabled;
   previewSync.request=installed?request:original;
   globalThis.letterTrace=installed?tracing:null;
   const method=installed?'addEventListener':'removeEventListener';

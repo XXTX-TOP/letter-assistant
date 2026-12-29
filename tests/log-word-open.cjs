@@ -9,8 +9,10 @@ function el(){
   replaceChildren:noop,append:noop,appendChild:noop,querySelector:el,addEventListener:noop,setAttribute:noop,focus:noop};
 }
 const $=id=>{if(!nodes.has(id))nodes.set(id,el());return nodes.get(id)};
+let overlay='';
 const ctx=vm.createContext({performance,navigator:{platform:'Linux'},crypto:require('node:crypto').webcrypto,
- document:{addEventListener:noop,querySelector:el,body:el()},window:{addEventListener:noop},$,Option:function(){},
+ document:{addEventListener:noop,querySelector:selector=>selector.includes('[open]')?
+  (overlay&&selector.includes('#'+overlay+'[open]')?el():null):el(),body:el()},window:{addEventListener:noop},$,Option:function(){},
  clearTimeout:noop,setTimeout:(fn,ms)=>{if(ms===0)queueMicrotask(fn);return 1},TextDecoder,
  makeWordFontUI:()=>({clear:noop,start:noop}),makeWordReplacement:()=>({clear:noop}),
  makeWordPhoto:()=>({clear:noop,start:noop}),makeWordChanges:()=>({close:noop}),
@@ -44,6 +46,14 @@ function expect(name,state,phase,reason){
  log.configure(1);
  const file={name:canary+'.docx'},locked={...file,locked:true},broken={...file,broken:true};
  const text={name:canary+'.md',size:10,arrayBuffer:()=>new TextEncoder().encode(canary).buffer};
+ for(overlay of ['laLocaleDialog','laRegionalDialog']){
+  const before=log.report().events.length;
+  let read=false;
+  await open([{...text,arrayBuffer(){read=true;return text.arrayBuffer()}}]);
+  assert.equal(read,false);
+  assert.equal(log.report().events.length,before);
+ }
+ overlay='';
  ctx.projectUI.openDraft=()=>false;
  await open([text]);expect('TEXT_OPEN','CANCEL','显示结果');
  ctx.projectUI.openDraft=ok;
