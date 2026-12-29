@@ -66,7 +66,7 @@
    const warning=await editor.finish();
    if(!editing||composing||!editor.canHide())return false;
    focus=previous?.isConnected&&previous!==doc.body?previous:null;
-   editor.pause();
+   focus=editor.pause()||focus;
    await center(warning?'notSaved':'');
    return true;
   }finally{opening=false}

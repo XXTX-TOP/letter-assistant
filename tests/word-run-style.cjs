@@ -58,3 +58,46 @@ other.eastAsia='宋体';
 assert.equal(parser.describe(pkg).fields[2].units[2].style.font,'宋体');
 Object.defineProperty(other,'eastAsia',{get(){throw Error('invalid style')}});
 assert.throws(()=>parser.describe(pkg),/invalid style/);
+// Restoring a single reviewed change on the left must validate every
+// original run, but need not repartition the same right-hand suffix twice.
+{
+ const selections=load('word-replacement','wordSelections');
+ const edits=[['甲','甲甲'],['乙','𠮷'],['丙',''],['丁','乙'],['戊','第一个'],['己','🟢'],['庚','结果'],['辛','末']];
+ const pieces=edits.flatMap(([s])=>[s,'重复']);
+ const base=pieces.join('');
+ const make=()=>({base,value:base,units:pieces.map(original=>Object.freeze({original}))});
+ const apply=(t,omit=-1)=>{
+  for(let i=edits.length-1;i>=0;i--){
+   if(i===omit)continue;
+   const a=i*3,b=a+1,added=edits[i][1],prior={...t};
+   assert.equal(t.value.slice(a,b),edits[i][0]);
+   parser.editText(t,t.value.slice(0,a)+added+t.value.slice(b),[a,b]);
+   selections.record(t,prior,a,b,added);
+  }
+  return t;
+ };
+ const edit=parser.editText;
+ for(const i of [0,3,7]){
+  const t=apply(make()),reference=apply(make(),i),target=selections.entries(t)[i];
+  assert.equal(target.start,i*3);
+  let calls=0;
+  parser.editText=(...args)=>{calls++;return edit(...args)};
+  try{assert(selections.restore(t,target))}
+  finally{parser.editText=edit}
+  assert.equal(t.value,reference.value);
+  assert.deepEqual(parser.distribute(t),parser.distribute(reference));
+  assert.deepEqual(selections.entries(t),selections.entries(reference));
+  assert.equal(selections.restore(t,target),false);
+  console.log('selective restore',i,'replayed',calls);
+  assert.equal(calls,edits.length+i);
+ }
+ const stale=apply(make()),old=selections.entries(stale);
+ // Preserve the text but tamper with which original styled run contains it.
+ const first=stale.allocation.pieces[0];
+ assert(first.length);
+ stale.allocation.pieces[0]='';stale.allocation.pieces[1]=first+stale.allocation.pieces[1];
+ assert.equal(stale.allocation.pieces.join(''),stale.value);
+ const frozen=JSON.stringify(stale);
+ assert.equal(selections.restore(stale,old[0]),false);
+ assert.equal(JSON.stringify(stale),frozen);
+}

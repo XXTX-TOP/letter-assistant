@@ -7,7 +7,9 @@ import CoreText
 @MainActor final class NativeFormControl: NSView {
     private var send: ((String, String, NSRange) -> Void)?
     private var ending = false
-    private(set) var pdfHeld = false
+    enum PauseReason { case pdf, center }
+    private(set) var pauseReason: PauseReason?
+    private var paused: Bool { pauseReason != nil }
     private var editor: FormTextView?
     private var scroll: NSScrollView?
     private var picker: NSDatePicker?
@@ -148,7 +150,7 @@ import CoreText
     }
 
     func activate() {
-        guard send != nil, !ending, !pdfHeld, !isComposing else { return }
+        guard send != nil, !ending, !paused, !isComposing else { return }
         layoutSubtreeIfNeeded()
         if let editor {
             window?.makeFirstResponder(editor)
@@ -163,9 +165,9 @@ import CoreText
     // AppKit can move focus between the date and its clear button. Do not
     // interpret this internal handoff as leaving the active form field.
     fileprivate func didResign() {
-        guard !pdfHeld else { return }
+        guard !paused else { return }
         DispatchQueue.main.async { [weak self] in
-            guard let self, let window = self.window, self.send != nil, !self.pdfHeld else { return }
+            guard let self, let window = self.window, self.send != nil, !self.paused else { return }
             if let view = window.firstResponder as? NSView, view.isDescendant(of: self) { return }
             self.report("done")
         }
@@ -194,28 +196,29 @@ import CoreText
 
     func clearSuggestion() { editor?.discardSuggestion() }
 
-    // During PDF capture the web form is hidden. Keep AppKit's edit history
-    // in its original text view, without leaving a hidden field accepting keys.
-    func pausePDF() -> Bool {
-        guard !pdfHeld, ownsInputFocus, let window, let editor,
+    // Keep history only in its original text view while the verified
+    // document is hidden. A hidden field must not keep accepting keys.
+    func pause(_ reason: PauseReason) -> Bool {
+        guard !paused, ownsInputFocus, let window, let editor,
               editor.string.utf16.elementsEqual(confirmed.utf16) else { return false }
-        pdfHeld = true
+        pauseReason = reason
         clearSuggestion()
         selection = editor.selectedRange()
-        guard window.makeFirstResponder(nil) else { pdfHeld = false; return false }
+        guard window.makeFirstResponder(nil) else { pauseReason = nil; return false }
         isHidden = true
         return true
     }
 
-    func resumePDF() -> Bool {
-        guard pdfHeld, !ending, send != nil, let editor, let window,
+    func resume(in owner: NSView) -> Bool {
+        guard let reason=pauseReason, superview === owner, !ending, send != nil, let editor, let window,
               window.isKeyWindow, window.isVisible, window.attachedSheet == nil,
-              window.firstResponder === window || window.firstResponder == nil,
+              window.firstResponder === window || window.firstResponder == nil ||
+                (reason == .center && window.firstResponder === owner),
               !isComposing, editor.isEditable,
               editor.string.utf16.elementsEqual(confirmed.utf16) else { return false }
         isHidden = false
         editor.setSelectedRange(selection)
-        pdfHeld = false
+        pauseReason = nil
         activate()
         return window.firstResponder === editor
     }
@@ -233,12 +236,12 @@ import CoreText
     }
 
     func trackSuggestion(session: String, seq: Int) {
-        guard let editor, !ending, !pdfHeld, send != nil else { return }
+        guard let editor, !ending, !paused, send != nil else { return }
         editor.track(session: session, seq: seq, value: confirmed, selection: selection)
     }
 
     func suggest(_ message: [String: Any]) {
-        guard !ending, !pdfHeld, send != nil else { return }
+        guard !ending, !paused, send != nil else { return }
         editor?.suggest(message)
     }
 
@@ -252,7 +255,7 @@ import CoreText
     }
 
     private func report(_ action: String) {
-        guard let send, !ending, !pdfHeld, !isComposing else { return }
+        guard let send, !ending, !paused, !isComposing else { return }
         if let editor {
             let oldSelection = selection
             selection = editor.selectedRange()

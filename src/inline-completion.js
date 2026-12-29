@@ -266,12 +266,16 @@
   const now=current(s.field);
   return !!now&&now.kind===s.kind&&now.pos===s.pos&&now.value===s.value&&now.stamp===s.stamp;
  }
+ function retireQueued(){
+  if(queuedCaret?.bubble)window.removeEventListener('input',queuedCaret.bubble);
+  clearTimeout(timer);timer=null;queuedCaret=null;
+ }
  function clear(){
   queuedCaret?.trace?.end('CP_CANCEL','cancel');
   if(!accepting)state?.trace?.end('CP_CANCEL','cancel');
   generation++;
   cancelNative?.(true);
-  clearTimeout(timer);timer=null;queuedCaret=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
+  retireQueued();clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
   if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.alternatives.replaceChildren();p.alternatives.hidden=true;p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
@@ -584,7 +588,7 @@
   return alternatives.length>=2?marked({suffix:shared?d.suffix:'',alternatives},d.source):null;
  }
  function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
- function queue(field,localOnly=false,ime=false){
+ function queue(field,localOnly=false,ime=false,event=null){
   const trace=globalThis.letterCompletionLog?.begin('body',ime);
   const token=generation,registered=provider;
   // Capture this edit before yielding. Any intermediate caret move retires it.
@@ -592,15 +596,26 @@
   const pos=field.selectionStart,value=field.value,kind=activeKind(field);
   const stamp=field.id==='body'?revision:projectUI.stamp;
   if(pos!==field.selectionEnd){trace?.end('CP_FILTER','changed');return}
-  queuedCaret={field,pos,trace};
-  const queued=setTimeout(()=>{
-   if(timer!==queued||token!==generation)return;
-   timer=null;queuedCaret=null;
+  const pending=queuedCaret={field,pos,trace};
+  const run=()=>{
+   if(queuedCaret!==pending||token!==generation)return;
+   retireQueued();
    if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
       stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value){trace?.end('CP_STALE','changed');return}
    return schedule(field,localOnly||provider!==registered,trace);
-  },COMMIT_DELAY_MS);
-  timer=queued;
+  };
+  // During continuous typing even a zero-delay timer can wait behind a
+  // frame. For an ordinary trusted insertion, after the edit has bubbled
+  // through the editor, take the first available checkpoint. The timer
+  // still owns IME recovery, stopped propagation, and non-browser hosts.
+  timer=setTimeout(run,COMMIT_DELAY_MS);
+  if(COMMIT_DELAY_MS||!event?.isTrusted||!event.bubbles||event.isComposing||
+     event.inputType!=='insertText'||typeof queueMicrotask!=='function')return;
+  pending.bubble=e=>{
+   if(e!==event)return;
+   queueMicrotask(run);
+  };
+  window.addEventListener('input',pending.bubble);
  }
  // The first trusted edit immediately following a verified insertion is
  // the only undo we can associate. Never store text to reconstruct history.
@@ -681,7 +696,7 @@
   clear();
   if(accepting||e.isComposing||composing.has(e.target)||globalThis.letterFormFields?.owns?.(e.target)||
      !['insertText','insertFromComposition'].includes(e.inputType))return;
-  queue(e.target,false,e.inputType==='insertFromComposition');
+  queue(e.target,false,e.inputType==='insertFromComposition',e);
  });
  document.addEventListener('keydown',e=>{
   if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;

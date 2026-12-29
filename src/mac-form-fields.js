@@ -194,7 +194,7 @@ function contextFor(field){
  // A sheet or split editor may lend its field to the local resolver only
  // during the synchronous acknowledgement of its own committed edit.
  if(!s)return globalThis.letterNativeBody?.contextFor?.(field)??null;
- if(field!==s.el||s.applying||s.pdfHeld||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
+ if(field!==s.el||s.applying||s.held||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
  const purpose=role(s);
  if(!purpose||!writer(s.documentKind))return null;
  const title=purpose==='title'||purpose==='topic';
@@ -350,16 +350,46 @@ function invalidate(finalize=false){
  else {withdraw(s);active=null}
  post({op:'invalidate',session:s.session});
 }
-// The print stylesheet temporarily removes the editor from the visible page.
-// Park only the active text control. Never recreate a draft or replay text.
-function beginPDF(){
+// Keep one native text control while its page is temporarily off screen.
+// The two routes cannot resume one another. No text or undo data is copied.
+function park(reason){
  const s=active;
- if(!s||s.pdfHeld||s.applying||!['text','multiline'].includes(s.kind)||!current(s))return;
- withdraw(s);s.nativeSeq=null;s.pdfHeld=true;
- try{post({op:'pausePDF',session:s.session,seq:s.seq})}catch{s.pdfHeld=false}
+ if(!s||s.held||s.applying||!['text','multiline'].includes(s.kind)||!current(s))return;
+ withdraw(s);s.nativeSeq=null;s.held=reason;
+ try{post({op:'pause'+reason,session:s.session,seq:s.seq});return s.el}catch{s.held=null}
 }
+function beginPDF(){park('PDF')}
 function endPDF(){
- if(active?.pdfHeld)schedule();
+ if(active?.held==='PDF')schedule();
+}
+function beginCenter(){
+ if(!active||activeSaves||photoDrafts.busy||!writer(active.documentKind)||
+    !['body','docBody','subject','docTitle'].includes(active.el.id))return;
+ return park('Center');
+}
+function endCenter(previous,settled=false){
+ const s=active;
+ if(s?.held!=='Center')return false;
+ if(!previous||previous!==s.el||document.activeElement!==s.el||activeSaves||photoDrafts.busy||
+    !current(s)||!writer(s.documentKind))return invalidate();
+ // WebKit can restore its viewport several frames before the window gets
+ // focus. Reuse the bounded, trusted focus handshake for fresh fields.
+ // Expiry only drops the parked control. It cannot grant input focus.
+ if(document.hasFocus?.()===false){
+  if(settled)return invalidate();
+  const token=intent,start=previous.selectionStart,end=previous.selectionEnd;
+  waitForCenterFocus(()=>{
+   if(active!==s||s.held!=='Center')return;
+   if(intent!==token||start!==previous.selectionStart||end!==previous.selectionEnd)return invalidate();
+   endCenter(previous,true);
+  },()=>{if(active===s&&s.held==='Center')invalidate()});
+  return true;
+ }
+ const pos=geometry(s.anchor);
+ if(!pos)return invalidate();
+ s.held=null;s.unfocused=false;s.position=JSON.stringify(pos);
+ post({op:'resumeCenter',session:s.session,seq:s.seq,...pos});
+ return true;
 }
 // The web status banner must not occupy a native control's hit area, in
 // particular between endPDF() and the next frame. Move only our own status,
@@ -382,11 +412,11 @@ function refresh(){
  frame=0;
  const s=active;
  if(!s)return;
- if(s.pdfHeld&&(filing.printing||document.body.matches('.pdfCapture,.preparingPrint')))return;
+ if(s.held==='Center'||(s.held==='PDF'&&(filing.printing||document.body.matches('.pdfCapture,.preparingPrint'))))return;
  const pos=current(s)&&geometry(s.anchor);
- if(s.pdfHeld){
+ if(s.held==='PDF'){
   if(!pos||!writer(s.documentKind))return invalidate();
-  s.pdfHeld=false;s.position=JSON.stringify(pos);
+  s.held=null;s.position=JSON.stringify(pos);
   post({op:'resumePDF',session:s.session,seq:s.seq,...pos});
   return;
  }
@@ -443,7 +473,8 @@ function open(el,event){
 // WebKit can show a frame before AppKit has restored its first responder.
 // The timer only discards an abandoned handoff. It never opens a control.
 let cancelCenterFocus;
-function waitForCenterFocus(resume){
+function waitForCenterFocus(resume,discard){
+ cancelCenterFocus?.();
  const now=()=>globalThis.performance?.now?.()??Date.now();
  const until=now()+1000;
  const clear=()=>{
@@ -451,13 +482,18 @@ function waitForCenterFocus(resume){
   globalThis.removeEventListener('focus',focused);
   cancelCenterFocus=null;
  };
+ const cancel=()=>{
+  if(cancelCenterFocus!==cancel)return;
+  clear();discard?.();
+ };
  const focused=e=>{
-  if(!e.isTrusted)return;
+  if(!e.isTrusted||cancelCenterFocus!==cancel)return;
   clear();
   if(now()<=until)queueMicrotask(resume);
+  else discard?.();
  };
- const timer=setTimeout(clear,1000);
- cancelCenterFocus=clear;
+ const timer=setTimeout(cancel,1000);
+ cancelCenterFocus=cancel;
  globalThis.addEventListener('focus',focused);
 }
 function enterFromCenter(el){
@@ -503,7 +539,7 @@ function navigate(s,direction){
 }
 function apply(message){
  const s=active;
- if(!s||s.applying||s.pdfHeld||message?.session!==s.session||message.seq!==s.seq+1)return false;
+ if(!s||s.applying||s.held||message?.session!==s.session||message.seq!==s.seq+1)return false;
  const log=globalThis.letterLog?.operation?.('MAC_WRITE','form','verify');
  try{
   const result=applyValue(s,message,log);
@@ -664,6 +700,6 @@ const experimentEnabled=()=>explore;
 const confirmedTail=e=>!!e&&active?.applying===true&&active.commitEvent===e&&
  active.el===e.target&&active.el.value===active.value;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,placeNotice,enterFromCenter,
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,beginCenter,endCenter,placeNotice,enterFromCenter,
  confirmedTail,experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();

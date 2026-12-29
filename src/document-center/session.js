@@ -21,9 +21,11 @@
   return message||wordSession.unsaved;
  }
  function pause(){
+  const native=globalThis.letterFormFields?.beginCenter?.();
   globalThis.letterCompletion?.clear?.();
   globalThis.letterPersonal?.cancelReview?.();
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  return native;
  }
  function shown(previous){
   label();
@@ -37,8 +39,10 @@
    previewSync.flush();
    if(!reading()){
     zoom();
-    if(untouched)globalThis.letterFormFields?.enterFromCenter?.(field);
-   }
+    const forms=globalThis.letterFormFields;
+    const resumed=forms?.endCenter?.(untouched&&field===previous?field:null);
+    if(untouched&&!resumed)forms?.enterFromCenter?.(field);
+   }else globalThis.letterFormFields?.endCenter?.(null);
   });
  }
  function allowForm(){

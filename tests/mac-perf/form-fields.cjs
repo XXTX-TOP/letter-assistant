@@ -21,6 +21,7 @@ function fixture(withInline=false){
  const ctx={document,crypto,letterTools:{levels,dateOK},Event,InputEvent:Event,innerWidth:1024,innerHeight:720,
   webkit:{messageHandlers:{letterFormFields:{postMessage:m=>messages.push(m)}}},
   addEventListener:on,MutationObserver:class{observe(){}},requestAnimationFrame:f=>frames.push(f),
+  removeEventListener(type,fn){listeners[type]=(listeners[type]||[]).filter(f=>f!==fn)},clearTimeout(){},
   setTimeout:f=>later.push(f),queueMicrotask:f=>later.push(f),
   $:id=>nodes[id],previewSync:{read:el=>el.value,composing:el=>!!el?.marked},
   formatUI:{bodyStyled:()=>!!ctx.styles,fieldStyled:()=>false},photoDrafts:{checkWriter(){if(ctx.conflict)throw Error()}},dispatchHub:{},letterGuide:{},filing:{},wordSession:{},
@@ -70,6 +71,69 @@ function fixture(withInline=false){
  const send=(m={})=>ctx.letterFormFields.apply({session:messages.findLast(x=>x.op==='open')?.session,
   action:'change',seq:1,value:'甲新乙',start:2,length:0,...m});
  return {ctx,events,element,fire,click,tick(){tick();if(withInline)assert.equal(ctx.modelCalls,0)},messages,send,entry,project};
+}
+// A trip through the native document centre may retain the one original
+// text editor. A matching string is not permission to reuse it elsewhere.
+for(const mode of ['resume','new','identity','revision','field','text','conflict','marked','changedFocus']){
+ const t=fixture(),api=t.ctx.letterFormFields;
+ let home=false;
+ t.ctx.letterDocumentCenter={state:()=>({home,loaded:true,active:true})};
+ const el=t.element('body','设备台',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:3,selectionEnd:3});
+ el.focus();t.click(el);
+ assert(t.send({value:'设备台账',start:4}));
+ const session=t.messages[0].session;
+ assert.equal(api.beginCenter(),el);
+ assert.equal(t.messages.at(-1).op,'pauseCenter');
+ assert.equal(t.messages.at(-1).seq,1);
+ home=true;t.ctx.document.hidden=true;t.fire('scroll',el);t.tick();
+ assert.equal(t.messages.at(-1).op,'pauseCenter');
+ assert.equal(api.contextFor(el),null);
+ assert.equal(t.send({seq:2,value:'拒绝',start:2}),false);
+ assert.equal(el.value,'设备台账');
+ api.endPDF();t.tick();assert.equal(t.messages.at(-1).op,'pauseCenter');
+ home=false;t.ctx.document.hidden=false;
+ if(mode==='identity')t.ctx.letterIdentity=Symbol();
+ if(mode==='revision')t.ctx.revision++;
+ if(mode==='field')el.disabled=true;
+ if(mode==='text')el.value+='变更';
+ if(mode==='conflict')t.ctx.conflict=true;
+ if(mode==='marked')t.ctx.previewSync.imePending=true;
+ if(mode==='changedFocus')t.ctx.document.activeElement=t.element('other');
+ api.endCenter(mode==='new'?null:el);t.tick();
+ const last=t.messages.at(-1);
+ assert.equal(last.session,session,mode);
+ assert.equal(last.op,mode==='resume'?'resumeCenter':'invalidate',mode);
+ if(mode==='resume')assert.equal(last.seq,1);
+ assert.equal(t.send({seq:2,value:'设备台',start:3}),mode==='resume',mode);
+ if(mode==='resume')assert.equal(el.value,'设备台');
+}
+// The first WebKit frame can still have the hidden content size. The old
+// native view may only reattach once focus, geometry and ownership agree.
+for(const mode of ['settle','clipped','covered','moved','rev','intent','inactive','stale','other','expired','blur','untrusted']){
+ const t=fixture(),api=t.ctx.letterFormFields;
+ const el=t.element('body','甲乙',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:2,selectionEnd:2});
+ el.focus();t.click(el);
+ const session=t.messages[0].session;
+ assert.equal(api.beginCenter(),el);
+ t.ctx.document.hasFocus=()=>false;t.ctx.innerHeight=60;
+ assert.equal(api.endCenter(el),true,mode);
+ assert.equal(t.messages.at(-1).op,'pauseCenter',mode);
+ t.ctx.document.hasFocus=()=>mode!=='inactive';
+ if(mode!=='clipped')t.ctx.innerHeight=720;
+ if(mode==='covered')t.ctx.hit=null;
+ if(mode==='moved')el.setSelectionRange(1,1);
+ if(mode==='rev')t.ctx.revision++;
+ if(mode==='intent')t.fire('keydown',el,{key:'Escape'});
+ if(mode==='stale')t.ctx.conflict=true;
+ if(mode==='other')t.element('subject').focus();
+ if(mode==='blur')t.fire('blur',t.ctx);
+ if(mode!=='expired')t.fire('focus',t.ctx,{isTrusted:mode!=='untrusted'});
+ t.tick();
+ t.fire('focus',t.ctx);t.tick();
+ assert.equal(t.messages.at(-1).op,mode==='settle'?'resumeCenter':'invalidate',mode);
+ assert.equal(t.messages.at(-1).session,session);
+ assert.equal(t.messages.filter(x=>x.op==='resumeCenter').length,mode==='settle'?1:0);
+ assert.equal(el.value,'甲乙');
 }
 // A print operation must not turn the next change into a new editing session.
 function printingField(){

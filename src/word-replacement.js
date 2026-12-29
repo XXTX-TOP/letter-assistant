@@ -28,19 +28,22 @@ const wordSelections=(()=>{
  // Replay from right to left, keeping every remaining source offset stable.
  function restore(t,target){
   const items=entries(t);
-  if(!items?.includes(target))return false;
-  function replay(steps){
-   const copy={base:t.base,units:t.units,value:t.base};
-   for(let i=steps.length-1;i>=0;i--){
-    const {start,end,added}=steps[i];
+  const at=items?.indexOf(target)??-1;
+  if(at<0)return false;
+  function replay(copy,last,first){
+   for(let i=last;i>=first;i--){
+    const {start,end,added}=items[i];
     wordSource.editText(copy,copy.value.slice(0,start)+added+copy.value.slice(end),[start,end]);
    }
    return copy;
   }
-  const check=replay(items);
+  // Both replays start with exactly the same edits to the right of the
+  // selection. editText replaces allocation, never mutates its pieces.
+  const right=replay({base:t.base,units:t.units,value:t.base},items.length-1,at+1);
+  const check=replay({...right},at,0);
   if(check.value!==t.value||JSON.stringify(wordSource.distribute(check))!==JSON.stringify(wordSource.distribute(t)))return false;
   const remaining=items.filter(item=>item!==target);
-  const {value,allocation}=replay(remaining);
+  const {value,allocation}=replay(right,at-1,0);
   t.value=value;t.allocation=allocation;
   t.selections=value===t.base?undefined:{value,allocation,items:remaining};
   return true;

@@ -159,19 +159,22 @@ import WebKit
             if active?.id == session && !marking { dismiss() }
             return
         }
-        if op == "pausePDF" || op == "resumePDF" {
+        let pausing = op == "pausePDF" || op == "pauseCenter"
+        if pausing || op == "resumePDF" || op == "resumeCenter" {
+            let reason: NativeFormControl.PauseReason =
+                (op == "pauseCenter" || op == "resumeCenter") ? .center : .pdf
             guard let edit = active, edit.id == session, let field = overlay as? NativeFormControl,
                   !marking, !edit.failed, !changingMode, recovery.isEmpty,
-                  field.pdfHeld == (op == "resumePDF") else { return }
+                  field.pauseReason == (pausing ? nil : reason) else { return }
             // Never transfer a retained undo manager to a new field or replay
             // unacknowledged input into a newer draft.
             if let seq = data["seq"] as? Int, seq == edit.next {
-                if op == "pausePDF" {
-                    if field.pausePDF() { return }
+                if pausing {
+                    if field.pause(reason) { return }
                 } else if edit.outstanding == 0, edit.acceptedSeq == seq,
                           let box = Self.frame(data, in: view.bounds, flipped: view.isFlipped) {
                     field.frame = box
-                    if field.resumePDF() { return }
+                    if field.resume(in: view) { return }
                 }
             }
             dismiss()
