@@ -72,8 +72,22 @@
   if(!projectUI.mayReplace(name,draft.contract?.type))return false;
   return projectUI.choose(name,draft,false,'',null,null,'new');
  }
- async function open(draft,row){
+ // Only reuse the writer of the exact recovery card. An equal title, a
+ // history copy or even an equal payload in another slot is not an identity.
+ function sameWriter(row,draft,last){
+  if(row.kind!==projectUI.kind||row.pinned||projectUI.unwritten||
+     (!projectUI.active&&(unopenedRecovery||!revision||savedRevision!==revision||letterWrite)))return false;
+  if(row.source==='photo')return photoDrafts.active(row.kind)===row.version&&photoDrafts.ownsPhoto(row.kind,row.version);
+  if(row.source!=='recovery'||!last||last.id!==row.id||last.version!==row.version||
+     photoDrafts.active(row.kind))return false;
+  photoDrafts.checkWriter(row.kind);
+  const live=projectUI.active?projectDocs.normalize(projectUI.get()):getDraft();
+  return JSON.stringify(live)===JSON.stringify(draft);
+ }
+ async function open(draft,row,resume){
+  const fromReader=reading();
   if(!allowForm()||!draft)return false;
+  if(resume&&!fromReader&&sameWriter(row,draft,resume.last))return 'resume';
   const source=row.source==='photo'&&!row.pinned&&photoDrafts.active(row.kind)===row.version?'activePhoto':row.source;
   if(row.kind===letter&&source==='recovery'){
    // Reject reusing this window's older writer baseline after another window

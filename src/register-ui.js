@@ -47,8 +47,7 @@ const dispatchHub=(()=>{
    await archive.flush();const found=await archive.summary();if(!live())return;
    const result=await sqlMeta.run(found,search,live,mode);if(!live()||!result)return;
    const latest=await archive.summary();if(!live())return;
-   const after=filingSQLite.projection(latest,keyFor(mode));
-   const same=filingSQLite.same(result.projection,after);
+   const same=filingSQLite.recheck(found,latest,result.projection,keyFor(mode));
    if(!same){await sqlMeta.clear();if(!live())return}
    const ids=same?result.ids:filingSQLite.fallback(latest,search,keyFor(mode),mode);
    installRows(latest,{ids:new Set(ids),source:same?result.source:'js',mode,search});

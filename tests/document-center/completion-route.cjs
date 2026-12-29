@@ -46,6 +46,7 @@ async function run() {
   letterCenterStrings:()=>({}),createLetterThumbnails:()=>({}),
   createLetterCenterStore:()=>({
    list:async()=>[row],resolve:async()=>({body:text}),touch:nothing,
+   async recordSave(key,raw,time,prior,commit){commit({id:'r-current',version:'second'})},
    status:()=>({persistent:true,issues:[]})
   }),
   mountLetterCenter:()=>{
@@ -131,6 +132,30 @@ async function run() {
  assert.equal(await route.home(),false,'a late search event cannot settle an editor composition');
  emit('compositionend',field);
  assert.equal(await route.home(),true);
+ // Same text alone must never turn a different file into a resume. Model a
+ // declined replacement, and then a genuine save made by this live writer.
+ let replacements=0;
+ const draft={body:text};
+ Object.assign(ctx,{
+  revision:1,savedRevision:1,letterWrite:null,unopenedRecovery:false,
+  getDraft:()=>draft,openValidatedDraft(){replacements++;return false}
+ });
+ ctx.projectUI.kind=row.kind;
+ Object.assign(ctx.photoDrafts,{active:()=>null,checkWriter:nothing,ownsPhoto:()=>false});
+ assert.equal(await route.action('open',row.id),false,'a shelf copy still requires confirmation');
+ route.saved('slot',JSON.stringify(draft));
+ row.source='recovery';row.id='another-slot';
+ assert.equal(await route.action('open',row.id),false,'different slot');
+ row.id='r-current';row.version='other';
+ assert.equal(await route.action('open',row.id),false,'different version');
+ row.version='second';ctx.savedRevision=0;
+ assert.equal(await route.action('open',row.id),false,'unsaved edit');
+ ctx.savedRevision=1;draft.body+='甲';
+ assert.equal(await route.action('open',row.id),false,'changed payload');
+ assert.equal(replacements,5);
+ draft.body=text;
+ assert.equal(await route.action('open',row.id),true);
+ assert.equal(replacements,5);
  console.log('PASS synthetic center IME, stale response, same-text replacement and warm return');
 }
 run().catch(error=>{console.error(error);process.exitCode=1});

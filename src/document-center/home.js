@@ -307,8 +307,10 @@ window.letterDocumentCenter.bind(context=>{
     const result=await openFile(file,true);
     if(!result){lost.add(row.id);await refresh();return false}
    }else{
-    if(!await load().open(draft,row))return false;
-    activeSave=row;showEditor(false);
+    const opened=await load().open(draft,row,active?{last:activeSave}:null);
+    if(!opened)return false;
+    activeSave=row.source==='recovery'?{id:row.id,version:row.version}:null;
+    showEditor(opened==='resume');
    }
    pending(store.touch(id,row.version));
    return true;

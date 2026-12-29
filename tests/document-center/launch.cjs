@@ -160,6 +160,15 @@ async function exercise(page, fileCopy) {
   await tile.dispose();
   await home('#body');
 
+  // A real click on the same card must preserve the live editor. The
+  // outer dialog guard rejects the destructive replacement prompt.
+  const writer=await page.evaluateHandle(()=>letterIdentity);
+  await letter.locator('[data-lc-action="open"]').click();
+  await verifyLetter();
+  assert.ok(await page.evaluate(prior=>prior===letterIdentity,writer));
+  await writer.dispose();
+  await home('#body');
+
   await star.click();
   await idle();
   assert.equal(await star.getAttribute('aria-pressed'),'true');
@@ -194,6 +203,12 @@ async function exercise(page, fileCopy) {
   await report.waitFor();
   const reportId = await report.getAttribute('data-lc-row');
   assert.notEqual(reportId,letterId);
+  const stamp=await page.evaluate(()=>projectUI.stamp);
+  await report.locator('[data-lc-action="open"]').click();
+  await editing('[data-daily=project]');
+  assert.equal(await page.evaluate(()=>projectUI.stamp),stamp);
+  assert.equal(await page.textContent('#dailyOpen'),'8');
+  await home('[data-daily=project]');
   assert.equal(await rows.first().getAttribute('data-lc-row'),reportId);
   assert.equal(await letter.getAttribute('data-lc-row'),letterId);
   await action('filters').click();

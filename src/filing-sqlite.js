@@ -31,6 +31,24 @@ const filingSQLite=(()=>{
   }
   return true;
  }
+ // register-ui retains its private first IndexedDB getAll() until a second
+ // read completes. Compare the raw input of the six projected columns and
+ // id in archive order. A new order, alias, or change must go through the
+ // ordinary sorted, normalized comparison. No raw row escapes this call.
+ function recheck(first,latest,expected,normalize){
+  if(!Array.isArray(expected)||!Array.isArray(latest)||expected.length!==latest.length)return false;
+  if(first!==latest&&Array.isArray(first)&&first.length===latest.length){
+   let equal=true;
+   for(let i=0;i<latest.length;i++){
+    const a=first[i],b=latest[i];
+    if(!a||!b||a===b||a.id!==b.id){equal=false;break}
+    for(const k of names)if(a[k]!==b[k]){equal=false;break}
+    if(!equal)break;
+   }
+   if(equal)return true;
+  }
+  return same(expected,projection(latest,normalize));
+ }
  function newGeneration(){
   const h=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
@@ -101,6 +119,6 @@ const filingSQLite=(()=>{
    Promise.resolve().then(()=>handler.postMessage(request)).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
   });
  }
- return Object.freeze({projection,fallback,same,create,native});
+ return Object.freeze({projection,fallback,same,recheck,create,native});
 })();
 if(typeof module!=='undefined')module.exports=filingSQLite;
