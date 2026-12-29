@@ -12,7 +12,7 @@ const assert=require('node:assert/strict'),path=require('node:path');
   const errors=[];let network=0,downloads=0;
   p.on('pageerror',e=>errors.push(e.message));p.on('dialog',d=>d.accept());
   p.on('request',r=>{if(/^https?:/.test(r.url()))network++});p.on('download',()=>downloads++);
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await p.evaluate(async()=>{
    await songReady;await document.fonts.ready;
    restore({...defaults(),org:'虚构甲单位',to:'示例单位',subject:'合成补全复核',embed:false});render();

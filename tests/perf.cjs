@@ -12,7 +12,7 @@ const assert=require('node:assert/strict');
  for(let i=0;i<3;i++){
   page=await browser.newPage({offline:true,viewport:{width:1380,height:900}});
   page.on('pageerror',err=>{console.error(err.message);process.exitCode=1});
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.waitForSelector('.paper');
   result.startup.push(await page.evaluate(async()=>{await document.fonts.ready;await new Promise(requestAnimationFrame);return Math.round(performance.now())}));
   if(i<2)await page.close();

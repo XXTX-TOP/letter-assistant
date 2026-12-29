@@ -11,7 +11,7 @@ const {chromium}=require('playwright-core');
    p.setDefaultTimeout(12000);
    p.on('pageerror',e=>errors.push(e.message));
    p.on('dialog',d=>d.accept());
-   await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+   await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
    await p.waitForFunction(()=>!pending&&document.querySelector('.paper'));
    return p;
   }

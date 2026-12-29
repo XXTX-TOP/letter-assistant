@@ -101,7 +101,7 @@ function makePersonalPresets({store,guard}){
  async function load(file){
   if(!guard())return;
   const log=globalThis.letterLog?.operation?.('PRESET_OPEN','web','read');
-  try{open(await readFile(file),log)}catch(e){log?.fail();notify(e.message)}
+  try{return open(await readFile(file),log)}catch(e){log?.fail();notify(e.message)}
  }
  $('loadPreset').onclick=()=>{hide();$('presetFile').click()};
  $('presetFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};

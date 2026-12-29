@@ -31,7 +31,7 @@ const assert=require('node:assert/strict');
     }
    };
   });
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.waitForSelector('.paper');
   await page.evaluate(async()=>{
    await songReady;await document.fonts.ready;

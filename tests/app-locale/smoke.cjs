@@ -12,7 +12,7 @@ async function run(page,file,shell){
  page.on('pageerror',e=>errors.push(e.message));
  page.on('request',r=>{if(/^https?:/iu.test(r.url()))external.push(new URL(r.url()).protocol)});
  page.setDefaultTimeout(3500);
- await page.goto(pathToFileURL(file).href);
+ await page.goto(pathToFileURL(file).href+(shell?'':'#editor'));
  assert.deepEqual(errors,[]);
  const state=()=>page.evaluate(()=>letterAppLocale.get());
  const initial={ui:'zh-Hans-CN',document:'zh-Hans-CN',region:'CN',paper:'A4'};

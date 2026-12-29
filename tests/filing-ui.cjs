@@ -16,7 +16,7 @@ const {pathToFileURL}=require('node:url'),hash=b=>require('node:crypto').createH
   const shot=async id=>{
    if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,'ledger-'+id+'.png')});
   };
-  const datafile=pathToFileURL(path.resolve(process.argv[2])).href;
+  const datafile=pathToFileURL(path.resolve(process.argv[2])).href+'#editor';
   await p.goto(datafile);await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
   const workerCheck=await p.evaluate(async()=>{
    const real=window.Worker;let starts=0;

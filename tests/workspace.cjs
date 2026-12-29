@@ -11,7 +11,7 @@ const {pathToFileURL}=require('node:url');
   p.setDefaultTimeout(6500);
   const ready=()=>p.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
   const theme=name=>p.waitForFunction(value=>document.documentElement.dataset.theme===value,name);
-  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   await theme('dark');
   assert.equal(await p.evaluate(()=>typeof macWorkspace),'undefined');
   const paper=()=>p.evaluate(()=>[...document.querySelectorAll('.paper')].map(s=>[getComputedStyle(s).backgroundColor,s.offsetWidth,s.offsetHeight,s.innerText]));
@@ -79,7 +79,7 @@ const {pathToFileURL}=require('node:url');
      return load(name,...args);
     };
    });
-   await mac.goto(pathToFileURL(process.argv[4]).href);
+   await mac.goto(pathToFileURL(process.argv[4]).href+'#editor');
    assert.deepEqual(await mac.evaluate(()=>window.initialFaces),['14px "Letter Song"','14px "Letter Fang"']);
    // A native view change, scroll and resize burst must fit the final
    // geometry once, including an immediate fit requested before the frame.

@@ -44,6 +44,9 @@ main=(root/"packaging/main.swift").read_text()
 def replace(s, old, new, n=1):
     assert s.count(old)==n,old
     return s.replace(old,new)
+# Only PreviewProof enters the editor directly. Keep the production probe
+# authorization, file URL, model identity and navigation checks intact.
+main=replace(main,"let startInEditor = hostedStartupProbe","let startInEditor = true")
 main=replace(main,"        let config = WKWebViewConfiguration()","        let config = WKWebViewConfiguration()\n        config.websiteDataStore = .nonPersistent()")
 main=replace(main,"    private lazy var semanticCompletion=","    fileprivate lazy var semanticCompletion=")
 main=replace(main,"        withExtendedLifetime(handler)",'''        guard (3...4).contains(CommandLine.arguments.count),CommandLine.arguments[2]=="--guest-test",

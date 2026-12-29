@@ -40,18 +40,26 @@ const photoDrafts=(()=>{
  // one project draft. No per-keystroke snapshots or extra storage keys.
  const textSlots=new Map();
  const slotFor=kind=>kind==='工作联系函'?'letter':'project';
- function watchText(kind,key,raw){
-  textSlots.set(slotFor(kind),{kind,key,raw});
+ function watchText(kind,key,raw,resuming=false){
+  textSlots.set(slotFor(kind),{kind,key,raw,continuing:resuming});
   seen.set(working(kind),active(kind));
+ }
+ function restoredLetter(resuming){
+  const slot=textSlots.get('letter');
+  if(slot){slot.continuing=resuming;slot.receipt=null}
  }
  function saveText(kind,key,raw){
   const slot=textSlots.get(slotFor(kind));
   ensure(slot?.kind===kind&&slot.key===key,'当前文种已更改，请先另存当前文件。');
   checkWriter(kind);
+  const prior=slot.continuing&&slot.raw&&!active(kind)
+   ?(slot.receipt?.version?{version:slot.receipt.version}:{raw:slot.raw}):null;
   if(raw===null)localStorage.removeItem(key);
   else localStorage.setItem(key,raw);
   slot.raw=raw;slot.written=raw!==null;slot.displaced=false;
   clear(kind);
+  slot.continuing=!!raw;
+  slot.receipt=raw?globalThis.letterDocumentCenter?.saved(key,raw,prior):null;
  }
  // Different renderers may publish before the other's storage event arrives.
  // Keep the losing editor's own last save without re-publishing it as current.
@@ -211,5 +219,5 @@ const photoDrafts=(()=>{
    notify(err.message||'请从最近草稿中核对带图版本。');
   }).finally(()=>{pending--});
  }
- return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
+ return {large:d=>size(d)>384*1024,observe,watchText,restoredLetter,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
 })();

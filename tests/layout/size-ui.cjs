@@ -12,7 +12,7 @@ const {pathToFileURL}=require('node:url');
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   p.on('dialog',async d=>{errors.push(d.type());await d.dismiss()});
   p.setDefaultTimeout(15000);
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   const restoreLetter=embed=>p.evaluate(async embed=>{
    await songReady;
    restore({subject:'关于例行检修的函',org:'示例单位',body:'请核实现场情况。\n测试 123 ABC。',to:'示例收文单位',date:'2026-01-02',embed});render();

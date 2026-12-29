@@ -14,6 +14,7 @@ swiftc -parse-as-library -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}"
 python3 build.py --macos
 python3 tests/native.py "$base" desktop
 swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+  packaging/DocumentCenter.swift packaging/DocumentCenterFiles.swift packaging/MacCenterHost.swift \
   packaging/NativeSpotlight.swift \
   packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift packaging/NativeFormControl.swift packaging/NativeFormBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \

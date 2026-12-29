@@ -17,6 +17,7 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
     "packaging/main.swift", "packaging/MacWorkspace.swift", "packaging/WorkspaceLabels.swift",
+    "packaging/DocumentCenter.swift", "packaging/DocumentCenterFiles.swift", "packaging/MacCenterHost.swift",
     "packaging/MacInspector.swift", "packaging/NativeHelp.swift",
     "packaging/WordAddin.swift", "packaging/Updates.swift",
     "packaging/NativeSpotlight.swift",

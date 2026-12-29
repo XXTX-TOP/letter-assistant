@@ -12,7 +12,7 @@ async function verify(browser,file){
   page.on('pageerror',error=>errors.push(error.message));
   page.on('dialog',dialog=>dialog.accept());
   page.setDefaultTimeout(20000);
-  await page.goto(pathToFileURL(file).href);
+  await page.goto(pathToFileURL(file).href+'#editor');
   await page.waitForSelector('.paper');
   // Same isolated fixture as the native WebKit host, never a user script.
   const js=readFileSync(require.resolve('./mac-perf/resize.js'),'utf8');

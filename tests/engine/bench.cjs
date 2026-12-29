@@ -27,7 +27,7 @@ const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);
  });
  page.on('pageerror',e=>{console.error(e.message);process.exitCode=1});
  const cdp=await page.context().newCDPSession(page);
- await page.goto(pathToFileURL(filename).href);await page.waitForSelector('.paper');
+ await page.goto(pathToFileURL(filename).href+'#editor');await page.waitForSelector('.paper');
  const crc=await page.evaluate(async bin=>{
   if(new Date().getTime()!==1893456000000)throw Error('Invalid benchmark setup');
   await document.fonts.ready;await candidates(bin);

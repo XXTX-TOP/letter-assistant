@@ -55,7 +55,7 @@ const {render}=require('../src/engine.cjs'),preset=require('../src/template-pres
    cancel=false;
    assert.match(await p.textContent('#libraryStatus'),expected);
   }
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await p.fill('#subject','编辑中的函件');await p.fill('#body','导入模板时保留这段正文。');
   const before=await p.evaluate(()=>getDraft());
   await library();

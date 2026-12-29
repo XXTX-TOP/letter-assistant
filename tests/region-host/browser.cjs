@@ -16,7 +16,7 @@ async function check() {
     page.on('dialog',d=>d.accept());
     page.on('download',d=>downloads.push(d.suggestedFilename()));
     page.setDefaultTimeout(8000);
-    await page.goto(pathToFileURL(process.argv[2]).href);
+    await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
     assert.equal(await page.locator('#laRegionalDialog').count(),0,'ordinary editing must leave the regional workspace idle');
     assert.equal(await page.evaluate(()=>letterRegional.hasUnsaved()),false);
     const ordinary='独立主稿 · 未保存的末字';

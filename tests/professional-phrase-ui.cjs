@@ -9,7 +9,7 @@ const {execFileSync}=require('node:child_process');
  try{
   const page=await browser.newPage({offline:true,viewport:{width:1420,height:960},acceptDownloads:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   await page.evaluate(()=>{projectUI.choose('工作联系函');restore({subject:'合成检索样稿',to:'示例单位',seq:'7',date:'2026-12-13',body:''});revision++;remember()});
   const body=page.locator('#body'),hint=page.locator('#body+.letterCompletion'),overlay=page.locator('.letterCompletionGhost');

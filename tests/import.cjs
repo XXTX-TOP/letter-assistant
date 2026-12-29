@@ -27,7 +27,7 @@ const {render}=require('../src/engine.cjs');
   p.on('pageerror',e=>errors.push(e.message));
   p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
   p.on('dialog',d=>accept?d.accept():d.dismiss());
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
   const open=async(name,id='#pickWord')=>{
    await p.setInputFiles(id,Array.isArray(name)?name.map(file):file(name));

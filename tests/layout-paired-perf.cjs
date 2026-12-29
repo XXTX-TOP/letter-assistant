@@ -29,7 +29,7 @@ async function measure(browser,html,slow=false){
   });
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(URL);
+  await page.goto(URL+'#editor');
   await page.waitForSelector('.paper');
   const data=await page.evaluate(async({samples,warmup,slow})=>{
    function ensure(ok,why){if(!ok)throw Error('100-page timing: '+why)}

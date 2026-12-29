@@ -16,7 +16,7 @@ const {execFileSync}=require('node:child_process');
   const errors=[],prompts=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}

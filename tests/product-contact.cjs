@@ -25,7 +25,7 @@ const read=path=>readFileSync(path,'utf8');
  const browser=await chromium.launch({channel:'chrome',headless:true});
  try{
    const p=await browser.newPage({offline:true,viewport:{width:1280,height:800}});
-   await p.goto(pathToFileURL(require('node:path').resolve('dist/LetterAssistant.html')).href);
+   await p.goto(pathToFileURL(require('node:path').resolve('dist/LetterAssistant.html')).href+'#editor');
    await p.waitForSelector('.byline');
    assert.match(await p.innerText('.byline'),current);
    assert.doesNotMatch(await p.innerText('.byline'),old);

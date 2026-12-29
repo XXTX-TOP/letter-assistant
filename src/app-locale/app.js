@@ -120,5 +120,6 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
  dialog.addEventListener('close',restore);
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  updatePanel();
- doc.addEventListener('DOMContentLoaded',chrome.start,{once:true});
+ if(!doc.readyState||doc.readyState==='loading')doc.addEventListener('DOMContentLoaded',chrome.start,{once:true});
+ else queueMicrotask(chrome.start);
 })();

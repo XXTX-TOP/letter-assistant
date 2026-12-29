@@ -31,7 +31,7 @@ function fields(kind){
     postMessage(message){window.openings.push(message);return Promise.resolve(true)}
    }}};
   });
-  await page.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href);
+  await page.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href+'#editor');
   const names=Array.from(api.catalog.items.keys());
   assert.deepEqual(await page.evaluate(async()=>{
    await songReady;await document.fonts.ready;

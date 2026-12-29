@@ -100,7 +100,7 @@ const wordSource=(()=>{
   const p={node,parts,style,cell,editable,label:'',role:'',prose:false,
    text:()=>parts.map(t=>t.kind==='image'?'':t.value).join(''),
    pictures:()=>parts.filter(t=>t.kind==='image')};
-  let current;
+  let current,lastRun,lastFace;
   const separator=t=>{parts.push(t);current=null};
   for(let i=0;i<list.length;i++){
    const n=list[i];
@@ -111,7 +111,11 @@ const wordSource=(()=>{
      current={p,kind:'text',base:'',value:'',units:[],editable};
      parts.push(current);
     }
-    current.units.push({at:i,original:value,style:style.face(n.parentNode)});
+    // Tabs and breaks can split a single run. Resolve its font properties
+    // once per pass, but keep an independent style for every editable unit.
+    const repeated=lastRun===n.parentNode;
+    if(!repeated){lastRun=n.parentNode;lastFace=style.face(lastRun)}
+    current.units.push({at:i,original:value,style:repeated?{...lastFace}:lastFace});
     current.base+=value;current.value=current.base;
    }else if(n.localName==='drawing'||n.localName==='pict'){
     if(!(n.localName==='pict'&&editable&&all(n,'txbxContent').length))separator(picture(n,pkg));

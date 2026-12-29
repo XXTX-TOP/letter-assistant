@@ -72,6 +72,7 @@ const macWorkspace=(()=>{
  if(!document.documentElement.classList.contains('macOffice'))document.documentElement.classList.add('macOffice');
  publish();schedulePreviewView(true);
  return (command,key)=>{
+  if(globalThis.letterDocumentCenter?.state().home)return false;
   // A regional editor owns its own draft. Never fall through to the covered
   // editor on a cancelled file chooser, unsupported operation or late event.
   if(languageOpen()&&command!=='theme')return false;

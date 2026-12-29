@@ -11,7 +11,7 @@ const {pathToFileURL}=require('node:url'),path=require('node:path');
   const p=await context.newPage(),errors=[];let downloads=0,network=0,dialogs=0;
   p.on('pageerror',()=>errors.push('page error'));p.on('download',()=>downloads++);
   p.on('request',r=>{if(/^https?:/.test(r.url()))network++});p.on('dialog',async d=>{dialogs++;await d.dismiss()});
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);await p.waitForSelector('.paper');
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');await p.waitForSelector('.paper');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready});
   const result=await p.evaluate(async()=>{
    const execute=route=>localFunctionDispatch.execute(route);

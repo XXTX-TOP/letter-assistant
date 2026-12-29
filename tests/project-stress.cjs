@@ -13,7 +13,7 @@ const assert=require('node:assert/strict');
   page.on('pageerror',e=>errors.push(e.message));
   page.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   const cdp=await page.context().newCDPSession(page);
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{
    await songReady;await document.fonts.ready;
    const make=(name,fields)=>({...projectDocs.blank(name),...fields});

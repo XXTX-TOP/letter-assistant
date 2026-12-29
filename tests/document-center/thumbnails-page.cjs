@@ -1,0 +1,89 @@
+'use strict';
+// One synthetic, disconnected page, no application, browser profile or user
+// documents. Pass a locally approved chrome-headless-shell executable.
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
+const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+const hosted=process.argv[2]==='--hosted-chrome';
+if(hosted){
+ require('../hosted-only.cjs');
+ assert.equal(process.env.RUNNER_ENVIRONMENT,'github-hosted');
+ assert.equal(process.platform,'linux');
+}
+const shell=hosted?'/usr/bin/google-chrome':process.argv[2];
+assert.ok(hosted||shell&&path.isAbsolute(shell)&&/^chrome-headless-shell(?:\.exe)?$/.test(path.basename(shell)),
+ 'Usage: node tests/document-center/thumbnails-page.cjs /path/to/chrome-headless-shell');
+const source=fs.readFileSync(path.join(__dirname,'../../src/document-center/thumbnails.js'),'utf8');
+const dir=fs.mkdtempSync(path.join(os.tmpdir(),'la-cover-smoke-'));
+const page=path.join(dir,'page.html');
+try{
+ fs.writeFileSync(page,`<!doctype html><meta charset="utf-8">
+ <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+ <style>
+ body{margin:0}
+ main{visibility:hidden}
+ .paper{width:800px;height:1120px;transform-origin:0 0;transform:scale(.5);background:#fff;position:relative}
+ .paper *{position:absolute;margin:0}
+ h1{font:700 36px/42px serif;left:100px;top:90px;width:540px;border-bottom:3px solid #101010}
+ p{font:24px/34px sans-serif;left:100px;top:205px;width:240px}
+ img{left:100px;top:510px;width:120px;height:80px}
+ .dim{left:100px;top:780px;color:#f00;font:48px serif}
+ </style><body>
+ <main><article class="paper"><h1>虚构文稿 · Demo</h1>
+ <p>仅核对首张纸面的位置与分行。继续复核第二行。</p>
+ <img alt="合成色块"><img id="brand" style="left:280px" alt="合成矢量块"><span class="dim">XXXX</span></article>
+ <article class="paper" style="background:red">Never used</article></main>
+ <script>${source}</script>
+ <script>
+ const fixture=document.createElement('canvas');
+ fixture.width=120;fixture.height=80;
+ const ctx=fixture.getContext('2d');ctx.fillStyle='#119955';ctx.fillRect(0,0,120,80);
+ document.querySelector('img').src=fixture.toDataURL();
+ const art='<svg xmlns="http://www.w3.org/2000/svg" width="120" height="80"><rect width="120" height="80" fill="#1122dd"/></svg>';
+ const sourceURL=URL.createObjectURL(new Blob([art],{type:'image/svg+xml'}));
+ document.querySelector('#brand').src=sourceURL;
+ let calls=0,pixels=null;
+ const orig=HTMLCanvasElement.prototype.toDataURL;
+ HTMLCanvasElement.prototype.toDataURL=function(m,q){
+  calls++;
+  pixels=this.getContext('2d').getImageData(0,0,this.width,this.height);
+  return orig.call(this,m,q);
+ };
+ window.addEventListener('load',async()=>{
+  const put=v=>document.body.setAttribute('data-result',v);
+  try{
+   const svc=createLetterThumbnails({store:{resolve(){throw Error()}}});
+   const row={source:'recovery',id:'r-'+'1'.repeat(64),version:'b'.repeat(64)};
+   if(!await svc.capture(row,document.querySelector('main')))return put('capture');
+   URL.revokeObjectURL(sourceURL);
+   if(calls)return put('early');
+   const image=await svc.thumbnail(row);
+   if(!image.startsWith('data:image/png;base64,iVBOR')||calls!==1)return put('encode');
+   if(pixels.width!==257||pixels.height!==360)return put('aspect');
+   let heading=0,first=0,second=0,green=0,blue=0,red=0;
+   for(let n=0;n<pixels.data.length;n+=4){
+    const y=Math.floor(n/4/pixels.width);
+    const r=pixels.data[n],g=pixels.data[n+1],b=pixels.data[n+2];
+    if(r<180&&g<180&&b<180){if(y>=27&&y<50)heading++;if(y>=65&&y<77)first++;if(y>=77&&y<100)second++}
+    if(r<50&&g>110&&b<110&&y>=163&&y<191)green++;
+    if(r<50&&g<65&&b>170&&y>=163&&y<191)blue++;
+    if(r>200&&g<140&&b<140)red++;
+   }
+   svc.close();
+   const ok=heading>=25&&first>=25&&second>=25&&green>=500&&blue>=500&&red===0;
+   put([ok?'ok':'pixels',pixels.width,pixels.height,heading,first,second,green,blue,red].join('-'));
+  }catch{put('failed')}
+ });
+ </script>`);
+ const proc=spawnSync(shell,['--headless','--dump-dom','--disable-background-networking','--disable-extensions','--disable-gpu',
+  '--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run','--no-default-browser-check',
+  '--user-data-dir='+path.join(dir,'profile'),pathToFileURL(page).href],{
+  cwd:dir,timeout:10000,encoding:'utf8',maxBuffer:256000,env:{HOME:dir,TMPDIR:dir,PATH:process.env.PATH,LANG:process.env.LANG}
+ });
+ if(proc.error)throw proc.error;
+ assert.equal(proc.status,0,'headless shell failed '+(proc.signal||proc.status));
+ const result=proc.stdout.match(/<body data-result="([a-z0-9-]+)"/)?.[1]||'no-result';
+ assert.match(result,/^ok-257-360-\d+-\d+-\d+-\d+-\d+-0$/);
+ console.log('single hidden scaled sheet, heading, two lines, raster, vector blob, excluded red pixels:',result);
+}finally{
+ fs.rmSync(dir,{recursive:true,force:true});
+}

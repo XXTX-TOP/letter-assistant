@@ -298,7 +298,7 @@ class Model:
     def _suggested(self, ids):
         return self._spelling(self.tokenizer.decode(ids))
 
-    def inside_token(self, prefix, direct):
+    def inside_token(self, prefix, direct, stale=None):
         """Predict the unused part of a full token straddling the caret.
 
         Compare scores only within a single row of the current prompt.
@@ -327,6 +327,10 @@ class Model:
                         break
                     lower = True
                     continue
+                # A replaced edit should not hold the single worker through
+                # up to 256 more decodes. Live edits still see the full row.
+                if stale is not None and stale():
+                    return []
                 word = self.tokenizer.decode([candidate])
                 if not word.startswith(fragment) or not HAN.fullmatch(word):
                     continue
@@ -359,15 +363,17 @@ class Model:
             self.clear()
             raise RuntimeError("cache state")
 
-    def _options(self, prefix, top):
+    def _options(self, prefix, top, stale):
         choices = []
         for token in top:
+            if stale():
+                return [], []
             text = self._suggested([token])
             if acceptable(prefix, text) and text not in choices:
                 choices.append(text)
                 if len(choices) == MAX_OPTIONS:
                     break
-        return choices[:1], self.inside_token(prefix, choices)
+        return choices[:1], self.inside_token(prefix, choices, stale)
 
     def generate(self, prefix, scope, cancel, deadline, first):
         """Only committed tokens survive. Never reuse a proposed completion."""
@@ -419,7 +425,7 @@ class Model:
         initial = time.monotonic()
         if not saved:
             self.reset_to(len(ids))
-        leading, choices = self._options(prefix, top)
+        leading, choices = self._options(prefix, top, stale)
         def stats():
             return [len(ids), kept, int((initial-started)*1e6), int((time.monotonic()-started)*1e6)]
         if choices and not stale():
@@ -435,6 +441,8 @@ class Model:
             if tuple(actual) != saved:
                 self.clear()
                 return [], stats()
+        if stale():
+            return [], stats()
         if choices[:1] != leading:
             return choices, stats()
         # Continue the highest scoring admissible branch only. Word pieces

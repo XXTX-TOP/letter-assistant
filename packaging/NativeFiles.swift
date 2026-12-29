@@ -225,6 +225,15 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
     // written. There is no location on disk or LAN address in the request.
     private var requests=[ObjectIdentifier:Task<Void,Never>]()
     private var receipt:(String,Data)?
+    private var centerReceipt:(String,Data)?
+    func offerForCenter(_ data:Data)->String {
+        let token=UUID().uuidString
+        centerReceipt=(token,data)
+        return token
+    }
+    func finishCenterRead(_ token:String){
+        if centerReceipt?.0==token {centerReceipt=nil}
+    }
     func offer(_ data:Data)->String {
         let token=UUID().uuidString
         receipt=(token,data)
@@ -247,6 +256,12 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
             task.didReceive(HTTPURLResponse(url:url,statusCode:200,httpVersion:nil,headerFields:headers)!)
             task.didReceive(data)
             task.didFinish()
+        }
+        if request.httpMethod=="GET",let (token,bytes)=centerReceipt,
+           url.absoluteString=="letterfile://local/center/"+token {
+            centerReceipt=nil
+            send(bytes,"application/octet-stream")
+            return
         }
         if request.httpMethod=="GET",let (token,pdf)=receipt,
            url.absoluteString=="letterfile://local/pdf/"+token {

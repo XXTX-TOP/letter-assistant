@@ -32,7 +32,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    const where=path.join(dir,name);await (await download).saveAs(where);return where;
   };
   const shot=async name=>{if(keep){await p.screenshot({path:path.join(dir,name+'.png')})}};
-  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   await p.fill('#subject','关于现场复核的函');await p.fill('#to','示例单位');await p.fill('#body',body);
   await select('#body',6,10);await p.click('#formatBold');await p.click('#formatUnderline');await red();
   const expected=['核对现场','700','underline','rgb(255, 0, 0)'];

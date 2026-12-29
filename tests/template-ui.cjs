@@ -39,7 +39,7 @@ const {render}=require('../src/engine.cjs');
   await render({to:'收件方',subject:'模拟测试',body:'第一段\n第二段',embed:false,date:'2026-01-01',seq:'41',
    blocks:[{kind:'photo',caption:'固定附图',pics:[{url:'data:image/jpeg;base64,'+(await fs.readFile('src/logo.jpg')).toString('base64'),w:247,h:71}]}]},dir);
   fixture('make');
-  const url=pathToFileURL(path.resolve(process.argv[2])).href;
+  const url=pathToFileURL(path.resolve(process.argv[2])).href+'#editor';
   await p.goto(url);
   await p.click('#wordLibrary');await p.click('#startIssue');
   const fillIssue=(k,v)=>p.fill('[data-issue="'+k+'"]',v);

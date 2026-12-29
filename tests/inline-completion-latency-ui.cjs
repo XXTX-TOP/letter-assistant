@@ -34,7 +34,7 @@ async function open(browser,file){
  const ctx=await browser.newContext({offline:true,viewport:{width:1420,height:960}}),p=await ctx.newPage(),errors=[],external=[];
  await p.addInitScript(observeCommitTimers);
  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))external.push('external')});p.on('dialog',d=>d.accept());
- await p.goto(pathToFileURL(path.resolve(file)).href);
+ await p.goto(pathToFileURL(path.resolve(file)).href+'#editor');
  await p.evaluate(async()=>{await songReady;await document.fonts.ready;restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'虚构提示延迟验收',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
  return {ctx,p,errors,external};
 }

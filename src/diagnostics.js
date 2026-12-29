@@ -80,6 +80,9 @@
  }
  rules.FONT_FAIL=['字体','check','WARN','未完成字体可用性检查'];
  const operations=Object.freeze({
+  CENTER_HOME:['草稿','文档中心读取'],CENTER_NEW:['草稿','从文档中心新建'],
+  CENTER_OPEN:['草稿','从文档中心打开'],CENTER_STAR:['草稿','文档收藏切换'],
+  CENTER_CLEAR:['草稿','清除文档访问记录'],
   UI_LANGUAGE:['设置','语言和地区设置写入'],PREVIEW_PREF:['设置','体验版网页偏好写入'],
   REGION_OPEN:['草稿','地区草稿读取'],REGION_SAVE:['草稿','地区草稿保存流程'],
   REGION_WORD:['导出','地区 Word 导出流程'],REGION_BUILD:['导出','地区 Word 内容生成'],

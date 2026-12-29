@@ -19,6 +19,17 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private var reading = false
     private var disabled = Set<String>()
     private var ready = false
+    private var inCenter = false
+    private var centerLabels = [String:String]()
+    private weak var centerMenu: NSMenuItem?
+    private weak var centerSearch: NSMenuItem?
+    var centerCommand: ((String)->Void)?
+    func setCenter(_ visible:Bool,_ words:[String:String]) {
+        if inCenter == visible && (words.isEmpty || words == centerLabels) { return }
+        inCenter = visible
+        if !words.isEmpty { centerLabels = words }
+        updateCommands()
+    }
     private var appearance = ""
     private var beforeReading = false
     private var regional = false
@@ -149,13 +160,14 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private var checkingPalette = false
 
     private var canPresentPalette: Bool {
-        guard ready, !regional, palette == nil, !checkingPalette, let window, window.isKeyWindow,
+        guard ready, !inCenter, !regional, palette == nil, !checkingPalette, let window, window.isKeyWindow,
               window.attachedSheet == nil, NSApp.modalWindow == nil,
               (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return false }
         return true
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if inCenter { return menuItem === centerSearch }
         switch menuItem.action {
         case #selector(showPalette): return canPresentPalette
         case #selector(languageAction), #selector(regionAction): return !reading && canPresentPalette
@@ -222,6 +234,15 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         let file = NSMenuItem()
         menu.insertItem(file, at: 1)
         file.submenu = fileMenu
+        let home = fileMenu.addItem(withTitle:"返回文档中心",action:#selector(backToCenter),keyEquivalent:"h")
+        home.keyEquivalentModifierMask=[.command,.shift]
+        home.target=self
+        home.image=NSImage(systemSymbolName:"house",accessibilityDescription:nil)
+        centerMenu = home
+        let find = fileMenu.addItem(withTitle:"搜索文档",action:#selector(findDocument),keyEquivalent:"f")
+        find.target=self
+        centerSearch=find
+        fileMenu.addItem(.separator())
         for (key,label,icon,shortcut) in Self.commands {
             if ["importWord","printPdf","filingButton"].contains(key) { fileMenu.addItem(.separator()) }
             let item = fileMenu.addItem(withTitle:label, action:#selector(fileAction(_:)), keyEquivalent:shortcut)
@@ -279,7 +300,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         [ID("format"), ID("document")]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
-        var items: [ID] = [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
+        var items: [ID] = [.toggleSidebar,.sidebarTrackingSeparator,ID("centerHome"),.flexibleSpace,ID("appearance"),.space,
          ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
          .space,ID("reviewCenter"),ID("format"),ID("document")]
         if let predictionButton, let index = items.firstIndex(of: ID("reviewCenter")) {
@@ -289,6 +310,17 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
         if id == predictionButton?.itemIdentifier { return predictionButton }
+        if id.rawValue == "centerHome" {
+            let item = NSToolbarItem(itemIdentifier:id)
+            item.label = centerLabels["returnCenter"] ?? "返回文档中心"
+            item.image = NSImage(systemSymbolName:"house",accessibilityDescription:item.label)
+            item.toolTip = item.label + "  ⇧⌘H"
+            item.target = self
+            item.action = #selector(backToCenter)
+            item.isBordered = true
+            item.visibilityPriority = .high
+            return item
+        }
         if id.rawValue == "reviewCenter" {
             let item = NSToolbarItem(itemIdentifier:id)
             item.label = "审阅中心"
@@ -393,9 +425,29 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         return ["open":"backDraft","export":"saveWord"][key] ?? key
     }
     private func enabled(_ key:String) -> Bool {
-        ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
+        if inCenter { return key == "fresh" || key == "open" }
+        return ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
+    }
+    @objc private func backToCenter() {
+        if ready && !inCenter {centerCommand?("home")}
+    }
+    @objc private func findDocument() {
+        if inCenter {centerCommand?("search")}
     }
     private func updateCommands() {
+        let back=centerLabels["returnCenter"] ?? "返回文档中心"
+        centerMenu?.title=back
+        centerMenu?.isHidden=inCenter
+        centerMenu?.isEnabled=ready && !inCenter
+        centerSearch?.title=centerLabels["search"] ?? "搜索文档"
+        centerSearch?.isHidden = !inCenter
+        centerSearch?.isEnabled=inCenter
+        centerSearch?.keyEquivalent=inCenter ? "f" : ""
+        if let item=bar.items.first(where:{$0.itemIdentifier.rawValue=="centerHome"}) {
+            item.label=back
+            item.toolTip=back+"  ⇧⌘H"
+            item.isEnabled=ready && !inCenter
+        }
         for (key,label,_,shortcut) in Self.commands {
             let title = labels.text(reading ? actionTitles[key] ?? label : label)
             let item = bar.items.first{$0.itemIdentifier.rawValue == key}
@@ -405,7 +457,8 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
             item?.toolTip = keyEquivalent.isEmpty ? title : title+"  ⌘"+keyEquivalent.uppercased()
             if key == "export" || key == "importWord" { item?.title = title }
             let entry = fileMenu.items.first{$0.identifier?.rawValue == key}
-            entry?.title = title
+            entry?.title = inCenter ? (centerLabels[key == "fresh" ? "newDocument" : "openFile"] ?? title) : title
+            entry?.isHidden = inCenter && key != "fresh" && key != "open"
             entry?.isEnabled = enabled(key)
             entry?.keyEquivalent = keyEquivalent
         }
@@ -480,6 +533,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     @objc private func fileAction(_ sender:AnyObject) {
         let command = (sender as? NSToolbarItem)?.itemIdentifier.rawValue ?? (sender as? NSMenuItem)?.identifier?.rawValue
         guard let key=command,enabled(key) else {return}
+        if inCenter {centerCommand?(key);return}
         send("file",mapped(key))
     }
     @objc private func themeAction(_ sender:NSMenuItem) {
@@ -509,7 +563,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     @objc private func toggleTemplates() { openSidebar(search:false) }
     @objc private func searchTemplates() { openSidebar(search:true) }
     private func send(_ action:String,_ value:String) {
-        guard ready else {return}
+        guard ready, !inCenter else {return}
         web?.callAsyncJavaScript("macWorkspace(command,key)", arguments:["command":action,"key":value], in:nil,in:.page) { result in
             if case .failure = result { NSSound.beep() }
         }

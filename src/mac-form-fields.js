@@ -22,7 +22,7 @@ const own=(map,key)=>Object.prototype.hasOwnProperty.call(map,key)?map[key]:null
 let enabled=true,active=null,marked=null,tab=false,frame=0,skipClick=false,intent=0;
 const post=m=>bridge.postMessage(m);
 function blocked(){
- return !enabled||document.hidden||marked||pending||previewSync.imePending||wordSession.busy||dispatchHub.active||
+ return !enabled||document.hidden||globalThis.letterDocumentCenter?.state().home||marked||pending||previewSync.imePending||wordSession.busy||dispatchHub.active||
   letterGuide.active||filing.printing||globalThis.letterPeers?.summary()||globalThis.letterVault?.busy||
   document.body.matches('.reading,.pdfCapture,.preparingPrint')||
   document.documentElement.matches('.nativeBodySide,.macPaperOnly')||

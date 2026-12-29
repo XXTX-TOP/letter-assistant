@@ -223,7 +223,7 @@ projectUI=(()=>{
   return true;
  }
  let opening=0;
- function choose(name,supplied=null,discard=false,variant='',verified=null,canResume=null){
+ function choose(name,supplied=null,discard=false,variant='',verified=null,canResume=null,fromCenter=''){
   const ticket=++opening;
   if(window.letterPeers?.guard())return false;
   if(!items.has(name))return false;
@@ -273,7 +273,9 @@ projectUI=(()=>{
     }
    }
   }
-  if(supplied){
+  if(supplied&&fromCenter==='recovery'){
+   baseline=read(draftKey(name,d.contract?.type));recovered=true;
+  }else if(supplied){
    const dest=draftKey(name,d.contract?.type),saved=read(dest);
    const current=kind===name&&(name!==projectContract.kind||get().contract?.type===d.contract?.type);
    baseline=saved;
@@ -292,17 +294,18 @@ projectUI=(()=>{
   globalThis.letterCompletion?.clear?.();
   globalThis.letterPersonal?.cancelReview();
   previewSync.reset();clearTimeout(saveTimer);
-  workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied;resetMetrics();refreshPicker();
+  workspace.leave();filing.reset();stamp++;kind=name;unwritten=!!supplied&&!fromCenter;resetMetrics();refreshPicker();
   $('report').hidden=true;$('state').textContent=recovered?'已恢复 · '+kind:'本机离线处理';
   if(workForms.resident.kinds.includes(kind))persist(prefix+'lastResident',kind);
   if(items.get(kind).group==='工程管理表单')persist(prefix+'lastEngineering',kind);
   if(d?.contract)persist(contractKey,d.contract.type);
   if(active()){
-   photoDrafts.watchText(kind,draftKey(kind,d.contract?.type),baseline);
+   photoDrafts.watchText(kind,draftKey(kind,d.contract?.type),baseline,recovered&&!photoDrafts.active(kind));
    write(d);
   }
   else{formatUI.forget();special?.write({})}
   persist(lastKey,kind);render();editor.scrollTop=0;$('desk').scrollTop=0;
+  if(fromCenter)return true;
   if(supplied)flush();
   else if(active()){
    const at=stamp;
@@ -317,12 +320,12 @@ projectUI=(()=>{
   if(type)name=projectContract.types[type].name+'合同';
   return confirm('将替换本机暂存的“'+name+'”草稿。需要保留时请先取消并保存草稿。');
  }
- function openDraft(raw,cleared=false,name=''){
+ function openDraft(raw,cleared=false,name='',recovering=false){
   try{
    const d=api.normalize(raw);
    if(!cleared&&!mayReplace(d.kind,d.contract?.type))return false;
    if(d.request&&d.showDate&&!d.date&&!d.body&&!d.number&&!d.request.serial&&!d.request.terms&&!d.request.decision)d.date=letterTools.today();
-   if(!choose(d.kind,d))return false;
+   if(!choose(d.kind,d,false,'',null,null,recovering?'recovery':''))return false;
    const warning=api.isMeeting(d)?api.filenameWarning(name,d.date):d.job?maintenance.dateWarning(name,d.date):d.request?projectRequest.filenameWarning(name,projectRequest.number(d)):'';
    if(warning){$('report').hidden=false;$('report').textContent=warning}
    notify(warning||(d.daily?'已打开日报，销项率随累计条数自动计算。':'已打开'+d.kind+'草稿，请核对日期和填写内容。'));return true;
@@ -701,7 +704,7 @@ projectUI=(()=>{
  }
  function start(){
   listProfiles();refreshPicker();
-  const name=document.body.dataset.start||(globalThis.letterPersonal?.enabled('restore')===false?null:read(lastKey));
+  const name=document.body.dataset.start||(globalThis.letterDocumentCenter?.state().home||globalThis.letterPersonal?.enabled('restore')===false?null:read(lastKey));
   if(name&&items.has(name)&&name!==original)choose(name);else resumeLetter();
  }
  return {readyLogos,get active(){return active()},get kind(){return kind},get stamp(){return stamp},get unwritten(){return unwritten},markUnwritten(){unwritten=true},flush,choose,mayReplace,get,openDraft,receiveEdit,check,fresh,save,exportWord,render:renderDoc,changeStyle:changedDoc,start,parseExternal,

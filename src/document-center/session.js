@@ -1,0 +1,120 @@
+// The form, document reader and preview are kept in one live editing session.
+// This file is evaluated only after the original editor scripts are ready.
+(()=>{
+ 'use strict';
+ const router=window.letterDocumentCenter;
+ const letter='工作联系函';
+ const reading=()=>document.body.classList.contains('reading');
+ const button=$('laGoHome');
+ function label(){
+  const text=globalThis.letterCenterStrings(globalThis.letterAppLocale?.get().ui).returnCenter;
+  button.title=text;button.setAttribute('aria-label',text);
+ }
+ function canHide(){
+  return !document.querySelector('dialog[open]')&&!previewSync.imePending&&!pending&&!activeSaves&&
+   !wordSession.busy&&!filing.printing&&!filing.pending&&!proofCenter.busy&&!pdfPosition&&
+   !document.body.matches('.preparingPrint,.pdfCapture');
+ }
+ async function finish(){
+  previewSync.flush();
+  const message=await window.letterFinishWrites();
+  return message||wordSession.unsaved;
+ }
+ function pause(){
+  globalThis.letterCompletion?.clear?.();
+  globalThis.letterPersonal?.cancelReview?.();
+  if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+ }
+ function shown(previous){
+  label();
+  const field=previous?.isConnected&&!previous.disabled?previous:reading()?$('backDraft'):
+   projectUI.active?document.querySelector('#docEditor [data-doc="title"]'):$('subject');
+  requestAnimationFrame(()=>{
+   if(router.state().home)return;
+   field?.focus({preventScroll:true});
+   previewSync.flush();
+   if(!reading())zoom();
+  });
+ }
+ function allowForm(){
+  if(!ready(true)||window.letterPeers?.guard()||!canHide())return false;
+  if(reading()){
+   $('backDraft').click();
+   if(reading())return false;
+  }
+  return true;
+ }
+ function shortcut(name){
+  if(![letter,'通知','请示','报告','函'].includes(name)||!projectDocs.catalog.items.has(name)||
+     reading()||dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]')||
+     !allowForm())return false;
+  return projectUI.choose(name)===true;
+ }
+ function create(name){
+  if(!allowForm())return false;
+  if(!name||name===letter){
+   if(!canReplace()||!projectUI.choose(letter))return false;
+   clearTimeout(storeTimer);
+   // Nothing is written or deleted until the first user edit. The normal
+   // pre-write guard preserves the prior slot, including unopened drafts.
+   try{unopenedRecovery=!!(localStorage.getItem(KEY)||photoDrafts.active(letter))}
+   catch{unopenedRecovery=true}
+   revision=0;restore({});$('state').textContent='本机离线处理';
+   return true;
+  }
+  if(!projectDocs.catalog.items.has(name))return false;
+  const draft=projectDocs.blank(name);
+  if(!projectUI.mayReplace(name,draft.contract?.type))return false;
+  return projectUI.choose(name,draft,false,'',null,null,'new');
+ }
+ async function open(draft,row){
+  if(!allowForm()||!draft)return false;
+  const source=row.source==='photo'&&!row.pinned&&photoDrafts.active(row.kind)===row.version?'activePhoto':row.source;
+  if(row.kind===letter&&source==='recovery'){
+   // Reject reusing this window's older writer baseline after another window
+   // has changed that draft. The normal writer still detects later conflicts.
+   photoDrafts.checkWriter(letter);
+  }
+  return openValidatedDraft(draft,'',source);
+ }
+ async function file(f){
+  if(!f||!canHide())return false;
+  if(/\.json$/i.test(f.name)&&!/\.模板\.json$/i.test(f.name)){
+   if(!allowForm())return false;
+   return openDraftFile(f);
+  }
+  if(/\.模板\.json$/i.test(f.name)&&!allowForm())return false;
+  return wordSession.open([f]);
+ }
+ async function readOffer({transfer,size,name}){
+  if(!/^[A-F0-9]{8}-(?:[A-F0-9]{4}-){3}[A-F0-9]{12}$/i.test(transfer)||
+     !Number.isInteger(size)||size<1||size>120*1024*1024||typeof name!=='string'||!name||/[\/\\\0]/.test(name))throw Error();
+  const response=await fetch('letterfile://local/center/'+transfer,{cache:'no-store',credentials:'omit'});
+  if(!response.ok)throw Error();
+  const blob=await response.blob();
+  if(blob.size!==size)throw Error();
+  return new File([blob],name,{type:blob.type});
+ }
+ async function wordBatch(list){
+  if(!canHide()||!await wordSession.open(list))return null;
+  return wordSession.currentFile;
+ }
+ function cover(rows,last){
+  if(reading()||projectUI.unwritten||previewSync.imePending||photoDrafts.busy||
+     (!projectUI.active&&(!revision||savedRevision!==revision)))return;
+  const kind=projectUI.kind,version=photoDrafts.active(kind);
+  const row=rows.find(r=>r.kind===kind&&(version?
+   r.source==='photo'&&!r.pinned&&r.version===version:
+   last&&r.id===last.id&&r.version===last.version&&r.source==='recovery'));
+  const paper=$('desk').querySelector('.frame .paper');
+  if(row&&paper)return {row,paper};
+ }
+ function setAppearance(mode){
+  const choice=Array.from($('themeMenu').children).find(n=>n.dataset.theme===mode);
+  if(choice)choice.click();
+ }
+ label();
+ document.addEventListener('la-locale-change',label);
+ button.addEventListener('click',()=>void router.home());
+ router.initialize({shown,canHide,finish,pause,create,shortcut,open,file,wordBatch,readOffer,cover,setAppearance,digest:filing.digest});
+})();

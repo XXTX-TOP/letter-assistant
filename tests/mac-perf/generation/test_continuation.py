@@ -589,6 +589,48 @@ class ContinuationTests(unittest.TestCase):
                           (job(3)["id"], "end", ["目录", "资料", "目录内容"])])
         self.assertEqual(seen, ["请核对", "请核对稿"])
 
+    def test_obsolete_prompt_stops_boundary_decode_but_keeps_committed_kv(self):
+        class Scan(TokenModel):
+            examined = 0
+
+            def step(self, incoming, width):
+                top = super().step(incoming, width)
+                if width == 8 and len(self.prompts) == 1:
+                    # Only the last word spans the caret. Live requests need all 256.
+                    self.edges[1] = [(256-i, 1000+i) for i in range(256)]
+                    if when == "prompt":
+                        cancel.set()
+                return top
+
+            def decode(self, ids):
+                if ids == [2]:
+                    return "核"
+                if ids[0] >= 1000:
+                    self.examined += 1
+                    if self.examined == 17:
+                        if when == "scan":
+                            cancel.set()
+                        elif when == "deadline":
+                            clock.now = 2.0
+                    return "核查" if ids == [1255] else "另"
+                return super().decode(ids)
+
+        for when, expected in (("prompt", 0), ("scan", 17), ("deadline", 17)):
+            clock = SimpleNamespace(now=0.0)
+            clock.monotonic = lambda: clock.now
+            model, cancel, first = Scan(), threading.Event(), []
+            with self.subTest(when=when), patch.object(worker, "time", clock):
+                result, _ = model.generate("请核", SCOPE, cancel, 1.0, lambda v, _: first.append(v))
+                self.assertEqual(model.examined, expected)
+                self.assertEqual((first, result), ([], []))
+                self.assertTrue(all(layer.tokens == [1, 2] for layer in model.cache))
+                result, times = model.generate("请核", SCOPE, threading.Event(), float("inf"),
+                                               lambda v, _: first.append(v))
+                self.assertEqual(model.examined-expected, 256)
+                self.assertEqual(times[:2], [2, 1])
+                self.assertEqual(result, ["查", "目录", "资料"])
+                self.assertEqual(first, [result])
+
     def test_deadline_after_first_discards_extension(self):
         model = TokenModel()
         clock = SimpleNamespace(now=1.0)

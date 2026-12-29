@@ -400,7 +400,8 @@ const wordSession=(()=>{
     const d=wordLetter.parseText(s,/\.md$/i.test(file.name));
     if(mayLeave()&&canReplace()){
      log?.at('paint');
-     if(goForm(d))log?.ok();else log?.cancel('unconfirmed');
+     if(goForm(d)){log?.ok();globalThis.letterDocumentCenter?.selected(file);return true}
+     log?.cancel('unconfirmed');
     }
     return;
    }
@@ -420,7 +421,9 @@ const wordSession=(()=>{
    log?.at('paint');
    filing.reset();show(m,files,index);
    log?.ok(skipped?'partial':'complete');
+   globalThis.letterDocumentCenter?.selected(files[index]);
    if(skipped)notify('已跳过前 '+index+' 份无法编辑的文件。点“批量检查”查看每份结果。');
+   return true;
   }catch(e){log?.fail();fail(e)}finally{
    log?.cancel('declined');
    if(active)$('batchFile').value=String(position);
@@ -543,6 +546,8 @@ const wordSession=(()=>{
   if(!covered())open(Array.from(e.dataTransfer.files));
  });
  return {open,saved,presets:templates.presets,slot:templates.propose,replace:replacement.open,
+  get unsaved(){return dirty()},
+  get currentFile(){return active?queue[position]:null},
   get busy(){return !!(busy||waiting||photos.busy)},inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

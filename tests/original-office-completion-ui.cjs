@@ -7,7 +7,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
  try{
   const p=await browser.newPage({offline:true,viewport:{width:1420,height:960}}),errors=[],requests=[];
   p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push('external')});p.on('dialog',d=>d.accept());
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready;restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'虚构原创补全验收',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
   const field=p.locator('#body'),hint=p.locator('#body+.letterCompletion');
   const say=async(text,f=field)=>{await f.fill('');await f.focus();await p.keyboard.insertText(text)};

@@ -25,7 +25,7 @@ if native_body and not native:
 if native:
     dist = dist/('macos-body-preview' if native_body else 'macos')
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','diagnostics.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
+parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','professional-review.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','semantic-history.js','filing-sqlite.js','register-ui.js','finish-writes.js')
 if native:
@@ -39,6 +39,10 @@ parts += ('semantic-completion.js',)
 if native:
     parts += ('mac-native-body.js','mac-form-fields.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
+journal=(src/'diagnostics.js').read_text(encoding='utf-8')
+if '</script' in journal.lower():
+    raise ValueError('Unexpected script delimiter in diagnostic module')
+html=html.replace('<body>', '<body><script id="laJournal">\n"use strict";\n'+journal+'\n</script>', 1)
 from completion_catalog import MAC_WORDS, embed_completion
 if html.count(MAC_WORDS) != int(native):
     raise ValueError('Mac office words must appear once, in the Mac edition only')
@@ -113,7 +117,7 @@ html=html.replace('%%EXTRA%%',json.dumps(json.loads((src/'extra.json').read_text
 html=html.replace('%%FOOTER%%',json.dumps((src/'footer.xml').read_text(encoding='utf-8'),ensure_ascii=False))
 # Embed the same reviewed local resources in both editions. The regional
 # workspace registers after the identity, document and locale providers.
-for layer in ('app-locale','region-host'):
+for layer in ('app-locale','region-host','document-center'):
     html=runpy.run_path(str(src/layer/'bundle.py'))['embed'](html,root,native)
 notices=(root/'LICENSE').read_text(encoding='utf-8')+'\n'
 notices+='\n'.join((root/'fonts'/n).read_text(encoding='utf-8') for n in LICENSES)

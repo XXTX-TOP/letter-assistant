@@ -14,6 +14,13 @@ const signals=Object.keys(rules).filter(code=>code.startsWith('CP_'));
 const measured=new Set(['FONT','SAVE','WORD','FILE','PDF']);
 const required=new Set([...signals,...begin]);
 const adapters=new Map([
+ ['src/document-center/launch.js',['CENTER_HOME','await center(warning?']],
+ ['src/document-center/session.js',['CENTER_HOME','router.home()']],
+ ['src/document-center/view.js',['CENTER_STAR','action(name,id)']],
+ ['packaging/DocumentCenter.swift',['CENTER_STAR','send("favorite", row.id)']],
+ ['packaging/MacCenterHost.swift',['CENTER_OPEN','window.letterDocumentCenter.file(data)']],
+ ['packaging/MacWorkspace.swift#CENTER_HOME',['CENTER_HOME','centerCommand?("home")']],
+ ['packaging/main.swift#CENTER_HOME',['CENTER_HOME','browser?.goHome()']],
  ['packaging/ofd/reader.js',['LOCAL_OFD','dataset.readResult']],
  ['packaging/MacWorkspace.swift',['UI_LANGUAGE','send("language","")']],
  ['packaging/PersonalPreview.swift',['PREVIEW_PREF','window.letterPersonal?.apply(name,on)']]
@@ -39,7 +46,7 @@ function check(rows,load=read){
   assert(load(test).length>0,'empty test for '+file);
   for(const item of names){
    if(item.startsWith('→')){
-    const [id,marker]=adapters.get(file)||[];
+    const [id,marker]=adapters.get(file+'#'+item.slice(1))||adapters.get(file)||[];
     assert(id===item.slice(1)&&text.includes(marker),'unknown relay '+file);
     relayed.add(id);continue;
    }
@@ -58,6 +65,7 @@ function check(rows,load=read){
  }
  for(const name of new Set([...required,...relayed]))assert(seen.has(name),'uncovered '+name);
  for(const dep of adapters.values())assert(relayed.has(dep[0]),'unbound relay '+dep[0]);
+ for(const [key,[id]] of adapters)assert(rows.some(r=>r.file===key.split('#')[0]&&r.names.includes('→'+id)),'missing relay file '+key);
  return seen;
 }
 const ui=/\.(?:onclick|onchange|onsubmit)\s*=|addEventListener\(\s*['"](?:click|change|submit|drop)['"]|@IBAction\b|@objc\s+(?:(?:private|public|internal)\s+)?func\b|NSMenuItem\(|func\s+userContentController\(|\.add_parser\(|registerCommand\(/;
@@ -90,6 +98,8 @@ const rows=entries(read(matrix));
 check(rows);
 // Negative controls must fail even when all the other rows are present.
 assert.throws(()=>check(rows.filter(row=>!row.names.includes('WORD_COPY'))),/uncovered WORD_COPY/);
+assert.throws(()=>check(rows.filter(row=>row.file!=='src/document-center/session.js')),/missing relay file/);
+assert.throws(()=>check(rows,f=>f==='src/document-center/home.js'?read(f).replaceAll("'CENTER_NEW'","'REMOVED'"):read(f)),/missing event CENTER_NEW/);
 assert.throws(()=>check(rows,f=>f==='src/word-editor.js'?read(f).replaceAll("'WORD_COPY'","'REMOVED'"):read(f)),/missing event WORD_COPY/);
 assert.throws(()=>check(rows,f=>f==='src/guide.js'?read(f).replaceAll('.measure?.(','.missing?.('):read(f)),/missing binding FONT/);
 assert(newEntry("+  node.addEventListener('click',invoke)"));

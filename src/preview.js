@@ -1126,7 +1126,22 @@ function followInput(target,edited=null,knownCaret){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'||target==='docBody'){
   const caret=knownCaret??$(target).selectionEnd;let node=edited;
-  for(let i=s.childElementCount-1;i>=0&&!node;i--){
+  let page=node?-1:s.childElementCount-1;
+  if(page>0&&target==='body'&&bodyPlan?.pp.length===page+1){
+   // A checkpoint records the page before its paragraph is placed.
+   // The first checkpoint strictly after the caret bounds the search,
+   // even if that paragraph or the preceding one spans several pages.
+   const points=bodyPlan.points;
+   let lo=0,hi=points.length-1;
+   if(hi>=0&&points[hi].offset>caret){
+    while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(points[mid].offset<=caret)lo=mid+1;else hi=mid;
+    }
+    page=points[lo].page;
+   }
+  }
+  for(let i=page;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;
    for(let j=parts.length-1;j>=0;j--){

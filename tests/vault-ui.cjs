@@ -55,7 +55,7 @@ const sha=d=>createHash('sha256').update(d).digest('hex');
    throw Error('unexpected operation');
   });
   await tab.addInitScript(()=>{window.webkit={messageHandlers:{letterVault:{postMessage:v=>window.simulatedDrive(v)}}}});
-  await tab.goto(pathToFileURL(process.argv[2]).href);
+  await tab.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await tab.waitForSelector('.paper');
   await tab.evaluate(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(()=>requestAnimationFrame(()=>ok())))));
   assert.equal(await tab.evaluate(()=>!!filing.database),false);

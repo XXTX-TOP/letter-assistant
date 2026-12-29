@@ -9,7 +9,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
  try{
   const p=await browser.newPage({offline:true,viewport:{width:1240,height:780}}),network=[],errors=[];
   p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))network.push('request')});p.on('dialog',d=>d.dismiss());
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await p.waitForFunction(()=>globalThis.letterLog?.storage==='本机');
   const before=await p.locator('#body').inputValue();
   await p.evaluate(()=>{

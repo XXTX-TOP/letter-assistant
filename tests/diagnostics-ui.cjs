@@ -10,7 +10,7 @@ const {pathToFileURL}=require('node:url');
   p.on('pageerror',e=>failures.push(e.name));
   p.on('request',q=>{if(/^https?:/.test(q.url()))external.push('network')});
   p.on('dialog',d=>d.accept());
-  const url=pathToFileURL(process.argv[2]).href;
+  const url=pathToFileURL(process.argv[2]).href+'#editor';
   await p.goto(url);
   await p.waitForFunction(()=>globalThis.letterLog?.storage==='本机');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready});

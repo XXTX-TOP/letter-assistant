@@ -115,6 +115,29 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
     }
     private let localOCR=NativeOCRPanel()
+    private var browser: MacCenterHost?
+    private var launchDocument: URL?
+    private func returnToDocuments() {
+        guard !exportingPDF, !transfers.proofInProgress, !officeLinks.blocksQuit,
+              closeCheck == nil, nativeBody?.presented != true, nativeForm?.blocksClose != true
+        else { NSSound.beep();return }
+        browser?.goHome()
+    }
+    private func routeChanged(home:Bool) {
+        if home {
+            FormPrediction.revoke()
+            reviewCenter.invalidate()
+#if LETTER_PERSONAL_PREVIEW
+            personalStart=UUID()
+#endif
+        }
+#if LETTER_PERSONAL_PREVIEW
+        if !home {
+            if openedPersonal, PersonalPreview.enabled, PersonalPreview.predicts { startPersonalIfReady() }
+            else { attachPersonalEditor() }
+        }
+#endif
+    }
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
@@ -136,7 +159,25 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var personal=PersonalPreview(page:page)
     private var openedPersonal=false
     private var personalStart=UUID()
+    private func attachPersonalEditor(remaining: Int = 20) {
+        guard PersonalPreview.enabled, !openedPersonal, browser?.visible != true,
+              browser?.loaded != false, transfers.acceptsPage(web.url) else { return }
+        if web.isLoading {
+            if remaining > 0 {
+                let epoch = personalStart
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.1) { [weak self] in
+                    guard let self, self.personalStart == epoch else { return }
+                    self.attachPersonalEditor(remaining:remaining-1)
+                }
+            }
+            return
+        }
+        personal.attach(web)
+        openedPersonal=true
+        DispatchQueue.main.async { [weak self] in self?.startPersonalIfReady() }
+    }
     private func startPersonalIfReady(){
+        guard browser?.visible != true else {return}
         let ticket=UUID()
         personalStart=ticket
         startPersonal(ticket,remaining:25)
@@ -213,6 +254,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
+            browser?.navigation()
 #if LETTER_PERSONAL_PREVIEW
             openedPersonal=false
             personalStart=UUID()
@@ -230,6 +272,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+            // Never count seeing the library as an editable document.
+            if(window.letterDocumentCenter?.state().home)return false;
             const end=performance.now()+30000;
             while(pending && performance.now()<end)await new Promise(resolve=>setTimeout(resolve,30));
             const controls=document.querySelectorAll('.editor textarea:enabled,.editor input:enabled,.editor select:enabled');
@@ -247,13 +291,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
 #if LETTER_PERSONAL_PREVIEW
-        if PersonalPreview.enabled {
-            personal.attach(webView)
-            if !openedPersonal {
-                openedPersonal=true
-                DispatchQueue.main.async { [weak self] in self?.startPersonalIfReady() }
-            }
-        }
+        attachPersonalEditor()
 #endif
 #if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
         LetterIntentHandoff.attach { [weak self] template in
@@ -287,6 +325,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             self.web.callAsyncJavaScript("""
                 if(document.readyState==='loading')
                   await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+                if(window.letterDocumentCenter?.state().home)
+                  return (await window.letterDocumentCenter.action('shortcut',kind))===true;
                 const end=performance.now()+30000;
                 while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
                   await new Promise(resolve=>setTimeout(resolve,30));
@@ -392,6 +432,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
+        let startInEditor = hostedStartupProbe
+        if startInEditor {
+            config.userContentController.addUserScript(WKUserScript(source:"window.letterInitialEditor=true;",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
 #if LETTER_PERSONAL_PREVIEW
         if preview && PersonalPreview.enabled {
             personal.install(on:config,menu:appMenu)
@@ -435,6 +479,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
             config.userContentController.add(self,name:"letterDesktop")
+            config.userContentController.add(self,name:"letterCenter")
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
@@ -467,6 +512,18 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
             workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
             desktop = workspace
+            workspace.centerCommand = { [weak self] key in
+                if key == "home" { self?.returnToDocuments() }
+                else { self?.browser?.shortcut(key) }
+            }
+            browser = MacCenterHost(window,web:web,transfers:transfers,pdf:pdfReview,ofd:ofdReader) { [weak self,weak workspace] home,labels in
+                workspace?.setCenter(home,labels)
+                self?.routeChanged(home:home)
+            }
+            if let url = launchDocument {
+                launchDocument=nil
+                browser?.receiveSelection(url)
+            }
         } else {
             window.contentView=web
         }
@@ -725,6 +782,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
+        if sender === window, let browser, browser.loaded, !browser.visible {
+            returnToDocuments()
+            return false
+        }
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
@@ -764,7 +825,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         closeTimeout=timer
         RunLoop.main.add(timer,forMode:.modalPanel)
         RunLoop.main.add(timer,forMode:.default)
-        web.callAsyncJavaScript("return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
+        web.callAsyncJavaScript("if(window.letterDocumentCenter?.state().loaded===false)return '';return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
             guard let self,self.closeCheck == token else {return}
             let message=(try? result.get() as? String) ?? "未能确认最后一次保存。请返回文稿检查。"
             self.completeClose(message)
@@ -820,6 +881,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        browser?.navigation()
 #if LETTER_PERSONAL_PREVIEW
         openedPersonal=false
         personalStart=UUID()
@@ -839,6 +901,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         guard let window, NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil else {return false}
         return spotlightTool.continueActivity(userActivity,for:window)
     }
+    func application(_ application:NSApplication,open urls:[URL]) {
+        guard urls.count==1, let url=urls.first, url.isFileURL,
+              ["json","docx","dotx","txt","md","pdf","ofd"].contains(url.pathExtension.lowercased()) else {
+            NSSound.beep();return
+        }
+        guard let browser else {
+            if launchDocument == nil {launchDocument=url} else {NSSound.beep()}
+            return
+        }
+        guard nativeBody?.presented != true, nativeForm?.blocksClose != true, !exportingPDF,
+              !transfers.proofInProgress, !officeLinks.blocksQuit, closeCheck == nil else {NSSound.beep();return}
+        presentEditorWindow()
+        browser.receiveSelection(url)
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
@@ -847,7 +923,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let panel=NSOpenPanel()
         panel.canChooseDirectories=false
         panel.allowsMultipleSelection=parameters.allowsMultipleSelection
-        panel.beginSheetModal(for:window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+        let trusted = webView === web && frame.isMainFrame && transfers.acceptsPage(webView.url)
+        panel.beginSheetModal(for:window) { [weak self] response in
+            let selected = response == .OK ? panel.urls : nil
+            guard trusted, let browser=self?.browser else { completionHandler(selected);return }
+            Task { @MainActor in
+                await browser.stageEditorChoice(selected?.count == 1 ? selected?.first : nil)
+                completionHandler(selected)
+            }
+        }
     }
     func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping (Bool)->Void) {
         let alert=NSAlert()
@@ -1048,6 +1132,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
 #if compiler(>=6.2)
+        if #available(macOS 26, *), message.name=="letterCenter" {
+            if message.webView===web, let payload=message.body as? [String:Any] { browser?.receive(payload) }
+            return
+        }
         if #available(macOS 26, *), message.name=="letterDesktop" {
             if let payload=message.body as? [String:Any] { (desktop as? MacWorkspace)?.receive(payload) }
             return

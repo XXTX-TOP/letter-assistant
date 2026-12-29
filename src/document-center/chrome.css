@@ -1,0 +1,12 @@
+#documentRoot[hidden]{display:none!important}
+body.laHome{overflow:hidden}
+body.laHome>:not(#documentRoot):not(script):not(template){visibility:hidden!important;pointer-events:none}
+#laGoHome{background:transparent;border:1px solid var(--line);height:32px;width:32px;min-width:32px;padding:0;flex-shrink:0}
+#laGoHome:is(:hover,:focus-visible){background:var(--hover)}
+#laGoHome svg{width:18px;height:18px}
+#laHomePrefs{max-width:min(445px,91vw);width:414px;max-height:86vh;padding:28px;color:var(--text);border:1px solid var(--line);border-radius:18px;background:var(--pane);box-shadow:0 24px 72px #17244122}
+#laHomePrefs::backdrop{background:#12203647}
+#laHomePrefs h2{margin-bottom:20px}
+#laHomePrefs label{display:grid;gap:6px;margin-bottom:18px}
+#laHomePrefs button{float:right;min-width:85px}
+@media print{#laGoHome,#documentRoot,body.laHome>:not(#documentRoot){display:none!important}}

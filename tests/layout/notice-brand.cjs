@@ -15,7 +15,7 @@ const fs=require('node:fs/promises'),assert=require('node:assert/strict');
   p.on('pageerror',e=>errors.push(e.message));
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   p.on('dialog',d=>d.accept());
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   const ready=()=>p.evaluate(async()=>{
    await songReady;await document.fonts.ready;
    await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);

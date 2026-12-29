@@ -1,0 +1,43 @@
+"""Single-file launch routes. Opening the empty shell must not start editing a draft."""
+import json
+from pathlib import Path
+
+
+def embed(html: str, root: Path, native: bool) -> str:
+    here = root / 'src' / 'document-center'
+
+    def part(name):
+        code = (here / name).read_text(encoding='utf-8').rstrip()
+        if any(x in code.lower() for x in ('</style', '</script', '</template')):
+            raise ValueError(f'Unsafe inline delimiter in {name}')
+        return code
+
+    if html.count('<body>') != 1 or html.count('</body>') != 1:
+        raise ValueError('Expected one offline workspace')
+    head, body = html.split('<body>', 1)
+    contents, end = body.rsplit('</body>', 1)
+    if not contents.startswith('<script id="laJournal">'):
+        raise ValueError('Journal must precede both launch routes')
+    journal, editor = contents.split('</script>', 1)
+    profiles = json.loads((root / 'src' / 'locale' / 'profiles.json').read_text(encoding='utf-8'))
+    languages = {key: [value['name'], value['ui']] for key, value in profiles['locales'].items()}
+    # The pre-existing translation table is ordered as groups, then IDs.
+    # tests/document-center/catalog.cjs verifies both order and each partition
+    # against the live JS catalogue. Do not import the whole editor at startup.
+    counts = [15, 1, 16, 24, 16, 11, 6, 2, 10, 23, 3, 7, 14]
+    settings = json.dumps({'languages': languages, 'aliases': profiles['aliases'], 'counts': counts},
+                          ensure_ascii=False, separators=(',', ':')).replace('<', r'\u003c')
+    base = ('chrome.css', 'style.css')
+    styles = '\n'.join(part(name) for name in base)
+    runtime = '\n'.join(part(name) for name in ('store.js', 'thumbnails.js', 'view.js', 'home.js'))
+    host = part('strings.js') + '\n' + part('launch.js').replace('/*CENTER_LANGUAGES*/null', settings)
+    if '</script' in host.lower():
+        raise ValueError('Unexpected script delimiter')
+    # Import each inert tree exactly once, without eval, serialized markup,
+    # iframe navigation, a file server, user-generated HTML or remote scripts.
+    return (head.replace('</head>', '<style id="laCenterStyle">\n' + styles + '\n</style>\n</head>') +
+            '<body>' + journal + '</script>\n' +
+            '<div id="documentRoot" hidden></div>\n' +
+            '<template id="laCenterView"><script>\n' + runtime + '\n</script></template>\n' +
+            '<template id="laEditorView">' + editor + '<script>\n' + part('session.js') +
+            '\n</script></template>\n<script id="laEntryPoint">\n' + host + '\n</script>\n</body>' + end)

@@ -27,6 +27,14 @@
 | 平台与操作 | 调用文件 | 入口或范围 | 事件 | 对应测试 | 合成结果、局限与待验 |
 |---|---|---|---|---|---|
 | Mac 另存为 | packaging/main.swift | 打印副本选择器与原生工具回传 | PDF_CANCEL | tests/log-mac-tools.cjs | 路径取消代码静检，工具回执用合成入口，真实输出待验 |
+| 文档中心 | src/document-center/home.js | 载入、打开、新建、收藏、清除访问记录 | CENTER_HOME CENTER_NEW CENTER_OPEN CENTER_STAR CENTER_CLEAR | tests/document-center/launch.cjs | 独立操作只计结果，不写模板、标题、路径、文号、搜索词或正文 |
+| 启动路由 | src/document-center/launch.js | 保留当前工作台并返回主页 | →CENTER_HOME | tests/document-center/launch.cjs | 保存及输入法状态允许返回后再读取卡片 |
+| 继续编辑 | src/document-center/session.js | 编辑器返回 | →CENTER_HOME | tests/document-center/launch.cjs | 不将返回视作保存成功 |
+| 收藏操作 | src/document-center/view.js | 按当前版本更新 | →CENTER_STAR | tests/document-center/view.cjs | 持久化能力另验 |
+| Mac 收藏 | packaging/DocumentCenter.swift | 同一文档及版本的收藏 | →CENTER_STAR | tests/document-center/NativeCenterInteractionCheck.swift | 原生操作需要在隔离客机复核 |
+| Mac 打开文件 | packaging/MacCenterHost.swift | 已批准的稿件传输 | →CENTER_OPEN | tests/document-center/NativeFileCheck.swift | 文件选择、传输和阅读结果单独核对 |
+| Mac 返回 | packaging/MacWorkspace.swift | 文件菜单与窗口工具栏 | →CENTER_HOME | tests/document-center/launch.cjs | 返回不触发新建 |
+| Mac 窗口关闭 | packaging/main.swift | 返回后保留当前文稿 | →CENTER_HOME | tests/document-center/launch.cjs | 退出时仍检查写入结果，真实窗口待验 |
 | 桌面语言 | src/app-locale/app.js | 界面与文稿偏好写入 | UI_LANGUAGE | tests/log-locale.cjs | 存储失败时仍可临时切换，不记语言、偏好值和异常原文 |
 | Mac 菜单 | packaging/MacWorkspace.swift | 通过工作台进入语言设置 | →UI_LANGUAGE | tests/log-locale.cjs | 仅记录实际偏好写入，菜单打开不计保存，原生操作待验 |
 | 个人体验设置 | packaging/PersonalPreview.swift | 通过受信页面设置网页偏好 | →PREVIEW_PREF | tests/log-locale.cjs | 只覆盖转交网页的选项，原生偏好另验 |

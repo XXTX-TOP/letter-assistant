@@ -101,6 +101,33 @@ jobs:
             ${{ runner.temp }}/layout-smoke.json
             ${{ runner.temp }}/layout-samples/manifest.json
           if-no-files-found: error
+      - uses: ./.github/actions/npm-test-cache
+      - name: Verify draft identity, bounded thumbnails and offline document center controls
+        run: |
+          set -euo pipefail
+          export LA_CHROME="$(command -v google-chrome)"
+          python3 -B build.py
+          node tests/word-run-style.cjs
+          node tests/document-center/catalog.cjs
+          node tests/document-center/store.cjs
+          node tests/document-center/thumbnails.cjs
+          node tests/document-center/thumbnails-page.cjs --hosted-chrome
+          node tests/document-center/view-strings.cjs
+          node tests/document-center/view.cjs
+          node tests/document-center/view-preferences.cjs
+          node tests/document-center/OFD-transfer.cjs
+      - name: Verify cold launch, cancellation, file reopening and favorite retention
+        run: node tests/document-center/launch.cjs dist/LetterAssistant.html chrome
+      - name: Measure 100 document center and editor round trips with heap samples
+        run: |
+          node tests/document-center/performance.cjs --self-test
+          node tests/document-center/performance.cjs dist/LetterAssistant.html chrome "$RUNNER_TEMP/center-performance.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: document-center-performance
+          retention-days: 7
+          path: ${{ runner.temp }}/center-performance.json
+          if-no-files-found: error
   regression:
     needs: product-contact
     if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.regression != 'false') }}

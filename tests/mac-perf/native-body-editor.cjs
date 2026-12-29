@@ -25,7 +25,7 @@ const path=require('node:path');
      postMessage(msg){window.opens.push(msg);return Promise.resolve(true)}
     }}};
    });
-   await p.goto(pathToFileURL(path.resolve(file)).href);
+   await p.goto(pathToFileURL(path.resolve(file)).href+'#editor');
    await p.evaluate(async()=>{await songReady;await document.fonts.ready});
    assert.deepEqual(await p.evaluate(()=>[!!window.letterNativeBody,
     document.querySelectorAll('#nativeBodyOpen,#nativeDocBodyOpen').length]),[expected,expected?2:0]);

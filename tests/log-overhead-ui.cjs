@@ -122,7 +122,7 @@ async function once(folder,file,mode,api){
   page.on('pageerror',()=>errors++);page.on('request',r=>{if(/^https?:/.test(r.url()))external++});
   page.on('dialog',d=>d.dismiss());
   await page.addInitScript(api.observeCommitTimers);
-  await page.goto(pathToFileURL(file).href);
+  await page.goto(pathToFileURL(file).href+'#editor');
   const startup=await page.evaluate(async()=>{
    await songReady;await document.fonts.ready;return performance.now();
   });

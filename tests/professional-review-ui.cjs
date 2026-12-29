@@ -11,7 +11,7 @@ const {pathToFileURL}=require('node:url');
   p.on('pageerror',e=>errors.push(e.message));
   p.on('request',q=>{if(/^https?:/.test(q.url()))external.push(q.url())});
   p.on('dialog',async d=>{dialogs.push(d.message());if(rejectHard)await d.dismiss();else await d.accept()});
-  await p.goto(pathToFileURL(path.resolve(process.argv[2]||'dist/LetterAssistant.html')).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2]||'dist/LetterAssistant.html')).href+'#editor');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready;});
   const body='本次事项尚未整理具体清单，对接安排及时间均待核实。\n请相关单位尽快协助处理。';
   await p.evaluate(body=>{
