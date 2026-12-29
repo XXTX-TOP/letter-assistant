@@ -109,22 +109,40 @@
   LOCAL_TEXT:['本机工具','文字复核'],VOICE_ASSETS:['本机工具','语音资源准备'],
   REGION_INIT:['设置','地区编辑器初始化']
  });
- for(const [name,[module,label]] of Object.entries(operations)){
-  for(const [kind,msg] of Object.entries({BEGIN:'开始',OK:'完成',CANCEL:'取消',FAIL:'失败'})){
-   const code=name+'_'+kind;
-   activity[code]=label+msg;
-   rules[code]=[module,name,kind==='FAIL'?'WARN':'DEBUG',activity[code]];
-   if(kind==='FAIL')faults.add(code);
-   if(kind!=='BEGIN')metricStages.add(code);
-  }
- }
-
+ // Track known operations by their stable codes during normal editing. A
+ // single index serves validation, grouping and module selection. Construct
+ // the larger human-readable dictionary only for the viewer or an export.
  for(const a of Object.values(rules))Object.freeze(a);
  Object.freeze(rules);
+ const suffixes={BEGIN:'开始',OK:'完成',CANCEL:'取消',FAIL:'失败'};
+ const ruleIDs=new Map(Object.keys(rules).map((key,i)=>[key,i]));
+ const staticCount=ruleIDs.size,operationModules=[];
+ for(const [name,[module]] of Object.entries(operations)){
+  for(const kind of Object.keys(suffixes)){
+   const code=name+'_'+kind;
+   if(ruleIDs.has(code))throw Error('duplicate diagnostic code');
+   ruleIDs.set(code,ruleIDs.size);
+   operationModules.push(module);
+  }
+ }
+ let published;
+ function dictionary(){
+  if(published)return published;
+  const table={...rules};
+  for(const [name,[module,label]] of Object.entries(operations)){
+   for(const [kind,suffix] of Object.entries(suffixes)){
+    table[name+'_'+kind]=Object.freeze([module,name,kind==='FAIL'?'WARN':'DEBUG',label+suffix]);
+   }
+  }
+  return published=Object.freeze(table);
+ }
+ const isOperation=code=>ruleIDs.get(code)>=staticCount;
+ const isStage=code=>isOperation(code)||own(activity,code);
+ const measures=code=>isOperation(code)?!code.endsWith('_BEGIN'):metricStages.has(code);
+ const isFault=code=>isOperation(code)?code.endsWith('_FAIL'):faults.has(code);
  // All four dimensions come from bounded, immutable lists. Use a mixed
  // radix integer only inside the maps. Stored records still use the public
  // codes so an update may add or reorder rules without renumbering history.
- const ruleIDs=new Map(Object.keys(rules).map((key,i)=>[key,i]));
  function countKey(code,surface,source,reason){
   return ((ruleIDs.get(code)*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
  }
@@ -149,7 +167,7 @@
  const platform=/Mac/.test(navigator.platform)?'macOS':/Win/.test(navigator.platform)?'Windows':/Linux/.test(navigator.platform)?'Linux':'other';
  const arch=['arm64','x86_64'].includes(window.letterCPU)?window.letterCPU:'unknown';
  const metadata={schema,version,commit,session,platform,arch};
- const modes=['正常','诊断','性能','实验'],modules=Array.from(new Set(Object.values(rules).map(r=>r[0])));
+ const modes=['正常','诊断','性能','实验'],modules=Array.from(new Set([...Object.values(rules).map(r=>r[0]),...operationModules]));
  let mode=0,scope='',until=0,extendLimit=0,modeTimer,modeEpoch=0,doc=1,sequence=0,trace=0;
  let ring=new Array(capacity),used=0,slot=0,archive=[],incident=null,tail=0;
  let lastDiagnostic=0;
@@ -207,9 +225,9 @@
  function validEvent(r){
   if(!r)return null;
   const {code,time,mono,id,doc,trace,parent,ms,repeat}=r;
-  if(!own(rules,code)||![time,mono,id,doc,trace,parent,ms,repeat].every(number))return null;
-  if(own(activity,code)&&(!bounded(trace,0xffffffffffff)||parent!==0||ms<0||ms>600000||repeat!==1))return null;
-  return {code,time,mono,id,doc,trace,parent,ms,repeat,values:own(activity,code)?measuredValues(r.values):safe(r.values)};
+  if(!ruleIDs.has(code)||![time,mono,id,doc,trace,parent,ms,repeat].every(number))return null;
+  if(isStage(code)&&(!bounded(trace,0xffffffffffff)||parent!==0||ms<0||ms>600000||repeat!==1))return null;
+  return {code,time,mono,id,doc,trace,parent,ms,repeat,values:isStage(code)?measuredValues(r.values):safe(r.values)};
  }
  // Decode by allow-list even when reopening local data. Unknown schema versions
  // are not reinterpreted as current records or copied to an export.
@@ -293,12 +311,12 @@
    if(!value||value.v!==1||!bounded(value.date,999999)||!Array.isArray(value.counts)||!Array.isArray(value.bins))return null;
    const b=blank(value.date);
    for(const a of value.counts.slice(0,maxKeys)){
-    if(!Array.isArray(a)||a.length!==5||!own(rules,a[0])||!bounded(a[1],axes.surface.length-1)||
+    if(!Array.isArray(a)||a.length!==5||!ruleIDs.has(a[0])||!bounded(a[1],axes.surface.length-1)||
        !bounded(a[2],axes.source.length-1)||!bounded(a[3],axes.reason.length-1)||!bounded(a[4],1e9))continue;
     count(b,...a);
    }
    for(const a of value.bins.slice(0,maxBins)){
-    if(!Array.isArray(a)||a.length!==2||!own(rules,a[0])||!Array.isArray(a[1])||
+    if(!Array.isArray(a)||a.length!==2||!ruleIDs.has(a[0])||!Array.isArray(a[1])||
        a[1].length!==edges.length||!a[1].every(n=>bounded(n,1e9)))continue;
     b.bins.set(a[0],a[1].slice());
    }
@@ -610,7 +628,7 @@
  function decodeTotals(s){
   const totals=[];
   if(Array.isArray(s?.counts))for(const row of s.counts.slice(0,256)){
-   if(!row||!own(activity,row.code)||!bounded(row.n,1e9))continue;
+   if(!row||!isStage(row.code)||!bounded(row.n,1e9))continue;
    const {surface,source,reason}=measuredValues(row);
    if([surface,source,reason].every(Number.isInteger))totals.push({code:row.code,surface,source,reason,n:row.n});
   }
@@ -618,14 +636,14 @@
  }
  function observe(code,surface,source,reason,count,ms,trace=0,record=true){
   if(!recording())return;
-  if(!own(activity,code))return;
+  if(!isStage(code))return;
   const key=countKey(code,surface,source,reason);
   const old=counts.get(key);
   if(old)old.n=Math.min(1e9,old.n+1);
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
-  rollups.collect(code,surface,source,reason,metricStages.has(code)?ms:undefined,key);
-  const fault=faults.has(code);
+  rollups.collect(code,surface,source,reason,measures(code)?ms:undefined,key);
+  const fault=isFault(code);
   if(!record||(!trace&&!fault))return;
   const mono=clock();
   if(fault){
@@ -643,7 +661,7 @@
   burst++;
   const values={surface,source,reason};
   if(bounded(count,65535))values.count=count;
-  const timed=number(ms)&&ms>=0&&ms<=600000&&metricStages.has(code);
+  const timed=number(ms)&&ms>=0&&ms<=600000&&measures(code);
   backlog.push({code,values,ms:timed?ms:0,trace,time:now(),mono,doc,epoch:modeEpoch,timed});
   if(drainTimer===null)drainTimer=setTimeout(consumeBatch,24);
  }
@@ -739,19 +757,21 @@
  }
 
  function add(code,values,ms=0,chain=0,parent=0){
-  if(!own(rules,code)||own(activity,code))return 0;
+  if(!own(rules,code)||isStage(code))return 0;
   return storeRow(code,values,ms,chain,parent);
  }
  function storeRow(code,values,ms,chain,parent,stamp=now(),mono=clock()){
   if(!recording())return 0;
-  const [module,,level]=rules[code];
+  const named=isOperation(code);
+  const module=named?operationModules[ruleIDs.get(code)-staticCount]:rules[code][0];
+  const level=named?(isFault(code)?'WARN':'DEBUG'):rules[code][2];
   if((level==='TRACE'||level==='DEBUG')&&!enabled(module))return 0;
-  if(!own(activity,code)){
+  if(!isStage(code)){
    const stage=bounded(values?.source,axes.source.length-1)&&values.source>=13?values.source:0;
    rollups.collect(code,0,stage,0,ms>0?ms:undefined);
   }
   const prev=ring[(slot+capacity-1)%capacity];
-  const trouble=level==='ERROR'||level==='FATAL'||code==='MARK'||faults.has(code);
+  const trouble=level==='ERROR'||level==='FATAL'||code==='MARK'||isFault(code);
   if(!chain&&prev?.code===code&&prev.doc===doc&&stamp-prev.time<1000&&code!=='MARK'&&!values){
    prev.repeat++;prev.time=stamp;
    const elapsed=number(ms)?ms:0;
@@ -759,7 +779,7 @@
    if(trouble||mode||tail)schedule();changed();return prev.id;
   }
   const row={time:stamp,mono,id:++sequence,doc,trace:number(chain)?chain:0,
-             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:own(activity,code)?values:safe(values)};
+             parent:number(parent)?parent:0,code,ms:number(ms)?ms:0,repeat:1,values:isStage(code)?values:safe(values)};
   retain(row);
   ring[slot]=row;slot=(slot+1)%capacity;used=Math.min(used+1,capacity);
   if(diagnosticCodes.includes(code))lastDiagnostic=row.id;
@@ -825,26 +845,26 @@
   if(!saved&&backlog.length)consumeBatch();
   const data=saved?decode(saved):{...metadata,date:now(),events:currentEvents(),incident:currentIncident(),activity:summarize(),proof:proof()};
   if(!data)throw Error('unsupported log schema');
-  const issues=new Map();
+  const issues=new Map(),table=dictionary();
   for(const e of [...new Map([...data.incident,...data.events].map(r=>[r.id,r])).values()]){
-   const [module,fn,level,label]=rules[e.code];
+   const [module,fn,level,label]=table[e.code];
    if(!['WARN','ERROR','FATAL'].includes(level)&&e.code!=='MARK')continue;
    if(!issues.has(e.code))issues.set(e.code,{code:e.code,module,fn,label,count:0,first:e.time,
     test:tests[module]||null,span:e.id});
    const entry=issues.get(e.code);entry.count+=e.repeat;entry.last=e.time;
   }
   const summary=Array.from(issues.values());
-  const totals=data.activity.counts.map(c=>'- '+rules[c.code][3]+' · '+axes.surface[c.surface]+' · '+axes.source[c.source]+(c.reason?' · '+axes.reason[c.reason]:'')+' × '+c.n);
+  const totals=data.activity.counts.map(c=>'- '+table[c.code][3]+' · '+axes.surface[c.surface]+' · '+axes.source[c.source]+(c.reason?' · '+axes.reason[c.reason]:'')+' × '+c.n);
   const markdown=['# 工作联系函助手诊断摘要','',data.version+' · '+data.commit+' · '+data.platform+' '+data.arch,
    '','本机事件 '+data.events.length+' 条，异常与标记 '+summary.length+' 类。',
    ...summary.map(r=>'- '+r.code+' · '+r.module+' / '+r.fn+' · '+r.label+' × '+r.count+' · 事件 #'+r.span+
       (r.test?' · '+r.test:'')),'',...(totals.length?['操作统计（事件次数，限流或合并 '+data.activity.discarded+' 条明细）',...totals,'']:[]),'以上为排查线索，未自动认定根因。'].join('\n');
-  return {...data,summary,markdown,metrics:saved?null:stats(),dictionary:rules,axes,
+  return {...data,summary,markdown,metrics:saved?null:stats(),dictionary:table,axes,
           capabilities:{physicalDisplay:false,webContentMemory:false,nativeIME:false}};
  }
  globalThis.letterLog=Object.freeze({add,enabled,stats,beginActivity,operation,measure,service,axes,sample:(key,n)=>{if(own(rules,key)&&!own(activity,key))sample(key,n)},
   report,diagnosticSnapshot,configure,extend,get canExtend(){return mode===1&&now()<until&&until<extendLimit},
-  history:rollups.read,retainDays:rollups.setDays,clear,events:currentEvents,archives,releaseArchives,modules:Object.freeze(modules),rules,modes:Object.freeze(modes),flush,
+  history:rollups.read,retainDays:rollups.setDays,clear,events:currentEvents,archives,releaseArchives,modules:Object.freeze(modules),get rules(){return dictionary()},modes:Object.freeze(modes),flush,
   newDocument(){consumeBatch();doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},
   get until(){return until},get storage(){return storage},get epoch(){return modeEpoch},
   get hasDiagnostic(){return hasDiagnostic()},

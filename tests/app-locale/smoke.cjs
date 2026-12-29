@@ -17,6 +17,7 @@ async function run(page,file,shell){
  const state=()=>page.evaluate(()=>letterAppLocale.get());
  const initial={ui:'zh-Hans-CN',document:'zh-Hans-CN',region:'CN',paper:'A4'};
  assert.deepEqual(await state(),initial);
+ assert.equal(await page.locator('#laLocaleChoices select').count(),0);
  const el=name=>page.locator('#'+name);
  const choice=(key,value)=>page.locator('[data-la-choice="'+key+'"]').selectOption(value);
  const snapshot=()=>page.evaluate(()=>{
@@ -46,6 +47,7 @@ async function run(page,file,shell){
    a.text('regional.closeWarning','').startsWith('The regional')];
  });
  assert.deepEqual(switched,[true,false,'退回','','Business letter','',true,true]);
+ assert.equal(await page.locator('#laLocaleChoices select').count(),4);
  assert.deepEqual(await snapshot(),before);
  assert.deepEqual(await state(),{...initial,ui:'en-US'});
  assert.equal((await el('save').textContent()).trim(),'Save draft');

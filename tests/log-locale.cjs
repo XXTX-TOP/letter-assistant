@@ -11,7 +11,7 @@ const ctx=vm.createContext({
  localStorage:{getItem:key=>store.get(key)??null,setItem(k,v){if(full)fail();store.set(k,v)}},
  navigator:{},setTimeout:()=>1,clearTimeout:noop,performance:{now:()=>++clock},addEventListener:noop,
  CustomEvent:class{},letterLocale:{normalize:x=>x,regionIds:['CN','US'],resolve:x=>x,text:(_,key)=>key,languageName:x=>x},
- letterLocaleUI:{mount(_,opts){onChange=opts.onChange;return {}}},letterLocaleCoverage:{},
+ letterLocaleUI:{mount(_,opts){onChange=opts.onChange;return {setUI:()=>true}}},letterLocaleCoverage:{},
  letterLocaleDocument:{},letterLocaleResources:{},bindLocaleChrome:()=>({apply:noop,start:noop})
 });
 vm.runInContext('globalThis.window=globalThis.top=globalThis',ctx);
@@ -19,6 +19,9 @@ for(const file of ['packaging/personal-options.js','src/diagnostics.js','src/app
  vm.runInContext(source(file),ctx,{filename:file});
 }
 const journal=ctx.letterLog;
+assert.equal(onChange,undefined);
+assert.equal(ctx.letterAppLocale.setUI('en-US'),true);
+assert.equal(typeof onChange,'function');
 journal.configure(1);
 const state={uiSetting:'en-US',ui:'en-US',document:'pt-MO',region:'US',paperSetting:'auto',title:secret};
 const recent=()=>Array.from(journal.report().events,e=>e.code).filter(x=>/^(UI_LANGUAGE|PREVIEW_PREF|REGION_BUILD)_/.test(x));
@@ -27,6 +30,17 @@ function pair(key,result) {
  assert(!JSON.stringify(journal.report()).includes(secret));
 }
 onChange(state);pair('UI_LANGUAGE','OK');
+// Loading the dictionary after the first activity must not lose or rename
+// that activity, accept invented action codes, or let a caller edit labels.
+const published=journal.rules;
+assert.equal(journal.report().dictionary,published);
+assert.equal(journal.rules,published);
+assert(Object.isFrozen(published)&&Object.values(published).every(Object.isFrozen));
+assert.equal(journal.add('UI_LANGUAGE_FAIL'),0);
+assert.equal(journal.add('UNKNOWN_FAIL'),0);
+assert.equal(journal.operation('UNKNOWN','web','write')==null,true);
+assert.equal(published.UI_LANGUAGE_FAIL[2],'WARN');
+assert.equal(published.UI_LANGUAGE_BEGIN[2],'DEBUG');
 assert(!store.get('letter.assistant.languages.v1').includes(secret));
 assert(ctx.letterPersonal.apply('explore',false));pair('PREVIEW_PREF','OK');
 full=true;

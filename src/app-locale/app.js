@@ -77,6 +77,7 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
  function open(){
   if(dialog.open)return true;
   if(busy()||doc.querySelector('dialog[open]'))return false;
+  picker();
   const active=doc.activeElement;
   prior=active&&active!==doc.body?active:trigger;
   dialog.showModal();
@@ -91,7 +92,13 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
    field.focus({preventScroll:true});
   }
  }
- const choices=letterLocaleUI.mount(byID('laLocaleChoices'),{initial,onChange:changed});
+ // Resolving an existing language does not require building all four menus.
+ // In automatic mode install the languagechange listener from the outset.
+ let choices;
+ function picker(){
+  return choices??=letterLocaleUI.mount(byID('laLocaleChoices'),{initial,onChange:changed});
+ }
+ if(initial.ui==='auto')picker();
  // Resolve only the diagnostic panel's fixed labels. Keep the persisted
  // event codes, counters, filter values and evidence language independent.
  let journalKeys;
@@ -102,7 +109,7 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
   if(!journalKeys)journalKeys=letterLocaleResources.journalKeys();
   return text(journalKeys.get(label),label,values);
  }
- const api=Object.freeze({get:()=>current,open,setUI:tag=>choices.setUI(tag),text,templateName,keywords,journalLabel});
+ const api=Object.freeze({get:()=>current,open,setUI:tag=>picker().setUI(tag),text,templateName,keywords,journalLabel});
  const chrome=bindLocaleChrome(doc,letterLocaleResources,api);
  Object.defineProperty(window,'letterAppLocale',{value:api});
  doc.addEventListener('compositionstart',()=>{composing=true},true);

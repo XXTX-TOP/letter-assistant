@@ -3,9 +3,14 @@
 function bindLocaleChrome(doc, resources, api) {
  const base='zh-Hans-CN';
  let sourceKeys=resources.chromeKeys();
- const direct=el=>Array.from(el.childNodes).find(n=>n.nodeType===3&&n.data.trim());
+ function direct(el){
+  for(let n=el.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&n.data.trim())return n;
+ }
  const byID=id=>doc.getElementById(id);
+ // Keep each trusted source and its current rendering in a compact row.
+ // No per-label functions, captured NodeLists, or later scan of user content.
  const slots=[];
+ const attrs=['aria-label','title','placeholder'];
  const restoredButtons=new Map([['export','menu.export'],['blankForm','file.blank']]);
  const dynamicNames=['docName','titleLabel','toLabel','bodyLabel','gridLabel','optionsTitle','typeCount','chooseType','state',...restoredButtons.keys()];
  const compact=new Map([['open','open'],['backDraft','back'],['save','save'],['saveWord','saveWord'],['importWord','importWord']]);
@@ -23,37 +28,16 @@ function bindLocaleChrome(doc, resources, api) {
  // Skip implicit option values and buttons whose text is inserted into a letter.
  function capture(el){
   if(el.closest('#laLocaleActions,#chooseType,#quickTypes,#typeList,#typeGroups,#quickClose,#close1,#close2'))return;
-  for(const attr of ['aria-label','title','placeholder']){
+  for(const attr of attrs){
    const source=el.getAttribute(attr);
-   if(!sourceKeys.has(source))continue;
-   let shown=source;
-   slots.push(()=>{
-    if(el.getAttribute(attr)!==shown)return;
-    const next=label(source);
-    if(next!==shown){
-     el.setAttribute(attr,next);
-     shown=next;
-    }
-   });
+   if(sourceKeys.has(source))slots.push(el,attr,source,source);
   }
   if(dynamicSet.has(el.id)||!el.matches('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value]'))return;
-  for(const n of el.childNodes){
+  for(let n=el.firstChild;n;n=n.nextSibling){
    if(n.nodeType!==3)continue;
    const raw=n.data,source=raw.trim();
    if(!sourceKeys.has(source)&&el.parentElement?.id!=='draftHeading')continue;
-   let shown=raw;
-   slots.push(()=>{
-    if(n.parentNode!==el||n.data!==shown)return;
-    const short=compact.get(el.id);
-    let value=el.parentElement?.id==='draftHeading'?api.templateName(source):label(source);
-    if(short){
-     const full=api.text('menu.'+short,source);
-     el.setAttribute('aria-label',full);
-     if(api.get().ui==='pt-MO')value=api.text('compact.'+short,full);
-    }
-    const next=raw.replace(source,()=>value);
-    if(next!==shown)n.data=shown=next;
-   });
+   slots.push(el,n,raw,raw);
   }
  }
  for(const root of doc.querySelectorAll('.top,#catalog,.editor,.view>.tool,#draftFooter .footerTools,#sourceNotice,.byline,#draftShelf,#wordBuilding')){
@@ -64,7 +48,28 @@ function bindLocaleChrome(doc, resources, api) {
  const title=doc.title;
  let previousTitle=title;
  function applyStatic(){
-  for(const update of slots)update();
+  for(let i=0;i<slots.length;i+=4){
+   const el=slots[i],target=slots[i+1],raw=slots[i+2],shown=slots[i+3];
+   if(typeof target==='string'){
+    if(el.getAttribute(target)!==shown)continue;
+    const next=label(raw);
+    if(next!==shown){
+     el.setAttribute(target,next);
+     slots[i+3]=next;
+    }
+    continue;
+   }
+   if(target.parentNode!==el||target.data!==shown)continue;
+   const source=raw.trim(),short=compact.get(el.id);
+   let value=el.parentElement?.id==='draftHeading'?api.templateName(source):label(source);
+   if(short){
+    const full=api.text('menu.'+short,source);
+    el.setAttribute('aria-label',full);
+    if(api.get().ui==='pt-MO')value=api.text('compact.'+short,full);
+   }
+   const next=value===source?raw:raw.replace(source,()=>value);
+   if(next!==shown)target.data=slots[i+3]=next;
+  }
   if(doc.title===previousTitle&&title.startsWith('工作联系函助手')){
    const next=title.replace('工作联系函助手',()=>api.text('app.title','工作联系函助手'));
    if(next!==previousTitle)doc.title=previousTitle=next;

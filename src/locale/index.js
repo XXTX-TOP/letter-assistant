@@ -25,6 +25,9 @@ const letterLocale=(()=>{
  // Explicit document tags only accept supported locales or their regional aliases.
  // A host locale (e.g. en-AU) may use a language fallback for UI chrome alone.
  function normalize(tag){
+  // Internal calls pass canonical, fixed identifiers for every menu label.
+  if(own(locales,tag))return tag;
+  if(own(aliases,tag))return aliases[tag];
   const code=canonical(tag);
   if(own(locales,code))return code;
   if(own(aliases,code))return aliases[code];
