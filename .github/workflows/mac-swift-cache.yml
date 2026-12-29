@@ -16,6 +16,7 @@ on:
       - 'tests/doc-kind-model.py'
       - 'tests/NativeDocKindTest.swift'
       - 'tests/mac-installed-lifecycle.sh'
+      - '.github/actions/go-build-cache/action.yml'
       - '.github/actions/swift-build-cache/**'
       - '.github/workflows/mac-swift-cache.yml'
   workflow_dispatch:
