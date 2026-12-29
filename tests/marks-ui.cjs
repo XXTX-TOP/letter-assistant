@@ -107,8 +107,9 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    if([390,768,1060,1440].includes(w)){
     const issues=await p.evaluate(()=>{
      const issues=[],bar=$('formatBar'),previous=letterAppLocale.get().ui;
-     for(const ui of ['pt-MO','en-GB','zh-Hant-HK','zh-Hans-CN']){
+     for(const ui of ['pt-MO','en-GB','en-US','en-SG','zh-Hant-HK','zh-Hant-MO','zh-Hant-TW','zh-Hans-CN']){
       letterAppLocale.setUI(ui);
+      if(letterAppLocale.get().ui!==ui)issues.push([ui,'language did not switch']);
       const tool=document.querySelector('.view>.tool');
       if(tool?.offsetWidth){
        const box=tool.getBoundingClientRect(),navs=tool.querySelectorAll('.navs');

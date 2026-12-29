@@ -30,9 +30,11 @@
    tool groups within the fixed-height native and web preview bars. */
 :root:is([data-la-ui^=en],[data-la-ui^=pt]) .view>.tool{container:previewTools / inline-size}
 @container previewTools (max-width:830px){
- .view>.tool .navs{gap:4px;line-height:1.16;min-width:0}
+ /* Let the actual fallback face set its ascent and descent. Some CJK
+    system fonts extend beyond a 15px line even for Latin numbers. */
+ .view>.tool .navs{gap:4px;line-height:normal;min-width:0}
  .view>.tool .navs:last-child{flex:none}
- .view>.tool .navs :is(.live,.follow),.view>.tool .navs :is(#pages,#wordLabel){font-size:13px;line-height:1.16}
+ .view>.tool .navs :is(.live,.follow),.view>.tool .navs :is(#pages,#wordLabel){font-size:13px;line-height:normal}
  .view>.tool .navs .live{gap:6px}
  .view>.tool .navs .live:before{flex:none}
  .view>.tool .navs .vert{margin-inline:3px}
@@ -47,7 +49,7 @@
 }
 @container previewTools (max-width:410px){
  .view>.tool .navs{gap:2px}
- .view>.tool .navs #edit{font-size:13px;line-height:1.16;padding:0;width:auto}
+ .view>.tool .navs #edit{font-size:13px;line-height:normal;padding:0;width:auto}
 }
 @media(max-width:1200px){
  :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{font-size:13px;padding-inline:6px}

@@ -129,6 +129,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             reviewCenter.invalidate()
 #if LETTER_PERSONAL_PREVIEW
             personalStart=UUID()
+            if personalPressure { personalMemoryPressure(true) }
 #endif
         }
 #if LETTER_PERSONAL_PREVIEW
@@ -159,6 +160,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private lazy var personal=PersonalPreview(page:page)
     private var openedPersonal=false
     private var personalStart=UUID()
+    private var personalPressure=false
+    private func personalMemoryPressure(_ raised:Bool) {
+        personalPressure=raised
+        guard raised, openedPersonal, PersonalPreview.enabled, browser?.visible == true else {return}
+        semanticCompletion.trimParkedPrediction()
+    }
     private func attachPersonalEditor(remaining: Int = 20) {
         guard PersonalPreview.enabled, !openedPersonal, browser?.visible != true,
               browser?.loaded != false, transfers.acceptsPage(web.url) else { return }
@@ -457,6 +464,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let diagnosticArch = "arm64"
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
+#if LETTER_PERSONAL_PREVIEW
+        if preview && PersonalPreview.enabled {
+            media.onMemoryPressure={ [weak self] raised in self?.personalMemoryPressure(raised) }
+        }
+#endif
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         if #available(macOS 14.0, *) {
             let nativeBody = NativeBodyBridge(page: page)

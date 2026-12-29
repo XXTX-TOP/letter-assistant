@@ -9,14 +9,17 @@ import subprocess
 
 
 source = Path("packaging/main.swift").read_text(encoding="utf-8")
+service = Path("packaging/NativeSemanticCompletion.swift").read_text(encoding="utf-8")
+media = Path("packaging/NativeMedia.swift").read_text(encoding="utf-8")
+assert "media.onMemoryPressure=" in source and "onMemoryPressure?(raised)" in media
 assert "if PersonalPreview.enabled {button.action = #selector(pressPersonalPrediction)}" in source
 assert "action:#selector(togglePrediction)" in source and "button.action=prediction.action" in source
 
 
-def method(name):
+def method(name, source=source, access="private "):
     """Top-level LetterApp methods end at the next four-space closing brace."""
     plain = source.replace("@objc private func ", "private func ")
-    start = plain.index(f"    private func {name}(")
+    start = plain.index(f"    {access}func {name}(")
     end = plain.index("\n    }", start)
     return plain[start:end + 6] + "\n"
 
@@ -65,6 +68,17 @@ final class Surface {
     var attachedSheet: Bool?
 }
 final class Services {
+    var ready = false, direct = false, automaticStart = false
+    var checking: Int?, pending: Int?, waiting: Int?
+    var stopped = 0
+    func stop() {
+        stopped += 1
+        ready = false
+        isBusyForDiagnostic = false
+        automaticStart = false
+        direct = false
+    }
+""" + method("trimParkedPrediction", service, "") + r"""
     var isBusyForDiagnostic = false
     var activePrediction = false
     var isAuthorized = false
@@ -90,6 +104,8 @@ final class App {
     let personal = PersonalPreview()
     let web = Page()
     private var personalStart = UUID()
+    private var personalPressure = false
+    func pressure(_ raised: Bool) { personalMemoryPressure(raised) }
     private var openedPersonal = false
     var toggles = 0
     func togglePrediction() { toggles += 1 }
@@ -100,7 +116,8 @@ final class App {
         routeChanged(home: home)
     }
 """ + "".join(method(name) for name in (
-    "routeChanged", "attachPersonalEditor", "startPersonalIfReady", "startPersonal", "pressPersonalPrediction"
+    "routeChanged", "attachPersonalEditor", "startPersonalIfReady", "startPersonal", "pressPersonalPrediction",
+    "personalMemoryPressure"
 )) + r"""
 }
 let app = App(), clock = DispatchQueue.main
@@ -184,6 +201,59 @@ precondition(loading.personal.attached == 0 && loading.semanticCompletion.starts
 loading.route(home: false)
 clock.drain()
 precondition(loading.personal.attached == 1 && loading.semanticCompletion.starts == 1)
+// Use only the pressure callback. Never exhaust physical memory to test it.
+let parked = App(), model = parked.semanticCompletion
+parked.pressure(true)
+precondition(model.starts == 0 && model.stopped == 0)
+parked.pressure(false)
+parked.route(home: false)
+clock.drain()
+precondition(model.starts == 1)
+model.ready = true
+model.direct = true
+model.automaticStart = true
+parked.pressure(true)
+precondition(model.stopped == 0, "memory warning interrupted typing")
+parked.pressure(false)
+parked.route(home: true)
+precondition(model.stopped == 0, "stale warning killed warm model")
+// A warning while the editor is active is still relevant when it is parked.
+parked.route(home: false)
+clock.drain()
+parked.pressure(true)
+parked.route(home: true)
+precondition(model.stopped == 1 && PersonalPreview.predicts)
+parked.pressure(true)
+parked.pressure(false)
+clock.drain()
+precondition(model.stopped == 1 && model.starts == 1, "pressure release launched work in the center")
+parked.route(home: false)
+clock.drain()
+precondition(model.starts == 2, "return to editor did not restore opt-in")
+parked.route(home: true)
+model.ready = true
+model.direct = true
+model.automaticStart = true
+for i in 0..<6 {
+    model.pending = i == 0 ? 1 : nil
+    model.waiting = i == 1 ? 1 : nil
+    model.checking = i == 2 ? 1 : nil
+    model.ready = i != 3
+    model.direct = i != 4
+    model.automaticStart = i != 5
+    parked.pressure(true)
+    parked.pressure(false)
+    precondition(model.stopped == 1, "non-idle or unrelated service interrupted")
+}
+model.automaticStart = true
+parked.pressure(true)
+precondition(model.stopped == 2, "idle model retained during pressure at home")
+PersonalPreview.predictSetting = false
+parked.route(home: false)
+clock.drain()
+precondition(model.starts == 2 && !PersonalPreview.predicts)
+PersonalPreview.predictSetting = true
+print("PASS home pressure release, active/paused/busy isolation, return and opt-out")
 PersonalPreview.enabled = false
 let ordinary = App()
 ordinary.route(home: false)

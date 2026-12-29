@@ -657,6 +657,12 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private var unavailable=false
     private var automaticStart=false
     var stoppingPersonalWorker:Bool { drainingWorker?.isRunning == true }
+    // Keep the ordinary five-minute warm interval. Only the document center
+    // can evict an idle auto-started worker early, without changing consent.
+    func trimParkedPrediction() {
+        guard automaticStart, direct, ready, checking == nil, pending == nil, waiting == nil else {return}
+        stop()
+    }
     func refreshPersonalPreferences(expansionChanged:Bool=false){
         if expansionChanged {applyExpansion()}
         if !PersonalPreview.permitsAI || (direct && !PersonalPreview.predicts) {stop()}

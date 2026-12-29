@@ -143,6 +143,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     private var uploads=[String:PhotoUpload]()
     private var decoding=0
     private var paused=false
+#if LETTER_PERSONAL_PREVIEW
+    var onMemoryPressure:((Bool)->Void)?
+#endif
     private let pressure=DispatchSource.makeMemoryPressureSource(eventMask:[.normal,.warning,.critical],queue:.main)
     init(_ page:URL){
         self.page=page.resolvingSymlinksInPath()
@@ -156,6 +159,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     deinit {pressure.cancel()}
     func memoryPressure(_ raised:Bool) {
         paused=raised
+#if LETTER_PERSONAL_PREVIEW
+        onMemoryPressure?(raised)
+#endif
         guard raised else {return}
         for item in uploads.values {item.expiry?.cancel()}
         uploads.removeAll()
