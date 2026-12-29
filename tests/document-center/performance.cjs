@@ -43,6 +43,10 @@ function observe() {
   if (window !== top || location.protocol !== 'file:') return;
   const get = selector => document.querySelector(selector);
   let phase, frame, expected = '', original, retired;
+  // Track just weak handles. One recently clicked panel retained by the
+  // browser is distinguishable from accumulating old mounted generations.
+  const retiredRing = new Array(8);
+  let returns = 0;
   // A fixed buffer avoids turning the instrumentation itself into a rising heap.
   const tasks = {count:0,totalMs:0,maxMs:0};
   const firstTasks = new Float64Array(128);
@@ -90,6 +94,7 @@ function observe() {
     else if (button.dataset.lcTemplate==='') begin('open');
     else if (button.dataset.lcAction==='resume') {
       retired=new WeakRef(get('#documentRoot .la-center'));
+      retiredRing[returns++ % retiredRing.length]=retired;
       begin('resume');
     }
   },true);
@@ -109,6 +114,15 @@ function observe() {
       return value;
     },
     retained:() => !!retired?.deref(),
+    panelAges:() => {
+      const ages=[];
+      for(let i=0;i<Math.min(returns,retiredRing.length);i++) {
+        const old=retiredRing[(returns-1-i)%retiredRing.length]?.deref();
+        if(old?.isConnected)throw Error('Retired panel was remounted');
+        if(old)ages.push(i);
+      }
+      return ages;
+    },
     finish() {
       collect(observer.takeRecords()); observer.disconnect();
       return {...tasks,firstStartAndDurationMs:Array.from({length:Math.min(64,tasks.count)},
@@ -135,7 +149,8 @@ async function sample(page,cdp,cycle) {
   const {usedSize} = await cdp.send('Runtime.getHeapUsage');
   const {documents,nodes,jsEventListeners} = await cdp.send('Memory.getDOMCounters');
   const previousPanelAlive = await page.evaluate(() => window.__letterCycleProbe.retained());
-  return {cycle,idleTimedOut,usedBytes:usedSize,documents,nodes,jsEventListeners,previousPanelAlive};
+  const panelAges=await page.evaluate(()=>window.__letterCycleProbe.panelAges());
+  return {cycle,idleTimedOut,usedBytes:usedSize,documents,nodes,jsEventListeners,previousPanelAlive,panelAges};
 }
 
 async function checkDraft(page,draft,home) {
@@ -263,6 +278,9 @@ async function run() {
     if (out) fs.writeFileSync(out,JSON.stringify(result,null,2)+'\n',{flag:'wx'});
     console.log(JSON.stringify(out ? {...result,raw:undefined} : result));
     if (report.heapTrend.warning) console.warn('::warning::Document center post-GC heap rose repeatedly. Inspect raw samples.');
+    if (report.heap.some(s=>s.panelAges.length>1)) {
+      console.warn('::warning::More than one detached panel survived the same sampled GC.');
+    }
     if (report.heap.slice(1).every(s => s.previousPanelAlive)) {
       console.warn('::warning::The last detached center survived every sampled GC. Check references.');
     }

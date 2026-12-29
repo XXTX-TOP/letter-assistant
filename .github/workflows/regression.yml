@@ -114,6 +114,7 @@ jobs:
           node tests/document-center/catalog.cjs
           node tests/document-center/store.cjs
           node tests/document-center/thumbnails.cjs
+          node tests/document-center/decode-queue.cjs
           node tests/document-center/thumbnails-page.cjs --hosted-chrome
           node tests/document-center/view-strings.cjs
           node tests/document-center/view.cjs

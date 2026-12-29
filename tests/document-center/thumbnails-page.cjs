@@ -2,7 +2,7 @@
 // One synthetic, disconnected page, no application, browser profile or user
 // documents. Pass a locally approved chrome-headless-shell executable.
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),assert=require('node:assert/strict');
-const {pathToFileURL}=require('node:url'),{spawnSync}=require('node:child_process');
+const {pathToFileURL}=require('node:url'),{chromium}=require('playwright-core');
 const hosted=process.argv[2]==='--hosted-chrome';
 if(hosted){
  require('../hosted-only.cjs');
@@ -15,6 +15,8 @@ assert.ok(hosted||shell&&path.isAbsolute(shell)&&/^chrome-headless-shell(?:\.exe
 const source=fs.readFileSync(path.join(__dirname,'../../src/document-center/thumbnails.js'),'utf8');
 const dir=fs.mkdtempSync(path.join(os.tmpdir(),'la-cover-smoke-'));
 const page=path.join(dir,'page.html');
+(async()=>{
+let browser;
 try{
  fs.writeFileSync(page,`<!doctype html><meta charset="utf-8">
  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: blob:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
@@ -107,19 +109,33 @@ try{
   }catch{put('failed')}
  });
  </script>`);
- const proc=spawnSync(shell,['--headless','--dump-dom','--disable-background-networking','--disable-extensions','--disable-gpu',
-  '--disable-component-update','--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run','--no-default-browser-check',
-  '--user-data-dir='+path.join(dir,'profile'),pathToFileURL(page).href],{
-  cwd:dir,timeout:10000,encoding:'utf8',maxBuffer:256000,env:{HOME:dir,TMPDIR:dir,PATH:process.env.PATH,LANG:process.env.LANG}
- });
- if(proc.error)throw proc.error;
- assert.equal(proc.status,0,'headless shell failed '+(proc.signal||proc.status));
- const result=proc.stdout.match(/<body data-result="([a-z0-9-]+)"/)?.[1]||'no-result';
- const reference=proc.stdout.match(/data-reference="(\d+-\d+)"/)?.[1];
+ // The image and blob decodes after load are asynchronous. A --dump-dom
+ // subprocess can exit before those operations or hang during profile teardown.
+ // Wait for the actual final measurement within the original ten-second budget.
+ const deadline=performance.now()+10000;
+ function remaining(){
+  const ms=Math.floor(deadline-performance.now());
+  assert.ok(ms>0,'thumbnail test exceeded ten seconds');
+  return ms;
+ }
+ browser=await chromium.launch({executablePath:shell,headless:true,chromiumSandbox:true,timeout:remaining(),
+  args:['--disable-background-networking','--disable-extensions','--disable-gpu','--disable-component-update',
+   '--disable-sync','--host-resolver-rules=MAP * ~NOTFOUND','--no-first-run','--no-default-browser-check']});
+ const tab=await browser.newPage({offline:true,serviceWorkers:'block',acceptDownloads:false});
+ const faults=[];
+ tab.on('pageerror',err=>faults.push(err.message));
+ tab.on('request',req=>{if(!/^(?:file|data|blob|about):/.test(req.url()))faults.push('external request')});
+ await tab.goto(pathToFileURL(page).href,{timeout:remaining()});
+ await tab.waitForSelector('body[data-result]',{state:'attached',timeout:remaining()});
+ const [result,reference]=await tab.evaluate(()=>[document.body.dataset.result,document.documentElement.dataset.reference]);
+ remaining();
+ assert.deepEqual(faults,[]);
  console.log('opaque comparison, red pixels in text band and elsewhere:',reference);
  assert.match(result,/^ok-257-360-\d+-\d+-\d+-\d+-\d+-0$/);
  assert.match(reference,/^\d+-0$/);
  console.log('single hidden scaled sheet, heading, two lines, raster, vector blob, excluded red pixels:',result);
 }finally{
+ await browser?.close();
  fs.rmSync(dir,{recursive:true,force:true});
 }
+})().catch(error=>{console.error(error);process.exitCode=1});

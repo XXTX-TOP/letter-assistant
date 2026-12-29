@@ -33,6 +33,16 @@ def embed(html: str, root: Path, native: bool) -> str:
     host = part('strings.js') + '\n' + part('launch.js').replace('/*CENTER_LANGUAGES*/null', settings)
     if '</script' in host.lower():
         raise ValueError('Unexpected script delimiter')
+    # Only the single-file edition carries ~25 MB of inline font URLs.
+    # Keep its original style node inert until the first editor transition.
+    # Native font URLs are tiny and must stay ready for early WKWebView loads.
+    if not native:
+        marker = '<style id="officeBaseFonts">'
+        prefix, start, tail = head.partition(marker)
+        block, stop, suffix = tail.partition('</style>')
+        if not start or not stop or block.count('data:font/ttf;base64,') != 2:
+            raise ValueError('Unexpected offline editor fonts')
+        head = prefix + '<template id="laEditorFonts">' + start + block + stop + '</template>' + suffix
     # Import each inert tree exactly once, without eval, serialized markup,
     # iframe navigation, a file server, user-generated HTML or remote scripts.
     return (head.replace('</head>', '<style id="laCenterStyle">\n' + styles + '\n</style>\n</head>') +

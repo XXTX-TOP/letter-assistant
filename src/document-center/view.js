@@ -133,12 +133,26 @@
      const image = el('img','image');
      image.alt = '';
      image.decoding = 'async';
-     image.onload = () => {
-      if (!valid()) return;
-      slot.node.append(image);
-      slot.node.firstElementChild.hidden = true;
-     };
-     image.src = data;
+     // Returning an encoded string only finishes the first half of the
+     // work. Keep the slot through image decoding, including cancellation.
+     return new Promise(resolve => {
+      let pending = true;
+      function finish(ok) {
+       if (!pending) return;
+       pending = false;
+       image.onload = image.onerror = null;
+       slot.stopDecode = null;
+       try {
+        if (ok && valid()) {
+         slot.node.append(image);
+         slot.node.firstElementChild.hidden = true;
+        } else image.removeAttribute('src');
+       } finally { resolve(); }
+      }
+      image.onload = () => finish(true);
+      slot.stopDecode = image.onerror = () => finish(false);
+      try { image.src = data; } catch { finish(false); }
+     });
     }).catch(() => {
      // A missing or unreadable thumbnail leaves the real file type visible.
     }).finally(() => { running--; pump(); });
@@ -149,9 +163,12 @@
    slot.visible = visible;
    if (!visible && slot.job) {
     slot.job.abort();
+    slot.stopDecode?.();
     slot.job = null;
     slot.tried = false;
-    slot.node.querySelector('img')?.remove();
+    const image = slot.node.querySelector('img');
+    image?.removeAttribute('src');
+    image?.remove();
     slot.node.firstElementChild.hidden = false;
    }
   }
@@ -180,6 +197,7 @@
    destroy() {
     document.removeEventListener('visibilitychange',pump);
     observer?.disconnect();
+    observer?.takeRecords?.();
     for (const slot of records.values()) visibility(slot,false);
     records.clear();
    }

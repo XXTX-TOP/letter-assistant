@@ -33,6 +33,11 @@ async function exercise(page, fileCopy) {
     await idle();
     assert.equal(new URL(page.url()).hash, '');
     assert.deepEqual(await state(),{home:true,loaded:false,active:false});
+    assert.deepEqual(await page.evaluate(()=>[
+      !!document.getElementById('laEditorFonts')?.content.getElementById('officeBaseFonts'),
+      !!document.getElementById('officeBaseFonts'),
+      Array.from(document.fonts).filter(face=>/Letter (Fang|Song)/.test(face.family)).length
+    ]),[true,false,0]);
     assert.equal(await action('resume').isVisible(),false);
     assert.equal(await page.locator('#entry,#subject,#body,#laGoHome').count(),0);
     assert.deepEqual(await page.evaluate(() => [
@@ -59,6 +64,10 @@ async function exercise(page, fileCopy) {
     assert.ok(await action('new').evaluate(el => el === document.activeElement));
   }
   async function editing(selector) {
+    assert.deepEqual(await page.evaluate(()=>[
+      !!document.getElementById('laEditorFonts'),document.querySelectorAll('#officeBaseFonts').length,
+      Array.from(document.fonts).filter(face=>/Letter (Fang|Song)/.test(face.family)).length
+    ]),[false,1,2]);
     await page.locator(selector).waitFor();
     assert.deepEqual(await state(),{home:false,loaded:true,active:true});
     assert.equal(await panel.isVisible(),false);

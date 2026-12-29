@@ -16,6 +16,10 @@
  }
  function initEditor(){
   if(editor)return editor;
+  // Adopt the exact stylesheet at its original position, without reading,
+  // cloning or decoding either data URL in JavaScript.
+  const faces=doc.getElementById('laEditorFonts');
+  if(faces)faces.replaceWith(faces.content);
   if(window.webkit?.messageHandlers?.letterDesktop&&document.fonts?.load&&!earlyEditorFaces)
    earlyEditorFaces=loadEditorFaces().then(rows=>rows.every(row=>row.length),()=>false);
   append('laEditorView');

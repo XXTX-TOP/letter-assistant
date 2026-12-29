@@ -10,7 +10,7 @@ window.letterDocumentCenter.bind(context=>{
  const uiDefault='zh-Hans-CN',themes=['system','light','dark'];
  let ui=uiDefault,language=ui,theme='system',words,templates=[],visible=false,busy=false;
  let rows=[],ticket=0,notice='',uiHost,active=false,editor,storeError=false,dialog,activeSave;
- let title=d.title,htmlLanguage=d.documentElement.lang,chosenLang,chosenTheme;
+ let title=d.title,htmlLanguage=d.documentElement.lang,chosenLang,chosenTheme,catalogLanguage;
  const record=(event,stage)=>globalThis.letterLog?.operation?.(event,'web',stage);
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  function config(){
@@ -36,7 +36,9 @@ window.letterDocumentCenter.bind(context=>{
   d.documentElement.lang=ui;
   applyTheme();
   d.title=words.center+' · '+words.app;
-  templates=catalog();
+  // Only translated, immutable template names are cached. Never keep a
+  // draft or a handle to the editor template in this catalogue.
+  if(catalogLanguage!==ui){templates=catalog();catalogLanguage=ui}
  }
  function catalog(){
   // Labels come from the same language tables as the editor. IDs stay stable.
