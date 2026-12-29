@@ -127,9 +127,17 @@ final class FilingSQLiteIndex:@unchecked Sendable {
         guard sqlite3_step(meta)==SQLITE_ROW,let value=sqlite3_column_text(meta,0),String(cString:value)==g,
               sqlite3_step(meta)==SQLITE_DONE else{throw FilingSQLiteFailure.stale}
         if mode == .number && q.isEmpty{return []}
-        let sql=mode == .number ? "SELECT id FROM idx WHERE number=? ORDER BY id" : "SELECT id FROM idx WHERE instr(title,?)>0 OR instr(number,?)>0 OR instr(project,?)>0 OR instr(recipient,?)>0 OR instr(issuer,?)>0 OR instr(date,?)>0 ORDER BY id"
+        let sql:String
+        if mode == .number {
+            sql="SELECT id FROM idx WHERE number=? ORDER BY id"
+        } else if q.isEmpty {
+            // Every non-null title matches. Read the ordered primary keys only.
+            sql="SELECT id FROM idx ORDER BY id"
+        } else {
+            sql="SELECT id FROM idx WHERE instr(title,?)>0 OR instr(number,?)>0 OR instr(project,?)>0 OR instr(recipient,?)>0 OR instr(issuer,?)>0 OR instr(date,?)>0 ORDER BY id"
+        }
         let stmt=try prepare(db,sql);defer{sqlite3_finalize(stmt)}
-        for i in 1...(mode == .number ? 1:6){try bind(stmt,Int32(i),q)}
+        for i in 0..<sqlite3_bind_parameter_count(stmt){try bind(stmt,i+1,q)}
         var result=[String]()
         while true {
             let status=sqlite3_step(stmt);if status==SQLITE_DONE{return result}

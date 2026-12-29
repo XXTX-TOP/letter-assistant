@@ -20,7 +20,17 @@ const filingSQLite=(()=>{
   const q=text(query,normalize);
   return rows.filter(r=>mode==='number'?!!q&&text(r.number,normalize)===q:!q||names.some(k=>text(r[k],normalize).includes(q))).map(r=>r.id);
  }
- function same(a,b){return a!==null&&b!==null&&JSON.stringify(a)===JSON.stringify(b)}
+ // Both snapshots come from projection(): ordered by id, with the same
+ // normalized string columns. Compare them without serializing the ledger.
+ function same(a,b){
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++){
+   const left=a[i],right=b[i];
+   if(!left||!right||left.id!==right.id)return false;
+   for(const k of names)if(left[k]!==right[k])return false;
+  }
+  return true;
+ }
  function newGeneration(){
   const h=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);

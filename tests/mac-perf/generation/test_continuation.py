@@ -568,6 +568,36 @@ class ContinuationTests(unittest.TestCase):
         model.top = [98]
         self.assertEqual(self.run_worker(model, Pipe(job(1))), [(job(1)["id"], "end", ["资料"])])
 
+    def test_extension_decodes_each_new_piece_once_and_skips_stale_results(self):
+        class Trace(TokenModel):
+            def decode(self, ids):
+                decoded.append(tuple(ids))
+                pieces = {92: "已完成", 90: "设", 91: "资料", 93: "备", 94: "台", 95: "账", 96: "册"}
+                return "".join(pieces[t] for t in ids)
+
+            def step(self, incoming, width):
+                top = super().step(incoming, width)
+                if width == 8:
+                    return [92, 90, 91]  # An unsupported claim must not become the branch.
+                steps.append(incoming[-1])
+                if stop:
+                    cancel.set()
+                return [{90: 93, 93: 94, 94: 95, 95: 96}[incoming[-1]]]
+
+        for stop in (False, True):
+            model, cancel, first = Trace(), threading.Event(), []
+            steps, decoded = [], []
+            with self.subTest(stop=stop):
+                options, _ = model.generate("请核对", SCOPE, cancel, float("inf"),
+                                             lambda v, _: first.append(v))
+                self.assertEqual(first, [["设", "资料"]])
+                self.assertEqual(options, first[0] + ([] if stop else ["设备台账册"]))
+                self.assertEqual(steps, [90] if stop else [90, 93, 94, 95])
+                self.assertTrue(all(layer.tokens == [1, 3] for layer in model.cache))
+                branch = (90, 93, 94, 95, 96)
+                joint = [] if stop else [branch[:n] for n in range(2, 6)]
+                self.assertEqual(decoded, [(92,), (90,), (91,)] + joint)
+
     def test_withdraw_in_flight_then_accept_next_after_end(self):
         pipe, model = Pipe(job(1), job(3, prefix="请核对稿")), TokenModel()
         seen = []

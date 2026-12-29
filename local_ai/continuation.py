@@ -365,15 +365,23 @@ class Model:
 
     def _options(self, prefix, top, stale):
         choices = []
-        for token in top:
+        branch = None
+        for rank, token in enumerate(top):
             if stale():
-                return [], []
+                return [], [], None
             text = self._suggested([token])
+            # Preserve the first admissible token ID even when spellings fold
+            # together. Only the top raw token may start a split character
+            # when there is no complete suggestion.
+            if rank == 0 and text.endswith("\ufffd"):
+                branch = (token, text)
             if acceptable(prefix, text) and text not in choices:
+                if not choices:
+                    branch = (token, text)
                 choices.append(text)
                 if len(choices) == MAX_OPTIONS:
                     break
-        return choices[:1], self.inside_token(prefix, choices, stale)
+        return choices[:1], self.inside_token(prefix, choices, stale), branch
 
     def generate(self, prefix, scope, cancel, deadline, first):
         """Only committed tokens survive. Never reuse a proposed completion."""
@@ -425,7 +433,7 @@ class Model:
         initial = time.monotonic()
         if not saved:
             self.reset_to(len(ids))
-        leading, choices = self._options(prefix, top, stale)
+        leading, choices, branch = self._options(prefix, top, stale)
         def stats():
             return [len(ids), kept, int((initial-started)*1e6), int((time.monotonic()-started)*1e6)]
         if choices and not stale():
@@ -443,21 +451,21 @@ class Model:
                 return [], stats()
         if stale():
             return [], stats()
-        if choices[:1] != leading:
+        if choices[:1] != leading or branch is None:
             return choices, stats()
         # Continue the highest scoring admissible branch only. Word pieces
         # ending mid-byte are decoded together, never as replacement characters.
-        branch = next((t for t in top if choices and self._suggested([t]) == choices[0]), top[0])
-        generated = [branch]
+        token, text = branch
+        generated = [token]
         extension = ""
         try:
             for _ in range(4):
-                text = self._suggested(generated)
+                # The current joint decode was checked at the preceding step.
                 if stale() or len(text) >= MAX_RUNES or not text:
                     break
-                if not (text.endswith("\ufffd") or acceptable(prefix, text)):
-                    break
                 token = self.step([generated[-1]], 1)[0]
+                if stale():
+                    break
                 generated.append(token)
                 text = self._suggested(generated)
                 if stale():

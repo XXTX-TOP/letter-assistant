@@ -119,14 +119,27 @@
  Object.freeze(rules);
  const suffixes={BEGIN:'开始',OK:'完成',CANCEL:'取消',FAIL:'失败'};
  const ruleIDs=new Map(Object.keys(rules).map((key,i)=>[key,i]));
- const staticCount=ruleIDs.size,operationModules=[];
- for(const [name,[module]] of Object.entries(operations)){
-  for(const kind of Object.keys(suffixes)){
-   const code=name+'_'+kind;
-   if(ruleIDs.has(code))throw Error('duplicate diagnostic code');
-   ruleIDs.set(code,ruleIDs.size);
-   operationModules.push(module);
-  }
+ // Assign the exact ordinal formerly used by the eager cartesian product.
+ // Only used operations need counters. A persisted event can arrive before
+ // the first live one, and must map to the same number in either order.
+ const staticCount=ruleIDs.size,names=Object.keys(operations),outcomes=Object.keys(suffixes);
+ const codeLimit=Math.max(...names.map(n=>n.length))+1+Math.max(...outcomes.map(k=>k.length));
+ function outcomeNumber(code){
+  if(typeof code!=='string'||code.length>codeLimit)return;
+  const split=code.lastIndexOf('_');
+  if(split<1)return;
+  const kind=outcomes.indexOf(code.slice(split+1));
+  if(kind<0)return;
+  const index=names.indexOf(code.slice(0,split));
+  if(index>=0)return staticCount+index*outcomes.length+kind;
+ }
+ for(const code of ruleIDs.keys())if(outcomeNumber(code)!==undefined)throw Error('duplicate diagnostic code');
+ function ruleNumber(code){
+  const known=ruleIDs.get(code);
+  if(known!==undefined)return known;
+  const id=outcomeNumber(code);
+  if(id!==undefined)ruleIDs.set(code,id);
+  return id;
  }
  let published;
  function dictionary(){
@@ -139,7 +152,7 @@
   }
   return published=Object.freeze(table);
  }
- const isOperation=code=>ruleIDs.get(code)>=staticCount;
+ const isOperation=code=>ruleNumber(code)>=staticCount;
  const isStage=code=>isOperation(code)||own(activity,code);
  const measures=code=>isOperation(code)?!code.endsWith('_BEGIN'):metricStages.has(code);
  const isFault=code=>isOperation(code)?code.endsWith('_FAIL'):faults.has(code);
@@ -147,7 +160,7 @@
  // radix integer only inside the maps. Stored records still use the public
  // codes so an update may add or reorder rules without renumbering history.
  function countKey(code,surface,source,reason){
-  return ((ruleIDs.get(code)*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
+  return ((ruleNumber(code)*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
  }
  const own=(obj,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(obj,k);
  const fields=['page','paragraph','available','need','reserve','pages','prior','reused','hit','miss','bytes',
@@ -170,7 +183,7 @@
  const platform=/Mac/.test(navigator.platform)?'macOS':/Win/.test(navigator.platform)?'Windows':/Linux/.test(navigator.platform)?'Linux':'other';
  const arch=['arm64','x86_64'].includes(window.letterCPU)?window.letterCPU:'unknown';
  const metadata={schema,version,commit,session,platform,arch};
- const modes=['正常','诊断','性能','实验'],modules=Array.from(new Set([...Object.values(rules).map(r=>r[0]),...operationModules]));
+ const modes=['正常','诊断','性能','实验'],modules=Array.from(new Set([...Object.values(rules).map(r=>r[0]),...names.map(n=>operations[n][0])]));
  let mode=0,scope='',until=0,extendLimit=0,modeTimer,modeEpoch=0,doc=1,sequence=0,trace=0;
  let ring=new Array(capacity),used=0,slot=0,archive=[],incident=null,tail=0;
  let lastDiagnostic=0;
@@ -228,7 +241,7 @@
  function validEvent(r){
   if(!r)return null;
   const {code,time,mono,id,doc,trace,parent,ms,repeat}=r;
-  if(!ruleIDs.has(code)||![time,mono,id,doc,trace,parent,ms,repeat].every(number))return null;
+  if(ruleNumber(code)===undefined||![time,mono,id,doc,trace,parent,ms,repeat].every(number))return null;
   if(isStage(code)&&(!bounded(trace,0xffffffffffff)||parent!==0||ms<0||ms>600000||repeat!==1))return null;
   return {code,time,mono,id,doc,trace,parent,ms,repeat,values:isStage(code)?measuredValues(r.values):safe(r.values)};
  }
@@ -314,12 +327,12 @@
    if(!value||value.v!==1||!bounded(value.date,999999)||!Array.isArray(value.counts)||!Array.isArray(value.bins))return null;
    const b=blank(value.date);
    for(const a of value.counts.slice(0,maxKeys)){
-    if(!Array.isArray(a)||a.length!==5||!ruleIDs.has(a[0])||!bounded(a[1],axes.surface.length-1)||
+    if(!Array.isArray(a)||a.length!==5||ruleNumber(a[0])===undefined||!bounded(a[1],axes.surface.length-1)||
        !bounded(a[2],axes.source.length-1)||!bounded(a[3],axes.reason.length-1)||!bounded(a[4],1e9))continue;
     count(b,...a);
    }
    for(const a of value.bins.slice(0,maxBins)){
-    if(!Array.isArray(a)||a.length!==2||!ruleIDs.has(a[0])||!Array.isArray(a[1])||
+    if(!Array.isArray(a)||a.length!==2||ruleNumber(a[0])===undefined||!Array.isArray(a[1])||
        a[1].length!==edges.length||!a[1].every(n=>bounded(n,1e9)))continue;
     b.bins.set(a[0],a[1].slice());
    }
@@ -792,7 +805,7 @@
  function storeRow(code,values,ms,chain,parent,stamp=now(),mono=clock()){
   if(!recording())return 0;
   const named=isOperation(code);
-  const module=named?operationModules[ruleIDs.get(code)-staticCount]:rules[code][0];
+  const module=named?operations[names[Math.floor((ruleNumber(code)-staticCount)/outcomes.length)]][0]:rules[code][0];
   const level=named?(isFault(code)?'WARN':'DEBUG'):rules[code][2];
   if((level==='TRACE'||level==='DEBUG')&&!enabled(module))return 0;
   if(!isStage(code)){

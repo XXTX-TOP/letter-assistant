@@ -115,11 +115,19 @@ jobs:
           node tests/document-center/store.cjs
           node tests/document-center/thumbnails.cjs
           node tests/document-center/decode-queue.cjs
-          node tests/document-center/thumbnails-page.cjs --hosted-chrome
+          node tests/document-center/filter-index.cjs
           node tests/document-center/view-strings.cjs
+          node tests/document-center/OFD-transfer.cjs
+      - name: Check document centre controls and thumbnail sizing in a disconnected browser
+        if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
+        run: |
+          set -euo pipefail
+          export LA_CHROME="$(command -v google-chrome)"
           node tests/document-center/view.cjs
           node tests/document-center/view-preferences.cjs
-          node tests/document-center/OFD-transfer.cjs
+      - name: Verify first-page pixels and omission of hidden content in an isolated Chrome profile
+        if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
+        run: node tests/document-center/thumbnails-page.cjs --hosted-chrome
       - name: Verify cold launch, cancellation, file reopening and favorite retention
         if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
         run: node tests/document-center/launch.cjs dist/LetterAssistant.html chrome
@@ -151,6 +159,7 @@ jobs:
           node tests/personal-templates.cjs
           node tests/register.cjs
           node tests/filing-sqlite.cjs
+          node tests/filing-sqlite-plan.cjs
           node tests/interview.cjs
           node tests/assessment.cjs
           node tests/ledger-catalog.cjs
@@ -225,6 +234,7 @@ jobs:
           node tests/log-locale.cjs
           node tests/log-panel.cjs
           node tests/log-idle.cjs
+          node tests/log-codes.cjs
           node tests/log-retention.cjs --stress
           node tests/log-overhead-ui.cjs --check-plan
       - name: Exercise language selection, regional drafts and exported content offline

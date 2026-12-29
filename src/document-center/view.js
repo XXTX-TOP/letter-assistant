@@ -75,15 +75,17 @@
  function stamp(value) {
   return Number.isFinite(value) && value > 0 && value <= 8.64e15 ? value : 0;
  }
- function matchesDate(row, period, now) {
-  if (!period) return true;
+ function dateFilter(period, now) {
   const start = new Date(now);
   start.setHours(0,0,0,0);
   const end = new Date(start);
   end.setDate(end.getDate() + 1);
   start.setDate(start.getDate() - ({today:0,week:6,month:29})[period]);
-  const time = stamp(row.accessed) || stamp(row.modified);
-  return time >= +start && time < +end;
+  const from=+start,until=+end;
+  return row=>{
+   const time = stamp(row.accessed) || stamp(row.modified);
+   return time >= from && time < until;
+  };
  }
  function setOptions(select, entries, chosen) {
   select.replaceChildren(...entries.map(([id, text]) => {
@@ -388,29 +390,42 @@
     setOptions(select,[['',words.any],...entries],selected);
    }
   }
+  let selectionCache;
   function selectedRows() {
-   const recent = (a,b) => stamp(b.accessed) - stamp(a.accessed);
-   const modified = (a,b) => stamp(b.modified) - stamp(a.modified);
-   const name = (a,b) => collator.compare(a.title || words.untitled,b.title || words.untitled);
-   let rows = state.rows;
-   if (tab === 'history' || tab === 'recent') {
-    rows = rows.filter(row => stamp(row.accessed) > 0);
-    if (tab === 'recent') rows = rows.sort(recent).slice(0,12);
-   } else if (tab === 'favorites') rows = rows.filter(row => row.favorite);
-   const scoped = rows.length;
+   // One ordered section per snapshot. Filter refinements reuse both its
+   // order and its normalized public labels, never the query or any body.
+   const order=sort.value;
+   if (!selectionCache || selectionCache.tab!==tab || selectionCache.order!==order) {
+    const recent = (a,b) => stamp(b.accessed) - stamp(a.accessed);
+    const modified = (a,b) => stamp(b.modified) - stamp(a.modified);
+    const name = (a,b) => collator.compare(a.title || words.untitled,b.title || words.untitled);
+    let list;
+    if (tab === 'history' || tab === 'recent') {
+     list = state.rows.filter(row => stamp(row.accessed) > 0);
+     if (tab === 'recent') list = list.sort(recent).slice(0,12);
+    } else if (tab === 'favorites') list = state.rows.filter(row => row.favorite);
+    else list = state.rows.slice();
+    list.sort((a,b) => {
+     if (order === 'title') return name(a,b) || recent(a,b);
+     if (order === 'modified') return modified(a,b) || name(a,b);
+     return recent(a,b) || modified(a,b) || name(a,b);
+    });
+    selectionCache={tab,order,list,labels:[]};
+   }
+   const {list,labels}=selectionCache;
    const query = fold(search.value);
-   const now = Date.now();
-   const criteria = Array.from(facets,([key,input]) => [key,input.value]).filter(([,value]) => value);
-   rows = rows.filter(row => {
-    if (query && ![row.title,row.project,row.kind,row.format].some(text => fold(text).includes(query))) return false;
-    return criteria.every(([key,value]) => key === 'date' ? matchesDate(row,value,now) : row[key] === value);
+   const criteria=[];
+   for (const [key,input] of facets) {
+    const value=input.value;
+    if(value)criteria.push(key==='date'?dateFilter(value,Date.now()):row=>row[key]===value);
+   }
+   const rows = !query && !criteria.length ? list : list.filter((row,i) => {
+    if (criteria.length && !criteria.every(match=>match(row))) return false;
+    if (!query) return true;
+    const fields=labels[i]??(labels[i]=[row.title,row.project,row.kind,row.format].map(fold));
+    return fields.some(text=>text.includes(query));
    });
-   rows.sort((a,b) => {
-    if (sort.value === 'title') return name(a,b) || recent(a,b);
-    if (sort.value === 'modified') return modified(a,b) || name(a,b);
-    return recent(a,b) || modified(a,b) || name(a,b);
-   });
-   return {rows,scoped,count:criteria.length};
+   return {rows,scoped:list.length,count:criteria.length};
   }
 
   function formatOf(row) {
@@ -702,6 +717,7 @@
   });
   function update(next) {
    if (disposed) return;
+   selectionCache=undefined;
    const previous = state;
    state = {...state,...next};
    if (state.ui !== previous.ui || !words) {
@@ -729,6 +745,7 @@
   function destroy() {
    if (disposed) return;
    disposed = true;
+   selectionCache=undefined;
    closeDialog();
    images.destroy();
    tiles.clear();

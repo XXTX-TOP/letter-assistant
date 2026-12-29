@@ -25,14 +25,16 @@ const professionalReview=(()=>{
   const out=[];const rx=/[^。！？；\r\n]+/gu;
   for(const m of body.matchAll(rx)){
    const raw=m[0],trim=raw.trim();if(!trim)continue;
-   const start=m.index+raw.indexOf(trim);out.push({start,end:start+trim.length,quote:trim});
+   // All rules share this classification for the lifetime of this review.
+   // Retain excluded clauses in place: they still separate adjacent facts.
+   const start=m.index+raw.indexOf(trim),active=!historical.test(trim)&&!quotes.test(trim);
+   out.push({start,end:start+trim.length,quote:trim,active});
   }
   return out;
  }
- function active(x){return !historical.test(x.quote)&&!quotes.test(x.quote)}
- function find(rows,re){return rows.find(x=>active(x)&&re.test(x.quote))}
+ function find(rows,re){return rows.find(x=>x.active&&re.test(x.quote))}
  function inferState(x){
-  if(!active(x)||conditional.test(x.quote))return null;
+  if(!x.active||conditional.test(x.quote))return null;
   const t=x.quote.replace(/^(?:同一批|同一份|同一项|同一|当前|截至目前|目前|该)/u,'').trim();
   const match=/^([\u3400-\u9fff]{2,18}?)(尚未|仍未|已经|已)(完成并确认|办理签收手续|完成签收|获批准|审批通过|审批|签收|确认|开展|完成)(?=[，、。；：\s]|$)/u.exec(t);
   if(!match)return null;
@@ -49,33 +51,36 @@ const professionalReview=(()=>{
   const rows=segments(body),result=[],seen=new Set();
   const add=(id,anchors)=>{
    const list=anchors.filter(Boolean);if(!list.length||seen.has(id)||list.some(a=>a.start<0||body.slice(a.start,a.end)!==a.quote))return;
-   seen.add(id);result.push(Object.freeze({id,label:labels[id],evidence:Object.freeze(list.map(a=>Object.freeze({...a})))}));
+   const evidence=list.map(({start,end,quote})=>Object.freeze({start,end,quote}));
+   seen.add(id);result.push(Object.freeze({id,label:labels[id],evidence:Object.freeze(evidence)}));
   };
   const closure=find(rows,generic);
   if(formalRequests.has(kind)&&closure){
-   const uncertainty=rows.find(x=>active(x)&&((vague.test(x.quote)&&/(?:具体.{0,10}(?:请求|事项)|需对方协助办理|本函需协调|拟办理的具体请求|具体需要协助办理)/u.test(x.quote))||/尚未整理具体清单/u.test(x.quote)));
+   const uncertainty=rows.find(x=>x.active&&((vague.test(x.quote)&&/(?:具体.{0,10}(?:请求|事项)|需对方协助办理|本函需协调|拟办理的具体请求|具体需要协助办理)/u.test(x.quote))||/尚未整理具体清单/u.test(x.quote)));
    if(uncertainty)add('REQ',[uncertainty,closure]);
-   const owner=rows.find(x=>active(x)&&vague.test(x.quote)&&/对接主体|协调主体|具体对接安排|对接安排/u.test(x.quote));
+   const owner=rows.find(x=>x.active&&vague.test(x.quote)&&/对接主体|协调主体|具体对接安排|对接安排/u.test(x.quote));
    const contact=find(rows,/请(?:相关单位|有关方面|有关人员)/u);
    if(owner&&contact)add('ACTOR',[owner,contact]);
   }
-  if(actionKinds.has(kind)&&!rows.some(x=>active(x)&&(relative.test(x.quote)||definite.test(x.quote)))){
-   const time=rows.find(x=>active(x)&&(
+  if(actionKinds.has(kind)&&!rows.some(x=>x.active&&(relative.test(x.quote)||definite.test(x.quote)))){
+   const time=rows.find(x=>x.active&&(
     vague.test(x.quote)&&/反馈期限|反馈时限|处理期限|完成时间|具体时间|时间均|办理期限|预计完成时间/u.test(x.quote)||
     /尽快.{0,24}反馈预计完成时间/u.test(x.quote)));
    if(time)add('TIME',[time]);
   }
   // Only adjacent, explicit, same textual subject and same state axis.
   // Historical/conditional/cited clauses are not conflated with current facts.
+  let previous=rows.length>1?inferState(rows[0]):null;
   for(let i=1;i<rows.length;i++){
-   const a=inferState(rows[i-1]),b=inferState(rows[i]);
+   const a=previous,b=inferState(rows[i]);
+   previous=b;
    if(a&&b&&a.subject===b.subject&&a.group===b.group&&a.negative!==b.negative){
     add(a.group==='审批'?'APPROVAL':'STATUS',[a.anchor,b.anchor]);
    }
   }
   for(let i=1;i<rows.length;i++){
    const a=rows[i-1],b=rows[i];
-   if(active(a)&&active(b)&&/(?:两|三|四|[2-9])项(?:工作|事项|任务)?$/u.test(a.quote)&&
+   if(a.active&&b.active&&/(?:两|三|四|[2-9])项(?:工作|事项|任务)?$/u.test(a.quote)&&
     /^请(?:协调|明确)(?:上述事项中的)?该项工作(?:[，、：]|$)/u.test(b.quote))add('REF',[a,b]);
   }
   if(Array.isArray(input.attachments)&&input.attachments.length===0){
