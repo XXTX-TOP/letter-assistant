@@ -18,7 +18,23 @@ class Supplement(unittest.TestCase):
     def test_surface(self):
         rows=audit.audit(self.data)
         self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561,runtime=4,fixed=4,identifier=6))
-        self.assertEqual(sum(len(r['locations']) for r in rows),665)
+        # Compact formatting buttons keep a translated accessible name when
+        # the visible label is hidden. Account for those two attributes only.
+        fields={'menu.font':('fontToggle', ['aria-label','text']),
+                'menu.red':('formatRed', ['aria-label','text','title'])}
+        lines=(lc.ROOT/'src/header.html').read_text(encoding='utf-8').splitlines()
+        added=set()
+        for key,(button,expected) in fields.items():
+            entry,=[r for r in rows if key in r['keys']]
+            self.assertEqual(entry['role'],'ui')
+            self.assertEqual(sorted(k for _,_,k in entry['locations']),expected)
+            for path,line,kind in entry['locations']:
+                self.assertEqual(path,'src/header.html')
+                self.assertIn('id="'+button+'"',lines[line-1])
+                if kind=='aria-label':
+                    added.add((path,line,kind))
+        self.assertEqual(len(added),2)
+        self.assertEqual(sum(len(r['locations']) for r in rows),665+len(added))
         back=[r for r in rows if 'center.back' in r['keys']]
         self.assertEqual(len(back),1)
         self.assertEqual(sorted((f,k) for f,_,k in back[0]['locations']),
@@ -27,7 +43,7 @@ class Supplement(unittest.TestCase):
         # Keep the original static inventory and require each new visible entry.
         examples={'src/hk-correspondence/shell.html','src/regions/en-GB/index.html',
                   'src/app-locale/actions.html','src/app-locale/settings.html'}
-        original=[[s for s in r['locations'] if s[0] not in examples] for r in rows]
+        original=[[s for s in r['locations'] if s[0] not in examples and tuple(s) not in added] for r in rows]
         self.assertEqual(sum(map(len,original)),641)
         self.assertEqual(sum(bool(x) for x in original),555)
         for entry in rows:

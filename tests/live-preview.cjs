@@ -284,6 +284,42 @@ assert.deepEqual(committed,['合成园区','拼']);
  }
  delete sandbox.window.webkit;
  commit('页');assert.equal(listeners.size,0,'ordinary browser keeps frame coalescing');frame();
+ // A trusted short text insertion may reach the browser preview in an idle
+ // turn before its frame. Never install WebKit's input listener here.
+ sync.reset();area.value='合成小稿';sandbox.document.activeElement=area;
+ const web=values.length;
+ commit('甲');assert.equal(values.length,web,'no layout in the input listener');
+ assert.equal(listeners.size,0);
+ clock(0);assert.equal(values.length,web+1,'ready in the next task before the first frame');
+ assert.equal(values.at(-1),area.value);
+ commit('乙');clock(0);assert.equal(values.length,web+1,'one early paint at most between frames');
+ frame();assert.equal(values.length,web+2);assert.equal(values.at(-1),area.value);
+ commit('丙');commit('丁');clock(0);
+ assert.equal(values.length,web+2,'a coalesced ticket is no longer a single known insert');
+ clock(63);assert.equal(values.length,web+2);
+ clock(1);assert.equal(values.at(-1),area.value,'the first 64ms deadline still applies');frame();
+ const after=values.length;
+ commit('旧');const lateTasks=[...delays.values()].filter(t=>t.at===now).map(t=>t.fn);
+ assert.equal(lateTasks.length,1);sync.reset();area.value='切稿';
+ lateTasks.forEach(fn=>fn());frame();assert.equal(values.length,after);
+ commit('字');sandbox.document.activeElement=null;clock(0);assert.equal(values.length,after);
+ frame();assert.equal(values.at(-1),area.value);sandbox.document.activeElement=area;
+ commit('字');area.isConnected=false;clock(0);assert.equal(values.length,after+1);
+ area.isConnected=true;frame();
+ commit('先');send('compositionstart');clock(0);
+ assert.equal(values.length,after+2,'no advancement during a new IME session');
+ sync.reset();send('compositionend');clock(0);frame();
+ for(const extra of [{isTrusted:false},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
+                     {inputType:'insertCompositionText'},{inputType:'insertReplacementText'},{inputType:''}]){
+  const n=values.length;commit('文',extra);clock(0);assert.equal(values.length,n);frame();
+ }
+ for(const text of ['三字词','\r','\n','甲\n']){
+  const n=values.length;commit(text);clock(0);assert.equal(values.length,n);frame();
+ }
+ area.value='长'.repeat(2048);const large=values.length;
+ commit('字');clock(0);assert.equal(values.length,large);frame();
+ assert.equal(values.at(-1),area.value);
+ area.value='短稿';sync.reset();
  sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
  const detached=values.length;
  bubble(commit('切'));area.isConnected=false;drain();area.isConnected=true;

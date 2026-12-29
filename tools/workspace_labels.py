@@ -102,8 +102,14 @@ def rows():
     data = bundle(content(), {tag: load(CONTENT / (tag + '.json')) for tag in VARIANTS}, ROOT / 'src/locale')
     output = {}
     for key, row in data['messages'].items():
-        if key.startswith('menu.') or key in ('field.search', 'app.title'):
+        if key.startswith('menu.') or key in ('field.search', 'app.title', 'library.common'):
             output[row[0]] = (row, 'messages', key)
+    # These are headings for the app's pinned subsets, distinct from the
+    # full catalogue's group IDs. Match the aliases used by the web editor.
+    surface = load(ROOT / 'src/app-locale/labels.json')
+    for key in ('surface.notices', 'surface.engineering'):
+        row = surface[key]
+        output[row[0]] = (row, 'messages', key)
     for key, row in data['catalog'].items():
         output[key] = (row, 'catalog', key)
     for line in EXTRA.splitlines():

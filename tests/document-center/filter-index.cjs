@@ -46,3 +46,18 @@ c.tab='all';read('联络函',[1]);read('ｄＯＣＸ',Array.from({length:14},(_,
 c.facets.set('project',{value:'新项目'});read('m',[]);
 rows[1].project='新项目';rows[1].title='修订稿';base.reset();read('m',[]);read('修订',[1]);
 console.log('PASS recent membership before filtering, width variants, favorite sort, date and refreshed rows');
+// Locale changes never mutate the IDs stored in the draft or the active filter.
+c.facets.clear();
+c.facets.set('kind',{value:'联络函'});
+const localized=vm.runInContext('(labels)=>selectedRows(labels).rows.map(r=>r.id)',c);
+const en=new Map([['联络函','Letter of contact']]),pt=new Map([['联络函','Carta de serviço']]);
+c.search.value='letter of';
+assert.deepEqual(Array.from(localized(en)),[1]);
+assert.deepEqual(Array.from(localized(pt)),[]);
+c.search.value='carta';
+assert.deepEqual(Array.from(localized(pt)),[1]);
+read('carta',[]);
+c.search.value='联络函';
+assert.deepEqual(Array.from(localized(pt)),[1]);
+assert.equal(rows[1].kind,'联络函');
+console.log('PASS localized names invalidate search terms while preserving canonical filters');

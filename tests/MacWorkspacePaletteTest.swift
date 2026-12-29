@@ -18,6 +18,12 @@ struct MacWorkspacePaletteTest {
         precondition(WorkspaceLabels.supported.count == 8)
         precondition(WorkspaceLabels("en-SG").text("外观") != "外观")
         precondition(WorkspaceLabels("pt-MO").text("搜索模板") == "Pesquisar modelos")
+        for (key,caption) in [("常用文书","Documentos frequentes"), ("通知与提示","Avisos e lembretes"),
+                              ("工程与报事","Obras e pedidos")] {
+            precondition(WorkspaceLabels("pt-MO").text(key) == caption)
+            precondition(WorkspaceLabels("en-GB").text(key) != key)
+            precondition(WorkspaceLabels().text(key) == key)
+        }
         precondition(WorkspaceLabels("en-US").text("工作联系函") != "工作联系函")
         precondition(WorkspaceLabels("unknown").text("保存草稿") == "保存草稿")
         precondition(WorkspaceLabels("en-US").text("custom-ID-17") == "custom-ID-17")

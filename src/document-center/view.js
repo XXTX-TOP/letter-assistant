@@ -415,11 +415,11 @@
    }
   }
   let selectionCache;
-  function selectedRows() {
+  function selectedRows(labelIndex) {
    // One ordered section per snapshot. Filter refinements reuse both its
    // order and its normalized public labels, never the query or any body.
    const order=sort.value;
-   if (!selectionCache || selectionCache.tab!==tab || selectionCache.order!==order) {
+   if (!selectionCache || selectionCache.tab!==tab || selectionCache.order!==order || selectionCache.labelIndex!==labelIndex) {
     const recent = (a,b) => stamp(b.accessed) - stamp(a.accessed);
     const modified = (a,b) => stamp(b.modified) - stamp(a.modified);
     const name = (a,b) => collator.compare(a.title || words.untitled,b.title || words.untitled);
@@ -434,7 +434,7 @@
      if (order === 'modified') return modified(a,b) || name(a,b);
      return recent(a,b) || modified(a,b) || name(a,b);
     });
-    selectionCache={tab,order,list,labels:[]};
+    selectionCache={tab,order,list,labelIndex,labels:[]};
    }
    const {list,labels}=selectionCache;
    const query = fold(search.value);
@@ -449,7 +449,7 @@
     let fields=labels[i];
     if(!fields){
      fields=labels[i]=[row.title,row.project,row.kind,row.format].map(fold);
-     const display=kindLabels?.get(row.kind);
+     const display=labelIndex?.get(row.kind);
      if(display)fields.push(fold(display));
     }
     return fields.some(text=>text.includes(query));
@@ -609,7 +609,7 @@
   }
   function refresh() {
    if (disposed) return;
-   const {rows,scoped,count} = selectedRows();
+   const {rows,scoped,count} = selectedRows(kindLabels);
    heading.textContent = words[tab];
    for (const [id,b] of tabs) {
     if (id === tab) b.setAttribute('aria-current','page');

@@ -76,6 +76,12 @@ async function run(page,file,shell){
  assert.equal(await el('laLocaleTitle').textContent(),'Idioma e região');
  assert.equal((await el('save').textContent()).trim(),'Guardar');
  assert.equal(await el('save').getAttribute('aria-label'),'Guardar rascunho');
+ if(!shell){
+  for(const [id,label] of [['fontToggle','Tipo de letra'],['formatRed','Texto a vermelho']]){
+   assert.equal(await el(id).getAttribute('aria-label'),label);
+   assert.equal((await el(id).textContent()).trim(),label);
+  }
+ }
  if(shell){
   await el('export').evaluate(n=>{n.textContent='Export Word'});
   assert.equal((await el('export').textContent()).trim(),'Exportar Word');

@@ -11,6 +11,9 @@ function createLivePreview(){
   if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
  }
  function retireInput(ticket){
+  if(ticket.insertTimer!=null){
+   clearTimeout(ticket.insertTimer);ticket.insertTimer=null;
+  }
   if(!ticket.bubble)return;
   window.removeEventListener('input',ticket.bubble);
   ticket.bubble=null;
@@ -61,6 +64,24 @@ function createLivePreview(){
   advanced=ticket;
   flush(ticket);
  }
+ // In a short, already laid-out plain letter, a quiet browser turn can
+ // update the page before the next paint. Only a real insertion qualifies.
+ // A second edit, document replacement or composition retires the hint.
+ // Neither the frame nor its existing 64 ms deadline moves.
+ function offerInsertion(ticket,event){
+  const field=event?.target;
+  if(field?.id!=='body'||nativeBody(field)||event.type!=='input'||event.isTrusted!==true||
+     event.inputType!=='insertText'||event.isComposing||draftIME||active(field)||markedBody.get(field)===generation||
+     !event.data||event.data.length>2||/[\r\n]/.test(event.data)||!bodyPlan?.plainKey||
+     bodyPlan.source.length>=2048||field.value.length!==bodyPlan.source.length+event.data.length||
+     document.activeElement!==field||document.hidden)return;
+  ticket.insertTimer=setTimeout(()=>{
+   if(ticket.insertTimer==null)return;
+   ticket.insertTimer=null;
+   if(field.isConnected&&document.activeElement===field&&!document.hidden&&!draftIME&&
+      !active(field)&&markedBody.get(field)!==generation)advance(ticket);
+  },0);
+ }
  function request(paint,target,prompt=false,event=null){
   if(pending){
    retireInput(pending);
@@ -76,6 +97,7 @@ function createLivePreview(){
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
+  if(!advanced&&!prompt&&target==='body')offerInsertion(ticket,event);
   // For a trusted, short Mac body insertion only, paint after this input
   // bubbles, before WebKit's next timer turn. One bounded listener, released
   // on coalescing, cancellation or either fallback even if bubbling stops.
@@ -172,6 +194,7 @@ function createLivePreview(){
    if(!accepts(el)||type==='input'&&held(e))return;
    if(type!=='input')endings.get(el)?.();
    if(type==='compositionstart'){
+    if(pending?.insertTimer!=null)retireInput(pending);
     endings.delete(el);
     if(guarded(el))sessions.set(el,{start:generation});
     if(nativeBody(el))markedBody.set(el,generation);
