@@ -26,6 +26,11 @@ MAX_RUNES = 10
 # The next token, plus the two boundaries from which a word can straddle
 # the caret. Reconstructed from the current prompt, never a prior offer.
 EDGE_ROWS = 3
+# The pinned Metal runtime uses different reductions for very small
+# matrices. A 3-row projection can reorder close scores. Keep a full tile
+# for long prefills only, and cache exactly the same three score rows.
+PROJECTION_ROWS = 16
+MIN_PREFILL = 48
 PRIVATE = re.compile(
     r"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|"
     r"账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|"
@@ -179,6 +184,7 @@ class Model:
         # Keep activations and cache values at full precision on Metal too.
         # The packed quantized weight arrays are never unpacked or rewritten.
         self.model.set_dtype(mx.float32)
+        self._tied_prefill = self._supports_prefill(self.model, self.metal, qwen.MLX_LM_VERSION)
         mx.set_cache_limit(128 * 1024 * 1024)
         mx.eval(self.model.parameters())
         self.clear()
@@ -263,9 +269,33 @@ class Model:
                     remember(token, key)
             self.clear()
 
+    @staticmethod
+    def _supports_prefill(model, metal, version):
+        # runtime_check() and verify_model() have already checked the
+        # locked runtime and model files. Other networks use their own head.
+        if not (metal and version == "0.32.2"
+                and type(model).__module__ == "mlx_lm.models.qwen3"
+                and type(model).__name__ == "Model"):
+            return False
+        args = model.args
+        return (args.tie_word_embeddings and args.hidden_size == 2048
+                and args.num_hidden_layers == 28 and args.vocab_size == 151936
+                and callable(getattr(model.model.embed_tokens, "as_linear", None)))
+
+    def _scores(self, incoming, width):
+        batch = self.mx.array([incoming])
+        if width == 1 or len(incoming) < MIN_PREFILL or not self._tied_prefill:
+            return self.model(batch, cache=self.cache)[0]
+        # Every input token updates the KV cache. Only the final hidden
+        # states need to be multiplied by the full vocabulary. Do not retry
+        # on the same cache if either operation fails.
+        trunk = self.model.model
+        states = trunk(batch, cache=self.cache)
+        return trunk.embed_tokens.as_linear(states[:, -PROJECTION_ROWS:, :])[0]
+
     def step(self, incoming, width):
         mx = self.mx
-        scores = self.model(mx.array([incoming]), cache=self.cache)[0]
+        scores = self._scores(incoming, width)
         if width == 1:
             # Speculative tokens may never become the committed frontier.
             return [int(mx.argmax(scores[-1]).item())]

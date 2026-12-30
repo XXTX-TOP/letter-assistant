@@ -31,7 +31,7 @@
   blank: ['空白公函','空白公函','空白公函','Blank letter','Ofício em branco'],
   searchTemplates: ['搜索模板','搜尋範本','搜尋範本','Search templates','Pesquisar modelos'],
   allGroups: ['全部分类','所有分類','所有類別','All categories','Todas as categorias'],
-  search: ['搜索文档、项目或文种','搜尋文件、項目或文種','搜尋文件、專案或文別','Search documents, projects or kinds','Pesquisar documentos, projectos ou categorias'],
+  search: ['搜索文档、项目或文种','搜尋文件、項目或文種','搜尋文件、專案或文別','Search documents, projects or kinds','Pesquisar documentos, projectos ou tipos de documento'],
   sort: ['排序','排序','排序','Sort by','Ordenar por'],
   byAccessed: ['最近使用','最近使用','最近使用','Last used','Última utilização'],
   byModified: ['最近修改','最近修改','最近修改','Last modified','Última alteração'],
@@ -40,7 +40,7 @@
   grid: ['网格视图','格狀檢視','格狀檢視','Grid view','Vista em grelha'],
   filters: ['筛选','篩選','篩選','Filters','Filtros'],
   project: ['项目','項目','專案','Project','Projecto'],
-  kind: ['文种','文種','文別','Document kind','Categoria'],
+  kind: ['文种','文種','文別','Document kind','Tipo de documento'],
   date: ['日期','日期','日期','Date','Data'],
   byDate: [
    '按打开日期筛选。旧稿使用保存日期，清除历史后使用修改日期。',
@@ -49,6 +49,7 @@
    'Uses the last opening date, the save date for older drafts, or the modification date if history was cleared.',
    'Usa a data de abertura, a de gravação para rascunhos antigos ou a de alteração se o histórico foi limpo.'
   ],
+  fileKind: ['文件','檔案','檔案','File','Ficheiro'],
   format: ['文件类型','檔案類型','檔案類型','File type','Tipo de ficheiro'],
   any: ['不限','不限','不限','Any','Todos'],
   today: ['今天','今天','今天','Today','Hoje'],

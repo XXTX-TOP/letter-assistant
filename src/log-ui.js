@@ -39,6 +39,17 @@
  const stamp=time=>new Date(time).toLocaleTimeString(ui(),{hour12:false});
  const choice=(el,label,value)=>el.add(new Option(label,value));
  const node=(tag,text,cls='')=>{const el=document.createElement(tag);el.textContent=t(text);el.className=cls;return el};
+ // Translate the operation and its outcome only for the viewer. The stored
+ // label, technical code and exported evidence stay in the original dictionary.
+ function eventLabel(code){
+  const [,name,,raw]=journal.rules[code];
+  if(ui()!=='zh-Hans-CN'&&code.startsWith(name+'_')){
+   const locale=window.letterAppLocale;
+   const action=locale?.text?.('journal.op_'+name);
+   if(action)return locale.text('journal.state_'+code.slice(name.length+1),raw,{action});
+  }
+  return t(raw);
+ }
  const feedback=label=>{byId('logFeedback').textContent=t(label)};
  // Capture the panel's own literal labels once, before the first row or
  // saved session is rendered. Never traverse an editor, file or log value.
@@ -103,7 +114,7 @@
    diagnosticPending=false;
    const order=diagnosticOrder(reply,rows);
    diagnosticResult=order?
-      '本地 AI 实验排查顺序（并非根因或操作建议）：\n'+order.join(' → '):'本地模型未就绪、忙碌或无法完成；固定排查建议仍可使用。';
+      {order:order.join(' → ')}:'本地模型未就绪、忙碌或无法完成；固定排查建议仍可使用。';
    draw();
   },()=>{if(ticket!==diagnosticEpoch)return;diagnosticPending=false;diagnosticResult='本地模型不可用；固定排查建议仍可使用。';draw()});
  }
@@ -169,7 +180,7 @@
    box.append(node('h3','阶段耗时'));
    const rows=table(box,['阶段','样本','P50 ≤','P95 ≤','P99 ≤']);
    for(const m of row.metrics){
-    const r=rows.insertRow();cell(r,journal.rules[m.name][3]);cell(r,m.count);
+    const r=rows.insertRow();cell(r,eventLabel(m.name));cell(r,m.count);
     for(const p of ['p50','p95','p99'])cell(r,m[p]+' ms');
    }
    add('长期统计按耗时区间合并，显示分位数区间上界。当前会话的精确样本见“耗时排名”。');
@@ -177,8 +188,8 @@
   box.append(node('h3','事件及原因'));
   const rows=table(box,['模块','事件','入口','来源或阶段','原因','次数']);
   for(const c of row.counts){
-   const r=rows.insertRow(),[module,,,label]=journal.rules[c.code];
-   cell(r,module);cell(r,label);
+   const r=rows.insertRow();
+   cell(r,journal.rules[c.code][0]);cell(r,eventLabel(c.code));
    for(const axis of ['surface','source','reason'])cell(r,c.code.startsWith('CP_')||c[axis]?journal.axes[axis][c[axis]]:'—');
    cell(r,c.n);
   }
@@ -233,13 +244,17 @@
    box.append(node('p','仅使用严重事件代码与粗分档次数、耗时。不会读取文稿、路径、账号、历史日志或传给云端。固定指导不代表根因，不会自动执行。实验 AI 仅反馈已出现事件的排列，绝不显示生成文本或建议命令。'));
    if(prior)box.append(node('p','历史会话不参与智能分析，请选择当前会话。'));
    else if(!rows.length)box.append(node('p','当前没有需要分析的严重异常。'));
-   else for(const row of rows)box.append(node('p',row.code+' · '+({one:'1次',few:'2–4次',many:'≥5次'}[row.count])+' · '+guidance[row.code]));
+   else for(const row of rows)box.append(node('p',row.code+' · '+t({one:'1次',few:'2–4次',many:'≥5次'}[row.count])+' · '+t(guidance[row.code])));
    byId('logAIOptions').hidden=!!prior;byId('logAIEnable').disabled=!bridge();
    byId('logAIEnable').checked=diagnosticOptIn;byId('logAICancel').disabled=!diagnosticPending;
    if(!prior&&rows.length>=2){maybeReview(rows);byId('logAICancel').disabled=!diagnosticPending;}
    if(!bridge())box.append(node('p','此平台尚无本地 AI 接口；固定排查建议不依赖模型。'));
    else if(diagnosticPending)box.append(node('p','正在本机分析…可取消或关闭。'));
-   else if(diagnosticResult&&!prior&&diagnosticKey===JSON.stringify(rows))box.append(node('pre',diagnosticResult));
+   else if(diagnosticResult&&!prior&&diagnosticKey===JSON.stringify(rows)){
+    const result=typeof diagnosticResult==='string'?diagnosticResult:
+     t('本地 AI 实验排查顺序（并非根因或操作建议）：')+'\n'+diagnosticResult.order;
+    box.append(node('pre',result));
+   }
    else if(!prior&&diagnosticOptIn&&rows.length>=2&&diagnosticKey!==JSON.stringify(rows))box.append(node('p','有新异常，等待本机分析间隔；固定建议已更新。'));
   }else if(tab==='issues'){
    box.append(node('pre',current.markdown));
@@ -250,7 +265,7 @@
     const rows=table(box,['操作','采样','合计','P50','P95','P99','最大']);
     for(const entry of values){
      const r=rows.insertRow();
-     cell(r,journal.rules[entry.name][3]);cell(r,entry.count);
+     cell(r,eventLabel(entry.name));cell(r,entry.count);
      for(const k of ['total','p50','p95','p99','max'])cell(r,fixed(entry[k]));
     }
     box.append(node('p','单位为毫秒。分位数取最近 256 个样本。只有诊断模式在 10 分钟内记录逐次补全。模型选词返回序号时没有首汉字计时。含子调用的时间不能相加，帧回调时间不等于实际屏幕呈现时间。'));
@@ -259,16 +274,16 @@
    const mod=byId('logModule').value,level=byId('logLevel').value,needle=byId('logFind').value.trim().toLowerCase();
    shown=(tab==='incident'?current.incident:tab==='chains'?current.proof:current.events).filter(e=>{
     const [m,fn,l,label]=journal.rules[e.code];
-    return (!mod||mod===m)&&(!level||level===l)&&(!needle||[e.code,m,t(m),fn,l,t(levelName[l]),label,t(label),e.id,e.trace,details(e)].join(' ').toLowerCase().includes(needle));
+    return (!mod||mod===m)&&(!level||level===l)&&(!needle||[e.code,m,t(m),fn,l,t(levelName[l]),label,eventLabel(e.code),e.id,e.trace,details(e)].join(' ').toLowerCase().includes(needle));
    }).reverse();
    if(tab==='chains')box.append(node('p','只在诊断模式下采集，保留最近、超时、故障和较慢的补全。搜索链号可查看同一次请求的阶段。'));
    if(!shown.length)box.append(node('p',tab==='incident'?'尚无匹配的故障现场。点击“记录问题”可保留前后事件。':'没有符合条件的日志。'));
    else{
     const rows=table(box,['时间','级别','模块','事件与证据','耗时']);
     for(const e of shown){
-     const [m,fn,l,label]=journal.rules[e.code],r=rows.insertRow();
+     const [m,fn,l]=journal.rules[e.code],r=rows.insertRow();
      cell(r,stamp(e.time));cell(r,levelName[l],'log'+l);cell(r,m);
-     const c=r.insertCell();c.append(node('strong',t(label)+(e.repeat>1?' × '+e.repeat:'')));
+     const c=r.insertCell();c.append(node('strong',eventLabel(e.code)+(e.repeat>1?' × '+e.repeat:'')));
      const key=fn&&fn!==e.code?e.code+' · '+fn:e.code;
      c.append(node('small',key+' · #'+e.id+(e.trace?' · '+t('链')+' '+e.trace:'')+(e.parent?' · '+t('上级')+' #'+e.parent:'')));
      if(Object.keys(e.values).length)c.append(node('small',details(e)));

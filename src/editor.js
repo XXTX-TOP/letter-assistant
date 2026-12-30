@@ -205,8 +205,13 @@ $('load').onchange=async e=>{
  const f=e.target.files[0];e.target.value='';
  if(f&&await openDraftFile(f)&&!/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))globalThis.letterDocumentCenter?.selected(f);
 };
-async function openDraftFile(f){
+async function openDraftFile(f,canOpen=()=>true){
  if(!f)return false;
+ if(/\.region\.json$/i.test(f.name)&&window.letterRegional?.openDraft){
+  const rev=revision,at=projectUI.stamp,id=letterIdentity;
+  return window.letterRegional.openDraft(f,()=>rev===revision&&at===projectUI.stamp&&id===letterIdentity&&
+   canOpen()&&ready(true)&&!window.letterPeers?.guard());
+ }
  if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
  try{

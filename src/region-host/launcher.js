@@ -16,7 +16,7 @@ function installRegionalEditor() {
     button.lang = ui;
     button.textContent = button.title = regionalEntry[regionalColumn(ui)];
   }
-  function open() {
+  function ensureView() {
     if (!view) {
       const log = globalThis.letterLog?.operation?.('REGION_INIT','web','prepare');
       try {
@@ -28,9 +28,12 @@ function installRegionalEditor() {
         throw err;
       }
     }
-    return view.open();
+    return view;
   }
+  function open() { return ensureView().open(); }
   window.letterRegional = Object.freeze({
+    openDraft: (file,valid) => ensureView().openDraft(file,valid),
+    focus: () => view?.focus(),
     open, isOpen: () => view?.isOpen() ?? false,
     hasUnsaved: () => view?.hasUnsaved() ?? false,
     action: kind => view ? view.action(kind) : Promise.resolve(false)

@@ -125,10 +125,12 @@ function mountRegionalEditor(button) {
     if (field.required) input.required = true;
     if (field.help) el('small',wrap,field.help);
     input.value = current.values[field.key];
-    input.addEventListener('focus',() => { lastField = input; });
+    const ownsField = () => controls.get(field.key)?.input === input;
+    input.addEventListener('focus',() => { if (ownsField()) lastField = input; });
     const update = () => {
       // A marked value can be temporarily visible in the text control. Only
       // the committed string belongs to the document and its preview.
+      if (!ownsField()) return;
       if (marked || current.values[field.key] === input.value) return;
       const prior = current.edits.size;
       current.values[field.key] = input.value;
@@ -227,29 +229,46 @@ function mountRegionalEditor(button) {
   function changed(at) {
     return !isOpen() || at !== revision || marked;
   }
+  // A file selected from the centre must pass the same limits, decoder and
+  // replacement prompt as a file selected from inside the regional editor.
+  // Keep the centre visible until we have a complete, current draft.
+  function openDraft(selected, valid) {
+    if (isOpen() || busy || marked || typeof valid !== 'function' || !valid()) return false;
+    return readFile(selected, {id:++readId,at:revision,valid});
+  }
   async function readFile(selected, ticket) {
-    if (!selected || !ticket || ticket.id !== readId) return;
+    if (!selected || !ticket || ticket.id !== readId) return false;
+    const external = !!ticket.valid;
+    const stale = () => ticket.id !== readId || busy || (external ?
+      isOpen() || marked || revision !== ticket.at || !ticket.valid() : changed(ticket.at));
+    const cancel = reason => { log?.cancel(reason);return false; };
     const log = globalThis.letterLog?.operation?.('REGION_OPEN','web','read');
     try {
       if (selected.size > catalog.limit) throw Error('error.tooLarge');
       const text = new TextDecoder('utf-8',{fatal:true}).decode(await selected.arrayBuffer());
-      if (ticket.id !== readId) return log?.cancel('changed');
+      if (ticket.id !== readId) return cancel('changed');
       log?.at('parse');
       const {spec,values} = catalog.open(text);
-      if (changed(ticket.at) || busy) {
-        log?.cancel('changed');
-        return feedback(t('error.changed'),true);
+      if (stale()) {
+        if (!external && isOpen()) feedback(t('error.changed'),true);
+        return cancel('changed');
       }
-      if (!allowReplace(spec)) return log?.cancel('declined');
-      if (changed(ticket.at)) return log?.cancel('changed');
+      if (!allowReplace(spec)) return cancel('declined');
+      if (stale()) return cancel('changed');
       log?.at('restore');
-      select(spec,values);
+      if (external) {
+        if (!open({spec,values})) return cancel('changed');
+      } else select(spec,values);
       log?.ok();
       feedback(t('status.loaded'));
+      return true;
     } catch(err) {
-      if (ticket.id !== readId || !isOpen()) return log?.cancel('changed');
+      if (ticket.id !== readId || (!external && !isOpen())) return cancel('changed');
       log?.fail();
-      if (ticket.id === readId && isOpen()) feedback(t(err.message === 'error.tooLarge' ? 'error.tooLarge':'error.draft'),true);
+      const message = t(err.message === 'error.tooLarge' ? 'error.tooLarge':'error.draft');
+      if (!external) feedback(message,true);
+      else if (!window.letterDocumentCenter?.state().home && typeof notify === 'function') notify(message);
+      return false;
     }
   }
 
@@ -289,9 +308,11 @@ function mountRegionalEditor(button) {
       const ok = await download(blob,stem+(writing ? '.region.json':'.docx'));
       // saveInChunks validates the native commit and readback. Browser download
       // requests and the legacy bridge cannot prove that a file was written.
-      if (ok === true && writing && !changed(at)) {
+      if (ok === true && writing && drafts.get(spec.id) === item) {
+        // The confirmed file contains the submitted snapshot, even after an undo
+        // during the write. Compare live fields against it without touching the inputs.
         item.saved = values;
-        item.edits.clear();
+        item.edits = new Set(spec.keys.filter(key => item.values[key] !== values[key]));
         updateStatus();
         announce();
       }
@@ -360,8 +381,11 @@ function mountRegionalEditor(button) {
     return false;
   }
 
-  function open() {
-    if (isOpen()) return true;
+  function focus() {
+    if (isOpen()) (lastField || picker).focus({preventScroll:true});
+  }
+  function open(draft) {
+    if (isOpen()) return !draft;
     if ((typeof wordSession !== 'undefined' && wordSession.busy) ||
         (typeof filing !== 'undefined' && filing.printing) ||
         document.querySelector('dialog[open]') ||
@@ -370,14 +394,15 @@ function mountRegionalEditor(button) {
     prior = document.activeElement;
     dialog.showModal();
     button.setAttribute('aria-expanded','true');
-    if (!current) {
+    if (draft) select(draft.spec,draft.values);
+    else if (!current) {
       const entries = Array.from(catalog.templates.values());
       select(entries.find(s => s.group === prefs().region) || entries[0]);
     } else {
       schedule();
       announce();
     }
-    (lastField || picker).focus({preventScroll:true});
+    focus();
     return true;
   }
 
@@ -423,5 +448,5 @@ function mountRegionalEditor(button) {
   }).observe(pages.parentElement);
   else window.addEventListener('resize',() => {if (isOpen()) preview.fit();});
   readLanguage();
-  return Object.freeze({isOpen,hasUnsaved,action,open});
+  return Object.freeze({isOpen,hasUnsaved,action,open,openDraft,focus});
 }

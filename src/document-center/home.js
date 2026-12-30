@@ -12,8 +12,8 @@ window.letterDocumentCenter.bind(context=>{
  const files=new Map(),lost=new Set(),pendingWrites=new Set();
  const uiDefault='zh-Hans-CN',themes=['system','light','dark'];
  let ui=uiDefault,language=ui,theme='system',words,templates=[],visible=false,busy=false;
- let rows=[],ticket=0,notice='',uiHost,active=false,editor,storeError=false,dialog,activeSave;
- let title=d.title,htmlLanguage=d.documentElement.lang,chosenLang,chosenTheme,catalogLanguage;
+ let rows=[],ticket=0,notice='',draftNotice='',uiHost,active=false,editor,storeError=false,dialog,activeSave;
+ let title=d.title,htmlLanguage=d.documentElement.lang,chosenTheme,catalogLanguage;
  const record=(event,stage)=>globalThis.letterLog?.operation?.(event,'web',stage);
  const read=k=>{try{return localStorage.getItem(k)}catch{return null}};
  function config(){
@@ -21,7 +21,7 @@ window.letterDocumentCenter.bind(context=>{
   return {};
  }
  function settings(){
-  const cfg=config(),tag=chosenLang??cfg.ui;
+  const cfg=config(),tag=root.dataset?.laPendingUi??cfg.ui;
   language=tag==='auto'||Object.hasOwn(prefs.languages,tag)?tag:prefs.aliases[tag]||uiDefault;
   const mode=chosenTheme??read(themeKey);
   theme=themes.includes(mode)?mode:'system';
@@ -72,7 +72,6 @@ window.letterDocumentCenter.bind(context=>{
   notice='';
   try{
    if(key==='language'){
-    chosenLang=value;
     if(editor)window.letterAppLocale.setUI(value);
     else{
      const {document:lang,region,paper}=config();
@@ -84,8 +83,11 @@ window.letterDocumentCenter.bind(context=>{
     else localStorage.setItem(themeKey,value);
    }
    if((key==='theme'?read(themeKey):config().ui)!==value)throw new Error('preferences');
-   if(key==='language')chosenLang=undefined;else chosenTheme=undefined;
-  }catch{notice='preferenceFailed'}
+   if(key==='language')delete root.dataset.laPendingUi;else chosenTheme=undefined;
+  }catch{
+   if(key==='language')root.dataset.laPendingUi=value;
+   notice='preferenceFailed';
+  }
   settings();
   render();
  }
@@ -112,8 +114,11 @@ window.letterDocumentCenter.bind(context=>{
  function render(){
   if(!visible)return;
   const info=store.status();
-  const warning=notice||((storeError||!info.persistent||info.issues.length)?'storeWarning':'');
-  const snapshot={strings:words,ui,language,theme,active,busy,templates,rows,notice:words[warning]||''};
+  // Changing preferences cannot acknowledge an unsaved document.
+  const warning=notice||(root.dataset?.laPendingUi?'preferenceFailed':'');
+  const storage=storeError||!info.persistent||info.issues.length?'storeWarning':'';
+  const message=[words[draftNotice],words[warning||storage]].filter(Boolean).join(' ');
+  const snapshot={strings:words,ui,language,theme,active,busy,templates,rows,notice:message};
   if(native)post({event:'home',snapshot});
   else uiHost.update(snapshot);
  }
@@ -145,7 +150,7 @@ window.letterDocumentCenter.bind(context=>{
   if(visible)return;
   active=hasActive;editor=current;visible=true;
   title=d.title;htmlLanguage=d.documentElement.lang;
-  settings();notice=warning;busy=true;
+  settings();draftNotice=warning;notice='';busy=true;
   const log=record('CENTER_HOME','read');
   try{
    if(!native&&!uiHost)uiHost=globalThis.mountLetterCenter(root,{
@@ -164,6 +169,7 @@ window.letterDocumentCenter.bind(context=>{
   visible=false;ticket++;
   if(dialog?.open)dialog.close();
   d.title=title;d.documentElement.lang=htmlLanguage;
+  window.letterAppLocale?.refreshTitle?.();
   uiHost?.destroy();uiHost=null;
  }
  function load(){
@@ -308,7 +314,12 @@ window.letterDocumentCenter.bind(context=>{
     const file=files.get(row.id);
     if(!file)throw Object.assign(new Error(),{code:'MISSING'});
     const result=await openFile(file,true);
-    if(!result){lost.add(row.id);await refresh();return false}
+    if(!result){
+     // Declining replacement of an edited regional draft leaves the selected
+     // file intact and available to reopen. Keep its existing session handle.
+     if(!/\.region\.json$/i.test(file.name))lost.add(row.id);
+     await refresh();return false;
+    }
    }else{
     const opened=await load().open(draft,row,active?{last:activeSave}:null);
     if(!opened)return false;

@@ -58,6 +58,9 @@ struct DocumentCenterIndex {
             missing || version.isEmpty ? nil : CoverKey(id: id, version: version)
         }
         let id, title, kind, project, format, version: String
+        // A filter token, never a stored kind, file name or opening ID.
+        static let externalFileKey = "\u{1f}file"
+        let kindKey: String
         let modified, accessed: Date?
         let favorite, missing, recordedSave: Bool
         let sourceLabel: String?
@@ -74,6 +77,7 @@ struct DocumentCenterIndex {
             missing = value["missing"] as? Bool == true
             recordedSave = value["accessOrigin"] as? String == "saved"
             let source = value["source"] as? String
+            kindKey = source == "external" && kind == "文件" ? Self.externalFileKey : kind
             let pinned = value["pinned"] as? Bool == true
             if source == "recovery" || (source == "photo" && !pinned) { sourceLabel = "recovery" }
             else if pinned { sourceLabel = "manual" }
@@ -137,6 +141,9 @@ struct DocumentCenterIndex {
         self.templates = templates
         var translated = [String:String]()
         for template in templates where template.id != template.label { translated[template.id] = template.label }
+        if rows.contains(where: { $0.kindKey == Row.externalFileKey }) {
+            translated[Row.externalFileKey] = (payload["strings"] as? [String:String])?["fileKind"] ?? "文件"
+        }
         kindLabels = translated
         func choices(_ values: [String]) -> [String] {
             Set(values).filter { !$0.isEmpty }.sorted {
@@ -145,7 +152,7 @@ struct DocumentCenterIndex {
             }
         }
         projects = choices(rows.map(\.project))
-        let idsByKind = choices(rows.map(\.kind))
+        let idsByKind = choices(rows.map(\.kindKey))
         kinds = translated.isEmpty ? idsByKind : idsByKind.sorted {
             let result = (translated[$0] ?? $0).compare(translated[$1] ?? $1, options: [.numeric, .caseInsensitive], locale: locale)
             return result == .orderedSame ? $0 < $1 : result == .orderedAscending
@@ -175,14 +182,14 @@ struct DocumentCenterIndex {
         var result = rows.prefix(limit).filter { row in
             if section == .favorites && !row.favorite { return false }
             if !query.project.isEmpty && row.project != query.project { return false }
-            if !query.kind.isEmpty && row.kind != query.kind { return false }
+            if !query.kind.isEmpty && row.kindKey != query.kind { return false }
             if !query.format.isEmpty && row.format != query.format { return false }
             if let range {
                 guard let date = row.accessed ?? row.modified, range.contains(date) else { return false }
             }
             return term.isEmpty || contains(row.title, term) || contains(row.project, term) ||
                 contains(row.kind, term) || contains(row.format, term) ||
-                (kindLabels[row.kind].map { contains($0, term) } ?? false)
+                (kindLabels[row.kindKey].map { contains($0, term) } ?? false)
         }
         switch query.order {
         case .byAccessed: break
@@ -415,9 +422,9 @@ final class DocumentCenterState {
         if !index.groups.contains(group) { group = "" }
         var revised = query
         if previous.locale != index.locale && !revised.kind.isEmpty,
-           let source = previous.rows.first(where: { $0.kind == revised.kind }),
+           let source = previous.rows.first(where: { $0.kindKey == revised.kind }),
            let current = index.byID[source.id] {
-            revised.kind = current.kind
+            revised.kind = current.kindKey
         }
         if !index.projects.contains(revised.project) { revised.project = "" }
         if !index.kinds.contains(revised.kind) { revised.kind = "" }
@@ -941,7 +948,7 @@ private struct CenterCell: View {
     private var star: String { state.t(row.favorite ? "removeFavorite" : "addFavorite") }
     private var selected: Bool { state.selection == row.id }
     private var details: String {
-        [row.sourceLabel.map(state.t) ?? "", row.project, state.index.kindName(row.kind), row.format.uppercased()]
+        [row.sourceLabel.map(state.t) ?? "", row.project, state.index.kindName(row.kindKey), row.format.uppercased()]
             .filter { !$0.isEmpty }.joined(separator: " · ")
     }
     private var date: String {

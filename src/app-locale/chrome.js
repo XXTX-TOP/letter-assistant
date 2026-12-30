@@ -12,7 +12,7 @@ function bindLocaleChrome(doc, resources, api) {
  const slots=[];
  const attrs=['aria-label','title','placeholder'];
  const restoredButtons=new Map([['export','menu.export'],['blankForm','file.blank']]);
- const dynamicNames=['docName','titleLabel','toLabel','bodyLabel','gridLabel','optionsTitle','typeCount','chooseType','state',...restoredButtons.keys()];
+ const dynamicNames=['docName','titleLabel','toLabel','bodyLabel','gridLabel','optionsTitle','typeCount','chooseType','state','titleMode','meetEdit',...restoredButtons.keys()];
  const compact=new Map([['open','open'],['backDraft','back'],['save','save'],['saveWord','saveWord'],['importWord','importWord']]);
  const dynamicSet=new Set(dynamicNames);
  const originals=new WeakMap();
@@ -104,8 +104,14 @@ function bindLocaleChrome(doc, resources, api) {
   for(const el of root.querySelectorAll('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value],[aria-label],[title],[placeholder]'))capture(el);
  }
  // Do not change the original application title's organisation suffix.
- const title=doc.title;
- let previousTitle=title;
+ // Lazy editor startup can run while the centre owns document.title.
+ let title,previousTitle;
+ function applyTitle(){
+  if(!title&&doc.title.startsWith('工作联系函助手'))title=previousTitle=doc.title;
+  if(!title||doc.title!==previousTitle)return;
+  const next=title.replace('工作联系函助手',()=>api.text('app.title','工作联系函助手'));
+  if(next!==previousTitle)doc.title=previousTitle=next;
+ }
  function applyStatic(){
   for(let i=0;i<slots.length;i+=4){
    const el=slots[i],target=slots[i+1],raw=slots[i+2],shown=slots[i+3];
@@ -129,10 +135,7 @@ function bindLocaleChrome(doc, resources, api) {
    const next=value===source?raw:raw.replace(source,()=>value);
    if(next!==shown)target.data=slots[i+3]=next;
   }
-  if(doc.title===previousTitle&&title.startsWith('工作联系函助手')){
-   const next=title.replace('工作联系函助手',()=>api.text('app.title','工作联系函助手'));
-   if(next!==previousTitle)doc.title=previousTitle=next;
-  }
+  applyTitle();
  }
  function pin(el){
   const node=direct(el);
@@ -178,6 +181,9 @@ function bindLocaleChrome(doc, resources, api) {
   let value=raw;
   if(id==='state')value=draftStatus(raw);
   else if(id==='docName')value=api.templateName(raw);
+  // Both notice toggles replace their text nodes. Keep their original Chinese action labels.
+  else if(id==='titleMode'&&raw==='只填事项'&&api.get().ui!==base)value=api.text('panel.enterTopic',raw);
+  else if(id==='meetEdit'&&raw==='分项填写'&&api.get().ui!==base)value=api.text('surface.return',raw);
   else if(id==='typeCount'){
    const count=/^显示 (\d+) 种，共 (\d+) 种。切换文种会保留各自草稿。$/u.exec(raw);
    value=count?api.text('msg.templateCount',raw,{shown:count[1],total:count[2]}):label(raw);
@@ -223,5 +229,5 @@ function bindLocaleChrome(doc, resources, api) {
   // The default language uses them directly, including after a switch back.
   if(ui===base)sourceKeys=null;
  }
- return {apply,start,hasStatus,draftNotice,meter};
+ return {apply,applyTitle,start,hasStatus,draftNotice,meter};
 }

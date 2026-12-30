@@ -183,6 +183,67 @@ class ContinuationTests(unittest.TestCase):
             self.assertEqual(timing[4], 0)
         return [(x["id"], x["phase"], x["options"]) for x in pipe.output[1:]]
 
+    def test_long_prefill_limits_only_the_verified_output_layer(self):
+        calls = []
+        class States:
+            def __getitem__(self, item):
+                calls.append(("slice", item))
+                return "tail"
+
+        class Trunk:
+            def __init__(self):
+                self.embed_tokens = SimpleNamespace(as_linear=self.project)
+            def __call__(self, batch, cache):
+                calls.append(("kv", len(batch[0]), cache))
+                return States()
+            def project(self, state):
+                calls.append(("project", state))
+                return ["projected"]
+
+        class Model:
+            __module__ = "mlx_lm.models.qwen3"
+            def __call__(self, batch, cache):
+                calls.append(("standard", len(batch[0]), cache))
+                return ["all"]
+
+        n = worker.Model.__new__(worker.Model)
+        n.model = Model()
+        n.cache = object()
+        n.model.args = SimpleNamespace(tie_word_embeddings=True, hidden_size=2048,
+                                       num_hidden_layers=28, vocab_size=151936)
+        n.model.model = Trunk()
+        n.mx = SimpleNamespace(array=lambda x: x)
+        def supported(metal=True, version="0.32.2"):
+            return n._supports_prefill(n.model, metal, version)
+        self.assertFalse(supported(metal=False))
+        self.assertFalse(supported(version="unknown"))
+        n.model.args.tie_word_embeddings = False
+        self.assertFalse(supported())
+        n.model.args.tie_word_embeddings = True
+        n.model.args.vocab_size = 1024
+        self.assertFalse(supported())
+        n.model.args.vocab_size = 151936
+        n._tied_prefill = supported()
+        self.assertTrue(n._tied_prefill)
+        for size in (48, 65, 256):
+            calls.clear()
+            self.assertEqual(n._scores(list(range(size)), 8), "projected")
+            self.assertEqual(calls, [("kv", size, n.cache),
+                ("slice", (slice(None), slice(-16, None), slice(None))),
+                ("project", "tail")])
+        for size, width in ((1, 8), (47, 8), (48, 1)):
+            calls.clear()
+            self.assertEqual(n._scores(list(range(size)), width), "all")
+            self.assertEqual(calls, [("standard", size, n.cache)])
+        n._tied_prefill = False
+        self.assertEqual(n._scores(list(range(48)), 8), "all")
+        n._tied_prefill = True
+        calls.clear()
+        n.model.model.embed_tokens.as_linear = lambda _: 1/0
+        with self.assertRaises(ZeroDivisionError):
+            n._scores(list(range(49)), 8)
+        self.assertEqual([event[0] for event in calls], ["kv", "slice"])
+
     def test_public_frame_is_consumed_once_and_not_user_reuse(self):
         class Framed(TokenModel):
             def encode(self, text, *, add_special_tokens):

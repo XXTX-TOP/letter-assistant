@@ -252,5 +252,5 @@ const macReferenceContinuation=(()=>{
   return match;
  }
  function suggest(input){return resolve(input).terms}
- return Object.freeze({suggest,resolve});
+ return Object.freeze({suggest,resolve,canRevisit:text=>!shifted.test(text)&&!blocked(text)});
 })();

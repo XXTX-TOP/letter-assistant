@@ -34,6 +34,13 @@
   const start=document.activeElement;
   requestAnimationFrame(()=>{
    if(router.state().home)return;
+   if(window.letterRegional?.isOpen()){
+    // A regional draft is its own modal. Do not restore a native control
+    // underneath it when the centre releases the previously frozen view.
+    globalThis.letterFormFields?.endCenter?.(null);
+    window.letterRegional.focus();
+    return;
+   }
    const untouched=document.activeElement===start&&!previewSync.imePending;
    if(untouched)field?.focus({preventScroll:true});
    previewSync.flush();
@@ -104,6 +111,8 @@
  }
  async function file(f){
   if(!f||!canHide())return false;
+  if(/\.region\.json$/i.test(f.name)&&window.letterRegional?.openDraft)
+   return openDraftFile(f,()=>router.state().home&&canHide());
   if(/\.json$/i.test(f.name)&&!/\.模板\.json$/i.test(f.name)){
    if(!allowForm())return false;
    return openDraftFile(f);
@@ -150,6 +159,8 @@
  }
  label();
  document.addEventListener('la-locale-change',label);
+ // Capture the editor as the return target on a mouse click. Keep keyboard activation intact.
+ button.addEventListener('mousedown',e=>{if(e.button===0)e.preventDefault()});
  button.addEventListener('click',()=>void router.home());
  router.initialize({shown,canHide,finish,pause,create,shortcut,open,file,wordBatch,readOffer,cover,setAppearance,
   readPhoto:(id,version)=>photoDrafts.read(id,version),digest:filing.digest});

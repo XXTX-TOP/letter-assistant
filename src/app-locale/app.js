@@ -10,7 +10,9 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
  const aliases=new Map([['常用文书','library.common'],['通知与提示','surface.notices'],
   ['工程与报事','surface.engineering'],['突发事件','surface.incident'],
   ['承接查验汇报','surface.handover'],['集团整改汇报','surface.group']]);
- let composing=false,prior=null,unavailable=false;
+ // Only an unsaved language token crosses the lazy shell boundary, never a draft.
+ const session=byID('documentRoot')?.dataset;
+ let composing=false,prior=null,unavailable=!!session?.laPendingUi;
  const uiValue=tag=>tag==='auto'?'auto':l.normalize(tag);
  function read(){
   // Existing installations open in the same language as before, even when
@@ -20,7 +22,7 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
    stored=JSON.parse(window.localStorage.getItem(storeKey)||'{}')||{};
   }catch{unavailable=true}
   return {
-   ui:uiValue(stored.ui)||base,document:l.normalize(stored.document)||base,
+   ui:uiValue(session?.laPendingUi??stored.ui)||base,document:l.normalize(stored.document)||base,
    region:l.regionIds.includes(stored.region)?stored.region:'CN',
    paper:['A4','Letter'].includes(stored.paper)?stored.paper:'auto'
   };
@@ -67,6 +69,10 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
    unavailable=false;
    log?.ok();
   }catch{unavailable=true;log?.fail('write')}
+  if(session){
+   if(unavailable)session.laPendingUi=state.uiSetting;
+   else delete session.laPendingUi;
+  }
   updatePanel();
   chrome.apply();
   doc.dispatchEvent(new CustomEvent('la-locale-change',{detail:current}));
@@ -83,11 +89,24 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
   dialog.showModal();
   return true;
  }
+ function dismiss(){
+  // A dialog can collapse the DOM selection during its native focus return.
+  // Use the current range only for this synchronous close, never the opening range.
+  const field=prior;
+  const range=typeof field?.setSelectionRange==='function'&&Number.isInteger(field.selectionStart)&&Number.isInteger(field.selectionEnd)
+   ?[field.selectionStart,field.selectionEnd,field.selectionDirection]:null;
+  const value=range&&field.value;
+  dialog.close();
+  restore();
+  if(range&&field===doc.activeElement&&field.value===value&&
+     (field.selectionStart!==range[0]||field.selectionEnd!==range[1]||field.selectionDirection!==range[2])){
+   field.setSelectionRange(...range);
+  }
+ }
  function restore(){
+  if(dialog.open)return;
   const field=prior;
   prior=null;
-  // Real text inputs keep their own selection and undo history across
-  // focus changes. Do not assign a value or replay a stale selection.
   if(field?.isConnected&&[doc.body,trigger].includes(doc.activeElement)){
    field.focus({preventScroll:true});
   }
@@ -109,7 +128,7 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
   if(!journalKeys)journalKeys=letterLocaleResources.journalKeys();
   return text(journalKeys.get(label),label,values);
  }
- const api=Object.freeze({get:()=>current,open,setUI:tag=>picker().setUI(tag),text,templateName,keywords,journalLabel,
+ const api=Object.freeze({get:()=>current,open,refreshTitle:()=>chrome.applyTitle(),setUI:tag=>picker().setUI(tag),text,templateName,keywords,journalLabel,
   meter:(id,raw)=>chrome.meter(id,raw),hasStatus:(el,raw)=>chrome.hasStatus(el,raw),
   draftNotice:(node,note)=>chrome.draftNotice(node,note)});
  const chrome=bindLocaleChrome(doc,letterLocaleResources,api);
@@ -118,7 +137,8 @@ Object.assign(window,{letterLocale,letterLocaleUI,letterLocaleCoverage,letterLoc
  doc.addEventListener('compositionend',()=>{composing=false},true);
  trigger.addEventListener('mousedown',e=>e.preventDefault());
  trigger.addEventListener('click',open);
- close.addEventListener('click',()=>dialog.close());
+ close.addEventListener('click',dismiss);
+ dialog.addEventListener('cancel',e=>{e.preventDefault();dismiss()});
  dialog.addEventListener('close',restore);
  dialog.addEventListener('keydown',e=>e.stopPropagation());
  updatePanel();

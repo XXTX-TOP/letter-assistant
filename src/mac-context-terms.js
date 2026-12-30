@@ -48,7 +48,7 @@ const letterContextTerms=(()=>{
    for(let rank=0;rank<pool.length;rank++){
     const text=pool[rank],at=text.lastIndexOf(tail);
     if(at<0||at+n===text.length)continue;
-    const seen=text.slice(at,at+20);
+    let seen=text.slice(at,at+20),recognised=false;
     // Parse only public combinations, e.g. equipment + operation + record.
     // The insert is assembled exclusively from constants. Unknown pieces
     // never become suggestions even if the document repeats them verbatim.
@@ -60,6 +60,7 @@ const letterContextTerms=(()=>{
       if(!term.startsWith(tail)&&!tail.startsWith(term))continue;
       if(term.length>n&&term.length>=3&&term.length<=12&&
          (depth>0||group===END)&&boundary.test(remain)){
+       recognised=true;
        const suffix=term.slice(n);
        if(suffix.length<=room&&!clause.endsWith(term)){
         const score=n*80-rank*12+term.length+(group===END?2:0);
@@ -70,6 +71,17 @@ const letterContextTerms=(()=>{
      }
     }
     read('',START|ACTION|MOD|OFFICE|END,0);
+    // A later mention may name the team, not the document. Retry just
+    // one non-overlapping occurrence in the nearest screened sentence.
+    // A recognised term still wins when it cannot fit the remaining room.
+    if(!recognised&&rank===0&&recent.length&&n>=2&&at>=n){
+     const previous=text.lastIndexOf(tail,at-n);
+     if(previous>=0&&typeof macReferenceContinuation!=='undefined'&&
+        macReferenceContinuation.canRevisit?.(text)){
+      seen=text.slice(previous,previous+20);
+      read('',START|ACTION|MOD|OFFICE|END,0);
+     }
+    }
    }
    if(scores.size)break;
   }

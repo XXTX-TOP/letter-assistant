@@ -167,6 +167,30 @@
  function install(){
  const now=()=>performance.now(),version=()=>projectUI?.active?projectUI.stamp:revision;
  const original=previewSync.request;
+ // Only our post-paint probes. The editor owns its own frame and fallback.
+ const probes=new Set();
+ let probeEpoch=journal.epoch,probeRevision;
+ function clearProbes(){
+  for(const id of probes)cancelAnimationFrame(id);
+  probes.clear();
+ }
+ // A paused WebView can run the paint fallback many times before its next
+ // frame. Do not keep a paint closure, document or control in those callbacks.
+ function sampleFrame({id,parent,start,epoch},v){
+  if(probeRevision!==v){clearProbes();probeRevision=v}
+  // The journal holds at most 256 events. A frame outside that window
+  // could no longer be associated with its paint.
+  if(probes.size>=256){
+   const first=probes.values().next().value;
+   cancelAnimationFrame(first);probes.delete(first);
+  }
+  let probe,done=false;
+  probe=requestAnimationFrame(()=>{
+   done=true;probes.delete(probe);
+   if(epoch===journal.epoch&&v===version()&&!pending)emit('FRAME',{revision:v},now()-start,{id,parent});
+  });
+  if(!done)probes.add(probe);
+ }
  let current=null,pending=null,input=null,ime=null,observer=null,scroll=0,frame=0,installed=false;
  function emit(code,values,ms,t=current){
   return journal.add(code,values,ms,t?.id,t?.parent);
@@ -222,10 +246,8 @@
       if(data.ime!=null)journal.sample('IME',data.ime);
      }
     }
-    if(journal.enabled('性能')&&!t.failed){
-     requestAnimationFrame(()=>{
-      if(t.epoch===journal.epoch&&v===version()&&!pending)emit('FRAME',{revision:v},now()-t.start,t);
-     });
+    if(t.epoch===journal.epoch&&journal.enabled('性能')&&!t.failed){
+     sampleFrame(t,v);
     }
    }
   },target,prompt,event);
@@ -244,6 +266,11 @@
   });
  }
  function setup(){
+  // A scope change can invalidate probes without detaching the listeners.
+  if(probeEpoch!==journal.epoch){
+   probeEpoch=journal.epoch;
+   clearProbes();
+  }
   const enabled=observesPreview();
   if(installed===enabled)return;
   installed=enabled;

@@ -404,10 +404,11 @@
     } else {
      // Retain a translated kind by the stable record, not its old UI label.
      if (selected && previous.ui !== state.ui && key === 'kind') {
-      const reference = previous.rows.find(r => r.kind === selected);
-      if (reference) selected = state.rows.find(r => r.id === reference.id)?.kind || selected;
+      const reference = previous.rows.find(r => kindKey(r) === selected);
+      const current = reference && state.rows.find(r => r.id === reference.id);
+      if (current) selected = kindKey(current) || selected;
      }
-     const values = new Set(state.rows.map(row => row[key]).filter(Boolean));
+     const values = new Set(state.rows.map(row => key === 'kind' ? kindKey(row) : row[key]).filter(Boolean));
      const display = value => key === 'kind' ? kindName(value) : key === 'format' ? value.toUpperCase() : value;
      entries = Array.from(values,value => [value,display(value)]).sort((a,b)=>collator.compare(a[1],b[1]));
     }
@@ -415,6 +416,10 @@
    }
   }
   let selectionCache;
+  // A view-only key outside the file-kind alphabet. A custom kind named
+  // “文件” or “File” must not follow this filter when the language changes.
+  const externalFileKey = '\u001ffile';
+  const kindKey = row => row.source === 'external' && row.kind === '文件' ? externalFileKey : row.kind;
   function selectedRows(labelIndex) {
    // One ordered section per snapshot. Filter refinements reuse both its
    // order and its normalized public labels, never the query or any body.
@@ -441,7 +446,10 @@
    const criteria=[];
    for (const [key,input] of facets) {
     const value=input.value;
-    if(value)criteria.push(key==='date'?dateFilter(value,Date.now()):row=>row[key]===value);
+    if (!value) continue;
+    if (key === 'date') criteria.push(dateFilter(value,Date.now()));
+    else if (key === 'kind') criteria.push(row=>kindKey(row)===value);
+    else criteria.push(row=>row[key]===value);
    }
    const rows = !query && !criteria.length ? list : list.filter((row,i) => {
     if (criteria.length && !criteria.every(match=>match(row))) return false;
@@ -449,7 +457,7 @@
     let fields=labels[i];
     if(!fields){
      fields=labels[i]=[row.title,row.project,row.kind,row.format].map(fold);
-     const display=labelIndex?.get(row.kind);
+     const display=labelIndex?.get(kindKey(row));
      if(display)fields.push(fold(display));
     }
     return fields.some(text=>text.includes(query));
@@ -501,7 +509,7 @@
    const date = rowDate(row);
    const source = row.source === 'recovery' || (row.source === 'photo' && !row.pinned) ? words.recovery :
     row.pinned ? words.manual : row.source === 'shelf' ? words.version : '';
-   const kind = kindName(row.kind);
+   const kind = kindName(kindKey(row));
    const extra = [title,row.project,source,kind,format,date.full].filter(Boolean).join(' · ');
    const accessible = row.missing ? [extra,words.missingFile,words.openFile] : [words.open,extra];
    caption(tile.open,accessible.join(' · '));
@@ -750,14 +758,15 @@
    selectionCache=undefined;
    const previous = state;
    state = {...state,...next};
-   if(previous.templates!==state.templates||previous.ui!==state.ui){
-    kindLabels=null;
+   const languageChanged = state.ui !== previous.ui || !words;
+   if (languageChanged) words = globalThis.letterCenterStrings(state.ui);
+   if(previous.templates!==state.templates||languageChanged){
+    kindLabels=new Map([[externalFileKey,words.fileKind]]);
     for(const {id,label} of state.templates)if(id&&label&&label!==id){
-     (kindLabels??=new Map()).set(id,label);
+     kindLabels.set(id,label);
     }
    }
-   if (state.ui !== previous.ui || !words) {
-    words = globalThis.letterCenterStrings(state.ui);
+   if (languageChanged) {
     const ui = state.ui || 'zh-Hans-CN';
     panel.lang = ui;
     panel.setAttribute('aria-label',words.center);

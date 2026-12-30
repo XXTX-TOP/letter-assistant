@@ -9,9 +9,31 @@ function regionNode(tag, parent, text, cls) {
 
 function regionalFontProbe() {
   const cache = new Map();
+  let epoch;
+  // A face can be replaced without changing FontFaceSet.size or ready.
+  // Inspect only this document's faces. Keep cached probes for unchanged edits.
+  function syncFaces() {
+    const faces = document.fonts;
+    if (!faces) return;
+    let changed = !epoch || epoch.faces !== faces || epoch.ready !== faces.ready ||
+      epoch.status !== faces.status || faces.status === 'loading';
+    let i = 0;
+    if (!changed) {
+      faces.forEach?.(face => {
+        if (epoch.members[i] !== face || epoch.members[i + 1] !== face.status) changed = true;
+        i += 2;
+      });
+      if (!changed && i === epoch.members.length) return;
+    }
+    cache.clear();
+    const members = [];
+    faces.forEach?.(face => members.push(face, face.status));
+    epoch = {faces, ready:faces.ready, status:faces.status, members};
+  }
   // Only called with names from the bundled font lists. No device inventory or network request.
   return (name, text = 'Wi 8.') => {
     const key = name + '/' + text;
+    syncFaces();
     if (cache.has(key)) return cache.get(key);
     const context = document.createElement('canvas').getContext('2d');
     if (!context) return false;

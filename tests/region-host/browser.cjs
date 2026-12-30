@@ -82,6 +82,32 @@ async function check() {
     assert.deepEqual(await page.locator('#body').evaluate(field=>
       [document.activeElement===field,field.selectionStart,field.selectionEnd]),[true,2,6]);
     assert.equal(await page.evaluate(()=>letterRegional.isOpen()),false);
+    // The centre and the ordinary form share the existing regional importer.
+    // This covers both a previously frozen dialog and a cold centre launch.
+    const item={name:draft.suggestedFilename(),mimeType:'application/json',buffer};
+    const openFromHome=async()=>{
+      const button=page.locator('#documentRoot [data-lc-action="pick"]').first();
+      const [chooser]=await Promise.all([page.waitForEvent('filechooser'),button.click()]);
+      await chooser.setFiles(item);
+      await editor.waitFor({state:'visible'});
+      await page.waitForFunction(()=>!letterDocumentCenter.state().home &&
+        document.querySelector('#laRegionalDialog div').shadowRoot.activeElement?.id==='laR-template');
+      assert.equal(await field('first.body').inputValue(),values['first.body']);
+      assert.equal(await field('second.body').inputValue(),values['second.body']);
+      await action('close').click();
+    };
+    await page.locator('#laGoHome').click();
+    await openFromHome();
+    assert.equal(await page.locator('#body').inputValue(),ordinary);
+    await page.goto(pathToFileURL(process.argv[2]).href+'?new-window');
+    assert.equal(await page.locator('#laRegionalDialog').count(),0);
+    await openFromHome();
+    await page.locator('#laGoHome').click();
+    await page.locator('#documentRoot [data-lc-row^="x-"]').filter({hasText:item.name})
+      .locator('[data-lc-action="open"]').first().click();
+    await editor.waitFor({state:'visible'});
+    assert.equal(await field('second.body').inputValue(),values['second.body']);
+    await action('close').click();
     assert.deepEqual(downloads,[draft.suggestedFilename(),word.suggestedFilename()]);
     assert.deepEqual(errors,[]);assert.deepEqual(network,[]);
     console.log('PASS regional desktop · built editor, template IDs, offline I/O, language and main draft isolation');

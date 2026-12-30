@@ -579,6 +579,7 @@ struct FormOffer: Equatable {
     // The model can agree with a secondary local choice. Remember that word
     // for presentation only. The choice stays local and keeps its position.
     private var agreement: String?
+    private var agreementLeads = false
 
     func annotated(_ word: String) -> String {
         generated.contains(word) ? word + " · AI" : word
@@ -595,7 +596,7 @@ struct FormOffer: Equatable {
             examples = Array(rest.prefix(2))
         } else {
             guard let first = rest.first, let second = agreement ?? rest.dropFirst().first else { return nil }
-            examples = [first, second]
+            examples = agreementLeads ? [second, first] : [first, second]
         }
         for count in stride(from: examples.count, through: modelFirst ? 1 : 2, by: -1) {
             let words = Array(examples.prefix(count))
@@ -641,8 +642,17 @@ struct FormOffer: Equatable {
         // must not replace a word the user has already seen.
         if generated.isEmpty, !prefix.isEmpty, !fresh.contains(prefix) {
             result.agreement = words.first { $0 != prefix && alternatives.contains($0) }
+            // A single shared alternative supplies a clear ordering signal.
+            // With several matches keep the distinct model example first,
+            // as in the compact badge. Never move an existing Tab target.
+            if let agreed = result.agreement, words.first(where: { $0 != prefix }) == agreed {
+                result.agreementLeads = !words.contains {
+                    $0 != prefix && $0 != agreed && alternatives.contains($0)
+                }
+            }
         } else {
             result.agreement = agreement
+            result.agreementLeads = agreementLeads
         }
         return result
     }

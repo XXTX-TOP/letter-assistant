@@ -116,6 +116,7 @@ jobs:
           node tests/document-center/thumbnails.cjs
           node tests/document-center/decode-queue.cjs
           node tests/document-center/filter-index.cjs
+          node tests/document-center/file-label.cjs
           node tests/document-center/view-strings.cjs
           node tests/document-center/OFD-transfer.cjs
       - name: Check document centre controls and thumbnail sizing in a disconnected browser
@@ -171,6 +172,7 @@ jobs:
           node tests/font-availability.cjs
           node tests/font-permissions.cjs
           node tests/short-completion.cjs
+          node --test --test-reporter=tap tests/mac-recent-object.cjs
           node --test --test-reporter=tap tests/mac-comp-09.cjs tests/mac-commit-queue.cjs tests/mac-comp-09b.cjs tests/mac-comp-06b-ime.cjs tests/inline-right-overlap.cjs tests/inline-reviewed-continuation.cjs tests/mac-perf/form-fields.cjs tests/mac-perf/form-semantic.cjs tests/mac-context-objects.cjs tests/native-suggestion-options.cjs tests/domain-phrase-rank.cjs tests/native-choices-review.cjs tests/native-line-end.cjs tests/domain-work-phrases.cjs tests/mac-perf/workspace-template-ime.cjs tests/mac-perf/workspace-template-routing.cjs tests/mac-context-completion.cjs tests/mac-context-privacy.cjs tests/mac-perf/workspace-completion-handoff.cjs tests/engineering-context.cjs tests/inline-title-context.cjs
           node --test --test-reporter=tap tests/completion-policy-restricted.cjs tests/mac-context-recall.cjs tests/mac-office-intent.cjs tests/mac-title-continuation.cjs tests/mac-title-priority.cjs tests/mac-perf/semantic-routing.cjs tests/mac-perf/independent-review.cjs tests/mac-title-boundaries.cjs tests/mac-title-slots.cjs tests/mac-writing-slots.cjs tests/mac-office-flow.cjs tests/mac-form-coverage.cjs tests/mac-field-guard-m.cjs tests/mac-reference-continuation.cjs tests/mac-reference-entry.cjs tests/mac-next-object.cjs tests/mac-multi-turn.cjs tests/mac-activity-bridge.cjs
           node --test --test-reporter=tap tests/mac-predictive-experiment.cjs
@@ -222,6 +224,7 @@ jobs:
           fi
           node tests/diagnostic-privacy.cjs
           node tests/completion-log.cjs
+          node tests/log-frame-release.cjs
           node tests/log-prediction.cjs
           node tests/log-entrypoints.cjs
           node tests/log-comparisons.cjs
@@ -248,6 +251,7 @@ jobs:
           node tests/app-locale/drop.cjs
           node tests/regional-close.cjs
           node tests/region-host/check.cjs
+          node tests/region-host/hk-font-swap.cjs
           LA_CHROME="$(command -v google-chrome)" node tests/app-locale/smoke.cjs dist/LetterAssistant.html
           node tests/region-host/browser.cjs dist/LetterAssistant.html chrome
       - name: Compare logging off, ordinary and diagnostic modes against the 15 percent limit

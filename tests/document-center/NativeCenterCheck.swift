@@ -38,6 +38,20 @@ struct NativeCenterCheck {
         precondition(translated.documents(.all,.init(text:"servico",kind:"工作联系函")).map(\.id) == ["fixture"])
         precondition(translated.documents(.all,.init(text:"工作联系函")).first?.title == "合成稿件")
         precondition(translated.documents(.all,.init(kind:"Carta de serviço")).isEmpty)
+        // An external "File" marker is translated for display and searching.
+        // User kinds with identical text keep their own canonical filter.
+        let labelled = DocumentCenterIndex([
+            "ui":"pt-MO", "strings":["fileKind":"Ficheiro"],
+            "rows":[["id":"external","source":"external","kind":"文件","title":"Dept.docx"],
+                    ["id":"custom","source":"shelf","kind":"文件","title":"Note"],
+                    ["id":"named","source":"external","kind":"Ficheiro","title":"Leaf"]]
+        ])
+        let defaultKind = DocumentCenterIndex.Row.externalFileKey
+        precondition(labelled.kindName(defaultKind) == "Ficheiro" && labelled.kindName("文件") == "文件")
+        precondition(labelled.documents(.all,.init(text:"ficheiro",kind:defaultKind)).map(\.id) == ["external"])
+        precondition(labelled.documents(.all,.init(kind:"文件")).map(\.id) == ["custom"])
+        precondition(labelled.documents(.all,.init(kind:"Ficheiro")).map(\.id) == ["named"])
+        precondition(labelled.byID["external"]?.kind == "文件")
         precondition(index.count(.recent) == 12 && index.count(.history) == 16)
         precondition(index.count(.favorites) == 2 && index.count(.all) == 18)
         precondition(index.documents(.recent, .init(text: "Aviso 13")).isEmpty)

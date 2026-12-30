@@ -290,6 +290,17 @@ import AppKit
             precondition(result.predictionPreview { $0 == compact?.label }?.examples == compact?.examples)
             precondition(first.predictionPreview { _ in false } == nil)
             precondition(first.insertion == "箱" && first.annotated("系统") == "系统")
+            // A sole agreement follows the model order in the collapsed
+            // preview only. The local choice is still local, even on a late update.
+            let shared = base.appendingPrediction(["系统","中心"])!
+            precondition(shared.predictionPreview { _ in true }?.examples == ["系统","中心"])
+            precondition(shared.insertion == "箱" && shared.alternatives == names + ["中心"])
+            precondition(shared.generated == ["中心"] && shared.annotated("系统") == "系统")
+            let received = shared.appendingPrediction(["系统","中心","系统中"])!
+            precondition(received.predictionPreview { _ in true }?.examples == ["系统","中心"])
+            let reversedOrder = base.appendingPrediction(["中心","系统"])!
+            precondition(reversedOrder.predictionPreview { _ in true }?.examples == ["中心","系统"])
+            precondition(reversedOrder.insertion == shared.insertion)
             let disagree = base.appendingPrediction(["单位", "主管"])!
             precondition(disagree.predictionPreview { !$0.hasPrefix("另选") } == nil)
             let open = result.moving(down: true, option: true)!
