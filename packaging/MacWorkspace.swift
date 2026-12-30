@@ -25,6 +25,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private weak var centerMenu: NSMenuItem?
     private weak var centerSearch: NSMenuItem?
     var centerCommand: ((String)->Void)?
+    var requestBodyPDF: (() -> Bool)?
     func setCenter(_ visible:Bool,_ words:[String:String]) {
         if inCenter == visible && (words.isEmpty || words == centerLabels) { return }
         inCenter = visible
@@ -573,6 +574,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     @objc private func searchTemplates() { openSidebar(search:true) }
     private func send(_ action:String,_ value:String) {
         guard ready, !inCenter else {return}
+        if action == "file", value == "printPdf", requestBodyPDF?() == true { return }
         web?.callAsyncJavaScript("macWorkspace(command,key)", arguments:["command":action,"key":value], in:nil,in:.page) { result in
             if case .failure = result { NSSound.beep() }
         }

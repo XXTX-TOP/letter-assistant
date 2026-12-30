@@ -265,6 +265,17 @@ function applyWithOffer(d,choices=false){
   }finally{resolving=null}
  }catch{trace?.end('CP_FAULT','error');return ok}
 }
+// Keep the TextKit session and its undo stack. The caller waits for every
+// delta before requesting the same preflight as a main-window PDF.
+async function preparePDF(id,seq){
+ const s=active,button=$('printPdf');
+ const valid=()=>s&&s.id===id&&s.seq===seq&&!s.applying&&current(s)&&writing(s.kind);
+ if(!valid()||!button||button.disabled||filing.printing||!globalThis.webkit?.messageHandlers?.printDoc)return false;
+ const title=await button.onclick(null,true);
+ if(typeof title!=='string'||!filing.printing)return false;
+ if(!valid()||filing.printChanged){filing.finishPDF(false);return false}
+ return title;
+}
 function finish(id,seq,start,count){
  const s=active;
  if(!s||s.applying||id!==s.id||seq!==s.seq||!current(s)||!writing(s.kind))return false;
@@ -310,5 +321,5 @@ for(const other of [false,true]){
  }else counter.before(button);
  entries.set(other,{field,button,sideButton});
 }
-Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,applyWithOffer,contextFor,finish,detach,hintReceipt})});
+Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,applyWithOffer,contextFor,preparePDF,finish,detach,hintReceipt})});
 })();

@@ -401,7 +401,7 @@ const letterContextCompletion=(()=>{
   }
   return best;
  }
- function wordChoices(clause,previous,heading,kind,title,room){
+ function wordChoices(clause,previous,heading,kind,title,room,recordOnly=false){
   if(clause.length<2||/(?:天数|户数|次数|层数|笔数|总数|人数)$/u.test(clause))return null;
   const ending=title&&/^关于/u.test(clause)?letterTitleContinuation.label(kind):'';
   const map=vocabulary();
@@ -420,6 +420,7 @@ const letterContextCompletion=(()=>{
    if(n===2&&!head&&!previous&&!heading&&found.length>1)continue;
    if(title&&(/(?:请|尊敬|感谢|如有|本次|建议|相关单位)/u.test(tail)))continue;
    for(const {term,root,phrase,group} of found){
+    if(recordOnly&&(tail==='记录'||phrase||group==='action'))continue;
     // 申请材料、申报材料 describe papers, not construction samples.
     if(tail==='材料'&&/(?:申报|申请|汇报|证明|备案|报审|支撑|佐证|书面|送审|上报|总结|会议|交流|发言|评审|报销|档案)$/u.test(head)&&term.startsWith('材料样'))continue;
     if(tail==='固定'&&head&&!/(?:盘点|核对|登记|清查|清理|管理|转让|新增|采购|处置|账面|入账|核算|购置|折旧|资产)$/u.test(head))continue;
@@ -456,6 +457,7 @@ const letterContextCompletion=(()=>{
    }
   }
   if(!items.length){
+   if(recordOnly)return {complete:true,suffix:''};
    if(title&&clause.endsWith('巡检'))return null;
    const slot=slotChoices(clause,previous,heading,room);
    if(!title&&slot)return {...slot,fromSlot:true};
@@ -1086,6 +1088,10 @@ const letterContextCompletion=(()=>{
    priorTerm=letterContextTerms.suggest(query);
    if(priorTerm.length&&(!work?.typed||reference.document))return ranked([...priorTerm,...reference.terms],room);
   }
+  // Keep lexical extensions such as 运行记录 → 表, never a fresh object
+  // for the verb 记录. An exact reference above still ends the request.
+  if(!blocked&&macReferenceContinuation.namedRecord(clause))
+   return wordChoices(clause,previous,safeHeading,kind,false,room,true);
   // A service can be the subject of a bill, a budget or an agenda item.
   // The current action and object take precedence over the service name.
   const officeTask=letterOfficeIntent.suggest({left:value,kind,

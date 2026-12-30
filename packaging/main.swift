@@ -527,6 +527,13 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 self?.semanticCompletion.localizeMenu { display.text($0) }
             }
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            workspace.requestBodyPDF = { [weak self] in
+                guard let self, let body = self.nativeBody, body.presented else { return false }
+                if !self.exportingPDF {
+                    body.requestPDF { [weak self] title, sheet in self?.printDocument(title, owner: sheet) }
+                }
+                return true
+            }
             workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
             desktop = workspace
             workspace.centerCommand = { [weak self] key in
@@ -966,7 +973,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         alert.messageText=message
         alert.addButton(withTitle:"继续")
         alert.addButton(withTitle:"取消")
-        alert.beginSheetModal(for:window){ response in completionHandler(response == .alertFirstButtonReturn) }
+        guard let parent = nativeBody?.pdfOwner ?? window, parent.attachedSheet == nil else {
+            completionHandler(false); return
+        }
+        alert.beginSheetModal(for:parent){ response in completionHandler(response == .alertFirstButtonReturn) }
     }
     // Capture each measured page once. Print pagination in a WKWebView can reflow fixed
     // controls and produce blank output. Use the existing A4 preview as the page boundary.
@@ -982,22 +992,36 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let panel=pdfPanel
         pdfPanel=nil;exportingPDF=false
         panel?.cancel(nil)
+        nativeBody?.endPDF()
     }
-    private func printDocument(_ title:String) {
+    private func endPDFRequest(_ script: String) {
+        // Resume TextKit only after the page has left print/capture mode.
+        let owner = nativeBody?.pdfOwner
+        web.evaluateJavaScript(script) { [weak self] _,_ in
+            guard let self, let owner, self.nativeBody?.pdfOwner === owner else { return }
+            self.nativeBody?.endPDF()
+        }
+        exportingPDF = false
+    }
+    private func printDocument(_ title:String, owner:NSWindow? = nil) {
         guard !exportingPDF else {return}
+        guard let parent = owner ?? window, parent.attachedSheet == nil,
+              owner == nil || (owner === nativeBody?.pdfOwner && parent.sheetParent === window) else {
+            endPDFRequest("filing.finishPDF(false);globalThis.letterLog?.measure?.('PDF','chooseFile')?.('PDF_CANCEL')")
+            return
+        }
         exportingPDF=true
         let panel=NSSavePanel()
         pdfPanel=panel
         panel.nameFieldStringValue=String(title.prefix(70)).replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")+".pdf"
         panel.allowedContentTypes=[.pdf]
         panel.isExtensionHidden=false
-        panel.beginSheetModal(for:window) { [weak self] response in
+        panel.beginSheetModal(for:parent) { [weak self] response in
             guard let self=self,self.pdfPanel===panel else {return}
             self.pdfPanel=nil
             if response == .OK, let target=panel.url { self.createPDF(target) }
             else {
-                self.web.evaluateJavaScript("filing.finishPDF(false);globalThis.letterLog?.measure?.('PDF','chooseFile')?.('PDF_CANCEL')",completionHandler:nil)
-                self.exportingPDF=false
+                self.endPDFRequest("filing.finishPDF(false);globalThis.letterLog?.measure?.('PDF','chooseFile')?.('PDF_CANCEL')")
             }
         }
     }
@@ -1007,15 +1031,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         else if archiveFailed {
             script="filing.finishPDF(false);finishPDF(true);notify('PDF 已保存，未能确认归档。请保留文件并检查发文台账。')"
         } else {script="finishPDF(true);notify('PDF 已保存并归档，可在发文台账中查看。')"}
-        web.evaluateJavaScript(script,completionHandler:nil)
-        exportingPDF=false
+        endPDFRequest(script)
     }
     private func createPDF(_ target:URL) {
         guard pdfTask==nil else {return}
         let total=NativeStage("PDFExport")
         let before:String
         do {before=try NativeWriter.identity(target)}
-        catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
+        catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:nativeBody?.pdfOwner ?? window,completionHandler:nil);return}
         pdfTask=Task { @MainActor [weak self] in
             guard let self else {total.end(false);return}
             do {
@@ -1049,7 +1072,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 guard !Task.isCancelled else {return}
                 self.pdfTask=nil
                 self.finishPDF(false)
-                if !(error is PDFRenderError) {NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+                if !(error is PDFRenderError) {NSAlert(error:error).beginSheetModal(for:self.nativeBody?.pdfOwner ?? self.window,completionHandler:nil)}
             }
         }
     }

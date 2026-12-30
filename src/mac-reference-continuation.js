@@ -119,6 +119,19 @@ const macReferenceContinuation=(()=>{
   stop.test(s.replace(/调取(?=消防|消火栓|消毒|消杀)/gu,''));
  const statements=s=>clean(s).split(/[。；！？\r\n]+/u).filter(Boolean);
  const listing=/^(?:本次|此次|相关|技术|设备|交接|交付|存档|归档|随函|随附){0,2}(?:档案|目录|清册|清单|资料|台账)[里内中]?(?:有|含|包括|包含|列有|附有|收录|为|载有|存有)[《“]?$/u;
+ // A record listed or filed by name is an object. A later 请记录 is
+ // still an action, even if a document name appeared in the same clause.
+ function namedRecord(text){
+  if(!text.endsWith('记录')||text.length>128||blocked(text)||shifted.test(text))return false;
+  const last=nouns(text).at(-1);
+  if(last?.role!==file)return false;
+  const name=last.parts.join('');
+  if(!text.endsWith(name))return false;
+  const before=text.slice(0,-name.length),roles=actions.get(before.slice(-2));
+  // 水泵记录 alone is ambiguous. 水泵运行记录 names the kind of record.
+  if(!before)return last.parts.length>2||last.parts.at(-1)!=='记录';
+  return listing.test(before)||/(?:、|存档|留档)$/u.test(before)||roles?.length===1&&roles[0]===file;
+ }
  function references(history,heading){
   const latest=statements(history).slice(-2).reverse();
   for(const line of latest){
@@ -252,5 +265,5 @@ const macReferenceContinuation=(()=>{
   return match;
  }
  function suggest(input){return resolve(input).terms}
- return Object.freeze({suggest,resolve,canRevisit:text=>!shifted.test(text)&&!blocked(text)});
+ return Object.freeze({suggest,resolve,namedRecord,canRevisit:text=>!shifted.test(text)&&!blocked(text)});
 })();

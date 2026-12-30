@@ -90,6 +90,13 @@ async function pdf(){
  assert.deepEqual(Array.from(await ctx.beginPDF(true)),[1,595,842]);
  ctx.filing.finishPDF();ctx.finishPDF(true);check('PDF','PDF','等待原生响应');
  assert.equal(held,false);assert.equal(released,3);
+ // The sheet owns this request. It must reach the same preparation code
+ // without asking the main window for a second, competing save panel.
+ assert.equal(await start(null,true),marker);check('PRINT_PREP','PRINT_PREP_OK','等待原生响应','仅完成请求');
+ assert.equal(accepted,1);assert.equal(ctx.filing.printing,true);assert.equal(held,true);
+ assert.equal(await start(null,true),undefined);
+ ctx.filing.finishPDF(false);ctx.letterFormFields.endPDF();
+ assert.equal(held,false);
  rect.left=30;assert.equal(await ctx.beginPDF(true),0);
  ctx.finishPDF(false);check('PDF','PDF_FAIL','核对');
  sheets.querySelectorAll=()=>[{decode:err}];

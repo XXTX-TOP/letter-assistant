@@ -36,6 +36,9 @@ import WebKit
     private var finishing = false
     private var closeRequested = false
     var presented: Bool { sheet != nil }
+    private var pendingPDF: ((String, NSWindow) -> Void)?
+    private var holdingPDF = false
+    var pdfOwner: NSWindow? { holdingPDF ? sheet : nil }
 
     init(page: URL) {
         self.page = page.standardizedFileURL.resolvingSymlinksInPath()
@@ -294,10 +297,58 @@ import WebKit
             // Acknowledge may synchronously publish a queued second edit.
             guard input.acknowledge(session: id, revision: seq) else { stop(); return }
             if closeRequested && pending == nil { finish(); return }
+            if let request = pendingPDF, pending == nil {
+                pendingPDF = nil
+                requestPDF(request)
+                return
+            }
             guard !blocked, !finishing, !closeRequested, pending == nil, revision == seq,
                   let request else { return }
             input.presentHint(hint, token: request, revision: seq)
         }
+    }
+
+    // A document sheet already owns the parent. Wait for the last edit
+    // (including any queued IME commit), then keep the editor and undo
+    // stack in place while its own save panel is active.
+    func requestPDF(_ present: @escaping (String, NSWindow) -> Void) {
+        guard !blocked, !finishing, !closeRequested, !holdingPDF, pendingPDF == nil,
+              let web, accepts(web), let input, let sheet, sheet.sheetParent === web.window,
+              sheet.attachedSheet == nil, sheet.isKeyWindow else { return }
+        guard !input.hasMarkedText(), finder?.composing != true else {
+            status("请先确认或取消正在输入的文字。")
+            return
+        }
+        input.discardHint()
+        if pending != nil {
+            pendingPDF = present
+            status("正在同步最后一笔…")
+            return
+        }
+        guard input.canLeave else { return }
+        holdingPDF = true
+        input.isEditable = false
+        done.isEnabled = false
+        let session = token
+        web.callAsyncJavaScript("return await globalThis.letterNativeBody.preparePDF(sid, seq)",
+            arguments:["sid":id,"seq":revision], in:nil, in:.page) { [weak self, weak sheet] result in
+            guard let self, session == token, holdingPDF else { return }
+            guard let sheet, sheet === self.sheet, accepts(self.web),
+                  case .success(let value) = result, let title = value as? String else {
+                endPDF()
+                return
+            }
+            present(title, sheet)
+        }
+    }
+
+    func endPDF() {
+        guard holdingPDF else { return }
+        holdingPDF = false
+        guard !blocked, !finishing else { return }
+        input?.isEditable = true
+        done.isEnabled = true
+        status("⌘ ↩  完成编辑")
     }
 
     // A new page can reuse a numeric session ID. Never send a late patch
@@ -316,6 +367,8 @@ import WebKit
         if !blocked { recoveryBody = input?.confirmedBodyForRecovery() }
         input?.discardHint()
         blocked = true
+        pendingPDF = nil
+        holdingPDF = false
         closeRequested = false
         finishing = false
         pending = nil
@@ -339,7 +392,8 @@ import WebKit
     }
 
     @objc private func finish() {
-        guard !finishing, let input, let sheet else { return }
+        guard !finishing, !holdingPDF, let input, let sheet else { return }
+        pendingPDF = nil
         input.discardHint()
         if blocked {
             let alert = NSAlert()

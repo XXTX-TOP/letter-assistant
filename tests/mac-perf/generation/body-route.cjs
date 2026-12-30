@@ -87,6 +87,35 @@ function host(left='',right='',other=false){
 }
 
 for(const side of [false,true])for(const other of [false,true]){
+ test((side?'split':'sheet')+' '+(other?'docBody':'body')+' exports only the acknowledged body and releases a stale PDF',async()=>{
+  const t=host('设备','',other),id=await t.open(side);
+  const {ctx,body,api}=t;
+  t.commit('台账');
+  let pending=0,cancels=0;
+  const lookup=ctx.$,files=[];
+  const button={async onclick(event,fromBody){
+   assert.equal(event,null);assert.equal(fromBody,true);
+   files.push(body.value);
+   if(++pending===2)ctx.letterIdentity=Symbol('replacement');
+   ctx.filing.printing=true;return '合成稿';
+  }};
+  ctx.$=key=>key==='printPdf'?button:lookup(key);
+  ctx.filing.finishPDF=success=>{assert.equal(success,false);cancels++;ctx.filing.printing=false};
+  assert.equal(await api.preparePDF(id,1),false);
+  ctx.webkit.messageHandlers.printDoc={postMessage(){assert.fail('must not present another sheet on the parent')}};
+  assert.equal(await api.preparePDF(id,0),false);
+  assert.equal(await api.preparePDF(id+1,1),false);
+  ctx.previewSync.imePending=true;
+  assert.equal(await api.preparePDF(id,1),false);
+  ctx.previewSync.imePending=false;
+  assert.equal(await api.preparePDF(id,1),'合成稿');
+  assert.equal(await api.preparePDF(id,1),false);
+  ctx.filing.finishPDF(false);
+  assert.equal(await api.preparePDF(id,1),false);
+  assert.deepEqual(files,['设备台账','设备台账']);
+  assert.equal(cancels,2);assert.equal(ctx.filing.printing,false);
+  assert.deepEqual(t.changes,['设备台账']);assert.equal(body.value,'设备台账');
+ });
  test((side?'split':'sheet')+' '+(other?'docBody':'body')+' keeps the short word selectable without moving the Tab target',async()=>{
   const right='\n保留下一段。',t=host('请检查',right,other);
   const grant=t.enable(),session=await t.open(side);

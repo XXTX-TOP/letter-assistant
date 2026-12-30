@@ -717,7 +717,7 @@ projectUI=(()=>{
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.
-$('printPdf').onclick=async()=>{
+$('printPdf').onclick=async(_event,fromBody=false)=>{
  if(!ready()||document.body.classList.contains('reading'))return;
  if(filing.printing||pdfPosition)return;
  const btn=$('printPdf');btn.disabled=true;
@@ -747,6 +747,8 @@ $('printPdf').onclick=async()=>{
   const bridge=window.webkit?.messageHandlers?.printDoc;
   if(bridge){
    filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
+   // A native editor sheet awaits its own reply and presents on that sheet.
+   if(fromBody===true){log?.ok('requested');return String(m.subject||'文稿')}
    bridge.postMessage(m.subject);
    log?.ok('requested');
   }
