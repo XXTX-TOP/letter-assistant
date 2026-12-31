@@ -13,6 +13,7 @@
 .sizeActions small{margin-right:auto}
 #officeNews{background:var(--soft);padding:11px 13px;border-radius:10px;margin:4px 0 10px;font-size:13px;line-height:1.55}
 #officeNews p{margin:3px 0}
+#fontReminder:lang(en),#fontReminder:lang(pt){word-break:keep-all;overflow-wrap:anywhere}
 #officeNews button{font-size:13px;padding:0;height:26px;margin-right:12px}
 #officeNews #dismissNews{float:right;width:25px;margin:0}
 .byline #changesButton{color:var(--sub);font-size:inherit;line-height:1;padding:0;height:22px;flex-shrink:0}

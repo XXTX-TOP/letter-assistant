@@ -1,4 +1,46 @@
 {
+  "surface.fontVersions": [
+    "尚未确认{names}的字库版本。",
+    "尚未確認{names}的字型版本。",
+    "尚未確認{names}的字型版本。",
+    "The font versions for {names} are unverified.",
+    "Ainda não foi possível confirmar as versões dos tipos de letra {names}."
+  ],
+  "surface.fontCacheRejected": [
+    "本地缓存中的{names}未通过核验，请重新导入。",
+    "本機快取中的{names}未能通過驗證，請重新匯入。",
+    "本機快取中的{names}未通過驗證，請重新匯入。",
+    "The local cache failed verification for {names}. Import these fonts again.",
+    "Não foi possível validar {names} na cache local. Importe de novo estes tipos de letra."
+  ],
+  "surface.fontLinux": [
+    "系统字名、预览用字和嵌入权限需分别核对。",
+    "請分別核對系統字型名稱、預覽所用字型和嵌入權限。",
+    "請分別確認系統字型名稱、預覽所用字型及嵌入權限。",
+    "Check the system font names, the fonts used in the preview and embedding permissions separately.",
+    "Verifique em separado os nomes no sistema, os tipos de letra da pré-visualização e as permissões de incorporação."
+  ],
+  "surface.fontNative": [
+    "系统可用的字体也可能未用于本稿。",
+    "系統提供的字型未必用於本文件。",
+    "系統提供的字型可能未用於這份文件。",
+    "Fonts available on your system may be unused in this document.",
+    "Os tipos de letra disponíveis no sistema podem não estar em uso neste documento."
+  ],
+  "surface.fontBrowser": [
+    "浏览器可能无法访问已安装的字体。",
+    "瀏覽器可能無法存取已安裝的字型。",
+    "瀏覽器可能無法存取已安裝的字型。",
+    "Your browser may be unable to access installed fonts.",
+    "O navegador pode não ter acesso aos tipos de letra instalados."
+  ],
+  "surface.fontFallback": [
+    "可继续使用备用字体，或导入有权使用的原字库。",
+    "可繼續使用後備字型，或匯入已獲授權的原有字型。",
+    "可繼續使用替代字型，或匯入已授權的原始字型。",
+    "Continue with fallback fonts or import the original fonts if you have permission to use them.",
+    "Pode continuar com tipos de letra alternativos ou importar os originais se tiver autorização para os utilizar."
+  ],
   "surface.draftRestored": [
     "已恢复本机草稿",
     "已還原本機草稿",

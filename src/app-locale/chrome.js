@@ -224,7 +224,7 @@ function bindLocaleChrome(doc, resources, api) {
   doc.documentElement.dataset.laUi=ui;
   // Language metadata here affects the interface only. Leave the document root,
   // inputs, print surface and language-dependent document typography alone.
-  for(const el of doc.querySelectorAll('.top,#catalog,#draftHeading,#projectHeading,.view>.tool,.byline,#laLocaleActions'))el.lang=ui;
+  for(const el of doc.querySelectorAll('.top,#catalog,#officeNews,#draftHeading,#projectHeading,.view>.tool,.byline,#laLocaleActions'))el.lang=ui;
   applyStatic();
   for(const id of names)refresh(id);
   refreshReceipt(byID('flash')?.firstChild);

@@ -100,7 +100,9 @@ const letterGuide=(()=>{
  const missing=['宋体','仿宋_GB2312'];
  const seen=read(key)===version;
  let dismissed=false;
- const hide=()=>{dismissed=true;news.hidden=true};
+ const hide=()=>{dismissed=true;news.hidden=true;document.removeEventListener('la-locale-change',refreshNote);finding=null};
+ let finding;
+ function refreshNote(){if(finding&&!dismissed)note.textContent=finding.text}
  const showLog=()=>{hide();letterGuide.show('updates')};
  $('changesButton').onclick=$('whatsNew').onclick=showLog;
  $('dismissNews').onclick=hide;
@@ -120,11 +122,13 @@ const letterGuide=(()=>{
   const list=missing.filter(k=>known.get(k)!=='library'&&
     !(k==='宋体'&&nativeSong)&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
   log?.(list.length?'FALLBACK':'FONT',{count:list.length});
-  const {mark,text}=fontAvailability.reminder(list),warn=!!mark&&read(fontKey)!==mark;
+  const reminder=fontAvailability.reminder(list),mark=reminder.mark,warn=!!mark&&read(fontKey)!==mark;
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
-   note.textContent=text;
+   finding=reminder;
+   refreshNote();
+   document.addEventListener('la-locale-change',refreshNote);
    note.hidden=manage.hidden=false;
   }
   news.hidden=false;remember(key,version);

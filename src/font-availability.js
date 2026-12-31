@@ -59,10 +59,22 @@ const fontAvailability=(()=>{
   // Keep ordinary dismissals. A newly failed cache is a different finding,
   // even when the list of families has not changed.
   const mark=failed.length?JSON.stringify([pending,failed]):names;
-  const cache=failed.length?'本地缓存中的'+failed.join('、')+'未通过核验，请重新导入。':'';
-  const hint=window.linuxFonts?'系统字名、预览用字和嵌入权限需分别核对。':
-   window.webkit?.messageHandlers?.saveFile?'系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。';
-  return {mark,text:'尚未确认'+names+'的字库版本。'+cache+hint+'可继续使用备用字体，或导入有权使用的原字库。'};
+  // Freeze the finding and its dismissal key, but render in the current UI
+  // language. Font family identifiers must stay exactly as reported.
+  const families=pending.slice(),linux=!!window.linuxFonts,native=!!window.webkit?.messageHandlers?.saveFile;
+  return {mark,get text(){
+   const locale=window.letterAppLocale,tag=locale?.get?.()?.ui;
+   // Chinese defaults are already embedded, so leave the large translation
+   // table unopened on the most common cold path.
+   const ui=tag&&tag!=='zh-Hans-CN'?locale:null,spaced=/^(?:en|pt)-/.test(tag);
+   const t=(key,fallback,items)=>ui?.text?.('surface.'+key,fallback,
+    items?{names:items.join(spaced?', ':'、')}:undefined)??fallback;
+   const cache=failed.length?t('fontCacheRejected','本地缓存中的'+failed.join('、')+'未通过核验，请重新导入。',failed):'';
+   const hint=linux?t('fontLinux','系统字名、预览用字和嵌入权限需分别核对。'):
+    native?t('fontNative','系统可用的字体也可能未用于本稿。'):t('fontBrowser','浏览器可能无法访问已安装的字体。');
+   return [t('fontVersions','尚未确认'+names+'的字库版本。',families),cache,hint,
+    t('fontFallback','可继续使用备用字体，或导入有权使用的原字库。')].filter(Boolean).join(spaced?' ':'');
+  }};
  }
  return {check,reminder};
 })();
