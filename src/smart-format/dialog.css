@@ -1,0 +1,76 @@
+#draftHeading:has(#formatLaunch),#projectHeading:has(#formatProject),#wordPanel>.heading:has(#formatOriginal){flex-wrap:wrap}
+#draftHeading .actions2:has(#formatLaunch),#projectHeading .actions2:has(#formatProject){max-width:100%;flex-wrap:wrap}
+#formatDialog{
+ width:min(1100px,calc(100vw - 48px));max-width:none;max-height:calc(100dvh - 52px);
+ box-sizing:border-box;margin:auto;padding:0;border-radius:18px;border:1px solid var(--line);
+ color:var(--text);background:var(--pane);box-shadow:0 22px 90px #14273a30;overflow:auto;
+ --sf-pad:clamp(16px,2.6vw,30px);font-size:14px;line-height:1.5
+}
+#formatDialog::backdrop{background:#0f192c5c}
+#formatDialog [hidden]{display:none!important}
+#formatDialog:not([open]){display:none}
+#formatDialog:has(#sfReview[hidden]){width:min(660px,calc(100vw - 32px))}
+#formatDialog .sf-top,#formatDialog .sf-bar,#formatDialog .sf-start,#formatDialog #sfBatch{
+ display:flex;gap:10px 16px;align-items:center;flex-wrap:wrap;min-width:0
+}
+#formatDialog .sf-top{position:static;justify-content:space-between;height:auto;padding:21px var(--sf-pad) 17px;border-bottom:1px solid var(--line);background:var(--pane)}
+#formatDialog .sf-top h2{font-size:20px;font-weight:660;letter-spacing:.02em;color:var(--text);line-height:1.4;margin:0}
+#formatDialog .sf-top p{margin:4px 0 0;color:var(--sub);font-size:13px}
+#formatDialog label{display:inline-flex;align-items:center;gap:7px;color:var(--text);font-size:13px;font-weight:500}
+#formatDialog button,#formatDialog input,#formatDialog select{min-height:32px;margin:0;height:auto;width:auto;font-size:13px}
+#formatDialog select{max-width:100%;padding:6px 26px 6px 10px}
+#formatDialog input[type=number]{max-width:75px}
+#formatDialog input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--primary)}
+#formatDialog button:not(.link){background:var(--primary);color:white;font-weight:550;border:none;border-radius:8px;padding:9px 17px}
+#formatDialog button:not(.link):hover:enabled{background:var(--pressed)}
+#formatDialog button:disabled{opacity:.48;cursor:default}
+#formatDialog :is(button,select,input,textarea):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#sfImport{padding:22px var(--sf-pad) 0}
+#formatDialog .sf-start{margin-bottom:22px;font-size:13px;color:var(--sub)}
+#formatDialog #sfText{box-sizing:border-box;width:100%;height:clamp(150px,29vh,350px);margin:8px 0 10px;padding:16px 18px;line-height:1.75;white-space:pre-wrap;font-size:15px;resize:vertical;border:1px solid var(--edge);border-radius:10px;background:var(--control);color:var(--text)}
+#sfImport .sf-bar,.sf-file{justify-content:space-between}
+#sfReview{padding:0 var(--sf-pad)}
+#sfName{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;font-size:15px}
+#sfIndex,#sfRange,#sfCount,#sfStatus,#sfScope,#sfTotal{color:var(--sub);font-size:13px}
+#formatDialog .sf-file{padding:14px 0 12px}
+#formatDialog .sf-config,#formatDialog #sfCustom{background:var(--subtle);border-radius:10px;padding:12px 15px}
+#formatDialog #sfCustom{margin-top:5px}
+#sfScope{flex:1 1 200px;overflow-wrap:anywhere}
+#formatDialog .sf-tools{padding:10px 0}
+#sfTotal,#sfMore{margin-left:auto}
+#formatDialog .sf-grid{display:grid;grid-template-columns:48px minmax(0,1fr) 136px minmax(0,1fr);column-gap:17px;align-items:start}
+#formatDialog .sf-head{padding:8px 13px;font-size:12px;font-weight:600;color:var(--sub);border-block:1px solid var(--line)}
+#sfRows{max-height:clamp(200px,calc(100dvh - 480px),600px);overflow:auto;overscroll-behavior:contain;margin:0;padding:0;list-style:none;scrollbar-gutter:stable}
+#sfRows li{padding:16px 13px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+#sfRows li[data-selected=true]{background:color-mix(in srgb,var(--soft) 25%,var(--pane))}
+#sfRows li label{display:flex;flex-wrap:wrap;font-size:12px;font-variant-numeric:tabular-nums}
+#sfRows li p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7;margin:0;color:var(--text)}
+#sfRows li small{display:block;color:var(--sub);margin-top:6px;line-height:1.5;overflow-wrap:anywhere;font-size:12px}
+#sfRows li[data-check=true] .sf-note{color:var(--warning)}
+#sfRows li .sf-plain{color:var(--sub);line-height:2}
+#sfRows li .sf-zoom{display:block;width:100%;padding:0;text-align:left}
+#sfRows li.sf-none{padding:24px;text-align:center;color:var(--sub)}
+#formatDialog .sf-pages{padding:4px 0 8px}
+#sfRange{margin-right:auto}
+#formatDialog footer{padding:14px var(--sf-pad);background:var(--pane);position:sticky;bottom:0;z-index:1;border-top:1px solid var(--line);height:auto}
+#formatDialog:has(#sfReview[hidden]) footer{padding-top:10px;border-top:0}
+#sfStatus{flex:1;min-width:120px;overflow-wrap:anywhere}
+#sfStatus[data-error=true]{color:var(--danger)}
+@media (max-width:760px){
+ #formatDialog{width:calc(100vw - 18px);max-height:calc(100dvh - 20px);border-radius:13px;--sf-pad:14px}
+ #formatDialog .sf-grid{grid-template-columns:48px minmax(0,1fr);gap:10px}
+ #formatDialog .sf-head{display:none}
+ #sfRows li select,#sfRows li>div:last-child{grid-column:2}
+ #sfRows li select{justify-self:start}
+ #sfRows li>div:last-child{padding-top:9px;border-top:1px dashed var(--edge)}
+ #sfRows{border-top:1px solid var(--line);max-height:clamp(145px,calc(100dvh - 525px),46dvh)}
+ #sfStatus{flex-basis:100%;order:-1}
+ #formatDialog footer{gap:7px 10px;padding-block:10px}
+ #formatDialog #sfSave{margin-left:auto}
+ #formatDialog .sf-top h2{font-size:18px}
+ #formatDialog .sf-tools{gap:5px 12px}
+ #sfTotal{margin-left:0}
+}
+@media (max-height:480px){#formatDialog footer{position:static}}
+@media (forced-colors:active){#sfRows li[data-selected=true]{border-inline-start:3px solid Highlight}}
+@media print{#formatDialog,#formatLaunch,#formatProject,#formatOriginal{display:none!important}}

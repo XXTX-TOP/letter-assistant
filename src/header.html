@@ -237,13 +237,14 @@ if(window.webkit?.messageHandlers?.letterDesktop){
  <h2>工作联系函</h2>
  <div class="actions2">
   <button class="link phone" id="look">预览</button>
+  <button type="button" class="link" id="formatLaunch" aria-haspopup="dialog" aria-controls="formatDialog">智能套版</button>
   <button type="button" class="link" id="letterPaste" aria-controls="letterPaster" aria-expanded="false"><svg><use href="#pasteIcon"/></svg>粘贴全文</button>
   <select id="mode" aria-label="函件版式"><option value="both" title="双行表头 · 收发文">双行表头</option><option value="one" title="单行表头 · 仅发文">单行表头</option></select>
  </div>
 </div>
  <div class="heading" id="projectHeading">
   <h2 id="docName">会议纪要</h2>
-  <div class="actions2"><button type="button" class="link phone" id="projectLook">预览</button><button type="button" class="link" id="blankForm" title="沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。">空白 Word</button><button type="button" class="link" id="parseDraft"><svg><use href="#pasteIcon"/></svg>粘贴全文</button></div>
+  <div class="actions2"><button type="button" class="link phone" id="projectLook">预览</button><button type="button" class="link" id="formatProject" aria-haspopup="dialog" aria-controls="formatDialog">智能套版</button><button type="button" class="link" id="blankForm" title="沿用当前项目、板块名称、发文单位或会议表头。正文与数据留空。">空白 Word</button><button type="button" class="link" id="parseDraft"><svg><use href="#pasteIcon"/></svg>粘贴全文</button></div>
  </div>
 
 <div id="formatBar" role="group" aria-label="文字格式">
@@ -353,6 +354,7 @@ if(window.webkit?.messageHandlers?.letterDesktop){
   <span id="shelfNote" class="hint" role="status"></span><ul id="shelfList"></ul>
  </section>
 </div>
+%%SMART_FORMAT%%
 <div id="measure" class="flow" aria-hidden="true"></div>
 <div id="flash" role="status" hidden></div>
 <div hidden id="wordBuilding" role="status">正在后台生成 Word<button type="button" id="cancelWordBuild" class="link">取消导出</button></div>

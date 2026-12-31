@@ -91,6 +91,7 @@ const wordStyle=(()=>{
    const base=face(main);
    return {...base,face,cell,prefix,styleName,heading:/^(?:heading\s*\d|title|标题|副标题)/i.test(styleName)||!!property('outlineLvl'),
     align,left:+attr(ind,'left')||0,indent:+attr(ind,'firstLine')||0,
+    listLayout:!!(num||attr(ind,'hanging')||attr(ind,'hangingChars')),
     chars:attr(ind,'firstLineChars'),line:+attr(spacing,'line')||0,rule:attr(spacing,'lineRule')||'auto',
     before:+before||0,after:+after||0,beforeMode,afterMode,keepNext,keepLines,widow,layoutSample,
     border:!!enabled(child(property('pBdr'),'bottom'))};
@@ -182,10 +183,12 @@ const wordStyle=(()=>{
    if(style.line){set(spacing,'line',style.line);set(spacing,'lineRule',style.rule)}
    for(const key of ['before','after'])if(Number.isInteger(style[key]))set(spacing,key,style[key]);
   }
-  const ind=ensure(pp,'ind',tail);
-  for(const k of ['firstLineChars','hanging','hangingChars'])ind.removeAttributeNS(ns,k);
-  set(ind,'firstLine',style.indent);
-  if(style.chars!=='')set(ind,'firstLineChars',style.chars);
+  if(style.keepListIndent!==true){
+   const ind=ensure(pp,'ind',tail);
+   for(const k of ['firstLineChars','hanging','hangingChars'])ind.removeAttributeNS(ns,k);
+   set(ind,'firstLine',style.indent);
+   if(style.chars!=='')set(ind,'firstLineChars',style.chars);
+  }
   if(style.align)set(ensure(pp,'jc',afterAlign),'val',style.align);
   for(const r of kids(p,'r')){
    if(!child(r,'t'))continue;

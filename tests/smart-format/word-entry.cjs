@@ -1,0 +1,76 @@
+'use strict';
+// Focused offline check for the public Word entry. Uses one synthetic document.
+const path=require('node:path');
+const {pathToFileURL}=require('node:url');
+const {execFileSync}=require('node:child_process');
+const assert=require('node:assert/strict');
+const fs=require('node:fs/promises');
+const {chromium}=require('playwright-core');
+(async()=>{
+ const output=process.argv[2];assert(output,'Specify an empty evidence directory');
+ const input=path.join(output,'sample.docx'),docx=path.join(output,'result.docx');
+ const fixture=(...files)=>execFileSync('python3',['-B',path.join(__dirname,'unstyled.py'),...files],{stdio:'inherit'});
+ fixture(input);
+ const original=await fs.readFile(input);
+ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_FOR_TEST?
+  {executablePath:process.env.CHROMIUM_FOR_TEST,chromiumSandbox:true}:{channel:process.argv[3]||'chrome'})});
+ try{
+  const page=await browser.newPage({viewport:{width:1280,height:900},offline:true,acceptDownloads:true});
+  page.setDefaultTimeout(5300);
+  const errors=[],net=[];
+  page.on('pageerror',e=>{errors.push(e.message);console.error(e.message.slice(0,198))});
+  page.on('request',r=>{if(/^https?:/.test(r.url()))net.push('external request')});
+  const screen=name=>page.screenshot({path:path.join(output,name+'.png')});
+  const click=id=>page.locator('#'+id).click();
+  await page.goto(pathToFileURL(path.resolve('dist/LetterAssistant.html')).href+'#editor');
+  const picker=page.waitForEvent('filechooser');
+  await click('importWord');await (await picker).setFiles(input);
+  await page.locator('#formatOriginal').waitFor();
+  await click('formatOriginal');
+  await page.locator('#sfRows li').first().waitFor();
+  await screen('from-word');
+  console.log('status',await page.innerText('#sfStatus'));
+  assert.equal(await page.inputValue('#sfKind'),'letter');
+  const reader=page.locator('[data-row="1"] select');
+  await page.selectOption('#sfKind','academic');
+  assert.equal(await reader.inputValue(),'body');
+  assert.equal(await page.inputValue('#sfProfile'),'paper');
+  await click('sfUndo');
+  assert.equal(await reader.inputValue(),'recipient');
+  assert.equal(await page.inputValue('#sfProfile'),'office');
+  const roles=await page.locator('#sfRows select').evaluateAll(options=>options.map(el=>el.value));
+  console.log(roles.join(' '));
+  assert.deepEqual(roles.slice(0,7),['title','recipient','heading1','heading2','heading3','heading4','heading5']);
+  assert.equal(roles[8],'tableCaption');assert.equal(roles[11],'figureCaption');
+  for(const i of [9,10,13,14])assert(await page.locator('[data-row="'+i+'"] select').isDisabled());
+  const skip=page.locator('[data-row="7"] input');
+  await skip.uncheck();
+  const heading=page.locator('[data-row="4"] select');
+  await heading.selectOption('body');assert.equal(await heading.inputValue(),'body');
+  await click('sfUndo');assert.equal(await heading.inputValue(),'heading3');assert(!await skip.isChecked());
+  await page.setViewportSize({width:390,height:840});
+  await page.waitForTimeout(150);
+  const size=await page.locator('#formatDialog').evaluate(el=>{
+   const r=document.querySelector('#sfSave').getBoundingClientRect();
+   return [el.clientWidth,el.scrollWidth,r.top,r.bottom,innerHeight,document.elementFromPoint(r.left+10,r.top+10)?.id];
+  });
+  console.log('narrow',JSON.stringify(size));
+  await screen('word-small');
+  assert(size[1]<=size[0]+1&&size[2]>0&&size[3]<=size[4]&&size[5]==='sfSave');
+  const requested=page.waitForEvent('download').catch(()=>null);
+  await click('sfSave');
+  const saved=await requested;
+  assert(saved,await page.innerText('#sfStatus'));
+  assert.equal(saved.suggestedFilename(),'sample-套版副本.docx');
+  await saved.saveAs(docx);
+  const repeated=page.waitForEvent('download');
+  await click('sfSave');
+  assert.equal((await repeated).suggestedFilename(),'sample-套版副本-第2次.docx');
+  await click('sfClose');
+  assert(await page.locator('#wordPanel').isVisible());
+  assert.deepEqual(await fs.readFile(input),original);
+  assert.deepEqual(errors,[]);assert.deepEqual(net,[]);
+  fixture(input,docx);
+  console.log('PASS actual import, category reflow, review, correction, undo, hanging indent, distinct download names and retained Word session');
+ }finally{await browser.close()}
+})().catch(e=>{console.error(e);process.exitCode=1});

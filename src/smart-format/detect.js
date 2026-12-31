@@ -1,0 +1,166 @@
+// Read-only structural hints. No source text, offsets or replacement strings in the result.
+;(()=>{
+'use strict';
+const metadata=/^(?:文件编号|发文字号|编号|文号|发文时间|发文日期|主题)\s*[：:]|〔\d{4}〕.{1,24}号$/u;
+const institution=/(?:公司|委员会|办公室|管理处|项目部|服务中心|工作组|管理局|管理部|指挥部|研究院|学校|工程部|后勤部)$/u;
+const titles=[
+ ['letter',/(?:工作联系函|联系函|协调函|复函|回函|告知函|邀请函|的函|^函)$/u],
+ ['notice',/(?:通知书|通知|公告|通告|公示|温馨提示)$/u],
+ ['request',/请示$/u],
+ ['report',/(?:报告|汇报)$/u]
+];
+const closings=[
+ ['request',/^(?:以上)?(?:请示[，,])?(?:妥否[，,]|如无不妥[，,])?(?:敬请|请予|请)(?:批复|批示|审批)[。！]?$/u],
+ ['report',/^特此报告[。！]?$/u],
+ ['notice',/^特此(?:通知|公告|通告)[。！]?$/u],
+ ['letter',/^(?:专此函达|特此函告|请予函复)[。！]?$/u]
+];
+const academicLabels=[
+ ['abstract',/^(?:摘\s*要|abstract)(?:\s*[:：]|\s+|$)|^【摘要】/iu],
+ ['keywords',/^(?:关\s*键\s*[词字]|key\s*words?)(?:\s*[:：]|\s+|$)|^【关键词】/iu],
+ ['references',/^(?:参考文献|references)\s*[:：]?$/iu]
+];
+const match=(rules,s)=>rules.find(([,pattern])=>pattern.test(s))?.[0];
+const row=(id,role,reason,uncertain=false)=>({id,role,reason,uncertain});
+const digits=s=>s.replace(/[０-９]/gu,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
+// Same whole-line delimiters and calendar round trip as wordSource.dateLine / letterTools.dateOK.
+// Keep these rules independent of the Word XML parser and of a local time zone.
+function calendar(s){
+ if(s.length>40)return;
+ const stamp=digits(s).replace(/^(?:落款日期|成文日期)\s*[:：]\s*/u,'');
+ if(!/^\d{4}\s*(?:年\s*\d{1,2}\s*月\s*\d{1,2}\s*日|([./-])\s*\d{1,2}\s*\1\s*\d{1,2})$/u.test(stamp))return;
+ const [y,m,d]=stamp.match(/\d+/g),iso=y+'-'+m.padStart(2,'0')+'-'+d.padStart(2,'0');
+ return +y>=1900&&Number.isFinite(Date.parse(iso))&&new Date(iso).toISOString().slice(0,10)===iso;
+}
+function caption(s){
+ if(s.length>96||/[。！？；\r\n]/u.test(s))return;
+ const m=/^(图|表|figure|fig\.|table)\s*(?:[一二三四五六七八九十百]+|[0-9０-９]+(?:[.．－—-][0-9０-９]+)*)[.．:：、]?\s*(.*)$/iu.exec(s);
+ if(!m||/^(?:所示|显示|列出|中|为|可见|见|说明了|shows?\b)/iu.test(m[2]))return;
+ return /^(图|fig)/iu.test(m[1])?'figureCaption':'tableCaption';
+}
+// The first four markers follow wordSource.titleLevel. A separate Word prefix
+// is evidence only: it is never appended to the supplied paragraph.
+function marker(text,academic,numbering=false){
+ const s=digits(text.slice(0,80)).replace(/．/gu,'.');
+ const section=/^第[一二三四五六七八九十百零〇\d]+([章节篇])\s*/u.exec(s);
+ if(section)return [section[1]==='节'?2:1,section[0].length];
+ const dotted=/^(\d{1,3}(?:\.\d{1,3})+)\.?(?=\s|$|[\u3400-\u9fff])/u.exec(s);
+ if(dotted){
+  if(!numbering&&dotted[0].length===text.length)return;
+  const rest=s.slice(dotted[0].length).trim();
+  if(/^(?:%|％|万元|元|米|吨|千瓦|小时|毫米|平方米|公斤|度|倍|个|户|人|条|项|天|年|月|日)(?:$|[，。；\s])/u.test(rest))return;
+  return [dotted[1].split('.').length,dotted[0].length];
+ }
+ const patterns=[/^[一二三四五六七八九十百]+[、.]/u,/^[（(][一二三四五六七八九十百]+[）)]/u,
+  /^\d{1,3}[.、](?!\d)/u,/^[（(]\d{1,3}[）)]/u,/^[①-⑳]/u];
+ for(let i=0;i<patterns.length;i++){
+  const m=patterns[i].exec(s);
+  if(m)return [academic&&i===2?1:i+1,m[0].length];
+ }
+ if(academic&&/^\d{1,3}\s+\S/u.test(s))return [1,s.search(/\s/u)];
+}
+function heading(b,s,academic){
+ const prefix=typeof b.numbering==='string'?b.numbering.trim():'';
+ const typed=marker(s,academic),automatic=prefix&&marker(prefix,academic,true);
+ // level is the one-based outline depth, not OOXML's zero-based ilvl.
+ const inferred=automatic?.[0]||typed?.[0],level=b.level??inferred;
+ if(level==null)return;
+ const label=typed?s.slice(typed[1]).trim():s;
+ if(!Number.isInteger(level)||level<1||level>5||!label||s.length>55||/[。；！？;!?\r\n]|[：:]$/u.test(s)||
+    /^(?:请勿|请各|共计|合计|截至|现有|经核实)|已(?:经|于|完成|修复|确认|提交|处理|整改|通过)|(?:为|约|达到|共|剩余)\s*[0-9０-９]/u.test(label))
+  return row(b.id,'body','编号或层级不足以确定标题',true);
+ const conflict=!!(inferred&&inferred!==level||typed&&automatic&&typed[0]!==automatic[0]);
+ return {...row(b.id,'heading',conflict?'层级与编号不一致，需复核':b.level!=null?'原稿标明标题层级':'短段具有层级编号',conflict),level};
+}
+function address(s){
+ if(!s||s.length>90||/[。；！？\r\n]/u.test(s))return false;
+ if(/^(?:主送|收文单位|收文部门|致)\s*[:：]\s*\S/u.test(s))return true;
+ if(!/[：:]$/u.test(s)||/^(?:附件|主题|说明|要求|联系人|备注|签发|签收|落款日期)|如下[：:]$/u.test(s))return false;
+ const name=s.slice(0,-1).trim();
+ return /^(?:各位|各有关|各相关|各部门|各单位|尊敬的|致)|(?:业主|住户|同事|领导|单位|部门|先生|女士|朋友们)$/u.test(name)||institution.test(name);
+}
+const attachment=/^附件\s*(?:[一二三四五六七八九十\d０-９]+\s*)?(?:[:：、]|$)/u;
+function detect(blocks,chosen){
+ const entries=[],rows=blocks.map((b,index)=>{
+  if(b.locked||b.kind!=='paragraph')return row(b.id,'protected','锁定或非文本块，保留原状');
+  const s=b.text.trim();
+  if(!s)return row(b.id,'blank','空段');
+  entries.push({index,s,b,label:match(academicLabels,s),date:calendar(s)});
+  return row(b.id,'body','普通段落');
+ });
+ const alternatives=[];
+ // Like wordSource.identify, skip at most two masthead / reference lines.
+ const first=entries.findIndex(({s},i)=>i>=2||!(metadata.test(s)||s.endsWith('文件')));
+ const top=entries[first],text=top?.s||'';
+ const headingStyle=!!(top?.b.numbering||marker(text,false));
+ const possibleTitle=!!text&&text.length<=120&&!headingStyle&&!top.label&&!metadata.test(text)&&
+  !/[。；！？;!?\r\n]/u.test(text)&&!attachment.test(text)&&!address(text)&&!caption(text)&&top.date===undefined;
+ const explicit=possibleTitle&&!/^(?:请(?!示)|收到|现将|已收到|已提交|特此|详见|参见|附件)/u.test(text)
+  ?match(titles,text.replace(/\s/g,'').replace(/[：:]$/u,'')):undefined;
+ const labels=new Set(entries.slice(0,12).map(x=>x.label));
+ const paper=labels.has('abstract')&&(labels.has('keywords')||entries.some(x=>x.label==='references'));
+ const detected=explicit||(paper?'academic':'unknown');
+ const manual=['letter','notice','request','report','academic','unknown'].includes(chosen)&&chosen!==detected;
+ const kind=manual?chosen:detected;
+ const shortName=s=>/^[\u3400-\u9fff]{2,4}$/u.test(s);
+ const possibleAuthor=(kind==='academic'||paper)&&!explicit&&(shortName(text)||institution.test(text)||/^(?:作者|单位)[：:]/u.test(text));
+ const title=possibleTitle&&(!!explicit||paper&&!possibleAuthor||manual&&kind!=='unknown'&&!possibleAuthor);
+ const other=(id,reason)=>{
+  if(id&&id!==kind&&!alternatives.some(a=>a.id===id))alternatives.push({id,reason});
+ };
+ if(manual&&explicit)other(explicit,'文首标明另一文种，请核对');
+ if(paper)other('academic','存在摘要与关键词或参考文献');
+ for(const {s} of entries.slice(-6))other(match(closings,s),'结语提示另一种行文用途，需核对');
+ if(!paper&&(labels.has('abstract')||labels.has('keywords')))other('academic','仅有局部论文标记');
+ let tail=entries.length-1;
+ while(tail>=0&&attachment.test(entries[tail].s))tail--;
+ const dateAt=entries[tail]?.date===true?tail:-1;
+ let firstSigner=dateAt>=0?dateAt:tail+1;
+ if(kind!=='academic'){
+  while(firstSigner>Math.max(0,tail-3)){
+   const s=entries[firstSigner-1].s;
+   if(s.length>60||!institution.test(s)||/[，。；：:！？\n]/u.test(s)||
+      /^(?:请|与|向|由|各|联系|报送|抄送|提交|送达|配合|协调|通知|委托)|(?:检查|工作|复核|项目)由/u.test(s))break;
+   firstSigner--;
+  }
+ }
+ let refs=false,recipient=false;
+ entries.forEach(({s,index,b,label,date},i)=>{
+  const set=(role,why,uncertain)=>{rows[index]=row(b.id,role,why,uncertain)};
+  if(i===first&&title)return set('title',explicit?'文首文种标题':paper?'摘要前的篇名':'文首独立行，需确认标题',
+   alternatives.length>0||!explicit&&!paper);
+  if(i===first&&possibleAuthor&&possibleTitle)return set('body','篇首短行或作者信息，需核对',true);
+  if(label){
+   if(label==='references'&&(!manual||kind==='academic'))refs=true;
+   return set(label,'独立的论文结构标记',!paper||manual&&kind!=='academic');
+  }
+  if(refs)return set('body','参考文献条目，保留原编号');
+  if(metadata.test(s))return set('body','文号、主题或发文信息');
+  if(attachment.test(s))return set('attachment','附件标记');
+  if(date!==undefined){
+   if(i===dateAt&&i>0&&kind!=='academic'&&(firstSigner<i||/^(?:落款日期|成文日期)/u.test(s)))
+    return set('date','末尾署名或标签后的有效日期');
+   if(i===dateAt&&i>0&&title&&kind!=='academic')return set('date','位于文末但没有明确署名',true);
+   return set('body',date?'独立日期缺少明确落款依据':'日期无效，需核对',true);
+  }
+  const cap=caption(s);
+  if(cap)return set(cap,'图表编号与题注');
+  if(!recipient&&i<=first+3&&kind!=='academic'&&address(s)&&
+     entries.slice(first,i).every((e,j)=>j===0&&title||metadata.test(e.s))){
+   recipient=true;
+   return set('recipient','文首称谓或主送标记');
+  }
+  if(i>=firstSigner&&i<(dateAt>=0?dateAt:tail+1))
+   return set('signer','末尾机构名称',dateAt<0||kind==='unknown');
+  const h=heading(b,s,kind==='academic');
+  if(h){rows[index]=h;return}
+  if(kind!=='academic'&&i===dateAt-1&&shortName(s))
+   return set('body','日期前短行，不能确认个人署名',true);
+ });
+ return {kind,alternatives,rows};
+}
+// Both detect(blocks) and .detect(blocks) use the same stateless implementation.
+const api=Object.freeze(Object.assign(detect,{detect}));
+if(typeof module==='object'&&module.exports)module.exports=api;
+else globalThis.letterFormatDetect=api;
+})();
