@@ -76,6 +76,26 @@ async function recheckBytes(){
  assert.deepEqual(after,initial);
  assert.equal(news.hidden||note.hidden||$('remindImport').hidden,false);
  assert.match(note.textContent,/未确认.*宋体.*重新导入/);
+ // A resolved notice should react to a live UI change without a second font
+ // scan. Dismissing it and the persisted finding are independent of UI text.
+ const messages=require('../src/app-locale/labels.json'),savedMark=seen.get('letter.notice.fonts');
+ const choose=(ui,column)=>{
+  window.letterAppLocale={get:()=>({ui}),text:(key,fallback,values={})=>
+   (messages[key]?.[column]||fallback).replace(/\{([A-Za-z]+)\}/gu,(_,k)=>String(values[k]))};
+  document.dispatchEvent(new Event('la-locale-change'));
+ };
+ choose('pt-MO',4);
+ assert.match(note.textContent,/versões.*宋体, 仿宋_GB2312.*cache.*navegador/u);
+ assert.doesNotMatch(note.textContent,/未确认|undefined|\{\w+\}/u);
+ choose('zh-Hant-HK',1);assert.match(note.textContent,/尚未確認.*宋体、仿宋_GB2312.*瀏覽器/u);
+ choose('zh-Hant-TW',2);assert.match(note.textContent,/快取.*瀏覽器/u);
+ choose('en-GB',3);assert.match(note.textContent,/versions.*cache.*browser/u);
+ assert.equal(seen.get('letter.notice.fonts'),savedMark);
+ assert.equal(reads,1);
+ $('dismissNews').onclick();
+ choose('zh-Hans-CN',0);
+ assert.equal(news.hidden,true);
+ delete window.letterAppLocale;
  assert.match($('songInfo').textContent,/未确认.*备用/);
  assert.doesNotMatch(note.textContent+$('songInfo').textContent,/缺失|未检出|未安装/);
  assert.notEqual(seen.get('letter.notice.fonts'),'宋体、仿宋_GB2312');
@@ -105,6 +125,15 @@ async function recheckBytes(){
  assert.match(ordinary.text,/浏览器.*未确认|未确认.*浏览器/);
  assert.doesNotMatch(ordinary.text,/未检出|缺失|未安装|重新导入/);
  assert.equal(ordinary.mark,'宋体、仿宋_GB2312');
+ choose('en-US',3);
+ window.webkit={messageHandlers:{saveFile:{}}};
+ assert.match(api.reminder(['宋体']).text,/system.*document/u);
+ window.linuxFonts={};
+ assert.match(api.reminder(['宋体']).text,/embedding/u);
+ assert.doesNotMatch(api.reminder(['宋体']).text,/cache/u);
+ delete window.linuxFonts;
+ delete window.webkit;
+ delete window.letterAppLocale;
  await recheckBytes();
  console.log('PASS: blocked lookup, cache rejection, hint, native name, stale binding, ordinary reminder, changed bytes');
 })().catch(err=>{console.error(err);process.exitCode=1});
