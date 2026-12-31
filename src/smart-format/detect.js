@@ -118,6 +118,9 @@ function attachment(s){
 }
 function detect(blocks,chosen){
  const entries=[],rows=blocks.map((b,index)=>{
+  // The source reader already identified this label. Never look inside
+  // locked content here or include it among editable document paragraphs.
+  if(b.locked&&b.kind==='paragraph'&&b.attachmentHeading===true)return row(b.id,'attachment','附件标记，原样保留');
   if(b.locked||b.kind!=='paragraph')return row(b.id,'protected','锁定或非文本块，保留原状');
   const s=b.text.trim();
   if(!s)return row(b.id,'blank','空段');

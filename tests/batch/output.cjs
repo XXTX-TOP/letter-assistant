@@ -27,6 +27,7 @@ async function fixture(browser,size,kind){
    await click('[data-lc-action=batch]');
    await page.selectOption('#bxKind','catalog/'+kind);
    assert.equal(await page.locator('#bxDownload').isEnabled(),true);
+   assert.equal(await page.locator('#bxAuto').isVisible(),true,kind+' has an optional dedicated series');
   }
   async function input(edit){
    py('make',edit);

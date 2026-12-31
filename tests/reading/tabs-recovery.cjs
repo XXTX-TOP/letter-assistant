@@ -66,6 +66,9 @@ async function test(browser){
  await p.locator('.lt-work').waitFor({state:'detached'});
  await p.close();
  const a=await restore(),b=await restore();
+ // Switch to the editor in use. A background tab may have no paint frames
+ // while Playwright waits for two consecutive stable toolbar positions.
+ await a.bringToFront();
  assert.equal(await body(a).inputValue(),'待恢复');
  assert.equal(await body(a).evaluate(n=>n.selectionStart),2);
  await click(a,'撤销');assert.equal(await body(a).inputValue(),data.body);
@@ -84,6 +87,7 @@ async function test(browser){
  const copy=JSON.parse(fs.readFileSync(await (await downloaded).path()));
  assert.deepEqual(copy,{...data,body:'甲窗口改稿'});
  assert.deepEqual(docs.normalize(copy),copy);
+ await b.bringToFront();
  await body(b).fill('乙窗口改稿');
  await toggle(b);await click(b,'立即保存恢复点');await message(b,/其他窗口已更新/);
  assert.equal(await body(b).inputValue(),'乙窗口改稿');
@@ -91,6 +95,7 @@ async function test(browser){
  await toggle(b);await click(b,'关闭并清除');
  await b.locator('.lt-resume:enabled').waitFor();
  assert.deepEqual(await stored(a),saved);
+ await a.bringToFront();
  await body(a).fill('无效\u0001文字');
  await toggle(a);await click(a,'立即保存恢复点');
  await message(a,/恢复点不可用/);

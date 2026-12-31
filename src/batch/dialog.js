@@ -132,7 +132,7 @@
    x('Prefix').value=x('Start').value='';x('Width').value='3';x('Width').readOnly=t?.mode==='letter';
    x('Help').textContent=t?.help||'原文件仅供读取。';
    hide('Local',x('Kind').value!=='custom');hide('RevisedBox',!t?.custom);
-   hide('SeriesPanel',!t?.numbered||t.manualOnly);hide('Series');x('Draft').closest('details').hidden=!t?.custom;
+   hide('SeriesPanel',!t?.numbered||!!t.manualOnly);hide('Series');x('Draft').closest('details').hidden=!t?.custom;
    mapView();
   }
   const groups=new Map();
