@@ -1200,7 +1200,8 @@ function countPages(){
  if(document.body.classList.contains('reading'))return;
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
- const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
+ const row=Math.floor((desk.scrollTop+desk.clientHeight*.5)/step);
+ const current=globalThis.letterSpread?.range(row,frames.length)??Math.min(frames.length,1+row);
  const raw=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  const label=globalThis.letterAppLocale?.meter?.('pages',raw)??raw;
  if($('pages').textContent!==label)$('pages').textContent=label;
@@ -1324,11 +1325,13 @@ function fitPaperFrames(avail,recount){
  const page=document.querySelector('.paper');if(!page)return;
  const w=page.offsetWidth,h=page.offsetHeight;
  if(avail<=0||!w||!h)return;
- const factor=scale||Math.min(1.14,avail/w);
  const root=$('sheets');
+ const spread=globalThis.letterSpread?.layout(root,avail,w,scale);
+ const factor=scale||Math.min(1.14,(spread?.width??avail)/w);
  root.style.setProperty('--paper-width',w*factor+'px');
  root.style.setProperty('--paper-height',h*factor+'px');
  root.style.setProperty('--paper-scale',String(factor));
+ spread?.restore?.();
  const label=Math.round(factor*100)+'%';
  if($('zoom').textContent!==label)$('zoom').textContent=label;
  if(recount!==false)countPages();

@@ -1,0 +1,58 @@
+/* Only screen preview pages opt in. Print, native capture and the original
+   Word reader keep the host's layout and ink, even with the menu open. */
+@media screen {
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-pair]{
+  display:grid;
+  grid-template-columns:repeat(2,var(--paper-width));
+  column-gap:var(--la-page-gap);
+ }
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=warm]>.frame>.paper{background-color:#fcf3df}
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=green]>.frame>.paper{background-color:#e1f1e5}
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=dark]>.frame>.paper{
+  background-color:#ddd9d4;filter:invert(1) hue-rotate(180deg)
+ }
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=dark]>.frame>.paper :is(img,svg,canvas){
+  filter:hue-rotate(-180deg) invert(1)
+ }
+ .laReadTool{position:relative;container:laReadTool / inline-size}
+ .laReadTool #laReadView{flex:none;color:var(--text);padding:0}
+ #laReadView::before{
+  content:"";width:16px;height:13px;border:1.5px solid currentColor;
+  background:linear-gradient(currentColor,currentColor) center/1px 100% no-repeat;border-radius:3px
+ }
+ #laReadView[aria-expanded=true]{background:var(--soft);color:var(--wine)}
+ #laReadOptions{
+  position:absolute;right:6px;top:calc(100% + 4px);z-index:10;width:min(280px,100% - 12px);
+  max-height:min(75vh,240px);overflow:auto;padding:12px;
+  background:var(--pane);border:1px solid var(--line);border-radius:12px;box-shadow:var(--drop)
+ }
+ #laReadOptions [role=group]{display:flex;gap:4px}
+ #laReadOptions [role=group]+[role=group]{margin-top:10px}
+ #laReadOptions button{
+  flex:1;min-width:0;height:32px;padding:0 3px;font-size:13px;
+  color:var(--text);border:1px solid var(--edge);background:var(--control);border-radius:7px
+ }
+ #laReadOptions button[data-choice=white]{background:#fff;color:#23282e}
+ #laReadOptions button[data-choice=warm]{background:#fcf3df;color:#4a3920}
+ #laReadOptions button[data-choice=green]{background:#e1f1e5;color:#274936}
+ #laReadOptions button[data-choice=dark]{background:#22262b;color:#f5f6fa}
+ #laReadOptions button[aria-pressed=true]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent);font-weight:650}
+ #laReadOptions button:hover{border-color:var(--accent)}
+ #laReadOptions button:focus-visible{outline-offset:1px}
+ #laReadOptions [role=status]{color:var(--sub);font-size:12px;margin-top:10px;text-align:center}
+ @container laReadTool (max-width:590px){
+  .laReadTool .navs{gap:3px}
+  .laReadTool #fit{font-size:0;gap:0;padding:0 3px}
+  .laReadTool .vert{margin:0 3px}
+ }
+ @container laReadTool (max-width:460px){
+  .laReadTool .live,.laReadTool .vert{display:none}
+ }
+ @container laReadTool (max-width:370px){
+  .laReadTool .follow{display:none}
+  .laReadTool .navs{gap:1px}
+  .laReadTool #pages{font-size:12px;line-height:1.25}
+ }
+}
+body:is(.reading,.pdfCapture,.preparingPrint) :is(#laReadView,#laReadOptions){display:none}
+@media print{#laReadView,#laReadOptions{display:none}}

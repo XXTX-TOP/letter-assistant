@@ -1,0 +1,285 @@
+// One local snapshot per source. Never use the active editor's session or save target.
+;(()=>{
+ 'use strict';
+ const profiles=['office','reference','paper'],pageSize=36;
+ const check=(ok,message='原稿和预演无法逐段对应，已停止生成。')=>{if(!ok)throw Error(message)};
+ const fail=e=>e?.message||'处理失败，请重试。';
+ const key=name=>name.normalize('NFC').toLowerCase();
+ const api=()=>globalThis.letterSmartFormat;
+ function choices(doc,selected){
+  // Missing entries would let the engine auto-select other paragraphs.
+  return new Map(doc.blocks.map(b=>[b.id,{use:selected.has(b.id)}]));
+ }
+ function inspect(doc,profile){
+  const src=doc.original,eligible=new Set();
+  check(!doc.guarded,'已签发、受保护或无法确认保护状态，仅可保留原件。');
+  check(!src.unsupported&&[0,1].includes(src.box.sections)&&!src.locked,
+   '存在不支持的结构、跨段域或多节版式，无法确认完整性。请用 Word 处理。');
+  check(doc.blocks.length===doc.prediction.rows.length);
+  const spans=src.spans();
+  const rows=doc.blocks.map((b,i)=>{
+   const row=doc.prediction.rows[i],p=src.content[i];
+   const item={id:b.id,index:i,text:b.text,label:api().roles[api().initial(row)]};
+   check(row.id===b.id);
+   if(b.locked||b.kind!=='paragraph'||!b.text.trim()){
+    item.reason=({image:'图片',table:'表格',protected:'受保护内容或落款'})[b.kind]||
+     (b.text.trim()?'文档结构无法安全定位':'空段');
+   }else if(row.uncertain!==false||!item.label){
+    item.reason='识别不确定 · '+row.reason;
+   }else{
+    check(b.id==='w:'+i&&p?.kind==='p'&&p.editable&&!p.cell&&p.text()===b.text&&spans.has(p.node));
+    if(b.numbering||p.style.listLayout||p.style.prefix)item.reason='保留编号与列表缩进';
+    else eligible.add(b.id);
+   }
+   return item;
+  });
+  const plan=api().plan(doc,profile,null,choices(doc,eligible));
+  const planned=new Map(plan.changes.map(c=>[c.id,c.after]));
+  for(const item of rows){
+   if(item.reason)continue;
+   const style=src.content[item.index].style,after=planned.get(item.id);
+   if(!after||!wordReview.compatible(after)){item.reason='无需调整或样式冲突';continue}
+   item.patch=wordReview.applicable(after,style);
+   item.before=wordStyle.description(style);
+   item.after=wordStyle.description(item.patch);
+  }
+  return rows;
+ }
+ async function read(item){
+  check(/\.docx$/i.test(item.file.name),'仅支持普通 .docx 文件，请先在 Word 中另存。');
+  // Snapshot before preflight: replacing a file on disk cannot change a confirmed job.
+  if(!item.source){
+   item.source=new File([await item.file.arrayBuffer()],item.file.name,{type:item.file.type});
+  }
+  return api().file(item.source);
+ }
+ async function verify(source,rows,result){
+  check(result.count===rows.length);
+  const copy=await wordSource.open(new File([result.blob],result.name));
+  check(JSON.stringify(source.pkg.paths)===JSON.stringify(copy.pkg.paths),'副本部件清单变化，已拦截。');
+  // Reconstruct the only permitted XML changes from the confirmed plan. This
+  // also protects tables and unselected XML that have no text representation.
+  const spans=source.spans(),xml=source.pkg.source,parts=[],serializer=new XMLSerializer();
+  let last=0;
+  for(const row of rows){
+   const p=source.content[row.index],[a,b]=spans.get(p.node)||[];
+   check(last<=a&&a<b&&p.text()===row.text);
+   const node=p.node.cloneNode(true);
+   wordStyle.apply(node,row.patch);
+   parts.push(xml.slice(last,a),serializer.serializeToString(node));
+   last=b;
+  }
+  parts.push(xml.slice(last));
+  check(parts.join('')===copy.pkg.source,'副本与勾选的格式或原稿不符，已拦截。');
+ }
+ async function generate(item){
+  const doc=await read(item),rows=inspect(doc,item.profile).filter(r=>item.selected.has(r.id));
+  check(rows.length&&rows.length===item.selected.size&&rows.every(r=>r.patch&&
+   JSON.stringify(r)===JSON.stringify(item.rows[r.index])));
+  const result=await api().output(doc,item.profile,null,choices(doc,item.selected),item.id);
+  await verify(doc.original,rows,result);
+  return result.blob;
+ }
+
+ function el(tag,text,cls){
+  const node=document.createElement(tag);
+  if(text!=null)node.textContent=text;
+  if(cls)node.className=cls;
+  return node;
+ }
+ function button(label,click,disabled=false){
+  const b=el('button',label);b.type='button';b.disabled=disabled;b.onclick=click;return b;
+ }
+ let panel;
+ function open(){
+  if(panel?.open)return;
+  check(api()&&typeof wordSource!=='undefined'&&typeof wordStyle!=='undefined'&&typeof download==='function',
+   '请先载入 Word 导入、智能排版和另存模块。');
+  const dlg=panel=el('dialog'),items=[];
+  dlg.id='letterWordBatch';dlg.setAttribute('aria-labelledby','wbTitle');
+  let active,serial=0,busy=false,confirming=null;
+  const head=el('header'),title=el('h2','Word 选段套版'),foot=el('footer');
+  const split=el('div',null,'wb-split'),files=el('nav'),detail=el('section');
+  const status=el('div',null,'wb-status'),input=el('input');
+  title.id='wbTitle';files.setAttribute('aria-label','原稿与副本');
+  status.setAttribute('role','status');
+  input.type='file';input.accept='.docx';input.multiple=true;input.hidden=true;
+  const add=button('添加 Word',()=>input.click()),close=button('关闭',()=>dlg.close());
+  head.append(title,add,close,input);
+  split.append(files,detail);
+  dlg.append(head,el('p','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存。'),split,status,foot);
+  // A document-level drop handler would otherwise open a new active draft.
+  const blockDrop=e=>{if(dlg.open){e.preventDefault();e.stopPropagation()}};
+  for(const name of ['dragover','drop'])window.addEventListener(name,blockDrop,true);
+  dlg.onkeydown=e=>{
+   e.stopPropagation();
+   if((e.ctrlKey||e.metaKey)&&['s','o'].includes(e.key.toLowerCase()))e.preventDefault();
+  };
+  dlg.oncancel=e=>{if(busy||confirming){e.preventDefault();if(!busy){confirming=null;render()}}};
+  dlg.onclose=()=>{
+   for(const name of ['dragover','drop'])window.removeEventListener(name,blockDrop,true);
+   items.length=0;active=confirming=null;dlg.remove();if(panel===dlg)panel=null;
+  };
+  const pending=()=>items.filter(x=>x.selected.size&&!x.blob);
+  const count=x=>x.selected.size+' / '+x.rows.length+' 段';
+  function list(){
+   files.replaceChildren();
+   const shown=confirming||items;
+   shown.forEach(x=>{
+    const b=button(x.id+' · '+x.file.name,()=>{
+     active=x;render();files.querySelector('[aria-current=true]')?.focus();
+    },busy);
+    b.setAttribute('aria-current',String(x===active));
+    b.append(el('small',x.state+' · '+count(x)));
+    if(x.name)b.append(el('small','→ '+x.name));
+    files.append(b);
+   });
+  }
+  function actions(){
+   const jobs=confirming||pending(),n=jobs.reduce((sum,x)=>sum+x.selected.size,0);
+   add.disabled=busy||!!confirming;close.disabled=busy;
+   foot.replaceChildren();
+   if(confirming){
+    foot.append(button('返回选段',()=>{confirming=null;render()},busy),
+     button('确认生成 '+jobs.length+' 份副本',()=>run(jobs,produce),busy||!n));
+   }else{
+    foot.append(el('span','待生成 '+jobs.length+' 份 · '+n+' 段'),
+     button('核对所选',()=>{confirming=jobs;active=jobs[0];render()},busy||!n));
+   }
+   foot.lastChild.className='wb-primary';
+  }
+  function render(){
+   list();actions();detail.replaceChildren();detail.scrollTop=0;
+   if(!active){
+    detail.append(el('h3','添加一份或多份普通 .docx 文档'),el('p','先逐份预检，再勾选标题或正文。默认不选中任何段落。'));
+    return;
+   }
+   const x=active,bar=el('div',null,'wb-bar');
+   const frozen=busy||!!confirming||!!x.blob;
+   detail.append(el('h3',x.id+' · '+x.file.name),bar);
+   if(x.rows.length){
+    const profile=el('select');
+    profile.setAttribute('aria-label','本文件套版样式');
+    profiles.forEach(id=>profile.add(new Option(api().choices[id],id)));
+    profile.value=x.profile;profile.disabled=frozen;
+    profile.onchange=()=>{x.profile=profile.value;x.selected.clear();run([x],scan)};
+    bar.append(profile);
+   }
+   if(!busy&&!confirming){
+    if(x.blob)bar.append(button('另存副本',()=>run([x],save)));
+    else if(x.error)bar.append(button(x.rows.length?'仅重试本件':'重试预检',()=>{
+     if(x.rows.length){confirming=[x];render()}else run([x],scan);
+    }));
+    bar.append(button('移除',()=>{
+     const i=items.indexOf(x);items.splice(i,1);active=items[i]||items[i-1];status.textContent='';render();
+    }));
+   }
+   if(x.name)detail.append(el('p','副本名 · '+x.name));
+   if(x.error)detail.append(el('p',x.error,'wb-error'));
+   if(!x.rows.length){if(x.state==='已预检')detail.append(el('p','文档没有可选段落。'));return}
+   const visible=confirming||x.blob?x.rows.filter(r=>x.selected.has(r.id)):x.rows;
+   if(!visible.length){detail.append(el('p','本文件未选段，将跳过。'));return}
+   if(!x.rows.some(r=>r.patch))detail.append(el('p','没有可安全调整的段落，保留原件。'));
+   if(!frozen&&x.rows.some(r=>r.patch)){
+    for(const [label,condition] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用',()=>true],['清空选择',()=>false]]){
+     bar.append(button(label,()=>{
+      x.selected=new Set(x.rows.filter(r=>r.patch&&condition(r)).map(r=>r.id));
+      x.reviewPage=0;x.error='';x.state='已预检';render();
+     }));
+    }
+   }
+   detail.append(el('small','原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。'));
+   const start=confirming||x.blob?x.reviewPage:x.page;
+   if(visible.length>pageSize){
+    const turn=to=>{if(confirming||x.blob)x.reviewPage=to;else x.page=to;render()};
+    const pages=el('div',null,'wb-bar');
+    pages.append(button('上一页',()=>turn(start-pageSize),busy||!start),
+     el('span',(start+1)+'–'+Math.min(start+pageSize,visible.length)+' / '+visible.length),
+     button('下一页',()=>turn(start+pageSize),busy||start+pageSize>=visible.length));
+    detail.append(pages);
+   }
+   for(const r of visible.slice(start,start+pageSize)){
+    const line=el('div',null,'wb-row'),label=el('label'),box=el('input');
+    box.type='checkbox';box.disabled=frozen||!r.patch;box.checked=x.selected.has(r.id);
+    box.setAttribute('aria-label','第 '+(r.index+1)+' 段');
+    box.onchange=()=>{
+     if(box.checked)x.selected.add(r.id);else x.selected.delete(r.id);
+     x.error='';x.state='已预检';x.reviewPage=0;list();actions();
+    };
+    label.append(box,el('strong',String(r.index+1)+' · '+(r.reason||r.label)));
+    line.append(label);
+    if(r.text&&!confirming&&!x.blob)line.append(el('div',r.text,'wb-text'));
+    if(r.patch)line.append(el('small','原稿 · '+r.before),el('small','套版 · '+r.after,'wb-after'));
+    if((confirming||x.blob)&&r.patch){
+     const s=r.patch,sample=el('div',r.text,'wb-text wb-sample');
+     // Only use validated profile values, never font names from imported XML.
+     sample.style.fontFamily='"'+s.font+'",serif';
+     sample.style.fontSize=s.size+'pt';
+     if(s.line)sample.style.lineHeight=s.rule==='auto'?String(s.line/240):s.line/20+'pt';
+     sample.style.textAlign=s.align==='both'?'justify':s.align;
+     sample.style.textIndent=s.chars?s.chars/100+'em':s.indent/20+'pt';
+     line.append(sample);
+    }
+    detail.append(line);
+   }
+  }
+  async function scan(x){
+   x.state='预检中';x.rows=[];x.page=x.reviewPage=0;
+   const doc=await read(x);
+   x.rows=inspect(doc,x.profile);x.state='已预检';
+  }
+  async function produce(x){
+   x.state='生成并回读中';
+   x.blob=await generate(x);x.state='已回读，待另存';
+  }
+  async function save(x){
+   x.state='请求另存中';
+   const saved=await download(x.blob,x.name);
+   check(saved!==false,'已取消或保存失败，可重新另存。');
+   x.state=saved===true?'已收到保存回执':'已请求另存，请核对文件';
+  }
+  async function run(jobs,operation){
+   if(busy||!jobs.length)return;
+   busy=true;confirming=null;
+   let failed=0,firstError;
+   for(const [i,x] of jobs.entries()){
+    x.error='';active=x;
+    const work=operation(x);
+    status.textContent=x.state+' · '+(i+1)+' / '+jobs.length;
+    render();
+    try{await work}
+    catch(e){
+     failed++;firstError??=x;
+     x.error=fail(e);x.state=operation===scan?'预检未通过':operation===save?'请重试另存':'生成失败';
+    }
+   }
+   busy=false;active=firstError||jobs[0];
+   status.textContent=(operation===scan?'预检':operation===save?'另存请求':'生成并回读')+'结束 · '+jobs.length+' 份，失败 '+failed+' 份。'+
+    (operation===produce?'请在左侧逐份选择成品并另存。':operation===save?active.state:'');
+   render();
+  }
+  input.onchange=()=>{
+   const picked=Array.from(input.files);input.value='';
+   if(!picked.length||busy||confirming)return;
+   const total=items.concat(picked.map(file=>({file}))).reduce((n,x)=>n+x.file.size,0);
+   if(items.length+picked.length>20||total>48*1024*1024){
+    status.textContent='未添加。为限制内存占用，每次最多 20 份、合计 48 MB，请分批添加。';return;
+   }
+   const names=new Set(items.flatMap(x=>[key(x.file.name),key(x.name)]));
+   if(picked.some(file=>items.some(x=>key(x.name)===key(file.name)))){
+    status.textContent='未添加。新原稿与待另存的副本同名，请另开一批。';return;
+   }
+   picked.forEach(f=>names.add(key(f.name)));
+   const jobs=picked.map(file=>{
+    const id=++serial,stem=Array.from(file.name.replace(/\.docx$/i,'').replace(/[\\/:*?"<>|\x00-\x1f]/g,'_')).slice(0,52).join('')||'文稿';
+    let n=0,name;
+    do{name=stem+'-套版副本-'+id+(n?'-'+n:'')+'.docx';n++}while(names.has(key(name)));
+    names.add(key(name));
+    return {id,file,name,profile:'office',state:'等待预检',rows:[],selected:new Set()};
+   });
+   items.push(...jobs);run(jobs,scan);
+  };
+  render();document.body.append(dlg);dlg.showModal();
+ }
+ globalThis.letterWordBatch=Object.freeze({open});
+})();

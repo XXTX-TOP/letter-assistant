@@ -1,0 +1,50 @@
+#letterStylesPanel{
+ width:min(1020px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);
+ margin:auto;padding:0;border:1px solid var(--line,#d6dbe2);border-radius:16px;
+ color:var(--text,#242938);background:var(--pane,#fff);overflow:auto;
+ box-shadow:0 20px 70px #0a192e30;font-size:14px;line-height:1.5;
+}
+#letterStylesPanel::backdrop{background:#09182c66}
+#letterStylesPanel:not([open]),#letterStylesPanel [hidden]{display:none!important}
+#letterStylesPanel *{box-sizing:border-box;min-width:0}
+#letterStylesPanel .ls-row{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#letterStylesPanel>.ls-row{padding:12px 20px;border-bottom:1px solid var(--line,#ddd)}
+#letterStylesPanel>.ls-row:first-child{justify-content:space-between}
+#letterStylesPanel>.ls-row:nth-child(2){align-items:flex-end;background:var(--subtle,#f5f7fa)}
+#letterStylesPanel>.ls-row:last-child{position:sticky;bottom:0;border:0;border-top:1px solid var(--line,#ddd);background:var(--pane,#fff)}
+#letterStylesPanel h2{margin:0;font-size:19px}
+#letterStylesPanel .ls-grid{display:grid;grid-template-columns:minmax(390px,1.05fr) minmax(270px,1fr)}
+#letterStylesPanel :is(.ls-edit,.ls-show){display:flex;flex-direction:column;gap:14px;padding:18px 20px}
+#letterStylesPanel .ls-show{background:var(--subtle,#f0f2f6);font-size:13px}
+#letterStylesPanel .ls-show strong{font-weight:600;font-variant-numeric:tabular-nums}
+#letterStylesPanel .ls-note,#letterStylesPanel .ls-error{font-size:12px;color:var(--sub,#545e6f);overflow-wrap:anywhere}
+#letterStylesPanel [role=status]{flex:1 1 180px}
+#letterStylesPanel .ls-error{color:var(--warning,#b64e13);font-weight:600}
+#letterStylesPanel summary{cursor:pointer;font-weight:600}
+#letterStylesPanel details{border-block:1px solid var(--line,#ddd);padding:10px 0}
+#letterStylesPanel details .ls-fields{margin:10px 0;align-items:end}
+#letterStylesPanel fieldset{margin:0;padding:0;border:0}
+#letterStylesPanel fieldset:disabled{opacity:.55}
+#letterStylesPanel .ls-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px}
+#letterStylesPanel label{display:flex;flex-direction:column;gap:4px;align-items:stretch;flex:1 1 120px;margin:0;font-size:12px;color:var(--text,#242938);font-weight:500}
+#letterStylesPanel label.ls-check{flex:0 0 auto;flex-direction:row;align-items:center;cursor:pointer}
+#letterStylesPanel :is(button,select,input){
+ width:100%;margin:0;height:auto;min-height:34px;padding:6px 9px;font-size:13px;line-height:1.4;
+ border-radius:7px;border:1px solid var(--edge,#bcc5d0);background:var(--control,#fff);color:inherit;
+}
+#letterStylesPanel input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--primary,#1968c5)}
+#letterStylesPanel button{width:auto;cursor:pointer;white-space:normal}
+#letterStylesPanel button.ls-primary{background:var(--primary,#1968c5);color:white;border-color:transparent}
+#letterStylesPanel button:hover{border-color:var(--primary,#1968c5)}
+#letterStylesPanel :focus-visible{outline:2px solid var(--accent,#1874db);outline-offset:2px}
+#letterStylesPanel .ls-stage{position:relative;max-width:100%;flex:none;overflow:hidden;box-shadow:0 2px 8px #101b2a1f}
+#letterStylesPanel .ls-sheet{position:absolute;inset:0 auto auto 0;transform-origin:top left;background:white;color:#16191d}
+#letterStylesPanel .ls-area{width:100%;height:100%;overflow:hidden;outline:1px dashed #cdd4dc}
+#letterStylesPanel .ls-sheet p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:400;letter-spacing:normal}
+#letterStylesPanel .ls-sheet p.ls-active{background:#edf5ff}
+@media(max-width:760px){
+ #letterStylesPanel .ls-grid{grid-template-columns:minmax(0,1fr)}
+ #letterStylesPanel .ls-show{align-items:center}
+ #letterStylesPanel .ls-stage{width:min(100%,410px)}
+ #letterStylesPanel>.ls-row:last-child{position:static}
+}
