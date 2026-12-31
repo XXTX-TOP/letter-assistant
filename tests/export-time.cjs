@@ -24,8 +24,9 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     await frame();let last=performance.now(),max=0,turns=0;
     const timer=setInterval(()=>{const n=performance.now();max=Math.max(max,n-last);turns++;last=n},8);
     const art=[],original=Worker.prototype.postMessage;
+    let onTask;
     if(mode==='worker')Worker.prototype.postMessage=function(task,...args){
-     if(task.model)art.push(Object.keys(task.art).join(','));
+     if(task.model){art.push(Object.keys(task.art).join(','));onTask?.()}
      return original.call(this,task,...args);
     };
     const start=performance.now();
@@ -34,11 +35,20 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
     clearInterval(timer);max=Math.max(max,performance.now()-last);
     if(!(b.size>1e6)||mode==='worker'&&!exportThread.running)throw Error('missing worker or output');
     if(mode==='worker'){
-     const pending=docx(m);exportThread.cancel();
+     // Font preflight is asynchronous. Wait until the warm worker actually
+     // receives the model before testing its cancellation and artwork reuse.
+     const started=new Promise(resolve=>{onTask=resolve});
+     const pending=docx(m);
+     await Promise.race([started,pending.then(()=>{throw Error('export completed before dispatch')})]);
+     onTask=null;exportThread.cancel();
      let cancelled=false;try{await pending}catch(e){cancelled=e.name==='AbortError'}
      if(!cancelled||exportThread.running)throw Error('worker did not stop');
      m.embed=false;const saved=await docx(m);if(!saved.size)throw Error('restart');
      if(art.join('|')!=='logo,color||logo,color')throw Error('unexpected worker artwork '+art.join('|'));
+     // Separately verify synchronous cancellation during font preflight.
+     const before=art.length,preflight=docx(m);exportThread.cancel();
+     let preflightCancelled=false;try{await preflight}catch(e){preflightCancelled=e.name==='AbortError'}
+     if(!preflightCancelled||art.length!==before||exportThread.running)throw Error('preflight cancellation sent work');
      Worker.prototype.postMessage=original;
     }
     return {mode,elapsed,max,turns,size:b.size};

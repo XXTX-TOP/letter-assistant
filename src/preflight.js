@@ -25,7 +25,7 @@ const documentCheck=(()=>{
  function review(d,m){
   const issues=[],add=(label,control)=>issues.push({label,control});
   const id=identity(m);
-  if(id&&read().some(([no,s])=>numberKey(no)===id.no&&s!==id.subject))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.kind?'[data-doc=number]':'#seq');
+  if(id&&read().some(([no,s])=>numberKey(no)===id.no&&s!==id.subject))add('该编号曾用于其他标题，请核对本机导出记录。',d.rect?'[data-rect=serial]':d.request?'#requestSerial':d.dispatch?'#dispatchSerial':d.kind?'[data-doc=number]':'#seq');
   const q=d.sheet,unit=q?.issuer||d.request?.project||d.issuer||d.org||'';
   const subject=[d.title,d.subject,d.to,d.body,d.scope,d.period,q?.salutation,q?.headline,q?.place,q?.site,q?.intro,
    ...Object.keys(q||{}).filter(workForms.resident.itemKey).map(k=>q[k])].filter(Boolean).join(' ');

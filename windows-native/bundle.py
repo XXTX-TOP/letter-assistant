@@ -31,7 +31,7 @@ read=lambda f:f.read_text(encoding='utf-8')
 source=(here/'prefix.js').read_text(encoding='utf-8')+'\n'
 for part in ('layout','font-library','marks','letter','rectification','maintenance','request','daily','daily-ledger',
              'contract-text','contract','contract-print','resident','interview','assessment','forms','forms-layout','catalog',
-             'project','template-preset','project-docx','register','docx','peer-state'):
+             'official-rules','government','dispatch-notice','project','template-preset','project-docx','register','docx','peer-state'):
     source+=read(src/(part+'.js'))+'\n'
 for part in ('phrase-index','general-office-lexicon','professional-word-candidates','original-office-completion','completion-policy'):
     source+=read(src/(part+'.js'))+'\n'

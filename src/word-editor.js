@@ -347,7 +347,7 @@ const wordSession=(()=>{
   $('batchSummary').textContent='第 '+(position+1)+' / '+queue.length+' 份';
   $('sourceName').title=$('sourceName').textContent=model.file.name;
   $('toForm').textContent=model.sheetKind?'套用'+model.sheetKind+'模板 →':model.meeting?'套用纪要模板 →':model.publicKind?'套用'+model.publicKind+'模板 →':model.recognized?'套用函件模板 →':'提取到函件表单 →';
-  $('toForm').hidden=!!(model.contractType||model.unsupported||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&((model.tables.length&&model.publicKind!==dailyReport.kind)||model.media.length));
+  $('toForm').hidden=!!(model.contractType||(model.unsupported&&!model.dispatchCopy)||model.box.sections>1||!model.sheetKind&&!model.recognized&&!model.meeting&&((model.tables.length&&model.publicKind!==dailyReport.kind)||model.media.length));
   $('ownStyle').disabled=!wordReview.compatible(model.sample?.style);
   $('reference').value=$('ownStyle').disabled?'letter':'own';
   previewSync.reset();workspace.leave();$('wordPanel').hidden=false;document.body.classList.add('reading');
@@ -357,10 +357,13 @@ const wordSession=(()=>{
   notify(templates.loaded()||'已打开原稿。可点击右侧文字定位，另存副本不会替换草稿。');
  }
  function goForm(d,name=''){
+  const project=d.format===projectDocs.format;
+  const opened=project?projectUI.openDraft(d,true,name):projectUI.openLetter(d);
+  if(!opened)return false;
+  // Keep the original Word session intact if any replacement check fails.
   if(active)close();
-  if(d.format===projectDocs.format)return projectUI.openDraft(d,true,name);
-  if(!projectUI.choose('工作联系函'))return false;
-  restore(d);revision++;remember();$('subject').focus();
+  if(project)return true;
+  $('subject').focus();
   notify('已提取到表单。请核对编号、日期和附件位置，再导出 Word。');
   return true;
  }
@@ -381,7 +384,7 @@ const wordSession=(()=>{
     model.recognized?'将按助手模板重排。编号会转为文字，表格和图片排到正文后，每组最多两张，多出的图另起一组。原页眉页脚和其他样式将由模板替换。':
     '仅将标题和文字提取到工作联系函表单，使用默认发文部门和今天的日期。请自行核对主送、落款和正文。';
    if(!confirm(note+'\n\n将退出原稿编辑。若需要保留原版修改，请先取消并另存 Word。继续吗？'))return;
-   if(d.format===projectDocs.format?!projectUI.mayReplace(d.kind):!canReplace())return;
+   if(d.format===projectDocs.format&&!projectUI.mayReplace(d.kind))return;
    goForm(d,model.file.name);
   }catch(e){fail(e)}finally{busy=false;$('toForm').disabled=false}
  };
@@ -404,7 +407,7 @@ const wordSession=(()=>{
     ensure(!s.includes('\0'),'请选择 UTF-8 编码的纯文本。');
     log?.at('parse');
     const d=wordLetter.parseText(s,/\.md$/i.test(file.name));
-    if(mayLeave()&&canReplace()){
+    if(mayLeave()){
      log?.at('paint');
      if(goForm(d)){log?.ok();globalThis.letterDocumentCenter?.selected(file);return true}
      log?.cancel('unconfirmed');

@@ -167,6 +167,7 @@ jobs:
           node tests/letter.cjs
           node tests/professional-review.cjs
           node tests/live-preview.cjs
+          node tests/preview-level.cjs
           node tests/ime-committed-draft.cjs
           node tests/export-identity.cjs
           node tests/font-availability.cjs
@@ -257,8 +258,13 @@ jobs:
       - name: Compare logging off, ordinary and diagnostic modes against the 15 percent limit
         if: ${{ !cancelled() && steps.journal.outcome != 'skipped' }}
         run: node tests/log-overhead-ui.cjs
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: python3-fonttools
       - name: Run offline UI and document regression
         if: ${{ !cancelled() && steps.journal.outcome != 'skipped' }}
+        env:
+          FONT_TEST_PYTHON: /usr/bin/python3
         run: |
           mkdir -p notice-proof
           node tests/live-preview-ui.cjs dist/LetterAssistant.html chrome

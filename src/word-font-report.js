@@ -198,7 +198,7 @@ const wordFontReport=(()=>{
    const id=key(name),item=entries.get(id);
    if(declared.has(id))return declared.get(id);
    if(item===null)incomplete=true;
-   const embeddedFaces={};
+   const embeddedFaces={},refs={};
    for(const face of faces){
     const records=kids(item,'embed'+face[0].toUpperCase()+face.slice(1));
     if(!records.length)continue;
@@ -207,18 +207,27 @@ const wordFontReport=(()=>{
     if(records.length!==1||!validFile(file,guid)||
        !/^(?:0|1|true|false|on|off)?$/i.test(subset)){incomplete=true;continue}
     embeddedFaces[face]=/^(1|true|on)$/i.test(subset)?'subset':'full';
+    refs[face]={path:file.path,key:guid,subset:embeddedFaces[face]==='subset'};
    }
    let alternate=attr(child(item,'altName')).trim();
    if(alternate.length>128||/[\x00-\x1f\u007f\u2028-\u202e\u2066-\u2069]/.test(alternate)){alternate='';incomplete=true}
-   const result={alternate,embeddedFaces};
+   const result={alternate,embeddedFaces,refs};
    declared.set(id,result);return result;
   }
-  const result=[];
+  // The small standalone declaration scanner is also imported by the Word
+  // add-in. Only editors that include the bounded byte reader can verify faces.
+  const result=[],proof=typeof fontIdentity==='undefined'?null:
+   fontIdentity.original(declaration,fontIdentity.reader(pkg),check);
   for(const row of used.values()){
-   const {alternate,embeddedFaces}=declaration(row.name),applied=[...row.faces];
+   const {alternate,embeddedFaces:declaredFaces}=declaration(row.name),applied=[...row.faces];
+   const {faces:embeddedFaces,checks}=proof?await proof(row.name):{faces:declaredFaces,checks:[]};
+   const backup=!alternate?{faces:{},checks:[]}:proof?await proof(alternate):
+    {faces:declaration(alternate).embeddedFaces,checks:[]};
+   const identity=checks.concat(backup.checks.map(item=>({...item,alternate:true})));
+   if(identity.some(item=>item.state!=='matched'))incomplete=true;
    const embedded=applied.some(f=>!embeddedFaces[f])?'none':applied.some(f=>embeddedFaces[f]==='subset')?'subset':'full';
-   const alternateEmbedded=alternate&&declaration(alternate).embeddedFaces.regular||'none';
-   result.push({name:row.name,roles:[...row.roles],scripts:[...row.scripts],faces:applied,embedded,embeddedFaces,alternate,alternateEmbedded});
+   const alternateEmbedded=backup.faces.regular||'none';
+   result.push({name:row.name,roles:[...row.roles],scripts:[...row.scripts],faces:applied,embedded,embeddedFaces,declaredFaces,identity,alternate,alternateEmbedded});
   }
   return {used:result,incomplete};
  }

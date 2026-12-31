@@ -34,13 +34,13 @@ function editor({worker=true,fonts=true}={}){
   document:{body:{classList:{contains:()=>false}},querySelector:()=>({}),querySelectorAll:()=>[],addEventListener:noop},
   setTimeout:(f,delay)=>{timers.set(f,delay);return f},clearTimeout:f=>timers.delete(f),
   KEY:'synthetic',localStorage:{getItem:()=>JSON.stringify({...blank,subject:'甲函',body:'甲正文'})},
-  photoDrafts:{watchText:noop,observe:noop,saveText:noop,large:()=>false},
+  photoDrafts:{active:()=>false,checkWriter:noop,watchText:noop,observe:noop,saveText:noop,large:()=>false},
   defaults:()=>blank,validateDraft:d=>d,confirm:()=>true,draftShelf:{before:()=>true},
   residentNotices:{centers:[]},workspace:{resetPaste:noop},formatUI:{load:noop},
   previewSync:{bind:noop,reset:noop,cancel:noop,request:noop},projectUI:{active:false,stamp:0},
   showPendingDraft:noop,resetMetrics:noop,render:noop,reviewLayout:()=>[],one:s=>s,
   model:getDraft,letterModel:d=>d,loadSong:noop,nativeSong:null,
-  personalFonts:{activateBase:noop,ready:()=>fonts,hasOriginalFang:()=>false},
+  personalFonts:{activateBase:async()=>{},ready:()=>fonts,hasOriginalFang:()=>false},
   photoSources:new Map(),documentArtwork:noop,documentCheck:{inspect:()=>true,record:noop},
   wordOutput:{model:m=>m,record:(m,file)=>sizes.push(file)},notify:text=>messages.push(text),
   filing:{reset:noop,prepare:(d,m)=>({snapshot:d.subject,model:m.subject}),
@@ -49,6 +49,16 @@ function editor({worker=true,fonts=true}={}){
   writeLetter:()=>{const d=deferred();fallback.push(d);return d.promise}
  });
  ctx.window.webkit={messageHandlers:{fileStream:{}}};
+ // Only the font inspector is substituted. Exercise the production
+ // cancellation, serialization and worker/direct writer paths in both cases.
+ vm.runInContext(`const fontProof={
+  forgetFallback(){},mode:()=>'normal',suffix:()=>'.docx',cancel:()=>false,
+  prepare:m=>personalFonts.ready(false,m),
+  async write(m){
+   const selected=wordOutput.model(m),file=await exportThread.write(selected);
+   wordOutput.record(selected,file);return file;
+  }
+ }`,ctx);
  for(const file of ['export-client.js','editor.js']){
   vm.runInContext(readFileSync(join(__dirname,'..','src',file),'utf8'),ctx,{filename:file});
  }

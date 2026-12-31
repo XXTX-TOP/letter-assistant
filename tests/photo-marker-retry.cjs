@@ -27,8 +27,9 @@ async function transaction(keys,body,mode){
  }
  return result;
 }
-function editor(){
+function editor(flash={hidden:true,textContent:''}){
  const env=vm.createContext({window:{},Blob,crypto:require('node:crypto').webcrypto,localStorage,
+  $:id=>{assert.equal(id,'flash');return flash},
   dispatchRules:{ensure(ok,message){if(!ok)throw Error(message)}},projectDocs:{format:'project'},validDraft:d=>d,
   photoSource:url=>new Blob([Buffer.from(url.split(',')[1],'base64')],{type:'image/png'})});
  const filing=vm.runInContext(src('filing')+'\nfiling',env);
@@ -45,7 +46,8 @@ async function check(photos,body){
  assert.equal(JSON.stringify(await photos.read(id,head.revision)),JSON.stringify(draft(body)));
 }
 async function markerRetry(){
- const writer=editor();
+ const flash={hidden:true,textContent:''};
+ const writer=editor(flash);
  await writer.save(draft('甲'),'甲');
  const original=writer.active(kind),other=editor();
  // Sharing an active storage marker does not mean the other editor ever
@@ -57,7 +59,10 @@ async function markerRetry(){
  other.restoredLetter(false);
  assert.equal(other.ownsPhoto(kind,original),false);
  rejectMarker=true;
- await assert.rejects(writer.save(draft('乙'),'乙'),/无法标记/);
+ await assert.rejects(writer.save(draft('乙'),'乙'),e=>{
+  assert.match(e.message,/无法标记/);
+  flash.hidden=false;flash.textContent=e.message;return true;
+ });
  const failed=tables.heads.get(id).revision;
  assert.notEqual(failed,original);
  assert.equal(writer.active(kind),original);
@@ -72,6 +77,7 @@ async function markerRetry(){
  assert.equal(commits,2);
  console.log('After marker refusal:',{commits,unchangedMarker:writer.active(kind)===original});
  assert.equal(await writer.save(draft('乙'),'乙'),true);
+ assert.equal(flash.hidden,true,'retire only the warning resolved by this retry');
  assert.equal(writer.ownsPhoto(kind,writer.active(kind)),true);
  assert.equal(other.ownsPhoto(kind,writer.active(kind)),false);
  await check(editor(),'乙');
@@ -82,8 +88,10 @@ async function markerRetry(){
  rejectMarker=true;
  afterCommit=()=>{newer=writer.save(draft('丁𠀀'),'丁')};
  await assert.rejects(writer.save(draft('丙'),'丙'),/无法标记/);
+ flash.hidden=false;flash.textContent='新文稿的另一条警告';
  rejectMarker=false;
  assert.equal(await newer,true);
+ assert.equal(flash.hidden,false,'retain more recent notices');
  await check(editor(),'丁𠀀');
  assert.equal(commits,5);
  // A concurrent database change must also be detected when the marker

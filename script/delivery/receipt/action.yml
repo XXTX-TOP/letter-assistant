@@ -1,0 +1,29 @@
+name: Record hosted job evidence
+description: Keep only versions, timing and test labels from the source verification job
+inputs:
+  matrix:
+    description: Declared matrix for matching the actual job
+    required: false
+    default: '{}'
+  item:
+    description: Position in the job matrix
+    required: false
+    default: '0'
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        LA_MATRIX: ${{ inputs.matrix }}
+      run: |
+        if [[ "$RUNNER_OS" == Windows ]]; then
+          python -B -m script.delivery.probe record
+        else
+          python3 -B -m script.delivery.probe record
+        fi
+    - uses: actions/upload-artifact@v4
+      with:
+        name: la-case-${{ github.run_attempt }}-${{ github.job }}-${{ inputs.item }}
+        path: ${{ runner.temp }}/la-receipts/la-*.json
+        if-no-files-found: error
+        retention-days: 1

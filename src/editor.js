@@ -38,14 +38,15 @@ function protectUnopenedLetter(){
 function remember(){
  clearTimeout(storeTimer);
  if(globalThis.letterPersonal?.enabled('save')===false)return;
- if(savedRevision===revision||letterWrite?.revision===revision)return;
+ if(savedRevision===revision)return;
+ if(letterWrite?.revision===revision)return letterWrite.done;
  if(!protectUnopenedLetter())return;
  const d=getDraft();
  const log=globalThis.letterLog?.measure?.('SAVE','write');
  if(photoDrafts.large(d)){
   const job=letterWrite={revision};
   if(!projectUI?.active)$('state').textContent='正在保存带图草稿…';
-  photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
+  job.done=photoDrafts.save(d,draftShelf.title(d)).then(saved=>{
    if(letterWrite!==job||revision!==job.revision||!saved){log?.('SAVE_CANCEL');return}
    savedRevision=revision;
    log?.('SAVE');
@@ -56,7 +57,7 @@ function remember(){
    if(!projectUI?.active)$('state').textContent='未缓存，请保存草稿';
    notify(err.message||'带图草稿暂存失败，请另存草稿文件。');
   }).finally(()=>{if(letterWrite===job)letterWrite=null});
-  return;
+  return job.done;
  }
  try{
   photoDrafts.saveText('工作联系函',KEY,JSON.stringify(d));
@@ -71,6 +72,39 @@ function remember(){
   $('state').textContent='未缓存，请保存草稿';
   if(!$('state').dataset.warned){$('state').dataset.warned=1;notify('本机存储空间不足，请另存草稿文件。')}
  }
+}
+// Share one selection across local files, the recent list and the register.
+// A new choice can supersede a read even if no text has changed yet.
+let draftRead=0;
+function beginDraftRead(visible=()=>true,report=notify){
+ const ticket=++draftRead,rev=revision,stamp=projectUI.stamp;
+ return ()=>{
+  if(ticket!==draftRead||!visible())return false;
+  if(rev===revision&&stamp===projectUI.stamp&&!document.body.classList.contains('reading'))return true;
+  report('当前文稿已变动，请核对后重新选择版本。');
+  return false;
+ };
+}
+function currentDraftDirty(){
+ return projectUI.active?projectUI.unwritten:revision>0&&savedRevision!==revision;
+}
+function reportOpenedDraft(message,options){
+ if(!currentDraftDirty())return notify(message,options);
+ if(globalThis.letterPersonal?.enabled('save')===false)return showPendingDraft();
+ notify(photoDrafts.busy?'已打开文稿，正在暂存…':'已打开文稿，但暂存失败。请将草稿另存为文件。');
+}
+async function withSavedDraft(current,apply,report=notify){
+ if(!current()||!ready(true)||window.letterPeers?.guard())return;
+ // Flush the last keystroke now, including a previous failed save. Queue
+ // completion alone is not a receipt for the revision about to be replaced.
+ if(currentDraftDirty()){
+  if(projectUI.active){
+   if(!projectUI.flush())await photoDrafts.flush();
+  }else await remember();
+  if(!current()||!ready(true)||window.letterPeers?.guard())return;
+  if(currentDraftDirty())return report('最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+ }
+ return apply();
 }
 function resumeLetter(){
  if(revision||globalThis.letterDocumentCenter?.state().home||globalThis.letterPersonal?.enabled('restore')===false)return;
@@ -163,6 +197,7 @@ function restore(d,resuming=false){
  globalThis.letterPersonal?.cancelReview();
  // Text and revision can coincide after restoring a different document.
  globalThis.letterCompletion?.clear?.();
+ fontProof.forgetFallback();
  filing.reset();
  workspace.resetPaste();
  formatUI.load(d,false);
@@ -186,9 +221,27 @@ function validDraft(s){
  const d=typeof s==='string'?JSON.parse(s):s;
  return d?.format==='letter-assistant/v1'?prepare(d).d:validateDraft(d);
 }
-function canReplace(){
+function canReplace(next,confirmed=false){
+ if(!ready(true))return false;
+ try{photoDrafts.checkWriter('工作联系函')}catch(e){notify(e.message);return false}
+ // Template, new-letter and collaboration callers need a synchronous answer.
+ // They must not treat a pending photo write as permission to replace it.
+ if(revision&&savedRevision!==revision){
+  remember();
+  if(savedRevision!==revision){
+   notify(photoDrafts.busy?'正在暂存最新修改，请稍后再换稿。':'最新修改未能暂存，已保留当前稿。请另存草稿或重试。');
+   return false;
+  }
+ }
  const d=getDraft(),df=defaults();
- return !(blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||d.level!=='普通')||confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？')&&draftShelf.before(d);
+ // Starting in a project skips the letter's photo recovery. An empty hidden
+ // form cannot prove the working slot is empty. Check before leaving any form.
+ if(photoDrafts.active('工作联系函')&&!photoDrafts.large(d)&&
+    !confirm('本机还有一份尚未打开的带图联系函。换稿后可从“最近草稿”找回上次暂存。同类文书只留最近一次替换记录。继续吗？'))return false;
+ const edited=blocks.length||ids.some(k=>d[k]!==df[k])||!d.sync||!d.embed||d.level!=='普通'||d.typography||d.marks;
+ if(!edited)return true;
+ if(!confirmed&&!confirm('这会替换当前草稿。需要保留时，请先取消并点“保存草稿”。继续吗？'))return false;
+ return draftShelf.before(d,next);
 }
 $('fresh').onclick=()=>{
  if(window.letterPeers?.guard())return;
@@ -207,10 +260,11 @@ $('load').onchange=async e=>{
 };
 async function openDraftFile(f,canOpen=()=>true){
  if(!f)return false;
+ const valid=beginDraftRead(canOpen);
  if(/\.region\.json$/i.test(f.name)&&window.letterRegional?.openDraft){
   const rev=revision,at=projectUI.stamp,id=letterIdentity;
   return window.letterRegional.openDraft(f,()=>rev===revision&&at===projectUI.stamp&&id===letterIdentity&&
-   canOpen()&&ready(true)&&!window.letterPeers?.guard());
+   valid()&&ready(true)&&!window.letterPeers?.guard());
  }
  if(/\.(?:docx?|dotx|wps|docm)$/i.test(f.name))return importFiles([f]);
  if(f.size>120*1024*1024)return notify('草稿超过 120 MB，无法读取。');
@@ -218,30 +272,34 @@ async function openDraftFile(f,canOpen=()=>true){
   const rev=revision,at=projectUI.stamp;
   const doc=JSON.parse(await f.text());
   if(at!==projectUI.stamp||rev!==revision||!ready(true))return false;
-  return await openValidatedDraft(doc,f.name);
+  if(!valid())return false;
+  return await openValidatedDraft(doc,f.name,'',valid);
  }catch(_){notify('无法读取此文件，请选择本助手保存的 .草稿.json 文件。');return false}
 }
-async function openValidatedDraft(doc,name='',source=''){
+async function openValidatedDraft(doc,name='',source='',valid=beginDraftRead()){
   const rev=revision,at=projectUI.stamp,identity=letterIdentity;
-  const current=()=>at===projectUI.stamp&&rev===revision&&identity===letterIdentity&&ready(true);
+  const current=()=>valid()&&at===projectUI.stamp&&rev===revision&&identity===letterIdentity&&ready(true);
   const persisted=source==='recovery'||source==='activePhoto';
   if(doc?.format===projectDocs.format&&doc.kind===projectDocs.dispatch.kind&&doc.blocks?.length){
    await projectDocs.dispatch.verifyImages(doc);
    if(!current())return false;
   }
-  if(doc?.format===templatePreset.format)return wordSession.presets.open(doc);
-  if(doc?.format===projectDocs.format)return projectUI.openDraft(doc,persisted,name,persisted);
+  if(doc?.format===templatePreset.format)return withSavedDraft(current,()=>wordSession.presets.open(doc));
+  if(doc?.format===projectDocs.format)return withSavedDraft(current,()=>projectUI.openDraft(doc,persisted,name,persisted));
   const d=validDraft(doc);
   for(const b of d.blocks)for(const p of b.pics){const im=new Image();im.src=p.url;await im.decode();p.w=im.naturalWidth;p.h=im.naturalHeight}
-  if(!current()||!canReplace()||!projectUI.choose('工作联系函'))return false;
+  return withSavedDraft(current,()=>{
+  if(!persisted){
+   if(!projectUI.openLetter(d))return false;
+   reportOpenedDraft('已打开草稿',{opened:true});return true;
+  }
+  if(!canReplace(d)||!projectUI.choose('工作联系函'))return false;
   clearTimeout(storeTimer);restore(d,source==='recovery');revision++;
-  if(persisted){
-   unopenedRecovery=false;savedRevision=revision;
-   $('state').textContent=source==='activePhoto'?'已恢复带图草稿':'已恢复本机草稿';
-  }else if(globalThis.letterPersonal?.enabled('save')===false)showPendingDraft();
-  else remember();
+  unopenedRecovery=false;savedRevision=revision;
+  $('state').textContent=source==='activePhoto'?'已恢复带图草稿':'已恢复本机草稿';
   notify('已打开草稿',{opened:true});
   return true;
+  });
 }
 function addBlock(kind){
  if(window.letterPeers?.guard('协作时不能添加附页或图片，请先另存草稿并结束协作。'))return;
@@ -311,7 +369,6 @@ $('review').onclick=async()=>{
  if(projectUI?.active)return projectUI.check();
  render();const m=model();if(!reviewLayout(m).length)documentCheck.inspect(getDraft(),m);
 };
-let allowFallback=false;
 $('export').onclick=async()=>{
  if(!ready())return;
  if(projectUI?.active)return projectUI.exportWord();
@@ -326,23 +383,19 @@ $('export').onclick=async()=>{
    $('attachdetails').open=true;$('materials').children[i].scrollIntoView({block:'center'});notify('请补全第 '+(i+1)+' 组的图片或问题与建议，也可以移除该组。');return
   }
  }
- const name=fileName(m)+'.docx',btn=$('export'),html=btn.innerHTML;
+ const method=fontProof.mode(),name=fileName(m)+fontProof.suffix(method),btn=$('export'),html=btn.innerHTML;
  btn.disabled=true;btn.textContent='正在生成…';
  try{
   const source=letterIdentity,snapshot=revision,stamp=projectUI.stamp;
   const current=()=>source===letterIdentity&&snapshot===revision&&stamp===projectUI.stamp&&
    !projectUI.active&&!document.body.classList.contains('reading');
-  await songReady;if(!await personalFonts.ready(false,m))return;
+  await songReady;if(!await fontProof.prepare(m,method))return;
   if(!current())return notify('内容已变动，请重新导出。');
   previewSync.cancel();render('',m);
   const issues=reviewLayout(m);
   if(issues.length)return notify(issues[0]+'，请检查排版后再导出。');
   if(!documentCheck.inspect(draft,m,true))return;
-  if(m.embed&&!nativeSong&&!allowFallback){
-   if(!confirm('未加载可嵌入的 SimSun 宋体。使用内置备用宋体 Letter Song 导出吗？取消后可选择本机宋体。'))return;
-   allowFallback=true;
-  }
-  const blob=await docx(m);if(!current())return notify('内容已变动，请重新导出。');
+  const blob=await docx(m,method);if(!current())return notify('内容已变动，请重新导出。');
   download(blob,name,'',filing.prepare(draft,m,name,'Word'));if(!filing.nativeSave)documentCheck.record(m);remember();notify(m.seq?'已生成 Word 文件，请核对签发信息与分页。':'已生成 Word 文件，流水号留空供补填。')}
  catch(err){if(err.name==='AbortError'||err.message?.startsWith('精简嵌字'))return notify(err.message);notify('生成失败，请先保存草稿，并检查图片是否完整。')}finally{btn.disabled=false;btn.innerHTML=html}
 };
@@ -361,7 +414,8 @@ try{
  }
 }catch(_){$('state').textContent='请手动保存草稿'}
 restore(initial,!!initial.version||initial.format==='letter-assistant/v1');
-const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);
+// A previously imported exact catalog match has precedence over local names.
+const songReady=personalFonts.activateBase().then(loadSong);
 if(document.fonts){
  const fontsChanged=()=>{resetMetrics();render()};
  document.fonts.addEventListener('loadingdone',fontsChanged);

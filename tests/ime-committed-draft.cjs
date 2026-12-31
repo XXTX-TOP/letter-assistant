@@ -37,7 +37,9 @@ function $(id){
 }
 const document=$('document'),form=$('docEditor'),entry=$('entry'),editor=$('editor');
 document.body={classList:{contains:()=>false}};
-document.querySelector=()=>({value:'普通'});
+const level={name:'level',checked:true,value:'普通'};
+entry.querySelector=()=>level;entry.contains=n=>n===level;
+document.querySelector=()=>level;
 $('docBody').dataset.doc='body';$('docTitle').dataset.doc='title';
 function send(target,type,more={}){
  let stopped=false;
@@ -62,7 +64,7 @@ const scope={document,$,Event,editor,current:null,before:null,typing:null,field:
 vm.createContext(scope);
 vm.runInContext([
  part('preview','function createLivePreview(','function notify('),
- part('preview','function getDraft()','const model='),
+ part('preview','let checkedLevel;','const model='),
  part('marks-ui',"editor.addEventListener('beforeinput'","document.addEventListener('keydown'"),
  part('editor','let savedRevision=','function resumeLetter('),
  part('editor','function changed(e)',"document.addEventListener('visibilitychange'"),

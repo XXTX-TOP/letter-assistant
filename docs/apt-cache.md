@@ -28,3 +28,11 @@ installation. Savings are reported only after measurement; the mirror may
 sometimes be faster than downloading an archive cache. See the
 [APT manual](https://manpages.debian.org/bookworm/apt/apt-get.8.en.html) and
 [APT source implementing the overridable print-URI hash choice](https://sources.debian.org/src/apt/3.3.3/apt-private/private-install.cc).
+
+On the Linux preview branch the same authenticated archive mechanism is used
+for the LoongArch cross-host QEMU/binutils/mtools/cpio/dosfstools, native
+fontconfig/fonttools, and the conditional skopeo transport install. It never
+caches a QEMU VM, installed rootfs, apt list or keys. The Linux cold/warm proof
+uses three native hosted configurations (Ubuntu 26.04 cross-host and Ubuntu
+22.04 amd64/arm64), invokes the installed tool versions, and verifies original
+archive bytes. The full platform and Linux receipt tests still run independently.

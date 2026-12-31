@@ -29,6 +29,14 @@ on:
       - 'tests/shared_editor.py'
   workflow_dispatch:
     inputs:
+      linux_only:
+        description: '只测试统信 UOS V20 和银河麒麟 V10 桌面版的四个安装目标'
+        type: boolean
+        default: false
+      linux_rootfs:
+        description: '与 linux_only 同开，另验 deepin、openKylin 安装及排版和龙芯新旧世界离线安装'
+        type: boolean
+        default: false
       verify_shared_artifacts:
         description: 'Verify reused editor bytes against fresh builds on Linux and Windows'
         type: boolean
@@ -44,10 +52,197 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: platform-${{ github.ref }}-${{ github.event.release.tag_name || inputs.tag || '' }}
+  group: platform-${{ github.ref }}-${{ inputs.linux_only && 'linux' || 'desktop' }}-${{ github.event.release.tag_name || inputs.tag || '' }}
   cancel-in-progress: true
 jobs:
+  linux-loong:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [loongarch64, loong64]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 38
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ${{ runner.temp }}/loongnix
+            ${{ runner.temp }}/loongnix-legacy
+          key: loong-v3-${{ matrix.arch }}-${{ hashFiles('tests/linux/loongarch/*.lock', 'tests/linux/loongarch/inputs.py', 'tests/linux/loongarch/legacy.py') }}
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-${{ matrix.arch }}-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Pin the Loongnix system and cross-package the matching ABI
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -eu
+          python3 -IB tests/linux/loongarch/inputs.py "${{ matrix.arch }}"
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/build.py "$RUNNER_TEMP" "${{ matrix.arch }}"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
+      - uses: ./.github/actions/apt-test-archives
+        with:
+          packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
+      - name: Install offline in Loongnix under QEMU, launch, save four photos, reinstall, reopen, export Word and remove
+        run: |
+          set -eu
+          python3 -IB tests/linux/loongarch/vm.py "${{ matrix.arch }}"
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && startsWith(github.ref, 'refs/heads/codex/') && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
+  linux-desktop:
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {image: ubuntu-22.04, arch: amd64, cpu: x86_64}
+          - {image: ubuntu-22.04-arm, arch: arm64, cpu: aarch64}
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/letter-linux-runtime
+          key: linux-runtime-v1-${{ matrix.arch }}-${{ hashFiles('packaging/linux/runtime.py') }}
+      - name: Verify native architecture and pinned Linux runtime
+        env:
+          LETTER_LINUX_RUNTIME_CACHE: ${{ runner.temp }}/letter-linux-runtime
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$GITHUB_SHA" = "$(git rev-parse HEAD)"
+          test "$(dpkg --print-architecture)" = '${{ matrix.arch }}'
+          test "$(uname -m)" = '${{ matrix.cpu }}'
+          python3 -B packaging/linux/runtime.py "$RUNNER_TEMP"
+      - name: Check dependency and loader policy against negative fixtures
+        run: |
+          python3 -IB tests/linux/test_abi.py
+          python3 -IB tests/linux/test_preview_artifact.py
+          node tests/linux/font-linux-status.cjs
+          node tests/linux/download.cjs
+          node tests/linux/word-receipt-offline.cjs
+          node tests/linux/export-bindings.cjs
+      - name: Build isolated native desktop Debian package
+        run: python3 -B packaging/linux/build.py "$RUNNER_TEMP"
+      - name: Check every ELF in the final deb before installing
+        run: |
+          set -euo pipefail
+          # All uploaded receipts must have a common directory. Otherwise
+          # upload-artifact nests the PDF receipts below a different prefix.
+          mkdir -p "$RUNNER_TEMP/linux-evidence"
+          python3 -B packaging/linux/abi.py "$RUNNER_TEMP"/debs/*.deb "$RUNNER_TEMP/linux-evidence/abi.json"
+          python3 -IB tests/linux/preview_artifact.py bind "${{ matrix.arch }}"
+      - name: Install, run offline, verify Word, reopen after reinstall and uninstall
+        run: bash tests/linux/install.sh
+      - name: Check Word cancel and retry in the packaged Linux editor, with and without pictures
+        run: bash tests/linux/word-ui-run.sh "$RUNNER_TEMP"/debs/*.deb
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: linux-word-dialog-${{ matrix.arch }}
+          path: ${{ runner.temp }}/linux-evidence/word-ui
+          if-no-files-found: warn
+          retention-days: 5
+      - name: Reopen and render every exported OFD page with a separate reader
+        run: |
+          set -euo pipefail
+          mvn -q -B -ntp -f tests/linux/ofd-reader.xml org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile="$RUNNER_TEMP/reader-cp"
+          java -Djava.awt.headless=true -cp "$(cat "$RUNNER_TEMP/reader-cp")" tests/linux/ReadOFD.java
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ofd-synthetic-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/unsigned.ofd
+            ${{ runner.temp }}/linux-evidence/render-*.png
+          if-no-files-found: ignore
+          retention-days: 1
+      - name: Match the tested package to the preview version and build before upload
+        run: python3 -IB tests/linux/preview_artifact.py verify "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-preview-${{ matrix.arch }}
+          path: ${{ runner.temp }}/debs/
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: linux-evidence-${{ matrix.arch }}
+          path: |
+            ${{ runner.temp }}/linux-evidence/notice.pdf
+            ${{ runner.temp }}/linux-evidence/photos.pdf
+            ${{ runner.temp }}/linux-evidence/pdf-check.json
+            ${{ runner.temp }}/linux-evidence/sbom.json
+            ${{ runner.temp }}/linux-evidence/preflight.txt
+            ${{ runner.temp }}/linux-evidence/abi.json
+          if-no-files-found: error
+          retention-days: 1
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+        with:
+          matrix: ${{ toJSON(matrix) }}
+          item: ${{ strategy.job-index }}
+  linux-community:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.linux_rootfs && inputs.tag == ''
+    uses: ./.github/workflows/linux-rootfs.yml
+    with:
+      from_build: true
+  linux-parity:
+    needs: linux-desktop
+    if: github.event_name == 'workflow_dispatch' && inputs.linux_only && inputs.tag == ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '{ofd-synthetic,linux-evidence}-*'
+          path: ${{ runner.temp }}/parity
+      - name: Reject incorrect Linux release identities and package substitutions (synthetic)
+        run: |
+          python3 -IB tests/linux/test_launch.py
+          python3 -IB tests/linux/test_pair.py
+          python3 -IB tests/linux/channel.py > "$RUNNER_TEMP/channel-fixtures.log"
+      - name: Compare exported pages and package inputs across Linux architectures
+        run: python3 -B tests/linux-parity.py "$RUNNER_TEMP/parity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-parity
+          retention-days: 7
+          path: ${{ runner.temp }}/parity/parity.json
+          if-no-files-found: error
+      - uses: ./script/delivery/receipt
+        if: always() && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
   common:
+    if: inputs.linux_only != true && (github.event_name != 'release' || !github.event.release.prerelease || !contains(github.event.release.tag_name, '-linux.'))
     runs-on: ubuntu-latest
     timeout-minutes: 8
     outputs:
@@ -96,7 +291,7 @@ jobs:
     needs: common
     # Signed Apple packages are checked on the designated Apple silicon Mac.
     # Additional tag checks also require the isolated local Apple Silicon VM.
-    if: github.event_name != 'release' && !inputs.apple_locally
+    if: inputs.linux_only != true && github.event_name != 'release' && !inputs.apple_locally
     runs-on: >-
       ${{ fromJSON((github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
       github.actor_id == '69441812' && github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
@@ -296,6 +491,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
     needs: common
     runs-on: windows-2022
     timeout-minutes: 12
@@ -348,3 +544,18 @@ jobs:
           python build.py
           if ($LASTEXITCODE) { throw 'Build editor failed' }
           ./tests/windows-arm64.ps1
+
+  test-index:
+    needs: [linux-desktop, linux-parity, linux-community, linux-loong]
+    if: always() && inputs.linux_only && !cancelled() && github.event_name == 'workflow_dispatch' && startsWith(github.ref, 'refs/heads/codex/') && inputs.tag == '' && !inputs.apple_locally
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ./script/delivery/aggregate

@@ -309,10 +309,18 @@ function notify(s,notice){
  globalThis.letterFormFields?.placeNotice?.();
  clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>flash.hidden=true,4300);
 }
+// Reuse only a live radio on this form. Draft restore can replace it without input.
+let checkedLevel;
 function getDraft(){
- // Read the live radio group on this form. The whole document can contain
- // thousands of preview nodes. Never cache the selection across restores.
- const level=($('entry')?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
+ const entry=$('entry');
+ let radio;
+ if(entry?.contains&&entry.querySelector){
+  if(!checkedLevel?.checked||checkedLevel.name!=='level'||!entry.contains(checkedLevel)){
+   checkedLevel=entry.querySelector('[name=level]:checked');
+  }
+  radio=checkedLevel;
+ }
+ const level=(radio||document.querySelector('[name=level]:checked')).value;
  const d={version:1,embed:$('embed').checked,level,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
@@ -925,7 +933,8 @@ function editPlainLine(plan,point,source){
   const parts=plan.pp[i],index=parts.indexOf(prev);
   if(index<0)continue;
   const frame=$('sheets').children[i],markup=frameMarkup.get(frame);
-  if(!markup?.includes(prev))return false;
+  const markAt=markup?.indexOf(prev)??-1;
+  if(markAt<0)return false;
   const next=open+textMarks.html(text,null,esc,start)+'</div>',measure=$('measure'),known=new Map();
   if(next!==open+text+'</div>')return false;
   const node=plainParagraphNode(frame,String(start),before);
@@ -957,7 +966,7 @@ function editPlainLine(plan,point,source){
     p.searchAt+=move;p.offset+=move;p.characters+=move;
    }
    updateSheets(plan.pp,plan.paper,layout.units.px(1),i,null,i,move,start);
-  }else frameMarkup.set(frame,markup.replace(prev,()=>next));
+  }else frameMarkup.set(frame,markup.slice(0,markAt)+next+markup.slice(markAt+prev.length));
   if(move){
    plan.characters+=move;
    const raw=plan.characters+' 字';
@@ -1071,8 +1080,9 @@ function render(target,m){
    const probe=northLayout.prefixProbe(prefix,size);
    probe.seed(max,chunk,h);
    let a=probe.fit(max,room-used);
-   if(a===remaining&&reserve&&h+reserve<=room&&h<180){next('SIGN',h,reserve);continue}
-   a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(northLayout.rules.letter.body.line),
+   const rule=northLayout.rules.letter.body;
+   if(a===remaining&&reserve&&h+reserve<=room&&h<=Math.ceil(rule.maxFollowLines*rule.line*px)){next('SIGN',h,reserve);continue}
+   a=northLayout.pageCut(s,positions,index,a,probe,northLayout.units.px(rule.line),
     (at,shift)=>size(letterPara(s.slice(at),offset<0?-1:offset+shift,true,marks,start+shift)),!!reserve,whole?h:0,
     used>0&&whole&&h+reserve<=room);
    if(!a&&used){next('SPLIT',h,reserve);continue}

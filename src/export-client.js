@@ -26,7 +26,12 @@ const exportThread=(()=>{
   clearTimeout(idle);thread?.terminate();thread=null;priorSong=null;useBlobs=true;sentArt.clear();
  }
  function cancel(){
-  if(!job)return;
+  // The operation also owns the time spent checking fonts and reopening
+  // the package. A cancellation there must invalidate the pending result.
+  if(!job){
+   if(fontProof.cancel())stop();
+   return;
+  }
   const active=job;stop();job=null;
   active.reject(new DOMException('已取消导出，当前编辑内容保留。','AbortError'));
  }
@@ -123,19 +128,16 @@ const exportThread=(()=>{
  window.addEventListener('pagehide',()=>{cancel();stop()});
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
-const docx=async m=>{
+// The toolbar, native menu, project forms and layout-check copies all pass
+// through the same guard. Original Word revision only preserves existing parts.
+const docx=async (m,method=fontProof.mode(),empty=false)=>{
  const log=globalThis.letterLog?.measure?.('WORD','prepare');
- let selected;
  try{
-  selected=wordOutput.model(m);log?.at('copy');
-  const file=await exportThread.write(selected);
-  log?.at('verify');
-  wordOutput.record(selected,file);
+  const file=await fontProof.write(m,method,empty,log);
   log?.('WORD',{bytes:file.size});
   return file;
  }catch(e){
   log?.(e.name==='AbortError'?'WORD_CANCEL':'WORD_FAIL');
-  if(selected?.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }
 };

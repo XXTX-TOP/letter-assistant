@@ -94,10 +94,9 @@ const letterGuide=(()=>{
 // On the next version only new findings should interrupt the normal editor.
 (()=>{
  const news=$('officeNews'),note=$('fontReminder'),manage=$('remindImport');
- const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts';
+ const version=$('changesButton').textContent,key='letter.notice.version',fontKey='letter.notice.fonts.2';
  const read=k=>{try{return localStorage.getItem(k)}catch(_){return null}};
  const remember=(k,v)=>{try{localStorage.setItem(k,v)}catch(_){}};
- const missing=['宋体','仿宋_GB2312'];
  const seen=read(key)===version;
  let dismissed=false;
  const hide=()=>{dismissed=true;news.hidden=true};
@@ -113,14 +112,13 @@ const letterGuide=(()=>{
   const log=globalThis.letterLog?.measure?.('FONT','check');
   try{await songReady}catch(_){} // A failed lookup is not evidence of absence.
   if(dismissed){log?.('FONT_CANCEL');return}
-  let known;
-  try{known=await fontAvailability.check(missing)}
+  let info;
+  try{info=fontAvailability.reminder()}
   catch(e){log?.('FONT_FAIL');throw e}
-  if(dismissed){log?.('FONT_CANCEL');return}
-  const list=missing.filter(k=>known.get(k)!=='library'&&
-    !(k==='宋体'&&nativeSong)&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
-  log?.(list.length?'FALLBACK':'FONT',{count:list.length});
-  const {mark,text}=fontAvailability.reminder(list),warn=!!mark&&read(fontKey)!==mark;
+  const {mark,text}=info;
+  if(!mark){note.textContent='';note.hidden=manage.hidden=true;if(seen)news.hidden=true}
+  const warn=!!mark&&(read(fontKey)!==mark||!note.hidden);
+  log?.(mark?'FALLBACK':'FONT',{count:info.count});
   remember(fontKey,mark);
   if(seen&&!warn)return;
   if(warn){
@@ -129,5 +127,6 @@ const letterGuide=(()=>{
   }
   news.hidden=false;remember(key,version);
  }
+ document.addEventListener('la-font-change',()=>load().catch(()=>{}));
  load().catch(()=>{if(!seen&&!dismissed)news.hidden=false});
 })();

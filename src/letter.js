@@ -7,11 +7,21 @@ const one=s=>clean(s).replace(/[\t\n]+/g,' ').trim();
 // Compare aliases without rewriting project names in the document. Like
 // roomKey, these helpers must also work alone in the paste worker.
 const projectKey=s=>(typeof s==='string'?s:'').normalize('NFKC').replace(/\s+/g,'').toLowerCase().replace(/紫樾府/g,'紫境雅苑');
-const uncertainRoom=id=>!id||/^-|-$|(?:^|-)(?:_+|待核(?:实)?|待定|未知|未确认)(?:-|$)/.test(id);
+const uncertainRoom=id=>!id||/^-|-$|(?:^|-)(?:_+|待核(?:实)?|待定|未知|未确认|待确认)(?:-|$)/.test(id);
 // One household key for both the dispatch ledger and urgent daily rows.
 // Keep the original spelling and leading zeroes in the saved document.
-const roomKey=s=>String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase()
- .replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
+const roomKey=s=>{
+ let id=String(s??'').normalize('NFKC').replace(/\s+/g,'').toLowerCase();
+ // Interpret a floor sign before collapsing separators. Keep this function
+ // self-contained for the paste worker. Do not strip leading room zeroes.
+ if(/[层楼]/.test(id))id=id
+  .replace(/(^|栋|幢|号楼|单元|[-#~—])[-−](?=[\d一二三四五六七八九十]+[层楼])/g,'$1负')
+  .replace(/(^|栋|幢|号楼|单元|[-#~—])(负?)([一二三四五六七八九])(?=[层楼])/g,
+   (_,prefix,sign,n)=>prefix+sign+'〇一二三四五六七八九'.indexOf(n))
+  .replace(/([\d一二三四五六七八九十])[层楼]/g,'$1层')
+  .replace(/层(?=[^-])/g,'层-');
+ return id.replace(/幢|栋|号楼|单元|[~～—－#]/g,'-').replace(/-+/g,'-').replace(/室$/,'');
+};
 // Excel and WPS delimit rows with a newline but can also quote a cell
 // containing tabs, line breaks or double quotes. Keep the first physical
 // line for error messages. The ledger worker serializes this function alone.

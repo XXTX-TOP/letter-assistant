@@ -152,6 +152,7 @@ const wordSource=(()=>{
  // Prefer a recognised form and table shape over a generic title suffix.
  // This is a display hint. It never authorises converting or overwriting a draft.
  function identify(m){
+  if(m.dispatchCopy)return m.publicKind;
   if(m.recognized)return '工作联系函';
   if(m.dispatchMarker)return m.publicKind;
   if(m.contractType)return projectContract.kind;
@@ -182,6 +183,42 @@ const wordSource=(()=>{
    if(label)return label;
   }
   return m.publicKind||'Word 原稿';
+ }
+ // Only collect plain text for a NEW form. Never unlock a protected,
+ // linked, tracked or otherwise complex paragraph for in-place editing.
+ function dispatchCopy(m,body){
+  if(typeof dispatchNotice==='undefined'||m.box.sections>1||!body.length)return false;
+  const head=body.slice(0,12).map(p=>p.text().trim()).filter(Boolean);
+  if(!head.some(dispatchNotice.parseNumber)||!head.join('').includes('印发'))return false;
+  let readonly=0,marker='';
+  for(const p of body){
+   if(p.pictures().length)return false;
+   if(p.editable)continue;
+   const special=descendants(p.node).filter(n=>widget.test(n.localName));
+   if(special.length!==1||special[0].localName!=='sdt'||special[0].parentNode!==p.node)return false;
+   const control=special[0],props=child(control,'sdtPr'),tag=attr(child(props,'tag'),'val');
+   if(!/^LA\.gov\.(?:title|number|issuer)$/.test(tag)||
+      !Array.from(props.children).every(n=>isWord(n)&&['alias','tag','id'].includes(n.localName))||
+      !child(control,'sdtContent'))return false;
+   // A generated grid notice wraps the issue control in a bookmark.
+   // Recover its title/year mode only for a new copy, never for editing
+   // the original protected control.
+   if(tag==='LA.gov.number'&&dispatchNotice.parseNumber(p.text().trim())){
+    const start=kids(p.node,'bookmarkStart'),end=kids(p.node,'bookmarkEnd');
+    if(start.length===1&&end.length===1&&control.previousElementSibling===start[0]&&control.nextElementSibling===end[0]&&
+       attr(start[0],'id')&&attr(start[0],'id')===attr(end[0],'id')&&
+       /^LA_dispatch(?:Generated|Manual)(?:Auto|Fixed)Year$/.test(attr(start[0],'name')))
+     marker=attr(start[0],'name');
+   }
+   readonly++;
+  }
+  if(readonly!==m.unsupported)return false;
+  try{
+   const parsed=dispatchNotice.parse(body.map(p=>p.text()).join('\n'),{});
+   if(!parsed.title.includes('印发')||!parsed.to||!parsed.issuer||!parsed.body)return false;
+   if(marker)m.dispatchMarker=marker;
+   return true;
+  }catch(_){return false}
  }
  function labelDocument(model){
   const {content,paras,fields}=model,body=content.filter(b=>b.kind==='p'),tables=content.filter(b=>b.kind==='table');
@@ -276,6 +313,11 @@ const wordSource=(()=>{
   Object.assign(model,{tables,body,header,meta,label,salute,repeated,recognized,meeting,publicKind,sample:wordStyle.sample(paras)});
   wordForms.detect(model);
   model.purpose=identify(model);
+  // A letter may quote a complete numbered notice. Classify the outer
+  // document first so the quotation cannot also enable notice conversion.
+  model.dispatchCopy=model.purpose!=='工作联系函'&&!model.contractType&&!model.sheetKind&&
+   !meeting&&!tables.length&&model.dispatchMarker!=='LA_noticeNumber'&&dispatchCopy(model,body);
+  if(model.dispatchCopy)model.purpose=model.publicKind=dispatchNotice.kind;
  }
  async function open(file,options){
   return describe(await wordArchive.open(file,options),file);

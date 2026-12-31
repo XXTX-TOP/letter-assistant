@@ -50,7 +50,7 @@ def _tables(data, packed):
     return '\n'.join(blocks), small
 
 
-def embed(html: str, root: Path, native: bool) -> str:
+def embed(html: str, root: Path, native: bool, *, prepare=None) -> str:
     """The browser and native builds share UI vocabulary and catalogue IDs."""
     source = root / 'src'
     here = source / 'app-locale'
@@ -69,6 +69,8 @@ def embed(html: str, root: Path, native: bool) -> str:
     if not re.fullmatch(r'[0-9a-zA-Z.+-]+', version):
         raise ValueError('Invalid version in language resources')
     data = modules.locale_data(True, extra_messages=labels)
+    if prepare is not None:
+        prepare(data)
     blocks, small = _tables(data, modules.packed)
     blocks = blocks.replace('%%VERSION%%', version)
     resources = _read(here / 'tables.js').replace('/*__DATA__*/', modules.packed(small))

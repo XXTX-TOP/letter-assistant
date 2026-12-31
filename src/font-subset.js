@@ -96,6 +96,12 @@ const letterFontSubset=(()=>{
   const chars=repertoire(files),hb=await runtime(load);
   return bytes=>reduce(hb,bytes,chars);
  }
- return {forDocument,repertoire,rights};
+ // Fixed-page formats have one repertoire per face. Keep a single isolated
+ // WASM heap for this export only, with no cross-document font or text cache.
+ async function forText(load){
+  const hb=await runtime(load);
+  return (bytes,points)=>reduce(hb,bytes,points);
+ }
+ return {forDocument,forText,repertoire,rights};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterFontSubset;

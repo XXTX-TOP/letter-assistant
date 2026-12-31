@@ -92,7 +92,7 @@ async function run(){
     kinds:['关于召开五月工作会的通知','需整改告知书','关于施工的公告','关于施工的温馨提示','项目约谈纪要','员工工作日报','某项目户内整改进度汇报','非标准任意资料'].map(detect),
     actions:Object.keys(letterRibbon).length,handlers:mock.handlers.size};
   });
-  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],dispatch:['640','640'],
+  assert.deepEqual(check,{blank:true,blocked:true,body:['560','0','560'],note:['0','560'],dispatch:['630','630'],
    kinds:['会议通知','整改告知书','公告','温馨提示','约谈记录表','工作日报','户内整改日报','Word 原稿'],actions:59,handlers:59});
   await page.waitForFunction(()=>document.querySelector('#documentKind').textContent==='会议通知');
   assert.ok(await page.isHidden('#templatesPanel')&&await page.isHidden('#layoutPanel')&&await page.isHidden('#fontPanel'));

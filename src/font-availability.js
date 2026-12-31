@@ -1,10 +1,9 @@
 // Probe only font names from this document. Never request the user's full
 // font list, and never consider a CSS fallback evidence that a face exists.
 const fontAvailability=(()=>{
- const normalize=n=>String(n||'').trim().toLowerCase().replace(/^fangsong-gb2312$/,'fangsong_gb2312');
  function aliases(name){
-  const key=normalize(name);
-  const group=officeFaces.list.find(r=>[r.cn,r.en].some(n=>normalize(n)===key));
+  const family=letterSfnt.canonical(name);
+  const group=officeFaces.list.find(r=>r.cn===name||r.en===name||r.cn===family);
   if(!group)return [name];
   return [...new Set([name,group.cn,group.en,...(group.id==='fang'?['FangSong-GB2312']:[])])];
  }
@@ -46,14 +45,19 @@ const fontAvailability=(()=>{
    }catch(_){} // Keep the independent name hint, never infer installation.
   }
   // A later asynchronous read can revoke an earlier face. has() checks the
-  // currently bound, verified FontFace, not just the storage key.
+  // currently bound, verified FontFace. listed() only checks storage keys.
   for(const [name,possible] of libraries){
    if(officeFaces.list.some(row=>possible.includes(row.cn)&&personalFonts.has(row)))result.set(name,'library');
   }
   return result;
  }
  function reminder(pending){
-  if(!pending.length)return {mark:'',text:''};
+  if(!pending){
+   pending=[];
+   if(!fontSources.current?.known)pending.push('宋体');
+   if(!personalFonts.hasOriginalFang())pending.push('仿宋_GB2312');
+  }
+  if(!pending.length)return {mark:'',text:'',count:0};
   const failed=pending.filter(personalFonts.cacheRejected);
   const names=pending.join('、');
   // Keep ordinary dismissals. A newly failed cache is a different finding,
@@ -62,7 +66,7 @@ const fontAvailability=(()=>{
   const cache=failed.length?'本地缓存中的'+failed.join('、')+'未通过核验，请重新导入。':'';
   const hint=window.linuxFonts?'系统字名、预览用字和嵌入权限需分别核对。':
    window.webkit?.messageHandlers?.saveFile?'系统可用的字体也可能未用于本稿。':'浏览器可能无法访问已安装的字体。';
-  return {mark,text:'尚未确认'+names+'的字库版本。'+cache+hint+'可继续使用备用字体，或导入有权使用的原字库。'};
+  return {count:pending.length,mark,text:'尚未确认'+names+'的字库版本。'+cache+hint+'展开「字体核对」可查看预览与 Word 用字。'};
  }
  return {check,reminder};
 })();

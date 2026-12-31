@@ -3,13 +3,13 @@
 const wordOutput=(()=>{
  const key='letter.word.subset.1',button=$('wordSize'),panel=$('sizeOptions');
  const choices=[...panel.querySelectorAll('input[name=wordMode]')];
- const labels={full:'完整嵌字',subset:'精简嵌字',none:'不嵌字'};
+ const labels={full:'完整嵌字',subset:'精简嵌字',none:'不嵌字',strict:'精确 · 完整嵌字'};
  let compact=false,last='';
  try{compact=localStorage.getItem(key)==='yes'}catch(_){}
  const control=()=>projectUI.active?document.querySelector('[data-doc="embed"]'):$('embed');
  function mode(enabled){return !enabled?'none':compact?'subset':'full'}
  function sync(m){
-  const current=mode(m.embed);
+  const current=$('proofStrict').checked?'strict':mode(m.embed);
   if(button.dataset.mode===current)return;
   button.dataset.mode=current;
   $('wordSizeLabel').textContent=labels[current];
@@ -32,6 +32,7 @@ const wordOutput=(()=>{
  function show(){
   if(opened()||document.body.classList.contains('reading')||$('export').disabled)return;
   const current=mode(control().checked);
+  $('sizeProofHint').hidden=!$('proofStrict').checked;
   for(const input of choices){
    input.checked=input.value===current;
    input.disabled=input.value==='subset'&&typeof WebAssembly==='undefined';
@@ -46,6 +47,10 @@ const wordOutput=(()=>{
   if(!selected)return;
   const box=control();
   if(box.disabled||$('export').disabled)return notify('请先结束当前操作。');
+  if($('proofStrict').checked){
+   if($('proofStrict').disabled)return notify('请先结束字体核对。');
+   $('proofStrict').click();
+  }
   if(selected!=='none'){
    compact=selected==='subset';
    try{localStorage.setItem(key,compact?'yes':'no')}catch(_){}
@@ -60,7 +65,13 @@ const wordOutput=(()=>{
   if(e.clientY<r.top||e.clientY>r.bottom||e.clientX<r.left||e.clientX>r.right)close();
  }};
  document.addEventListener('change',e=>{
-  if(e.target.matches('#embed,[data-doc="embed"]'))sync({embed:e.target.checked});
+  if(!e.target.matches('#embed,[data-doc="embed"]'))return;
+  const strict=$('proofStrict');
+  if(strict.checked&&e.isTrusted&&!strict.disabled){
+   strict.checked=false;strict.onchange();
+   notify('已按嵌字选项退出精确模式。');
+  }
+  sync({embed:e.target.checked});
  });
  return {show,sync,model,record,get active(){return opened()}};
 })();

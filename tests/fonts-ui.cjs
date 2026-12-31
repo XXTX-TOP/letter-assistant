@@ -21,24 +21,57 @@ const list=require('../src/faces.json');
   await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
-  assert.equal(await p.locator('#fontCount').innerText(),'已加载 0 / 15 款');
+  assert.equal(await p.locator('#fontCount').innerText(),'已核验 0 款');
   assert.doesNotMatch(await p.textContent('#fontReminder'),/未检出|未安装/);
   assert.doesNotMatch(await p.textContent('#songInfo'),/宋体缺失/);
   const upload=async(files,n)=>{
    const cho=p.waitForEvent('filechooser');await p.click('#fontPick');
    await (await cho).setFiles(files);
-   await p.waitForFunction(n=>$('fontStatus').textContent.includes('已核对 '+n+' 个字库文件'),n,{timeout:45000});
-   return p.locator('#fontStatus').innerText();
+   await p.waitForFunction(()=>/^已核对 |^无法核对字体/.test($('fontStatus').textContent),undefined,{timeout:45000});
+   const message=await p.locator('#fontStatus').innerText();
+   assert(message.includes('已核对 '+n+' 个字库文件'),message);
+   return message;
   };
   const wrong={name:'simsun.ttf',mimeType:'font/ttf',buffer:Buffer.alloc(127)};
   assert.match(await upload([wrong],0),/跳过 1 个/);
   const all=new Set(list.map(x=>x.source));assert.equal(all.size,14);
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
-  assert.match(await p.locator('#bodyFont').innerText(),/开源备用/);
+  assert.match(await p.locator('#bodyFont').innerText(),/备用 Letter Fang/);
   await p.selectOption('#fontBody','fzLi');
-  await p.waitForFunction(()=>$('fontStatus').textContent.includes('暂用备用字体'));
+  await p.waitForFunction(()=>$('fontStatus').textContent.includes('默认预览使用 Letter Song'));
   await p.click('#fontReset');await p.click('#fontDismiss');
   await p.fill('#subject','关于样式复核的函');await p.fill('#body','核对文字样式。');
+  // Repeated unchanged font-export labels must preserve the existing DOM node.
+  const labelMutations=await p.evaluate(async()=>{
+   const fallback=$('proofFallback'),field=$('body'),initial=field.value;
+   const normal='仅本次导出替代版（不嵌字）',blank='仅本次导出空白模板替代版（不嵌字）';
+   const next=()=>new Promise(r=>setTimeout(r,0)),records=[];
+   const observer=new MutationObserver(rows=>records.push(...rows));
+   observer.observe(fallback,{childList:true});
+   const edit=value=>{field.value=value;field.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText'}))};
+   try{
+    const original=fallback.firstChild;
+    for(let i=0;i<3;i++){edit(initial+(i%2?'。':'！'));await next()}
+    const same=records.length,retained=fallback.firstChild===original;
+    $('proofStrict').checked=true;$('proofStrict').onchange();await next();records.length=0;
+    const attempt=async()=>{
+     try{await fontProof.write(model(),'strict',true)}
+     catch(e){if(e.name==='AbortError'&&e.message.includes('空白模板')&&fallback.textContent===blank)return}
+     throw Error('strict blank export must stop');
+    };
+    await attempt();await next();const enter=records.length;records.length=0;
+    await attempt();await next();const repeat=records.length;records.length=0;
+    edit(initial);await next();const exit=records.length;
+    if(fallback.textContent!==normal)throw Error('normal fallback label not restored');
+    return {same,retained,enter,repeat,exit};
+   }finally{
+    observer.disconnect();
+    $('proofStrict').checked=false;$('proofStrict').onchange();edit(initial);
+    if(!$('proofBody').hidden)$('proofToggle').click();
+    await next();
+   }
+  });
+  assert.deepEqual(labelMutations,{same:0,retained:true,enter:1,repeat:0,exit:1});
   const select=async(sel,a,b)=>p.locator(sel).evaluate((el,[a,b])=>{el.focus();el.setSelectionRange(a,b)},[a,b]);
   await select('#body',2,4);await p.click('#fontToggle');
   await p.selectOption('#fontTitle','fang');
@@ -89,11 +122,18 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   // In this disposable test page only, register the licensed public font as
   // the local fixture. Exercise import, default selection and persisted reload
   // without placing an owner's font file on the runner.
-  const fixture=await fs.readFile(path.join(__dirname,'../fonts/LetterFang.ttf'));
+  const fixturePath=path.join(root,'synthetic-fang.ttf');
+  execFileSync(process.env.FONT_TEST_PYTHON||'python3',[path.join(__dirname,'linux/font-fixture.py'),
+   path.join(__dirname,'../fonts/LetterFang.ttf'),fixturePath,'fang']);
+  const fixture=await fs.readFile(fixturePath);
   const fingerprint=require('node:crypto').createHash('sha256').update(fixture).digest('hex');
   const current=list.find(row=>row.id==='fang');
+  const meta=require('../src/font-sfnt.js').parse(new Uint8Array(fixture));
+  // The OFL fixture retains its actual OS/2 fsType (editable embedding),
+  // which need not equal the commercial catalog entry. Never alter fsType.
+  assert(meta.match(current.cn)&&meta.editable&&meta.fsType===8,'unexpected OFL fixture identity or permissions');
   const original=await fs.readFile(process.argv[2],'utf8');
-  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length}));
+  const changed=original.replaceAll(JSON.stringify(current),JSON.stringify({...current,sha:fingerprint,bytes:fixture.length,bits:meta.fsType}));
   assert(changed!==original,'test catalog was not isolated');
   const target=path.join(root,'isolated-licensed-fixture.html');
   await fs.writeFile(target,changed);
@@ -105,7 +145,13 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),true);
   assert.equal(await p.evaluate(()=>getComputedStyle(document.querySelector('.paper')).fontFamily.includes('LA_fang')),true);
   const name=await p.evaluate(async()=>{
-   const file=new File([await docx(model())],'fixture.docx');
+   const m=model();m.embed=true;
+   // Imported editable fonts still require affirmative embedding authorization.
+   if($('proofRights').checked)throw Error('embedding permission unexpectedly enabled');
+   let denied=false;try{await docx(m)}catch(e){denied=e.name==='AbortError'&&e.message.includes('有权嵌入字体')}
+   if(!denied)throw Error('embedding without authorization was not rejected');
+   $('proofRights').checked=true;$('proofRights').onchange();
+   const file=new File([await docx(m)],'fixture.docx');
    const data=await wordArchive.open(file);
    return new TextDecoder().decode(data.read('word/fontTable.xml'));
   });

@@ -380,18 +380,26 @@ const dispatchHub=(()=>{
   finally{log?.cancel('changed')}
  }
  async function recover(r,log){
-  const rev=revision,at=projectUI.stamp;
-  const original=await archive.original(r.id),d=await archive.draft(original);
-  if(d.kind==='印发通知'&&d.blocks?.length){
-   log?.at('verify');
-   await projectDocs.dispatch.verifyImages(d);
-   if(rev!==revision||at!==projectUI.stamp)return;
-  }
-  if(viewing!==r||pane.hidden||!ready())return;
-  log?.at('restore');
-  if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
-  else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
-  archive.resume(original);close();log?.ok();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  const button=$('archiveEdit'),visible=()=>viewing===r&&!pane.hidden&&button===$('archiveEdit');
+  const report=text=>message(text,true),current=beginDraftRead(visible,report);
+  try{
+   const original=await archive.original(r.id);
+   if(!current())return;
+   const d=await archive.draft(original);
+   if(!current())return;
+   if(d.kind==='印发通知'&&d.blocks?.length){
+    log?.at('verify');
+    await projectDocs.dispatch.verifyImages(d);
+    if(!current())return;
+   }
+   await withSavedDraft(current,()=>{
+    log?.at('restore');
+    if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
+    else if(!projectUI.openLetter(d))return;
+    archive.resume(original);close();log?.ok();
+    reportOpenedDraft('已从归档打开可编辑副本。原成品保持不变。');
+   },report);
+  }catch(e){if(current())throw e}
  }
  function comparePanel(r,versions){
   const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');

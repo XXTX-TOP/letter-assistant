@@ -160,11 +160,20 @@
   if(mirrorPrefix){mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
  }
  function reliableRect(field,rect){
-  if(rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||rect.width<=0)return false;
-  for(let node=field.parentElement;node&&node!==document.body;node=node.parentElement){
+  // Check the measured glyph rectangle, not the entire multiline textarea:
+  // a clipped lower row must not hide a fully visible first-line caret.
+  if(![rect.left,rect.top,rect.right,rect.bottom].every(Number.isFinite)||
+     rect.left<0||rect.top<0||rect.right>window.innerWidth||rect.bottom>window.innerHeight||
+     rect.right<=rect.left||rect.bottom<=rect.top)return false;
+  for(let node=field;node;node=node.parentElement){
    const cs=getComputedStyle(node),box=node.getBoundingClientRect();
-   if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<box.left||rect.right>box.right))return false;
-   if(/auto|scroll|hidden|clip/.test(cs.overflowY)&&(rect.top<box.top||rect.bottom>box.bottom))return false;
+   // CSS transforms/zoom can change the relation between client metrics and
+   // viewport coordinates; retain the accessible strip if it is uncertain.
+   if(cs.transform!=='none'||node!==field&&cs.zoom&&cs.zoom!=='normal'&&Number(cs.zoom)!==1)return false;
+   if(node===field||node===document.body||node===document.documentElement)continue;
+   const left=box.left+node.clientLeft,top=box.top+node.clientTop;
+   if(/auto|scroll|hidden|clip/.test(cs.overflowX)&&(rect.left<left||rect.right>left+node.clientWidth))return false;
+   if(/auto|scroll|hidden|clip/.test(cs.overflowY)&&(rect.top<top||rect.bottom>top+node.clientHeight))return false;
   }
   return true;
  }

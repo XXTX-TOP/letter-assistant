@@ -1,4 +1,4 @@
-name: APT archive cache proof
+name: Linux host APT archive cache proof
 on:
   pull_request:
     paths:
@@ -14,7 +14,20 @@ concurrency:
   cancel-in-progress: true
 jobs:
   cold:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: loong-host
+            runner: ubuntu-26.04
+            packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
+          - label: rootfs-amd64
+            runner: ubuntu-22.04
+            packages: skopeo fontconfig python3-fonttools
+          - label: rootfs-arm64
+            runner: ubuntu-22.04-arm
+            packages: skopeo fontconfig python3-fonttools
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -22,12 +35,12 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/apt-test-archives
         with:
-          packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
-          scope: proof-${{ github.run_id }}-${{ github.run_attempt }}
+          packages: ${{ matrix.packages }}
+          scope: linux-proof-${{ matrix.label }}-${{ github.run_id }}-${{ github.run_attempt }}
       - name: Verify real installed test tools and cold download
         run: |
           set -euo pipefail
-          bash tests/apt_cache_proof.sh
+          bash tests/apt_cache_proof.sh '${{ matrix.label }}'
           python3 - "$RUNNER_TEMP/letter-apt-metrics.json" <<'PY'
           import json,sys
           m=json.load(open(sys.argv[1]))
@@ -35,13 +48,26 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: cold-apt-evidence
+          name: cold-apt-evidence-${{ matrix.label }}
           path: ${{ runner.temp }}/letter-apt-metrics.json
           if-no-files-found: error
           retention-days: 7
   warm:
     needs: cold
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: loong-host
+            runner: ubuntu-26.04
+            packages: qemu-system-misc cpio mtools dosfstools binutils-loongarch64-linux-gnu
+          - label: rootfs-amd64
+            runner: ubuntu-22.04
+            packages: skopeo fontconfig python3-fonttools
+          - label: rootfs-arm64
+            runner: ubuntu-22.04-arm
+            packages: skopeo fontconfig python3-fonttools
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -49,17 +75,17 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: cold-apt-evidence
+          name: cold-apt-evidence-${{ matrix.label }}
           path: ${{ runner.temp }}/cold-apt
       - uses: ./.github/actions/apt-test-archives
         with:
-          packages: libreoffice-writer fonts-noto-cjk fontconfig python3-venv
-          scope: proof-${{ github.run_id }}-${{ github.run_attempt }}
+          packages: ${{ matrix.packages }}
+          scope: linux-proof-${{ matrix.label }}-${{ github.run_id }}-${{ github.run_attempt }}
           require-cache-hit: 'true'
       - name: Verify exact restore on a fresh runner and compare measured setup
         run: |
           set -euo pipefail
-          bash tests/apt_cache_proof.sh
+          bash tests/apt_cache_proof.sh '${{ matrix.label }}'
           python3 - "$RUNNER_TEMP/cold-apt/letter-apt-metrics.json" "$RUNNER_TEMP/letter-apt-metrics.json" <<'PY'
           import json,os,sys
           cold,warm=[json.load(open(p)) for p in sys.argv[1:]]
@@ -76,7 +102,7 @@ jobs:
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: warm-apt-evidence
+          name: warm-apt-evidence-${{ matrix.label }}
           path: ${{ runner.temp }}/letter-apt-metrics.json
           if-no-files-found: error
           retention-days: 7

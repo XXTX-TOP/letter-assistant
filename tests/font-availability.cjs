@@ -8,7 +8,9 @@ const fields=new Map(),$=id=>{
  if(!fields.has(id))fields.set(id,{hidden:true,textContent:'',options:[],add(o){this.options.push(o)}});
  return fields.get(id);
 };
-const seen=new Map([['letter.notice.version','test'],['letter.notice.fonts','宋体、仿宋_GB2312']]);
+const letterSfnt=require('../src/font-sfnt');
+const styles={style:{setProperty(){},removeProperty(){}}};
+const seen=new Map([['letter.notice.version','test'],['letter.notice.fonts.2','宋体、仿宋_GB2312']]);
 $('changesButton').textContent='test';
 let reads=0;
 const indexedDB={open(){
@@ -24,7 +26,8 @@ const indexedDB={open(){
 }};
 const document=Object.assign(new EventTarget(),{head:{appendChild(){}},createElement:()=>({}),fonts:new Set()});
 const window=Object.assign(new EventTarget(),{FontFace:class{constructor(){throw Error('local access denied')}}});
-const env=vm.createContext({$,officeFaces,indexedDB,document,window,Option:class{},FontFace:window.FontFace,
+document.documentElement=styles;
+const env=vm.createContext({$,officeFaces,letterSfnt,indexedDB,document,window,Option:class{},FontFace:window.FontFace,
  Uint8Array,TextDecoder,Event,setTimeout,clearTimeout,
  localStorage:{getItem:k=>seen.get(k)??null,setItem:(k,v)=>seen.set(k,v)}});
 const run=code=>vm.runInContext(code,env);
@@ -45,9 +48,10 @@ async function recheckBytes(){
  }};
  const doc=Object.assign(new EventTarget(),{head:{appendChild(){}},createElement:()=>({}),fonts:new Set()});
  const ui=new Map();
- const library=vm.runInNewContext(source('personal-fonts')+'\npersonalFonts',{
+ doc.documentElement=styles;
+ const library=vm.runInNewContext('let originalFace=null;'+source('font-sources')+source('personal-fonts')+'\npersonalFonts',{
   $:id=>{if(!ui.has(id))ui.set(id,{options:[],add(o){this.options.push(o)}});return ui.get(id)},
-  officeFaces:faces,window:{},document:doc,indexedDB:store,crypto:webcrypto,Uint8Array,Option:class{},
+  letterSfnt,Event,officeFaces:faces,window:{},document:doc,indexedDB:store,crypto:webcrypto,Uint8Array,Option:class{},
   FontFace:class{async load(){this.status='loaded';return this}},requestAnimationFrame:()=>1
  });
  await library.catalog();
@@ -61,7 +65,7 @@ async function recheckBytes(){
  assert.equal(await library.forWord(entry),undefined);
 }
 (async()=>{
- run([source('personal-fonts'),source('song').split("$('songFile').onchange")[0],
+ run([source('font-sources'),source('personal-fonts'),source('song').split("$('songFile').onchange")[0],
   source('font-availability'),'const songReady=Promise.all([loadSong(),personalFonts.activateBase()]);',source('guide')].join('\n'));
  await run('songReady');await new Promise(resolve=>setImmediate(resolve));
  const check=()=>run("fontAvailability.check(['宋体','仿宋_GB2312'])");
@@ -78,7 +82,7 @@ async function recheckBytes(){
  assert.match(note.textContent,/未确认.*宋体.*重新导入/);
  assert.match($('songInfo').textContent,/未确认.*备用/);
  assert.doesNotMatch(note.textContent+$('songInfo').textContent,/缺失|未检出|未安装/);
- assert.notEqual(seen.get('letter.notice.fonts'),'宋体、仿宋_GB2312');
+ assert.notEqual(seen.get('letter.notice.fonts.2'),'宋体、仿宋_GB2312');
  assert.match($('fontCount').textContent,/校验失败/);
  assert.equal(run("personalFonts.has(officeFaces.get('sunTtf'))"),false);
  assert.equal(await run("personalFonts.forWord(officeFaces.get('sunTtf'))"),undefined);
@@ -98,7 +102,7 @@ async function recheckBytes(){
   if(names.includes('宋体'))return bound;
   bound=false;return false;
  },has:r=>bound&&r.id===row.id,cacheRejected:()=>false};
- const api=vm.runInNewContext(source('font-availability')+'\nfontAvailability',{window,officeFaces,personalFonts:library});
+ const api=vm.runInNewContext(source('font-availability')+'\nfontAvailability',{window,officeFaces,letterSfnt,personalFonts:library});
  assert.equal((await api.check(['SimSun'])).get('SimSun'),'library');
  assert.equal((await api.check(['SimSun','仿宋_GB2312'])).get('SimSun'),'unconfirmed');
  const ordinary=api.reminder(['宋体','仿宋_GB2312']);

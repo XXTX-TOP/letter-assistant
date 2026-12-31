@@ -20,12 +20,15 @@ const dispatchRules=(()=>{
   const stamp=m&&[m[1],m[2].padStart(2,'0'),m[3].padStart(2,'0')].join('-');
   return day(stamp)?stamp:'';
  }
+ function explicitProject(d){
+  return clip(d.daily?.project||d.handover?.project||d.job?.project||d.sheet?.project||d.request?.project||d.contract?.project,100);
+ }
  function extract(d={},m={},name=''){
   const q=d.sheet||{},r=d.rect||{};
   const issuer=clip(q.issuer||d.issuer||d.org),room=clip(r.room||q.room,80);
   const title=clip(m.subject||d.title||d.subject||q.headline||name.replace(/\.[^.]+$/,'')||d.kind||'原稿',300);
   const matches=[...new Set([issuer,title,d.dept,q.salutation].flatMap(x=>str(x).match(/紫境雅苑|融泽府|紫樾府/g)||[]))];
-  const explicit=clip(d.daily?.project||d.handover?.project||d.job?.project||q.project||d.request?.project||d.contract?.project,100);
+  const explicit=explicitProject(d);
   const project=explicit||(matches.length&&new Set(matches.map(projectKey)).size===1?matches[0]:'');
   const num=clip(m.no||d.number||q.number||r.serial||d.request?.serial,140);
   const interview=d.kind==='约谈记录表';
@@ -36,6 +39,43 @@ const dispatchRules=(()=>{
   return {kind:clip(d.kind||m.publicKind||m.sheetKind||(d.org?'工作联系函':'Word 原稿'),100),
    title,number:num.includes('_')?'':num,project,room,issuer:report?.edition==='group'?clip(report.department):interview?clip(q.organizer):issuer,recipient:clip(assessment?q.employee:interview?q.target:d.to||q.salutation),
    date:day(date)?date:'',due:dateHint(interview?q.feedbackBy:r.due),requirement:clip(interview?q.feedback:r.actions||r.caseName||d.reason,600),limit:clip(interview?q.feedbackBy:r.due)};
+ }
+ // Compare only facts present in the saved draft. Inferred project names,
+ // output numbers and signature dates are not reliable pairing evidence.
+ function snapshotFacts(d,project){
+  if(!project)return {kind:'工作联系函',project:'',room:'',recipient:clip(d.to)};
+  const {kind,room,recipient}=extract(d);
+  return {kind,project:explicitProject(d),room,recipient};
+ }
+ // A name may start with a floor like -1层. Only whole-field placeholders are missing.
+ const missingName=value=>!value||/^(?:[-_—–]+|待核(?:实)?|待定|未知|未确认|待确认)$/.test(value);
+ const compatible=(a,b)=>a===b||missingName(a)||missingName(b);
+ const floorPart=v=>/^负?[\d一二三四五六七八九十]+层$/.test(v);
+ // A level adds a field, never a slot in place of a known unit. Keep leading
+ // zeroes. Unrecognised layouts may match exactly but cannot use a wildcard.
+ function addressFields(tokens,source){
+  const level=tokens.findIndex(floorPart);
+  if(level>=0&&(level<tokens.length-2||tokens.slice(level+1).some(floorPart)))return null;
+  const prefix=tokens.slice(0,level<0?-1:level);
+  if(prefix.length>2)return null;
+  const unitOnly=prefix.length===1&&normalize(source).includes('单元');
+  return [unitOnly?'':prefix[0],unitOnly?prefix[0]:prefix[1],level<0?'':tokens[level],
+   tokens[level<0?tokens.length-1:level+1]];
+ }
+ function checkSnapshot(first,facts){
+  const error='可编辑文稿与首次归档的文种、项目、房号或收文方不符，请保留原文件并核对备份。';
+  ensure(first&&first.kind===facts.kind,error);
+  const project=projectKey(first.project);
+  ensure(compatible(project,projectKey(facts.project))&&compatible(normalize(first.recipient),normalize(facts.recipient)),error);
+  const room=unit(str(first.room)),draftRoom=unit(str(facts.room));
+  if(room!==draftRoom){
+   const a=room.split('-'),b=draftRoom.split('-');
+   ensure(a.some(missingName)||b.some(missingName),error);
+   const left=addressFields(a,first.room),right=addressFields(b,facts.room);
+   ensure(left&&right&&left.every((v,i)=>compatible(v,right[i])),error);
+  }
+  // Transient evidence for other registrations of this exact household draft.
+  return !missingName(project)&&!draftRoom.split('-').some(missingName)?project:'';
  }
  function identity(meta){
   return JSON.stringify([meta.kind,projectKey(meta.project),unit(meta.room),normalize(meta.number),
@@ -259,6 +299,6 @@ const dispatchRules=(()=>{
    return '"'+s.replace(/"/g,'""')+'"';
   }).join(',')).join('\r\n')+'\r\n';
  }
- return {str,clip,ensure,day,local,extract,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,numberKey:normalize,unit,catalog};
+ return {str,clip,ensure,day,local,extract,snapshotFacts,checkSnapshot,identity,modes,actionLabels,wordCopies,isWordCopy,isRect,actions,state,pending,overdue,event,reduce,list,stats,csv,periods,period,followList,followCsv,projectKey,numberKey:normalize,unit,catalog};
 })();
 if(typeof module!=='undefined')module.exports=dispatchRules;

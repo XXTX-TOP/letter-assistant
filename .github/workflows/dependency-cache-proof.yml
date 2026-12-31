@@ -7,6 +7,7 @@ on:
       - '.github/dependencies/**'
       - '.github/actions/npm-test-cache/**'
       - '.github/actions/python-test-wheels/**'
+      - '.github/actions/go-build-cache/**'
       - '.github/workflows/dependency-cache-proof.yml'
       - '.github/workflows/dependency-cache-platform.yml'
   workflow_dispatch:
@@ -18,6 +19,11 @@ jobs:
     uses: ./.github/workflows/dependency-cache-platform.yml
     with:
       runner: ubuntu-latest
+      python-path: bin/python
+  linux-arm64:
+    uses: ./.github/workflows/dependency-cache-platform.yml
+    with:
+      runner: ubuntu-22.04-arm
       python-path: bin/python
   windows:
     uses: ./.github/workflows/dependency-cache-platform.yml

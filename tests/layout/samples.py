@@ -285,6 +285,23 @@ def derive(source, dest, d, v):
             result.writestr(info, payload, compress_type=ZIP_DEFLATED)
 
 
+def expected_body_follow(d, i):
+    """The original exporter anchors only a short tail without attachments of images.
+    Derive() changes geometry later; it does not recalculate the source follow flag.
+    Keep this independent check in twips, not by copying the DOCX flag.
+    """
+    lines = d["body"].splitlines()
+    if i != len(lines) - 1 or d["blocks"]:
+        return False
+    rules = json.loads((ROOT/"src/print-rules.json").read_text(encoding="utf-8"))
+    body = rules["letter"]["body"]
+    profile = rules["page"][d["template"]]
+    width = 11906 - profile["l"] - profile["r"]
+    capacity = body["maxFollowLines"] * width - body["firstLine"]
+    required = sum(body["halfPoints"] * (5 if ord(c) < 128 else 10) for c in lines[i])
+    return required <= capacity
+
+
 def check_typography(doc, settings, d, v):
     section = one(doc, "w:body/w:sectPr")
     attrs(one(section, "w:pgSz"), w=11906, h=16838)
@@ -301,7 +318,7 @@ def check_typography(doc, settings, d, v):
         for key, value in flags(v).items():
             require(enabled(one(pp, "w:"+key)) == value, "分页或中文排版控制不符 "+key)
         require(enabled(pp.find(W+"keepLines")) == v["keepLines"], "段中不分页异常")
-        require(enabled(pp.find(W+"keepNext")) == (i == len(selected)-1 and not d["blocks"]), "正文跟随异常")
+        require(enabled(pp.find(W+"keepNext")) == expected_body_follow(d, i), "正文跟随异常")
         attrs(one(pp, "w:spacing"), lineRule=v["line"]["rule"], line=v["line"]["value"])
         attrs(one(pp, "w:ind"), firstLineChars=100*v["indentChars"])
         runs = p.findall("w:r", NS)
