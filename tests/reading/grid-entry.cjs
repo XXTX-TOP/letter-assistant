@@ -13,15 +13,32 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('node:url'),
  const state=()=>p.evaluate(()=>['letterFormatSource','letterSmartFormat','letterBatchUI','letterTabs','letterClean','letterOutline'].map(k=>Object.getOwnPropertyDescriptor(globalThis,k)?.get?'cold':'active'));console.log('Opened formatter',await state());
  await p.fill('#sfText',text);await c('#sfRead');await c('#sfConfigure');await shot('profile');
  const d='#letterStylesPanel ';
+ const withNumbers=process.env.CHECK_PAGE_FIELDS==='1';
  await c(d+'summary');await p.selectOption(d+'[name=paper]','A5'); await p.fill(d+'[name=t]','30');await p.fill(d+'[name=b]','21');await p.fill(d+'[name=l]','18');await p.fill(d+'[name=r]','19');await p.fill(d+'[name=name]','清单审阅用');
  await p.check(d+'[name=grid]');await p.fill(d+'[name=rows]','23');await p.fill(d+'[name=columns]','');
+ if(withNumbers){
+  await p.check(d+'[name=footer]');
+  await p.selectOption(d+'[name=footerPosition]','outside');
+  await p.selectOption(d+'[name=footerStyle]','of');
+  await p.selectOption(d+'[name=footerFont]','楷体');
+  await p.fill(d+'[name=footerSize]','10.5');
+ }
  await p.selectOption(d+'[name=role]','body');await p.fill(d+'[name=size]','15');await p.selectOption(d+'[name=latin]','Georgia');await c(d+'[name=select]');
  await p.waitForFunction(()=>document.querySelector('#sfProfile')?.value==='saved');
  console.log(await p.locator('#sfScope').innerText(),await p.locator('#sfStatus').innerText());
  assert.ok(await p.isDisabled('#sfGrid'));assert.ok(!(await p.isChecked('#sfGrid')));
  await c('#sfLayout');await c('#sfGrid');assert.ok(await p.isChecked('#sfGrid'));
  await c('#sfUndo');assert.ok(!(await p.isChecked('#sfGrid')));assert.ok(await p.isChecked('#sfLayout'));
- await c('#sfGrid');await shot('review');
+ await c('#sfGrid');
+ assert.equal(await p.isVisible('#sfFooter'),withNumbers);
+ assert.equal(await p.isChecked('#sfFooter'),false);
+ if(withNumbers){
+  await c('#sfFooter');assert.equal(await p.isChecked('#sfFooter'),true);
+  await c('#sfUndo');assert.equal(await p.isChecked('#sfFooter'),false);
+  assert.equal(await p.isChecked('#sfGrid'),true);
+  await c('#sfFooter');assert.match(await p.innerText('#sfStatus'),/页码/);
+ }
+ await shot('review');
  const pending=p.waitForEvent('download',{timeout:5400}).catch(()=>null);await c('#sfSave');
  const target=path.join(out,'styled.docx');
  const dwn=await pending;if(!dwn)throw Error(await p.locator('#sfStatus').innerText());await dwn.saveAs(target);fs.writeFileSync(path.join(out,'original.txt'),text);
@@ -35,6 +52,17 @@ const {chromium}=require('playwright-core'),{pathToFileURL}=require('node:url'),
   'assert get("pgSz","w")==8391 and grid.attrib[w+"type"]=="lines" and h//get("docGrid","linePitch")==23',
   'original=open(sys.argv[2],encoding="utf-8").read().splitlines()',
   'assert ["".join(v.text or "" for v in para.iter(w+"t")) for para in doc.iter(w+"p")]==original',
+  'z=zipfile.ZipFile(sys.argv[1])',
+  'if not '+(withNumbers?'True':'False')+': assert not s.findall(w+"footerReference") and not any(f.startswith("word/footer") for f in z.namelist())',
+  'else:',
+  ' assert [n.get(w+"type") for n in s.findall(w+"footerReference")]==["default","even"]',
+  ' assert ET.fromstring(z.read("word/settings.xml")).find(w+"evenAndOddHeaders") is not None',
+  ' for i,side in enumerate(["right","left"],1):',
+  '  f=ET.fromstring(z.read("word/footer%d.xml"%i))',
+  '  assert f.find(".//"+w+"jc").get(w+"val")==side',
+  '  assert f.find(".//"+w+"sz").get(w+"val")=="21" and f.find(".//"+w+"rFonts").get(w+"eastAsia")=="楷体"',
+  '  assert [k.text.strip() for k in f.iter(w+"instrText")]==["PAGE","NUMPAGES"]',
+  ' print("Outside page numbers, odd/even footers, PAGE/NUMPAGES, 10.5pt verified")',
   'print("A5",h,"twips",get("docGrid","linePitch"),"pitch",len(original),"unchanged paragraphs")'
  ].join('\n');
  console.log(require('node:child_process').execFileSync('python3',['-IBS','-c',py,target,path.join(out,'original.txt')],{encoding:'utf8'}));

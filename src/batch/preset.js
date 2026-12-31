@@ -44,6 +44,12 @@
   }
   return {preset:Object.freeze(style),sourceLayout:blank.layout};
  }
+ // A descriptor may change without a revision bump. Bind only the actual column contract.
+ function definition(t){
+  need(Array.isArray(t.fields)&&t.fields.length,'模板字段无效，请重新导入。');
+  return JSON.stringify([!!t.numbered,!!t.manualOnly,t.fields.map(f=>
+   [f.key,f.label,!!f.required,f.format||'text',f.choices||[]])]);
+ }
  async function importFile(file){
   const {raw,label,draft}=await read(file),kind=templatePreset.kind(draft);
   const C=globalThis.letterBatchCatalog,base=C.list().find(x=>x.title===kind&&x.id==='catalog/'+kind);
@@ -51,18 +57,20 @@
   const {preset,sourceLayout}=layout(base,draft);
   // A rename on disk is harmless. A change to the selected file or row schema requires a new workbook.
   const hash=parts=>globalThis.letterBatchRender.fingerprint(new Blob(parts));
-  const id='preset/'+await hash([JSON.stringify([base.id,label.normalize('NFC')])]);
-  const version=await hash([JSON.stringify(['preset-layout/v1',base.id,base.mode,base.version,C.revision]),'\n',raw]);
   const fields=base.fields.map(f=>({...f,choices:[...(f.choices||[])],example:''}));
+  const shape=definition(base);
+  const id='preset/'+await hash([JSON.stringify([base.id,label.normalize('NFC')])]);
+  const version=await hash([JSON.stringify(['preset-layout/v2',base.id,base.mode,base.version,C.revision,shape]),'\n',raw]);
   const columns=fields.map(f=>f.key).filter(k=>Object.hasOwn(projectDocs.schema,k));
   // configure() spreads the descriptor. Keep the registration on the immutable style, never on a File.
-  registered.set(preset,{id,version,title:kind,mode:base.mode,label,sourceLayout,columns});
+  registered.set(preset,{id,version,title:kind,mode:base.mode,label,sourceLayout,columns,shape});
   return {...base,id,version,fields,preset,presetLabel:label,presetNote:note};
  }
  function prepare(t,ready){
   const preset=t?.preset,bound=registered.get(preset),src=ready?.d,old=ready?.m;
   need(bound&&!t.custom&&!t.blocked&&bound.id===t.id&&bound.version===t.version&&bound.label===t.presetLabel&&
    bound.mode===t.mode&&bound.title===t.title,'模板版本或文种已变化，请重新导入“我的模板”。');
+  need(bound.shape===definition(t),'模板字段已变化，请重新导入“我的模板”并核对列对应关系。');
   need(src?.format===projectDocs.format&&src.kind===t.title&&src.layout===bound.sourceLayout&&old?.project&&old.kind===t.title,
    '待排版文稿与所选模板不符，请重新核对。');
   const d=JSON.parse(JSON.stringify(src));

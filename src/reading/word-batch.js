@@ -123,7 +123,6 @@
   }
   parts.push(xml.slice(last));
   check(parts.join('')===copy.pkg.source,'副本与勾选的格式或原稿不符，已拦截。');
-  check(copy.pkg.source!==xml,'选中段落已符合规则，未生成重复原件。');
   // Matching paths alone cannot prove headers, numbering or images are intact.
   // Compare one pair at a time with the queue byte budget per unpacked member.
   for(const path of source.pkg.paths){
@@ -134,6 +133,9 @@
    check(before.length===after.length,message);
    for(let i=0;i<before.length;i++)if(before[i]!==after[i])throw Error(message);
   }
+  // This only answers whether the paragraph pass changed the main part.
+  // Explicitly selected Latin fonts, tables or quotes may still need work.
+  return copy.pkg.source!==xml;
  }
  // The smart-format "custom" preset is body-only and derives other roles.
  // For sparse, individually approved role styles pass only their exact overrides.
@@ -160,15 +162,20 @@
   if(paragraphs.length){
    const result=item.profile==='current'?await writeSelected(doc.original,paragraphs,item.name):
     await api().output(doc,item.profile,null,choices(doc,new Set(paragraphs.map(r=>r.id))),item.id);
-   await verify(doc.original,paragraphs,result);
-   blob=result.blob;
+   if(await verify(doc.original,paragraphs,result))blob=result.blob;
   }
   // Each optional stage takes the last verified output and checks its exact
   // allowed XML changes, all unchanged package parts and a fresh readback.
-  if(western.length)blob=await letterLatinCopy.apply(blob,western);
+  if(western.length){
+   const styled=await letterLatinCopy.apply(blob,western);
+   // An unchanged Latin pass can return a fresh File around the same XML.
+   // Keep the original sentinel unless a verified stage made a real edit.
+   if(blob!==item.source||(await wordArchive.open(new File([styled],item.name))).source!==doc.original.pkg.source)
+    blob=styled;
+  }
   if(tables.length)blob=await letterTableCopy.apply(blob,tables);
   if(pairs.length)blob=await letterQuoteCopy.apply(blob,pairs);
-  check(blob!==item.source,'所选内容已符合规则，保留原件。');
+  check(blob!==item.source,paragraphs.length?'选中段落已符合规则，未生成重复原件。':'所选内容已符合规则，保留原件。');
   return blob;
  }
 

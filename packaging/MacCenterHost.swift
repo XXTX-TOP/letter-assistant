@@ -35,6 +35,7 @@ final class MacCenterHost {
     private(set) var loaded = false
     private(set) var opening = false
     private var toolSurface: ToolSurface?
+    private var detached: DraftWindow?
     var presentingTools: Bool { toolSurface != nil }
 
     private lazy var center = NativeDocumentCenter(action: { [weak self] action, value in
@@ -272,12 +273,14 @@ final class MacCenterHost {
     // While attached, fileStream still has its original trust and panel checks.
     @MainActor
     private final class ToolSurface {
+        let id: String
         let controller = NSViewController()
         let parent: NSView
         let constraints: [NSLayoutConstraint]
         let web: WKWebView
         let above: NSView?
-        init?(_ web: WKWebView, _ window: NSWindow) {
+        init?(_ web: WKWebView, _ window: NSWindow, _ id:String) {
+            self.id=id
             guard let parent=web.superview, web.window == nil,
                   let index=parent.subviews.firstIndex(of:web) else { return nil }
             self.web=web
@@ -319,8 +322,94 @@ final class MacCenterHost {
         }
     }
 
+    // The workbench owns draft state and its undo stack. Allow its single
+    // blank window, with no script handlers or external navigation. URL scheme
+    // registrations are inherited and immutable. Both NativeFiles and NativeMedia
+    // reject requests unless the requesting view actually displays the editor.
+    func permitsDetach(_ source:WKWebView,_ action:WKNavigationAction)->Bool {
+        guard valid,visible,opening,let window,let surface=toolSurface,surface.id=="tabs",
+              detached==nil,window.attachedSheet==nil,source===web,source.window===window,
+              window.contentViewController===surface.controller else {return false}
+        return action.sourceFrame.isMainFrame && action.sourceFrame.webView===source &&
+            action.targetFrame==nil && action.request.url?.absoluteString=="about:blank"
+    }
+
+    func detach(_ source:WKWebView,_ configuration:WKWebViewConfiguration,
+                _ action:WKNavigationAction)->WKWebView? {
+        guard permitsDetach(source,action),let window else {return nil}
+        configuration.userContentController=WKUserContentController()
+        let child=DraftWindow(self,configuration,window)
+        detached=child
+        if window.isVisible { child.panel.makeKeyAndOrderFront(nil) }
+        return child.page
+    }
+
+    @MainActor private final class DraftWindow:NSObject,NSWindowDelegate,WKUIDelegate,WKNavigationDelegate {
+        weak var host:MacCenterHost?
+        let panel:NSWindow
+        let page:WKWebView
+        private var joining=false
+        init(_ host:MacCenterHost,_ configuration:WKWebViewConfiguration,_ parent:NSWindow) {
+            self.host=host
+            let bounds=parent.screen?.visibleFrame ?? parent.frame
+            let rect=NSRect(x:bounds.midX-425,y:bounds.midY-380,width:min(850,bounds.width),
+                            height:min(760,max(200,bounds.height-48)))
+            page=WKWebView(frame:NSRect(origin:.zero,size:rect.size),configuration:configuration)
+            panel=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],
+                           backing:.buffered,defer:false)
+            super.init()
+            panel.isReleasedWhenClosed=false
+            panel.minSize=NSSize(width:430,height:320)
+            panel.setFrame(panel.constrainFrameRect(panel.frame,to:parent.screen),display:false)
+            panel.title=host.strings["multiDocument"] ?? host.title
+            panel.contentView=page
+            panel.delegate=self
+            page.uiDelegate=self
+            page.navigationDelegate=self
+            panel.makeFirstResponder(page)
+        }
+        func webView(_ view:WKWebView,decidePolicyFor action:WKNavigationAction,
+                     decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
+            let blank=view===page && action.targetFrame?.isMainFrame==true &&
+                action.request.url?.absoluteString=="about:blank"
+            decisionHandler(blank ? .allow : .cancel)
+        }
+        func webView(_ view:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,
+                     initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
+            completionHandler(nil)
+        }
+        func windowShouldClose(_ sender:NSWindow)->Bool {
+            guard let host,sender===panel,host.detached===self,!joining else {return false}
+            joining=true
+            Task { [weak self,weak host] in
+                guard let self,let host,host.detached===self else {return}
+                let ok=await host.call("return globalThis.letterTabs?.rejoin()===true",[:])
+                self.joining=false
+                guard host.detached===self else {return}
+                if ok {self.finish()} else {NSSound.beep()}
+            }
+            return false
+        }
+        func webViewDidClose(_ view:WKWebView) {
+            if page===view {finish()}
+        }
+        func finish() {
+            guard let host,host.detached===self else {return}
+            host.detached=nil
+            panel.delegate=nil
+            page.uiDelegate=nil
+            page.navigationDelegate=nil
+            panel.close()
+            if let owner=host.window,owner.isVisible,host.presentingTools {
+                owner.makeKeyAndOrderFront(nil)
+                owner.makeFirstResponder(host.web)
+            }
+        }
+    }
+
     private func restoreCenter() {
         guard let current=toolSurface else { return }
+        detached?.finish()
         current.restore()
         toolSurface=nil
         opening=false
@@ -337,7 +426,7 @@ final class MacCenterHost {
         let labels=["smart":"smartFormat","batch":"batchGenerate","tabs":"multiDocument"]
         guard let label=labels[id],let window,let web,firstSnapshot,!returning,!presentingTools,
               window.attachedSheet == nil,window.contentViewController === center.viewController else { return }
-        guard let pane=ToolSurface(web,window) else { warn("editorFailed");return }
+        guard let pane=ToolSurface(web,window,id) else { warn("editorFailed");return }
         let epoch=generation,frame=window.frame
         opening=true
         toolSurface=pane

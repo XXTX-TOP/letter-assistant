@@ -199,6 +199,10 @@
     throw Error('请先确认目标网格、纸张与页边距。');
    blob=await globalThis.letterGridCopy.apply(blob,custom.layout,custom.grid);
   }
+  if(id==='saved'&&custom?.applyFooter){
+   if(!custom.footer||!globalThis.letterFooterCopy?.apply)throw Error('请先确认页码设置。');
+   blob=await globalThis.letterFooterCopy.apply(blob,custom.footer);
+  }
   const name=filename(doc.name,index,copy);
   const result=await wordSource.open(new File([blob],name));
   if(result.paras.length!==original.paras.length||result.paras.some((p,i)=>p.text()!==original.paras[i].text())||

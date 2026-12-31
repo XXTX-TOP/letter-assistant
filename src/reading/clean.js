@@ -18,6 +18,29 @@
  const han=/^\p{Unified_Ideograph}$/u;
  const ending=/[。！？；!?;﹗﹖﹔｡][”’》）]?$/u;
  const direction=/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/u;
+ const numeral=/[〇零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億]/u;
+ // Follow the quote pairs used by checks.js. Keep the original offsets so
+ // text after a closing quote on the same line is still eligible.
+ const closing={'“':'”','‘':'’','「':'」','『':'』','《':'》','〈':'〉','【':'】','"':'"',"'":"'",'\x60':'\x60'};
+ function quoteMask(body,stack){
+  let mask,begin=0;
+  for(const m of body.matchAll(/[“”‘’「」『』《》〈〉【】"'\x60]/gu)){
+   const c=m[0],i=m.index;
+   if((c==="'"||c==='’')&&/[a-z]/i.test(body[i-1]||'')&&/[a-z]/i.test(body[i+1]||''))continue;
+   if(stack.at(-1)===c){
+    stack.pop();
+    if(!stack.length)(mask??=new Uint8Array(body.length)).fill(1,begin,i+1);
+   }else if(closing[c]){
+    if(!stack.length){
+     if((c==='"'||c==="'")&&/[0-9０-９]/u.test(body[i-1]||''))continue;
+     begin=i;
+    }
+    stack.push(closing[c]);
+   }
+  }
+  if(stack.length)(mask??=new Uint8Array(body.length)).fill(1,begin);
+  return mask;
+ }
  function lines(text){
   // Same breaks and seal guard as smart-format/source.js. The reading
   // panel may also run on its own, before any Word tools are loaded.
@@ -40,7 +63,8 @@
     level:rule==='direction'||rule==='invisible'?'warning':'tip',
     rule,reason,source:'本地原文净化',scope:labels[rule],safe});
   }
-  let offset=0,fence='',gap=null,previous=null,continuation=false;
+  const stack=[];
+  let offset=0,fence='',gap=null,previous=null,continuation=false,citation=false;
   const fixed=/^(?:code|table|poem|诗歌|代码|表格)$/u.test(kind);
   for(const block of lines(text)){
    const raw=block.text,eol=block.eol,base=offset;
@@ -55,6 +79,7 @@
     continue;
    }
    if(!body){
+    citation=false;
     // Keep the first blank line including its exact EOL. Resolve a run
     // only when we know what follows it, never at a document boundary.
     if(!gap)gap={start:offset,eol,plain:true};
@@ -62,10 +87,12 @@
     continue;
    }
    const shape=body.replace(/[\u200b\ufeff]/gu,'').trim();
+   const carried=stack.length>0,quoted=quoteMask(body,stack);
+   if(/^(?:引用|原文|引文|摘录)(?:如下)?\s*[:：]/u.test(shape))citation=true;
    // An indented continuation can belong to a list, attachment or pasted table.
    const nested=continuation&&start>0;
    continuation=nested||list.test(shape)||/[\t|｜]/u.test(raw);
-   const protectedLine=fixed||continuation||block.locked||seal.test(raw)||structure.test(shape);
+   const protectedLine=fixed||citation||continuation||block.locked||seal.test(raw)||structure.test(shape);
    const plain=!protectedLine&&prose.test(body)&&/^\p{Unified_Ideograph}/u.test(shape)&&
     !/\u3000|[ \u00a0\u202f]{2}/u.test(shape)&&!/[：:]$/u.test(shape);
    // Evaluate line-wide predicates once even if a line has many mixed-width tokens.
@@ -76,8 +103,8 @@
     const extra=previous.sentence&&sentence&&gap.plain&&gap.eol===previous.eol&&/^(?:\r\n|\n|\r)$/u.test(gap.eol);
     add(gap.start,base,'','blank',extra?'连续空段，保留首个空段及原换行符':'连续留白可能是分隔或预留区域，请核对',extra);
    }
-   gap=null;previous=plain?{sentence,eol}:null;
-   if(plain&&start){
+   gap=null;previous=plain&&!stack.length?{sentence,eol}:null;
+   if(plain&&start&&!carried){
     const pad=raw.slice(0,start);
     // Never absorb an adjacent author-supplied indent into a deletion.
     if(/[\u00a0\u202f]/u.test(pad)){
@@ -99,13 +126,16 @@
     }
     const left=body[pos-1],right=body[pos+token.length];
     if(/[\u200c\u200d]/u.test(token)&&!(han.test(left)&&han.test(right)))continue;
-    const between=plain&&han.test(left)&&han.test(right);
+    const editable=plain&&!quoted?.[pos];
+    const between=editable&&han.test(left)&&han.test(right);
     if(punctuation.has(token)){
-     if(between||plain&&han.test(left)&&!right&&/^[!?﹗﹖｡﹒]$/u.test(token))
+     if(/[:﹕﹒]/u.test(token)&&numeral.test(left)&&numeral.test(right))continue;
+     if(/[年月日时分秒]/u.test(left)&&numeral.test(body[pos-2]))continue;
+     if(between||editable&&han.test(left)&&!right&&/^[!?﹗﹖｡﹒]$/u.test(token))
       add(a,b,punctuation.get(token),'width','中文语境中的半角或兼容标点',true);
      continue;
     }
-    const removable=/^[\u200b\ufeff]+$/u.test(token)&&plain&&
+    const removable=/^[\u200b\ufeff]+$/u.test(token)&&editable&&
      (between||!pos&&han.test(right)||!right&&(han.test(left)||ending.test(left)));
     add(a,b,'','invisible',removable?'中文段落含零宽空格或字节序标记':'控制字符可能影响分词或换行，请核对',removable);
    }

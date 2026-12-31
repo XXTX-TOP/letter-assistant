@@ -24,6 +24,8 @@ def embed(html: str, src: Path) -> str:
         ('letterTableCopy', 'reading', 'table-copy'),
         ('letterQuoteCopy', 'reading', 'quote-copy'),
         ('letterGridCopy', 'reading', 'grid-copy'),
+        ('letterFooterCopy', 'reading', 'footer-copy'),
+        ('letterFormatHome letterWritingTools', 'reading', 'tools'),
         ('letterAcademicSupplement', 'reading', 'academic-supplement'),
         ('letterWorkbenchLabels', 'reading', 'i18n'),
     )

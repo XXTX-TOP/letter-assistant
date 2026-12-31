@@ -8,6 +8,10 @@
  const slots=['font','size','rule','line','indent','chars','align','before','after','keepNext','keepLines','widow'];
  // Names only, never font URLs or an installation claim.
  const latinFaces=['Times New Roman','Arial','Calibri','Cambria','Georgia','Helvetica','Courier New','Aptos'];
+ const footerPositions={center:'居中',inside:'内侧',outside:'外侧',left:'靠左',right:'靠右'};
+ const footerStyles={number:'1',dash:'— 1 —',of:'第 1 页 共 8 页'};
+ const footerFonts=['宋体','黑体','楷体','仿宋_GB2312'];
+ const footerDefault={position:'center',font:'宋体',size:12,style:'number'};
  const clone=value=>JSON.parse(JSON.stringify(value));
  const check=(ok,message)=>{if(!ok)throw Error(message)};
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -38,6 +42,18 @@
   check(g.h-g.t-g.b>=rows*100,'行高不足 5 磅，请减少行数或缩小上下边距。');
   check(columns===null||g.w-g.l-g.r>=columns*100,'格宽不足 5 磅，请减少每行字数或缩小左右边距。');
   return {rows,columns};
+ }
+ function checkedFooter(value){
+  const fields=Object.keys(footerDefault);
+  keys(value,fields);
+  check(fields.every(k=>own(value,k)),'请完整设置页码位置、字体、字号和格式。');
+  const {position,font,size,style}=value;
+  check(typeof position==='string'&&own(footerPositions,position)&&
+   typeof style==='string'&&own(footerStyles,style),'请选择有效的页码位置和格式。');
+  check(footerFonts.includes(font),'请选择列表中的页码字体。');
+  check(Number.isFinite(size)&&size>=8&&size<=24&&Number.isInteger(size*2),
+   '页码字号须为 8 至 24 磅，可按半磅调整。');
+  return {position,font,size,style};
  }
  function checkedStyle(style){
   keys(style,slots);
@@ -115,12 +131,12 @@
    const source=value;
    value=fromLibrary(source,api);rows=source.rows;
   }
-  keys(value,[...Object.keys(api.roles),...slots,'format','style','name','base','profile','layout','latin','grid']);
+  keys(value,[...Object.keys(api.roles),...slots,'format','style','name','base','profile','layout','latin','grid','footer']);
   if(own(value,'format')&&value.format==='letter-body-style/1'){
    keys(value,['format','style']);value={profile:{body:value.style}};
   }else if(own(value,'font'))value={profile:{body:value}};
   else if(!own(value,'profile'))value={profile:value};
-  keys(value,['format','name','base','profile','layout','latin','grid']);
+  keys(value,['format','name','base','profile','layout','latin','grid','footer']);
   const {name='建议方案',base='office',profile,layout=neutral()}=value;
   check((!own(value,'format')||value.format===format)&&typeof base==='string'&&own(bases,base),'规则版本或预设不受支持。');
   check(typeof name==='string'&&name.trim()&&name.length<=48&&!/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(name),'请填写不超过 48 字的规则名称。');
@@ -132,6 +148,7 @@
   const latin=latinMap(value,Object.keys(api.roles),rows);
   if(Object.keys(latin).length)rule.latin=latin;
   if(own(value,'grid'))rule.grid=targetGrid(value.grid,rule.layout);
+  if(own(value,'footer'))rule.footer=checkedFooter(value.footer);
   return rule;
  }
  function preset(base){
@@ -243,18 +260,25 @@
   const grid=row(box,'ls-grid'),left=row(grid,'ls-edit'),right=row(grid,'ls-show');
   left.append(scope);
   const details=node('details');left.append(details);
-  details.append(node('summary','页面、版心与网格'));
+  details.append(node('summary','页面、版心、网格与页码'));
   const page=row(details,'ls-fields');
   field(page,'paper','纸张','select',{A4:'A4',A5:'A5',Letter:'Letter'});
   button(page,'resetMargins','恢复 25.4 mm',()=>{setPage({...neutral(),paper:c.paper.value});refresh()});
   for(const [k,text] of Object.entries(margins))field(page,k,text+'边距 (mm)','number',{min:0,step:'any'});
-  details.append(node('div','纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。页码保持原样。','ls-note'));
+  details.append(node('div','纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。','ls-note'));
   field(details,'grid','启用目标网格','checkbox');
   const counts=row(details,'ls-fields');
   field(counts,'rows','每页行数','number',{min:10,max:80,step:1});
   field(counts,'columns','每行字数','number',{min:10,max:100,step:1,placeholder:'留空仅设行数'});
   const gridHint=node('div','目标行数/每行字数，受字号和实际排版影响，另存需单独确认。','ls-note');
   details.append(gridHint);
+  field(details,'footer','设置页码','checkbox');
+  const footerFields=row(details,'ls-fields');
+  field(footerFields,'footerPosition','页码位置','select',footerPositions);
+  field(footerFields,'footerStyle','页码格式','select',footerStyles);
+  field(footerFields,'footerFont','页码字体','select',Object.fromEntries(footerFonts.map(x=>[x,x])));
+  field(footerFields,'footerSize','页码字号（磅）','number',{min:8,max:24,step:0.5});
+  details.append(node('div','页码设置随规则保存。仅当原稿为单节纯文本且没有页眉页脚时，另行勾选后才写入副本。原稿和已有页码保持原样。','ls-note'));
   const choose=row(left);
   field(choose,'role','段落类型','select',roles);
   field(choose,'use','参与套版','checkbox');
@@ -286,6 +310,7 @@
   const dimensions=node('strong'),caption=node('div','','ls-note');
   right.append(dimensions);
   const pitch=node('div','','ls-pitch');right.append(pitch);
+  const footerPreview=row(right,'ls-footer-preview');
   const stage=row(right,'ls-stage'),sheet=row(stage,'ls-sheet');
   right.append(caption,node('div','西文字体仅按名称试排，未检测安装状态。缺字可能替换，不下载或嵌入字体。请在 Word 中复核。','ls-note'));
   left.append(node('div','请先命名并保存，再点“选用规则”，下次启动即可恢复。未保存的修改仅本次有效。','ls-note'));
@@ -343,6 +368,10 @@
   function gridMode(){
    counts.hidden=gridHint.hidden=c.rows.disabled=c.columns.disabled=!c.grid.checked;
   }
+  function footerMode(){
+   footerFields.hidden=!c.footer.checked;
+   for(const el of [c.footerPosition,c.footerStyle,c.footerFont,c.footerSize])el.disabled=footerFields.hidden;
+  }
   function gridInput(){
    const count=el=>{
     check(!el.validity.badInput&&/^\d+$/.test(el.value),'网格行数和字数请填写整数。');
@@ -356,7 +385,11 @@
    enabled=new Set(Object.keys(rule.profile));role=enabled.has('body')?'body':enabled.values().next().value;
    c.name.value=rule.name;c.source.value=id;setPage(rule.layout);
    c.grid.checked=!!rule.grid;c.rows.value=rule.grid?.rows??22;c.columns.value=rule.grid?.columns??'';
-   gridMode();if(rule.grid)details.open=true;
+   const footer=rule.footer||footerDefault;
+   c.footer.checked=!!rule.footer;
+   c.footerPosition.value=footer.position;c.footerStyle.value=footer.style;
+   c.footerFont.value=footer.font;c.footerSize.value=footer.size;
+   gridMode();footerMode();if(rule.grid||rule.footer)details.open=true;
    scope.textContent=library?'仅载入可套版样式，清单外的西文字体沿用原稿。规范待核，来源和适用范围不随规则保存。':'基于「'+bases[base]+'」 · '+({office:'产品设置，按单位要求复核。',reference:'公文版式示意，不作合规认定。',paper:'论文示意，按院校要求复核。'})[base];
    showRole();
   }
@@ -413,6 +446,8 @@
     const profile=Object.fromEntries([...enabled].map(k=>[k,styles[k]]));
     const rule={name:c.name.value,base,profile,layout,latin};
     if(c.grid.checked)rule.grid=gridInput();
+    if(c.footer.checked)rule.footer={position:c.footerPosition.value,font:c.footerFont.value,
+     size:Number(c.footerSize.value),style:c.footerStyle.value};
     return normalize(rule);
    }catch(e){message(e.message,true);return null}
   }
@@ -455,6 +490,19 @@
    }
    pitch.hidden=false;
   }
+  // Schematic facing-page footers only. Never count pages or touch the sample body.
+  function showFooter({position,font,size,style}){
+   footerPreview.replaceChildren(node('strong','页码示意 · 左侧装订 · '+font+' '+size+' 磅'));
+   for(const page of [1,2]){
+    const odd=page===1;
+    const side=position==='inside'?(odd?'left':'right'):position==='outside'?(odd?'right':'left'):position;
+    const line=row(footerPreview,'ls-footer-line');
+    const sample=node('span',footerStyles[style].replace('1',String(page)));
+    Object.assign(sample.style,{textAlign:side,fontFamily:'"'+font+'",serif',fontSize:size+'pt'});
+    line.append(node('span',(odd?'奇数页':'偶数页')+' · '+footerPositions[side]),sample);
+   }
+   footerPreview.hidden=false;
+  }
   function preview(rule){
    const {layout:g,profile}=rule,{px,pt}=northLayout.units;
    dimensions.textContent=g.paper+' · 版心 '+mm(g.w-g.l-g.r).toFixed(1)+' × '+mm(g.h-g.t-g.b).toFixed(1)+' mm';
@@ -481,6 +529,7 @@
     area.append(p);
    }
    if(rule.grid)drawGrid(area,rule);
+   if(rule.footer)showFooter(rule.footer);
    sheet.replaceChildren(area);
    caption.textContent=profile[role]?roles[role]+' · '+wordStyle.description(profile[role]):roles[role]+' 未勾选，不改变该类段落。';
    if(rule.latin?.[role])caption.textContent+=' · 西文 '+rule.latin[role];
@@ -488,7 +537,7 @@
    fit();
   }
   function refresh(){
-   generation++;pitch.hidden=true;
+   generation++;pitch.hidden=footerPreview.hidden=true;
    if(!enabled.size){
     lastRule=null;sheet.replaceChildren();stage.style.height='0px';
     dimensions.textContent='尚未选择段落';caption.textContent='勾选“参与套版”即可预览。';
@@ -504,6 +553,7 @@
    message('已选 '+enabled.size+' 类段落。选用后仍需在智能套版中确认段落并另存副本。');
   }
   c.grid.onchange=()=>{gridMode();refresh()};
+  c.footer.onchange=()=>{footerMode();refresh()};
   c.role.onchange=()=>{
    if(enabled.has(role))try{styles[role]=fromControls()}catch(e){c.role.value=role;message(e.message,true);return}
    role=c.role.value;showRole();
@@ -531,7 +581,7 @@
    syncLine();refresh();
   };
   for(const [k,el] of Object.entries(c)){
-   if(['source','role','use','unit','rule','latin','grid'].includes(k))continue;
+   if(['source','role','use','unit','rule','latin','grid','footer'].includes(k))continue;
    if(el.tagName==='INPUT')el.oninput=refresh;
    if(el.tagName==='SELECT')el.onchange=refresh;
   }

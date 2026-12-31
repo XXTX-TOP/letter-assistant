@@ -4,6 +4,7 @@
  // Existing shell labels keep their regional overrides. New rows follow the same
  // CN, HK/MO, TW, GB/US/SG and MO Portuguese column order as the locale layer.
  const shared=new Map(Object.entries({
+  '纸张':'settings.paper','生成失败':'panel.bxFailed','正文':'field.body','成文日期':'term.issueDate',
   '文书工具':'menu.documentTools','文字校验与净化':'menu.textCleanup','大纲导航':'menu.outline',
   '智能套版':'menu.smartFormat','页面与样式':'menu.pageStyles','学校与机构':'menu.schoolsInstitutions',
   '批量套版':'menu.batchFormat','批量出文':'menu.batchGenerate','多文档':'menu.multiDocument',
@@ -32,6 +33,228 @@
   ['zh-HK',1],['zh-MO',1],['zh-TW',2],['zh-Hant',2],['en',3],['pt',4]
  ]);
  const rows=new Map([
+
+  // Column mapping errors and shared native save outcomes.
+  ['列对应方案无效或已被更改，请重新核对列对应关系。','欄位對應方案無效或已更改，請重新核對。','欄位對應設定無效或已變更，請重新核對。','This mapping is invalid or has changed. Review the columns again.','As correspondências são inválidas ou foram alteradas. Volte a verificar as colunas.'],
+  ['模板标识、字段名或表头为空、过长或含不可见字符。','範本識別碼、欄位名稱或欄標題空白、過長或含隱藏字元。','範本識別碼、欄位名稱或欄名空白、過長或含隱藏字元。','A template ID, field name or header is blank, too long or contains invisible characters.','Há um ID de modelo, nome de campo ou cabeçalho vazio, demasiado longo ou com caracteres invisíveis.'],
+  ['列对应方案不能包含路径、网址或凭据。','欄位對應方案不可包含路徑、網址或憑證。','欄位對應設定不可包含路徑、網址或認證資訊。','Mappings cannot contain paths, URLs or credentials.','Não inclua caminhos, endereços Web ou credenciais nas correspondências.'],
+  ['模板版本无效。','範本版本無效。','範本版本無效。','Invalid template version.','Versão do modelo inválida.'],
+  ['模板字段名重复或无效。','範本欄位名稱重複或無效。','範本欄位名稱重複或無效。','Duplicate or invalid template field names.','Há nomes de campos repetidos ou inválidos no modelo.'],
+  ['自定义模板填写项与字段不一致，请重新核对。','自訂範本的填寫項目與欄位不符，請重新核對。','自訂範本的填寫項目與欄位不符，請重新核對。','The fill-in items do not match the custom template fields. Check them again.','Os itens a preencher não correspondem aos campos do modelo personalizado. Volte a verificá-los.'],
+  ['表头重名或归一化后冲突，请先区分列名。','欄標題重複或經標準化後相同，請先區分欄名。','欄名重複或正規化後相同，請先區分欄名。','Some headers match before or after standard processing. Give each column a distinct name.','Há cabeçalhos iguais antes ou depois da normalização. Dê um nome distinto a cada coluna.'],
+  ['所选表头属于另一模板字段，请核对。','所選欄標題屬於另一範本欄位，請核對。','所選欄名屬於另一個範本欄位，請核對。','The selected header belongs to another template field. Check the mapping.','O cabeçalho selecionado pertence a outro campo do modelo. Verifique a correspondência.'],
+  ['模板或版本已变化，请重新确认列对应关系。','範本或版本已更改，請重新確認欄位對應。','範本或版本已變更，請重新確認欄位對應。','The template or version has changed. Confirm the column mappings again.','O modelo ou a versão mudou. Volte a confirmar as correspondências das colunas.'],
+  ['当前工作表缺少已选列，请重新核对表头。','目前工作表缺少所選欄，請重新核對欄標題。','目前工作表缺少所選欄，請重新核對欄名。','A selected column is missing from this worksheet. Check the headers again.','Falta uma coluna selecionada nesta folha. Verifique de novo os cabeçalhos.'],
+  ['当前应用无法确认副本保存，请保留原稿。','應用程式無法確認副本已儲存，請保留原稿。','應用程式無法確認副本已儲存，請保留原稿。','The app cannot confirm that the copy was saved. Keep the original.','A aplicação não consegue confirmar a gravação da cópia. Conserve o original.'],
+  ['请核对另存的文件名、格式和内容。','請核對另存的檔案名稱、格式及內容。','請核對另存的檔名、格式與內容。','Check the file name, format and contents of the copy.','Verifique o nome, o formato e o conteúdo da cópia.'],
+  ['副本超过 300 MiB，请分批另存。','副本超過 300 MiB，請分批另存。','副本超過 300 MiB，請分批另存。','The copy exceeds 300 MiB. Save in smaller batches.','A cópia excede 300 MiB. Guarde em lotes mais pequenos.'],
+  ['副本未保存，请核对文件名、可用空间与目标位置。','副本未儲存，請核對檔案名稱、可用空間及儲存位置。','副本未儲存，請核對檔名、可用空間與儲存位置。','Copy not saved. Check the file name, available space and destination.','A cópia não foi guardada. Verifique o nome do ficheiro, o espaço disponível e o destino.'],
+  ['已取消另存。','已取消另存。','已取消另存。','Save cancelled.','Gravação cancelada.'],
+  ['已保留现有文件。请使用新的副本名称。','已保留現有檔案。請使用新的副本名稱。','已保留現有檔案。請為副本取新名稱。','The existing file was kept. Use a new name for the copy.','O ficheiro existente foi mantido. Escolha outro nome para a cópia.'],
+  ['未收到完整保存回执，请核对目标位置。','未收到完整儲存回條，請核對儲存位置。','未收到完整的儲存回覆，請核對儲存位置。','Save confirmation is incomplete. Check the destination.','A confirmação da gravação está incompleta. Verifique o destino.'],
+
+  // Fixed validation failures from the mapping and copy modules.
+  ['模板不可用。','範本無法使用。','範本無法使用。','Template unavailable.','Modelo indisponível.'],
+  ['记录ID必须是必填字段。','記錄 ID 須為必填欄位。','紀錄 ID 必須設為必填欄位。','Record ID must be a required field.','O ID do registo tem de ser obrigatório.'],
+  ['模板可选值须为列表。','範本可選值須為清單。','範本選項必須為清單。','Template choices must be a list.','As opções do modelo têm de formar uma lista.'],
+  ['模板字段名或显示名归一化后重名。','範本欄位名稱或顯示名稱經標準化後重複。','範本欄位名稱或顯示名稱正規化後重複。','Some template field names or display names are equivalent after processing.','Há nomes de campos ou de apresentação repetidos após a normalização.'],
+  ['模板缺少记录ID或文号定义不一致。','範本缺少記錄 ID，或文號定義不一致。','範本缺少紀錄 ID，或發文字號定義不一致。','The template lacks a record ID or has inconsistent document number definitions.','Falta o ID do registo no modelo ou as definições do número do documento são incoerentes.'],
+  ['编号范围不属于当前模板。','編號範圍不屬於目前範本。','編號範圍不屬於目前範本。','This numbering range does not belong to the current template.','Este intervalo de numeração não pertence ao modelo atual.'],
+  ['请选择记录ID的列名，不能使用记录值。','請選擇記錄 ID 的欄名，不可使用記錄值。','請選取紀錄 ID 的欄名，不可使用紀錄值。','Select the record ID column name. A record value cannot be used.','Escolha o nome da coluna do ID do registo. Não use um valor de registo.'],
+  ['纸张或页边距与副本不一致，请先核对版心。','紙張或頁面邊界與副本不符，請先核對版心。','紙張或頁面邊界與副本不符，請先核對版心。','Paper size or margins differ from the copy. Check the text area first.','O papel ou as margens diferem da cópia. Verifique primeiro a área de texto.'],
+  ['请提供完整的纸张、页边距与网格参数。','請提供完整的紙張、頁面邊界及格線參數。','請提供完整的紙張、頁面邊界與格線參數。','Provide the full paper, margin and grid settings.','Indique todas as definições de papel, margens e grelha.'],
+  ['每页网格行数须为 10 到 80 的整数。','每頁格線行數須為 10 至 80 的整數。','每頁格線行數須為 10 至 80 的整數。','Enter a whole number from 10 to 80 for grid lines per page.','Indique um número inteiro de 10 a 80 para as linhas da grelha por página.'],
+  ['每行字数须为 10 到 100 的整数，或仅指定行网格。','每行字數須為 10 至 100 的整數，或只指定行格線。','每行字數須為 10 至 100 的整數，或僅指定行格線。','Enter a whole number from 10 to 100 for characters per line or set only a line grid.','Indique um número inteiro de 10 a 100 para os caracteres por linha ou defina apenas a grelha de linhas.'],
+  ['请选择已套版的 DOCX 副本。','請選擇已套版的 DOCX 副本。','請選取已套版的 DOCX 副本。','Select the formatted DOCX copy.','Escolha a cópia DOCX formatada.'],
+  ['主文档编码需要转换，请在 Word 中核对后另存。','主文件編碼需要轉換，請在 Word 中核對後另存。','主文件編碼需要轉換，請在 Word 中核對後另存。','The main document needs an encoding conversion. Check it in Word and save a copy.','A codificação do documento principal precisa de conversão. Verifique no Word e guarde uma cópia.'],
+  ['请先在 Word 中另存为普通 DOCX。','請先在 Word 中另存為普通 DOCX。','請先在 Word 中另存為一般 DOCX。','Save as a standard DOCX in Word first.','Guarde primeiro como DOCX normal no Word.'],
+  ['正文含跨段标记或其他特殊结构。','正文含跨段標記或其他特殊結構。','內文含跨段標記或其他特殊結構。','The body contains cross-paragraph markers or other special structures.','O texto contém marcas que abrangem vários parágrafos ou outras estruturas especiais.'],
+  ['含不支持的对象、域、修订或多节版式。','含不支援的物件、欄位、修訂或多節版式。','包含不支援的物件、功能變數、修訂或多節版面。','Unsupported objects, fields, revisions or multiple sections.','Há objetos, campos, revisões ou várias secções não suportados.'],
+  ['请使用无字节序标记的 UTF-8 版 DOCX。','請使用不含位元組順序標記的 UTF-8 版 DOCX。','請使用不含位元組順序記號的 UTF-8 版 DOCX。','Use a UTF-8 DOCX without a byte order mark.','Use um DOCX em UTF-8 sem marca de ordem de bytes.'],
+  ['文稿含修订设置。','文件含修訂設定。','文件含修訂設定。','The document includes change-tracking settings.','O documento inclui definições de registo de alterações.'],
+  ['含定稿标记或附件区域。','含定稿標記或附件區域。','包含定稿標記或附件區域。','Contains a final version marker or attachment section.','Contém uma marca de versão final ou uma secção de anexos.'],
+  ['请先读取 Word 原稿。','請先讀取 Word 原稿。','請先讀取 Word 原稿。','Read the original Word document first.','Leia primeiro o documento Word original.'],
+  ['请选择普通 DOCX 副本。','請選擇普通 DOCX 副本。','請選取一般 DOCX 副本。','Select a standard DOCX copy.','Escolha uma cópia DOCX normal.'],
+  ['请重新勾选要处理的表格。','請重新勾選要處理的表格。','請重新勾選要處理的表格。','Select the tables to format again.','Volte a selecionar as tabelas a formatar.'],
+  ['所选内容已符合规则，保留原件。','所選內容已符合規則，保留原件。','所選內容已符合規則，保留原檔。','The selection already matches the rules. The original was kept.','A seleção já segue as regras. Manteve-se o original.'],
+  ['目标段落或原文已变化，请重新识别后再设置西文字体。','目標段落或原文已更改，請重新識別後再設定西文字體。','目標段落或原文已變更，請重新辨識後再設定西文字型。','The target paragraph or source text changed. Detect paragraphs again before setting the Latin font.','O parágrafo de destino ou o texto original mudou. Volte a identificar os parágrafos antes de definir o tipo de letra latino.'],
+  ['文稿或所选段落受保护、含域或复杂对象，未更改西文字体。','文件或所選段落受保護、含欄位或複雜物件，西文字體未更改。','文件或所選段落受保護、含功能變數或複雜物件，西文字型未變更。','The document or selection is protected or contains fields or complex objects. The Latin font was not changed.','O documento ou a seleção tem proteção, campos ou objetos complexos. O tipo de letra latino não foi alterado.'],
+  ['无法核实西文字体副本的完整性，已停止另存。','未能核實西文字體副本的完整性，已停止另存。','無法確認西文字型副本的完整性，已停止另存。','Could not verify the copy after the Latin font change. Saving stopped.','Não foi possível verificar a cópia após a alteração do tipo de letra latino. A gravação foi interrompida.'],
+  ['请从支持的西文字体列表中选择字体。','請從支援的西文字體清單中選擇。','請從支援的西文字型清單中選取。','Choose a Latin font from the supported list.','Selecione um tipo de letra latino da lista de tipos suportados.'],
+
+  // The target grid is a layout request, never a measured Word page count.
+  ['页面、版心与网格','頁面、版心與格線','頁面、版心與格線','Page, text area and grid','Página, área de texto e grelha'],
+  ['恢复 25.4 mm','還原為 25.4 mm','還原為 25.4 mm','Reset to 25.4 mm','Repor 25,4 mm'],
+  ['上边距 (mm)','上邊界 (mm)','上邊界 (mm)','Top margin (mm)','Margem superior (mm)'],
+  ['下边距 (mm)','下邊界 (mm)','下邊界 (mm)','Bottom margin (mm)','Margem inferior (mm)'],
+  ['左边距 (mm)','左邊界 (mm)','左邊界 (mm)','Left margin (mm)','Margem esquerda (mm)'],
+  ['右边距 (mm)','右邊界 (mm)','右邊界 (mm)','Right margin (mm)','Margem direita (mm)'],
+  ['纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。页码保持原样。','紙張及邊界隨規則儲存。智能套版預設保留原頁面，另行勾選即可套用至單節純文字副本。頁碼不變。','紙張與邊界隨規則儲存。智慧套版預設保留原頁面，另行勾選即可套用至單節純文字副本。頁碼不變。','Paper and margins are saved with the rule. Smart formatting keeps the original page setup unless you opt in for a single-section, text-only copy. Page numbers stay unchanged.','O papel e as margens ficam guardados na regra. A formatação mantém a página original, salvo se optar por os aplicar a uma cópia só de texto com uma secção. A numeração não muda.'],
+  ['启用目标网格','啟用目標格線','啟用目標格線','Use target grid','Usar grelha de destino'],
+  ['每页行数','每頁行數','每頁行數','Lines per page','Linhas por página'],
+  ['每行字数','每行字數','每行字數','Characters per line','Caracteres por linha'],
+  ['留空仅设行数','留空只設行數','留空只設定行數','Blank for lines only','Em branco para definir só linhas'],
+  ['目标行数/每行字数，受字号和实际排版影响，另存需单独确认。','目標行數及每行字數受字體大小及實際排版影響，另存時須另行確認。','目標行數與每行字數受字型大小與實際排版影響，另存時須另行確認。','Font size and layout affect the target line and character counts. Confirm the grid separately when saving a copy.','O tamanho da letra e a paginação afetam as linhas e os caracteres previstos. Confirme a grelha em separado ao guardar a cópia.'],
+  ['目标每页 {0} 行 · 格高 {1} 磅','目標每頁 {0} 行 · 格高 {1} 磅','目標每頁 {0} 行 · 格高 {1} 點','Target · {0} lines per page · Cell height {1} pt','Objetivo · {0} linhas por página · Altura da célula {1} pt'],
+  ['不限每行字数','不限每行字數','不限每行字數','No character limit per line','Sem limite de caracteres por linha'],
+  ['每行 {0} 字 · 格宽 {1} 磅','每行 {0} 字 · 格寬 {1} 磅','每行 {0} 字 · 格寬 {1} 點','{0} characters per line · Cell width {1} pt','{0} caracteres por linha · Largura da célula {1} pt'],
+  ['。正文的字号或行距超出目标格，实际行数或字数可能较少。','。正文字體大小或行距超出目標格，實際行數或字數可能較少。','。內文字型大小或行距超出目標格，實際行數或字數可能較少。','. Body type or line spacing exceeds the cell size. Fewer lines or characters may fit.','. O tamanho da letra ou o espaçamento excede a célula. Podem caber menos linhas ou caracteres.'],
+  ['网格行数和字数请填写整数。','格線行數及字數請填整數。','格線行數與字數請填整數。','Enter whole numbers for lines and characters.','Indique números inteiros para as linhas e os caracteres.'],
+  ['每页行数须为 10 至 80 的整数。','每頁行數須為 10 至 80 的整數。','每頁行數須為 10 至 80 的整數。','Enter a whole number from 10 to 80 for lines per page.','Indique um número inteiro de 10 a 80 para as linhas por página.'],
+  ['每行字数须为 10 至 100 的整数，或留空仅设置行数。','每行字數須為 10 至 100 的整數，或留空只設行數。','每行字數須為 10 至 100 的整數，或留空只設定行數。','Enter a whole number from 10 to 100 for characters per line or leave blank to set only the line count.','Indique de 10 a 100 caracteres por linha, em números inteiros, ou deixe em branco para definir só as linhas.'],
+  ['行高不足 5 磅，请减少行数或缩小上下边距。','行高不足 5 磅，請減少行數或縮小上下邊界。','行高不到 5 點，請減少行數或縮小上下邊界。','Line height is below 5 pt. Reduce the line count or the top and bottom margins.','A altura da linha é inferior a 5 pt. Reduza as linhas ou as margens superior e inferior.'],
+  ['格宽不足 5 磅，请减少每行字数或缩小左右边距。','格寬不足 5 磅，請減少每行字數或縮小左右邊界。','格寬不到 5 點，請減少每行字數或縮小左右邊界。','Cell width is below 5 pt. Reduce characters per line or the side margins.','A largura da célula é inferior a 5 pt. Reduza os caracteres por linha ou as margens laterais.'],
+  ['每行字数仅供预览，写入行网格请先留空字数','每行字數只供預覽。要寫入行格線，請先清空字數','每行字數僅供預覽。要寫入行格線，請先清空字數','Characters per line are for preview only. Clear that field to write the line grid.','Os caracteres por linha servem apenas para pré-visualizar. Limpe esse campo para gravar a grelha de linhas.'],
+  ['写入行网格需先选用纸张与页边距','請先選用紙張及頁面邊界，才能寫入行格線','請先套用紙張與頁面邊界，才能寫入行格線','Apply paper and margins first to write the line grid.','Aplique primeiro o papel e as margens para gravar a grelha de linhas.'],
+  ['副本写入每页 {0} 行的目标网格','將每頁 {0} 行的目標格線寫入副本','將每頁 {0} 行的目標格線寫入副本','Set a target grid of {0} lines per page in the copy','Definir na cópia uma grelha de {0} linhas por página'],
+  ['副本将写入纸张、边距和目标行网格。实际行数受段落设置和字体影响，请在 Word 中核对。','副本將套用紙張、邊界及目標行格線。實際行數受段落設定及字體影響，請在 Word 中核對。','副本將套用紙張、邊界與目標行格線。實際行數受段落設定與字型影響，請在 Word 中核對。','The copy will use the selected paper, margins and target line grid. Paragraph settings and fonts affect actual line counts. Check in Word.','A cópia usará o papel, as margens e a grelha de linhas escolhidos. Os parágrafos e os tipos de letra afetam o número real de linhas. Verifique no Word.'],
+  ['副本将使用所选纸张及边距。请核对换行和页数，文字及编号不变。','副本將套用所選紙張及邊界。請核對換行及頁數，文字和編號不變。','副本將套用所選紙張與邊界。請核對換行與頁數，文字和編號不變。','The copy will use the selected paper and margins. Check line breaks and page count. Text and numbering stay unchanged.','A cópia usará o papel e as margens selecionados. Verifique as quebras de linha e o número de páginas. O texto e a numeração não mudam.'],
+  ['只调整所选段落的样式。编号、文字、版心和图片保持原样。','只調整已選段落的樣式。編號、文字、版心及圖片保持原樣。','只調整選取段落的樣式。編號、文字、版心與圖片保持原樣。','Only selected paragraph styles change. Numbering, text, text area and images stay unchanged.','Só mudam os estilos dos parágrafos selecionados. Conservam-se a numeração, o texto, a área de texto e as imagens.'],
+  ['请选择段落。无法确定的内容默认保留原样。','請選取段落。無法確定的內容預設維持原樣。','請選取段落。無法確定的內容預設維持原樣。','Select paragraphs. Uncertain content stays unchanged by default.','Selecione os parágrafos. Em caso de dúvida, o conteúdo mantém-se por predefinição.'],
+  ['行网格仅支持单节单栏的纵向普通文字副本。请在 Word 中核对复杂版式。','行格線僅支援單節、單欄的直向純文字副本。複雜版式請在 Word 中核對。','行格線僅支援單節、單欄的直向純文字副本。複雜版面請在 Word 中核對。','Line grids require a single-section, single-column text copy in portrait orientation. Check complex layouts in Word.','A grelha de linhas exige uma cópia de texto na vertical, com uma secção e uma coluna. Verifique esquemas complexos no Word.'],
+  ['文稿含签署、保护或锁定内容，未更改网格。','文件含簽署、保護或鎖定內容，格線未更改。','文件含簽署、保護或鎖定內容，格線未變更。','The document contains signed, protected or locked content. The grid was not changed.','O documento contém elementos assinados, protegidos ou bloqueados. A grelha não foi alterada.'],
+  ['已有字符网格或不明确的节设置，请先在 Word 中核对。','已有字元格線或分節設定不明，請先在 Word 中核對。','已有字元格線或節設定不明，請先在 Word 中核對。','A character grid exists or section settings are unclear. Check in Word first.','Já existe uma grelha de caracteres ou as definições da secção são ambíguas. Verifique primeiro no Word.'],
+  ['无法核实仅更改了行网格，已停止另存。','未能核實只有行格線更改，已停止另存。','無法確認只有行格線變更，已停止另存。','Could not verify that only the line grid changed. Saving stopped.','Não foi possível confirmar que só a grelha de linhas mudou. A gravação foi interrompida.'],
+  ['此版心无法用整数网格间距表示所选行数，请调整行数。','版心無法以整數格距表示所選行數，請調整行數。','版心無法以整數格距表示所選行數，請調整行數。','The text area cannot fit this line count with an integer grid pitch. Adjust the line count.','A área de texto não admite estas linhas com um intervalo inteiro. Ajuste o número de linhas.'],
+  ['无法可靠核定 Word 正文默认样式的基准字距，请仅指定行数。','未能核實 Word 正文預設樣式的基準字距，請只指定行數。','無法確認 Word 內文預設樣式的基準字距，請只指定行數。','Cannot verify the default Word body character spacing. Set the line count only.','Não foi possível verificar o espaçamento predefinido dos caracteres no Word. Defina só as linhas.'],
+
+  ['西文字体','西文字體','西文字型','Latin font','Tipo de letra latino'],
+  ['沿用原稿','沿用原稿','沿用原稿','Keep original','Manter o original'],
+  ['清除西文字体','清除西文字體','清除西文字型','Clear Latin font','Limpar tipo de letra latino'],
+  ['西文字体仅按名称试排，未检测安装状态。缺字可能替换，不下载或嵌入字体。请在 Word 中复核。','西文字體只按名稱預覽，未檢查是否已安裝。缺字可能由其他字體代替，不會下載或嵌入字體。請在 Word 中核對。','西文字型僅依名稱預覽，未檢查是否已安裝。缺字可能以其他字型替代，不會下載或嵌入字型。請在 Word 中核對。','The Latin font preview uses the font name only. Installation is not checked. Missing glyphs may be substituted. No fonts are downloaded or embedded. Check in Word.','A pré-visualização usa só o nome do tipo de letra latino, sem verificar a instalação. Os carateres em falta podem ser substituídos. Não se transferem nem incorporam tipos de letra. Verifique no Word.'],
+  ['请选择列表中的西文字体，或清除设置以沿用原稿。','請選擇清單中的西文字體，或清除設定以沿用原稿。','請選取清單中的西文字型，或清除設定以沿用原稿。','Select a Latin font from the list or clear it to keep the original.','Escolha um tipo de letra latino da lista ou limpe a definição para manter o original.'],
+  ['已保存排版规则，未包含文稿。','已儲存排版規則，未包含文件。','已儲存排版規則，未包含文件。','Formatting rules saved without the document.','Regras de formatação guardadas sem o documento.'],
+  ['已请求导出，规则不包含文稿。','已要求匯出，規則不含文件。','已要求匯出，規則不含文件。','Export requested. The rules do not include the document.','Exportação pedida. As regras não incluem o documento.'],
+  ['本次未完成导出，规则仍在面板中。','未完成匯出，規則仍保留在面板中。','未完成匯出，規則仍保留在面板中。','Export incomplete. The rules are still in the panel.','Exportação incompleta. As regras continuam no painel.'],
+  ['无法导出规则，请检查文件名及可用空间。','無法匯出規則，請檢查檔案名稱及可用空間。','無法匯出規則，請檢查檔名與可用空間。','Cannot export rules. Check the file name and available space.','Não é possível exportar as regras. Verifique o nome do ficheiro e o espaço disponível.'],
+  ['已选 {0} 类段落。选用后仍需在智能套版中确认段落并另存副本。','已選 {0} 類段落。選用後仍須在智能套版確認段落並另存副本。','已選 {0} 類段落。套用後仍須在智慧套版確認段落並另存副本。','Paragraph types selected · {0}. Confirm the paragraphs in Smart formatting and save a copy.','Tipos de parágrafo selecionados · {0}. Confirme os parágrafos na formatação inteligente e guarde uma cópia.'],
+  ['仅分段显示普通正文，不还原分页、自动编号及页眉页脚。','僅分段顯示普通正文，不還原分頁、自動編號及頁首與頁尾。','僅分段顯示一般內文，不還原分頁、自動編號與頁首頁尾。','Only plain paragraphs are shown. Pagination, automatic numbering, headers and footers are omitted.','Mostram-se apenas parágrafos simples, sem paginação, numeração automática, cabeçalhos ou rodapés.'],
+  ['已略过 {0} 处图表、域或受保护内容。','已略過 {0} 處圖表、欄位或受保護內容。','已略過 {0} 處圖表、功能變數或受保護內容。','Charts, tables, fields or protected items skipped · {0}.','Elementos ignorados (gráficos, tabelas, campos ou conteúdo protegido) · {0}.'],
+  ['关闭即移除，不参与恢复。','關閉即移除，不會復原。','關閉即移除，不會復原。','Removed on close and excluded from recovery.','Removido ao fechar e excluído da recuperação.'],
+  ['已关闭，不保留临时副本。','已關閉，不保留臨時副本。','已關閉，不保留暫存副本。','Closed. No temporary copy was kept.','Fechado. Não se manteve uma cópia temporária.'],
+  ['请先在当前小节选中 1 至 50000 个字符。','請先在目前小節選取 1 至 50000 個字元。','請先在目前小節選取 1 至 50000 個字元。','Select 1 to 50000 characters in this section first.','Selecione primeiro entre 1 e 50000 caracteres nesta secção.'],
+  ['请先关闭一份文稿。','請先關閉一份文件。','請先關閉一份文件。','Close a document first.','Feche primeiro um documento.'],
+  ['工作台最多同时阅读 4 份 Word，当前还可打开 {0} 份。','工作區最多同時閱讀 4 份 Word，目前還可開啟 {0} 份。','工作區最多同時閱讀 4 份 Word，目前還可開啟 {0} 份。','Up to 4 Word files at a time. Slots available · {0}.','É possível ler até 4 ficheiros Word em simultâneo. Vagas disponíveis · {0}.'],
+  ['正在读取第 {0} / {1} 份 Word…','正在讀取第 {0} / {1} 份 Word…','正在讀取第 {0} / {1} 份 Word…','Reading Word file {0} of {1}…','A ler o ficheiro Word {0} de {1}…'],
+  ['摘录未另存或核对，不参与恢复。请先另存或关闭此标签。','摘錄未另存或核對，不會復原。請先另存或關閉此分頁。','摘錄未另存或核對，不會復原。請先另存或關閉此分頁。','This excerpt has not been saved separately or verified. It cannot be restored. Save it or close the tab first.','O excerto não foi guardado em separado nem verificado. Não pode ser recuperado. Guarde-o ou feche o separador primeiro.'],
+  ['已核对所选副本，内容与当前稿一致。','已核對所選副本，內容與目前草稿一致。','已核對所選副本，內容與目前草稿一致。','The selected copy matches the current draft.','A cópia selecionada corresponde ao rascunho atual.'],
+  ['副本不一致或无法读取，未变更保存状态。','副本不符或無法讀取，儲存狀態不變。','副本不符或無法讀取，儲存狀態不變。','The copy differs or cannot be read. Save status is unchanged.','A cópia difere ou não pode ser lida. O estado de gravação mantém-se.'],
+  ['预览已暂停','預覽已暫停','預覽已暫停','Preview paused','Pré-visualização em pausa'],
+  ['请检查设置后继续。','請檢查設定後繼續。','請檢查設定後繼續。','Check the settings before continuing.','Verifique as definições antes de continuar.'],
+
+  // Recovery, including consent, local data retention and destructive choices.
+  ['只读普通 DOCX，可多选，最多同时阅读 4 份，每份不超过 8 MiB','唯讀普通 DOCX，可選多份，同時最多閱讀 4 份，每份不超過 8 MiB','唯讀一般 DOCX，可複選，同時最多閱讀 4 份，每份不超過 8 MiB','Standard DOCX files, read only. Open up to 4 at a time, no more than 8 MiB each.','Leitura de documentos DOCX normais. Selecione até 4 em simultâneo, com 8 MiB no máximo cada.'],
+  ['本机恢复已开启','本機復原已啟用','本機復原已開啟','Local recovery is on','Recuperação local ativa'],
+  ['本浏览器仅保留一个工作台恢复点，包括最近关闭和撤销记录。关闭会删除本机恢复点，当前编辑内容保留。','此瀏覽器只保留一個工作區復原點，包括最近關閉的文件及復原操作記錄。停用會刪除本機復原點，保留目前編輯內容。','此瀏覽器僅保留一個工作區復原點，包含最近關閉的文件與復原操作紀錄。關閉會刪除本機復原點，保留目前編輯內容。','This browser keeps one workspace recovery point, including recently closed drafts and undo history. Turning recovery off deletes that point but keeps your current edits.','Este navegador guarda um ponto de recuperação com os rascunhos fechados recentemente e o histórico de anulação. Desativar apaga esse ponto e mantém as alterações em curso.'],
+  ['立即保存恢复点','立即儲存復原點','立即儲存復原點','Save recovery point now','Guardar ponto de recuperação agora'],
+  ['关闭并清除','停用並清除','關閉並清除','Turn off and clear','Desativar e apagar'],
+  ['开启本机恢复？','啟用本機復原？','開啟本機復原？','Enable local recovery?','Ativar a recuperação local?'],
+  ['仅助手草稿（含最近关闭）、附件、撤销内容会以明文自动保存在本浏览器，退出后保留。Word 只读标签及摘录不参与恢复。共用设备请勿开启。随时可关闭并清除。','只有助手草稿（包括最近關閉的草稿）、附件及復原操作記錄會以明文自動儲存在此瀏覽器，退出後保留。Word 唯讀分頁及摘錄不會復原。共用裝置請勿啟用。可隨時停用並清除。','僅助手草稿（含最近關閉的草稿）、附件與復原操作紀錄會以明文自動儲存在此瀏覽器，結束後保留。Word 唯讀分頁與摘錄不會復原。共用裝置請勿開啟。可隨時關閉並清除。','This browser automatically stores only assistant drafts (including recently closed ones), attachments and undo history in plain text, even after you exit. Read-only Word tabs and excerpts are excluded. Do not enable this on a shared device. You can turn it off and clear the data at any time.','O navegador guarda automaticamente em texto simples apenas os rascunhos do assistente (incluindo os fechados recentemente), anexos e histórico de anulação, mesmo após sair. Excluem-se separadores Word só de leitura e excertos. Não ative em dispositivos partilhados. Pode desativar e apagar os dados a qualquer momento.'],
+  ['同意并开启','同意並啟用','同意並開啟','Agree and enable','Aceitar e ativar'],
+  ['找到 {0} 个标签和 {1} 份最近关闭。恢复后将继续在本浏览器明文保存稿件、附件及撤销内容，直到关闭并清除。','找到 {0} 個分頁及 {1} 份最近關閉的文件。復原後，此瀏覽器會繼續以明文儲存草稿、附件及復原操作記錄，直至停用並清除。','找到 {0} 個分頁與 {1} 份最近關閉的文件。復原後，此瀏覽器會繼續以明文儲存草稿、附件與復原操作紀錄，直到關閉並清除。','Tabs found · {0}. Recently closed · {1}. After recovery, this browser will keep saving drafts, attachments and undo history in plain text until you turn recovery off and clear the data.','Separadores encontrados · {0}. Fechados recentemente · {1}. Após recuperar, o navegador continuará a guardar rascunhos, anexos e histórico de anulação em texto simples até desativar e apagar os dados.'],
+  ['恢复点损坏或包含当前无法安全打开的稿件。已保留原记录，未加载任何文稿。','復原點損壞或含暫時無法安全開啟的草稿。已保留原記錄，未載入任何文件。','復原點損毀或含目前無法安全開啟的草稿。已保留原紀錄，未載入任何文件。','The recovery point is damaged or contains drafts that cannot be opened safely. The original record was kept. No documents were loaded.','O ponto está danificado ou contém rascunhos que não é seguro abrir. Manteve-se o registo original. Nenhum documento foi carregado.'],
+  ['恢复并继续自动保存','復原並繼續自動儲存','復原並繼續自動儲存','Restore and resume autosaving','Recuperar e retomar a gravação automática'],
+  ['删除恢复点','刪除復原點','刪除復原點','Delete recovery point','Apagar ponto de recuperação'],
+  ['确认删除本机恢复点？','確認刪除本機復原點？','確認刪除本機復原點？','Delete the local recovery point?','Apagar o ponto de recuperação local?'],
+  ['包括其中的草稿、最近关闭和撤销记录。已另存的文件不受影响。','包括其中的草稿、最近關閉的文件及復原操作記錄。已另存的檔案不受影響。','包含其中的草稿、最近關閉的文件與復原操作紀錄。已另存的檔案不受影響。','This removes the drafts, recently closed items and undo history in it. Separately saved files are unaffected.','Apaga os rascunhos, os itens fechados recentemente e o histórico de anulação desse ponto. Os ficheiros guardados em separado não são afetados.'],
+  ['确认删除','確認刪除','確認刪除','Confirm deletion','Confirmar eliminação'],
+  ['退出工作台','退出工作區','離開工作區','Exit workspace','Sair da área de trabalho'],
+  ['仅恢复助手草稿、最近关闭及撤销记录。Word 只读标签与摘录均不保留。清除并退出会丢弃未另存的修改。','只復原助手草稿、最近關閉的文件及復原操作記錄。不保留 Word 唯讀分頁與摘錄。清除並退出會捨棄未另存的修改。','僅復原助手草稿、最近關閉的文件與復原操作紀錄。不保留 Word 唯讀分頁與摘錄。清除並離開會捨棄未另存的變更。','Only assistant drafts, recently closed items and undo history can be restored. Read-only Word tabs and excerpts will not be kept. Clearing and exiting discards changes not saved separately.','Só serão recuperados os rascunhos do assistente, os itens fechados recentemente e o histórico de anulação. Os separadores Word só de leitura e os excertos não ficam guardados. Apagar e sair descarta as alterações não guardadas em separado.'],
+  ['保留并退出','保留並退出','保留並離開','Keep and exit','Manter e sair'],
+  ['清除并退出','清除並退出','清除並離開','Clear and exit','Apagar e sair'],
+  ['放弃本窗口修改并退出','捨棄此視窗的修改並退出','捨棄此視窗的變更並離開','Discard changes in this window and exit','Descartar alterações desta janela e sair'],
+  ['退出并放弃未保存的修改？','退出並捨棄未儲存的修改？','離開並捨棄未儲存的變更？','Exit and discard unsaved changes?','Sair e descartar alterações por guardar?'],
+  ['共 {0} 份未保存或未核对（含最近关闭）。退出后无法恢复。','尚未儲存或核對的文件共 {0} 份（包括最近關閉）。退出後無法復原。','尚未儲存或核對的文件共 {0} 份（含最近關閉）。離開後無法復原。','Unsaved or unverified drafts, including recently closed ones · {0}. They cannot be recovered after you exit.','Rascunhos por guardar ou verificar, incluindo os fechados recentemente · {0}. Não poderão ser recuperados após sair.'],
+  ['查看未保存稿','查看未儲存草稿','檢視未儲存草稿','View unsaved drafts','Ver rascunhos por guardar'],
+  ['放弃修改并退出','捨棄修改並退出','捨棄變更並離開','Discard changes and exit','Descartar alterações e sair'],
+  ['关闭临时标签？','關閉臨時分頁？','關閉暫存分頁？','Close temporary tab?','Fechar separador temporário?'],
+  ['关闭后无法恢复。','關閉後無法復原。','關閉後無法復原。','This tab cannot be restored after closing.','Não poderá recuperar este separador depois de o fechar.'],
+  ['关闭后无法恢复。尚未另存或核对，修改可能丢失。','關閉後無法復原。尚未另存或核對，修改可能遺失。','關閉後無法復原。尚未另存或核對，變更可能遺失。','This tab cannot be restored after closing. Unsaved or unverified changes may be lost.','Não poderá recuperar este separador depois de o fechar. As alterações por guardar ou verificar podem perder-se.'],
+  ['关闭标签？','關閉分頁？','關閉分頁？','Close tab?','Fechar separador?'],
+  ['关闭此稿','關閉此稿','關閉此稿','Close this draft','Fechar este rascunho'],
+  ['先另存','先另存','先另存','Save a copy first','Guardar primeiro uma cópia'],
+  ['移至最近关闭','移至最近關閉','移至最近關閉','Move to recently closed','Mover para fechados recentemente'],
+  ['用选中文字新建草稿？','用所選文字新增草稿？','以選取文字新增草稿？','Create a draft from the selection?','Criar um rascunho a partir da seleção?'],
+  ['仅复制所选的 {0} 个字符，不带格式、图表、域或原文件信息。只读标签保留。新稿不进入本机恢复或最近关闭，需要保留请另存助手草稿。','只複製選取的 {0} 個字元，不含格式、圖表、欄位或原檔案資料。唯讀分頁會保留。新稿不納入本機復原或最近關閉，如需保留請另存助手草稿。','僅複製選取的 {0} 個字元，不含格式、圖表、功能變數或原始檔案資訊。唯讀分頁會保留。新稿不納入本機復原或最近關閉，如需保留請另存助手草稿。','Copy only the selected characters ({0}), without formatting, charts, fields or original file details. The read-only tab stays open. The new draft is excluded from recovery and recently closed items. Save it separately to keep it.','Copiar apenas os caracteres selecionados ({0}), sem formatação, gráficos, campos nem dados do ficheiro original. O separador só de leitura mantém-se. O rascunho fica fora da recuperação e dos itens fechados recentemente. Guarde-o em separado para o conservar.'],
+  ['新建纯文字稿','新增純文字稿','新增純文字稿','Create plain text draft','Criar rascunho de texto simples'],
+  ['其他窗口已更新或清除恢复点，本窗口不会覆盖。请另存当前稿。','其他視窗已更新或清除復原點，此視窗不會覆寫。請另存目前草稿。','其他視窗已更新或清除復原點，此視窗不會覆寫。請另存目前草稿。','Another window updated or cleared the recovery point. This window will not overwrite it. Save a copy of this draft.','Outra janela atualizou ou apagou o ponto de recuperação. Esta janela não o substituirá. Guarde uma cópia do rascunho.'],
+  ['恢复点不可用，请检查本机存储、稿件内容或 8 MiB 上限。旧恢复点可能仍在本机。','復原點無法使用，請檢查本機儲存空間、草稿內容或 8 MiB 上限。舊復原點可能仍在本機。','復原點無法使用，請檢查本機儲存空間、草稿內容或 8 MiB 上限。舊復原點可能仍在本機。','Recovery point unavailable. Check local storage, the draft and the 8 MiB limit. The previous recovery point may still be on this device.','Ponto de recuperação indisponível. Verifique o armazenamento local, o rascunho e o limite de 8 MiB. O ponto anterior poderá continuar neste dispositivo.'],
+  ['本机恢复点已删除，后续修改仅留在当前工作台。','已刪除本機復原點，往後的修改只留在目前工作區。','已刪除本機復原點，之後的變更僅留在目前工作區。','Local recovery point deleted. Further changes stay in this workspace only.','Ponto de recuperação local apagado. As novas alterações ficam só nesta área de trabalho.'],
+  ['本机恢复点已更新，正式稿仍需另存。','本機復原點已更新，正式稿仍需另存。','本機復原點已更新，正式稿仍需另存。','Recovery point updated. Save the final document separately.','Ponto de recuperação atualizado. Guarde o documento final em separado.'],
+  ['已开启本机恢复。下次进入工作台请点击本机恢复，选择恢复。','已啟用本機復原。下次進入工作區請按本機復原，再選擇復原。','已開啟本機復原。下次進入工作區請按本機復原，再選擇復原。','Local recovery enabled. Next time, choose Local recovery and then Restore.','Recuperação local ativada. Na próxima vez, escolha Recuperação local e depois Recuperar.'],
+  ['恢复记录标识损坏，未覆盖。请检查浏览器站点存储。','復原記錄識別碼損壞，未覆寫。請檢查瀏覽器的網站儲存空間。','復原紀錄識別碼損毀，未覆寫。請檢查瀏覽器的網站儲存空間。','Invalid recovery record ID. Nothing was overwritten. Check browser site storage.','ID de recuperação inválido. Nada foi substituído. Verifique os dados do site no navegador.'],
+  ['当前已有稿件，请先另存并退出，再从空工作台恢复。','已有草稿，請先另存並退出，再從空白工作區復原。','已有草稿，請先另存並離開，再從空白工作區復原。','Drafts are already open. Save them separately and exit, then restore from an empty workspace.','Já há rascunhos abertos. Guarde-os em separado e saia. Recupere a partir de uma área vazia.'],
+  ['已从本机恢复，修改会自动更新本机恢复点。','已從本機復原，修改會自動更新本機復原點。','已從本機復原，變更會自動更新本機復原點。','Restored locally. Changes automatically update the recovery point.','Recuperação local concluída. As alterações atualizam automaticamente o ponto de recuperação.'],
+  ['已开启本机恢复，正式文件仍需另存。','已啟用本機復原，正式文件仍需另存。','已開啟本機復原，正式文件仍需另存。','Local recovery is on. Save the final document separately.','A recuperação local está ativa. Guarde o documento final em separado.'],
+  ['只读文稿 · 原件保持不变。关闭后请重新选择文件。','唯讀文件 · 原件不變。關閉後請重新選取檔案。','唯讀文件 · 原檔不變。關閉後請重新選取檔案。','Read only · The original is unchanged. Select the file again after closing.','Só de leitura · O original não muda. Volte a selecionar o ficheiro depois de fechar.'],
+  ['临时纯文字稿 · 退出前请另存助手草稿。','臨時純文字稿 · 退出前請另存助手草稿。','暫存純文字稿 · 離開前請另存助手草稿。','Temporary plain text · Save an assistant draft before exiting.','Texto simples temporário · Guarde um rascunho do assistente antes de sair.'],
+  ['已请求下载。请点「核对副本」选择下载文件，核对成功后才标记为已保存。','已要求下載。請按「核對副本」選取下載的檔案，核對成功後才標記為已儲存。','已要求下載。請按「核對副本」選取下載的檔案，核對成功後才標記為已儲存。','Download requested. Choose Verify copy and select the downloaded file. It is marked as saved only after verification.','Transferência pedida. Escolha Verificar cópia e selecione o ficheiro transferido. Só será marcado como guardado após a verificação.'],
+  ['草稿已保存，回读内容一致。','草稿已儲存，重新讀取的內容一致。','草稿已儲存，重新讀取的內容一致。','Draft saved and read back successfully. Contents match.','Rascunho guardado e relido. O conteúdo coincide.'],
+  ['未能确认保存成功，请保留当前标签。','未能確認儲存成功，請保留目前分頁。','無法確認儲存成功，請保留目前分頁。','Save could not be confirmed. Keep this tab open.','Não foi possível confirmar a gravação. Mantenha este separador aberto.'],
+
+  // Optional quote pairs and table borders. Source text and previews stay verbatim.
+  ['提示','提示','提示','Tip','Sugestão'],
+  ['中文段内直引号，建议成对替换','中文段落內有直引號，建議成對替換','中文段落中有直引號，建議成對取代','Replace straight quotation marks in Chinese text as a pair','Substituir em par as aspas retas no texto chinês'],
+  ['中文标点建议 · 成对核对后单独修改','中文標點建議 · 逐對核對後單獨修改','中文標點建議 · 逐對核對後個別修改','Chinese punctuation · Check and change each pair separately','Pontuação chinesa · Verifique e altere cada par em separado'],
+  ['引号修正会改动文字，须在末尾逐对勾选。行政编号、引用和原稿均需复核。','修正引號會更改文字，須在清單末逐對勾選。請核對行政編號、引文及原稿。','修正引號會變更文字，須在清單末逐對勾選。請核對行政編號、引文與原稿。','Correcting quotation marks changes the text. Select each pair at the end of the list. Check official reference numbers, quotations and the original.','Corrigir aspas altera o texto. Selecione cada par no fim da lista. Verifique a numeração administrativa, as citações e o original.'],
+  ['第 {0} 段 · 第 {1} 位 · 成对引号','第 {0} 段 · 第 {1} 位 · 成對引號','第 {0} 段 · 第 {1} 位 · 成對引號','Paragraph {0} · Position {1} · Quote pair','Parágrafo {0} · Posição {1} · Par de aspas'],
+  ['第 {0} 段','第 {0} 段','第 {0} 段','Paragraph {0}','Parágrafo {0}'],
+  ['表 {0} 转为三线表','將表 {0} 轉為三線表','將表 {0} 轉為三線表','Apply three horizontal rules to table {0}','Aplicar três linhas horizontais à tabela {0}'],
+  ['表 {0} · {1} 行 × {2} 列','表 {0} · {1} 行 × {2} 欄','表 {0} · {1} 列 × {2} 欄','Table {0} · Rows × columns · {1} × {2}','Tabela {0} · Linhas × colunas · {1} × {2}'],
+  ['表 {0} · {1} 行 × 未知 列','表 {0} · {1} 行 · 欄數不明','表 {0} · {1} 列 · 欄數不明','Table {0} · Rows · {1} · Column count unknown','Tabela {0} · Linhas · {1} · Número de colunas desconhecido'],
+  ['原稿 · 保留原表内容、列宽及行列顺序','原稿 · 保留原表內容、欄寬及行欄次序','原稿 · 保留原表內容、欄寬與列欄順序','Original · Keep contents, column widths and row and column order','Original · Manter conteúdo, larguras e ordem das linhas e colunas'],
+  ['套版 · 改为三线表 · 表顶、首行下方与表底三条横线','套版 · 改為三線表 · 表頂、首行下方及表底三條橫線','套版 · 改為三線表 · 表頂、首列下方與表底三條橫線','Formatted · Three horizontal rules at the top, below the first row and at the bottom','Formatada · Três linhas horizontais no topo, sob a primeira linha e na base'],
+  ['含嵌套表格。','內含巢狀表格。','包含巢狀表格。','Contains nested tables.','Contém tabelas aninhadas.'],
+  ['含合并或跨列单元格。','含合併或跨欄儲存格。','包含合併或跨欄儲存格。','Contains merged cells or cells spanning columns.','Contém células unidas ou que abrangem várias colunas.'],
+  ['表内含图片或对象。','表內含圖片或物件。','表格含圖片或物件。','The table contains images or objects.','A tabela contém imagens ou objetos.'],
+  ['至少需要一行表头和一行数据。','至少需要一行欄標題及一行資料。','至少需要一列欄名與一列資料。','A header row and at least one data row are required.','É necessário um cabeçalho e pelo menos uma linha de dados.'],
+  ['表格属性或列宽不适用。','表格屬性或欄寬不適用。','表格屬性或欄寬不適用。','Unsupported table properties or column widths.','Propriedades da tabela ou larguras de coluna incompatíveis.'],
+  ['行列不齐或含多行表头。','行欄不齊或有多行欄標題。','列欄不齊或有多列欄名。','Uneven rows or columns, or a multi-row header.','Linhas ou colunas irregulares, ou cabeçalho com várias linhas.'],
+  ['表格结构或格式复杂，请在 Word 中处理。','表格結構或格式複雜，請在 Word 中處理。','表格結構或格式複雜，請在 Word 中處理。','Complex table structure or formatting. Use Word.','A estrutura ou formatação da tabela é complexa. Use o Word.'],
+  ['文稿含签署、保护或锁定内容，请保留原件。','文件含簽署、保護或鎖定內容，請保留原件。','文件含簽署、保護或鎖定內容，請保留原檔。','The document contains signed, protected or locked content. Keep the original.','O documento contém elementos assinados, protegidos ou bloqueados. Conserve o original.'],
+  ['无法确认文稿的保护状态。','未能確認文件的保護狀態。','無法確認文件的保護狀態。','Cannot verify document protection.','Não é possível verificar a proteção do documento.'],
+  ['引号、原文或保护状态已变化，请重新检查并成对选择。','引號、原文或保護狀態已更改，請重新檢查並成對選取。','引號、原文或保護狀態已變更，請重新檢查並成對選取。','Quotation marks, source text or protection changed. Check again and select whole pairs.','As aspas, o texto ou a proteção mudaram. Volte a verificar e selecione pares completos.'],
+  ['无法核实引号副本的完整性，已停止另存。','未能核實引號副本的完整性，已停止另存。','無法確認引號副本的完整性，已停止另存。','Could not verify the copy after quote changes. Saving stopped.','Não foi possível verificar a cópia após alterar as aspas. A gravação foi interrompida.'],
+  ['无法确认只有选中表格的边框发生变化，已停止生成副本。','未能確認只有已選表格的框線更改，已停止產生副本。','無法確認只有選取表格的框線變更，已停止產生副本。','Could not verify that only the selected table borders changed. Copy generation stopped.','Não foi possível verificar que só mudaram os limites das tabelas selecionadas. A criação da cópia foi interrompida.'],
+  ['添加一份或多份普通 .docx 文档','加入一份或多份普通 .docx 文件','新增一份或多份一般 .docx 文件','Add one or more standard .docx files','Adicionar um ou mais ficheiros .docx normais'],
+  ['先逐份预检，再勾选标题或正文。默认不选中任何段落。','先逐份預檢，再勾選標題或正文。預設不選取任何段落。','先逐份預檢，再勾選標題或內文。預設不選取任何段落。','Check each file first, then select headings or body text. No paragraphs are selected by default.','Verifique cada ficheiro e depois selecione os títulos ou o texto. Não há parágrafos selecionados por predefinição.'],
+  ['沿用打开面板时选定的段落规则，纸张和页边距保留原稿设置。','沿用開啟面板時所選的段落規則，紙張及頁面邊界維持原稿設定。','沿用開啟面板時所選的段落規則，紙張與頁面邊界維持原稿設定。','Uses the paragraph rules selected when the panel opened. Original paper and margins are preserved.','São usadas as regras de parágrafo selecionadas ao abrir o painel. Mantêm-se o papel e as margens originais.'],
+  ['原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。','原稿列出主要文字樣式。套版統一已選段落的東亞字體及字體大小，保留原文及行內強調。預覽僅供參考，字體及分頁以 Word 為準。','原稿列出主要文字樣式。套版統一選取段落的東亞字型與字型大小，保留原文與行內強調。預覽僅供參考，字型與分頁以 Word 為準。','The original shows the main text styles. Formatting applies a uniform East Asian font and size to selected paragraphs. Text and inline emphasis stay intact. The preview is approximate. Check fonts and pagination in Word.','O original mostra os principais estilos. A formatação uniformiza as letras do leste asiático e o tamanho nos parágrafos selecionados, preservando o texto e o destaque. Confirme os tipos de letra e a paginação no Word.'],
+  ['文档没有可选段落。','文件沒有可選段落。','文件沒有可選段落。','No selectable paragraphs.','Não há parágrafos selecionáveis.'],
+  ['本文件未选段，将跳过。','此文件未選取段落，將會略過。','此文件未選取段落，將略過。','No paragraphs selected. This file will be skipped.','Sem parágrafos selecionados. Este ficheiro será ignorado.'],
+  ['没有可安全调整的段落，保留原件。','沒有可安全調整的段落，保留原件。','沒有可安全調整的段落，保留原檔。','No paragraphs can be adjusted safely. The original is preserved.','Nenhum parágrafo pode ser ajustado em segurança. O original é mantido.'],
+
+  // Requests, confirmed saves and verification are deliberately distinct.
+  ['正在生成并回读 Word 副本…','正在產生並重新讀取 Word 副本…','正在產生並重新讀取 Word 副本…','Creating and reading back the Word copy…','A criar e a reler a cópia do Word…'],
+  ['未收到保存确认，样式与预演仍保留。','未收到儲存確認，樣式及預覽仍保留。','未收到儲存確認，樣式與預覽仍保留。','No save confirmation received. Styles and preview are still available.','Gravação não confirmada. Os estilos e a pré-visualização continuam disponíveis.'],
+  ['已核对 {0} 段并保存副本。','已核對 {0} 段並儲存副本。','已核對 {0} 段並儲存副本。','Paragraphs checked · {0}. Copy saved.','Parágrafos verificados · {0}. Cópia guardada.'],
+  ['已核对 {0} 段并请求另存，请在目标位置确认副本。','已核對 {0} 段並要求另存，請在儲存位置確認副本。','已核對 {0} 段並要求另存，請在儲存位置確認副本。','Paragraphs checked · {0}. Save requested. Check the copy at the destination.','Parágrafos verificados · {0}. Gravação pedida. Confirme a cópia no destino.'],
+  ['等待预检','等待預檢','等待預檢','Awaiting preflight','A aguardar verificação prévia'],
+  ['预检中','正在預檢','預檢中','Checking','A verificar'],
+  ['已预检','已預檢','已預檢','Preflight complete','Verificação prévia concluída'],
+  ['预检未通过','未通過預檢','未通過預檢','Preflight failed','Falha na verificação prévia'],
+  ['生成并回读中','正在產生並重新讀取','正在產生並重新讀取','Creating and reading back','A criar e a reler'],
+  ['已回读，待另存','已重新讀取，待另存','已重新讀取，待另存','Read back, ready to save','Cópia relida, por guardar'],
+  ['请求另存中','正在要求另存','正在要求另存','Requesting save','A pedir gravação'],
+  ['已收到保存回执','已收到儲存回條','已收到儲存回覆','Save confirmed','Gravação confirmada'],
+  ['已请求另存，请核对文件','已要求另存，請核對檔案','已要求另存，請核對檔案','Save requested. Check the file','Gravação pedida. Verifique o ficheiro'],
+  ['请重试另存','請重試另存','請重試另存','Try saving again','Tente guardar de novo'],
+  ['{0} / {1} 项','{0} / {1} 項','{0} / {1} 項','Items · {0} / {1}','Itens · {0} / {1}'],
+  ['预检结束 · {0} 份，失败 {1} 份。','預檢結束 · {0} 份，失敗 {1} 份。','預檢完成 · {0} 份，失敗 {1} 份。','Preflight complete · Files {0} · Failed {1}.','Verificação prévia concluída · Ficheiros {0} · Falhas {1}.'],
+  ['另存请求结束 · {0} 份，失败 {1} 份。','另存要求結束 · {0} 份，失敗 {1} 份。','另存要求結束 · {0} 份，失敗 {1} 份。','Save requests finished · Files {0} · Failed {1}.','Pedidos de gravação concluídos · Ficheiros {0} · Falhas {1}.'],
+  ['生成并回读结束 · {0} 份，失败 {1} 份。','產生及重新讀取結束 · {0} 份，失敗 {1} 份。','產生與重新讀取完成 · {0} 份，失敗 {1} 份。','Creation and read-back complete · Files {0} · Failed {1}.','Criação e releitura concluídas · Ficheiros {0} · Falhas {1}.'],
+  ['请另存已回读的副本。','請另存已重新讀取的副本。','請另存已重新讀取的副本。','Save the copies that were read back.','Guarde as cópias que foram relidas.'],
+  ['已取消或保存失败，可重新另存。','已取消或儲存失敗，可重新另存。','已取消或儲存失敗，可重新另存。','Save cancelled or failed. Try saving again.','Gravação cancelada ou falhada. Tente guardar de novo.'],
+  ['未加载打包组件，请逐份另存。','未載入封裝元件，請逐份另存。','未載入封裝元件，請逐份另存。','Archive support unavailable. Save copies individually.','Compactação indisponível. Guarde cada cópia em separado.'],
+  ['正在整理已回读的副本和逐项清单…','正在整理已重新讀取的副本及逐項清單…','正在整理已重新讀取的副本與逐項清單…','Preparing the copies and item list after read-back…','A preparar as cópias relidas e a lista de itens…'],
+  ['未生成有效的 ZIP 文件。','未產生有效的 ZIP 檔案。','未產生有效的 ZIP 檔案。','No valid ZIP file was created.','Não foi criado um ficheiro ZIP válido.'],
+  ['已取消或未能保存 ZIP。','已取消或未能儲存 ZIP。','已取消或無法儲存 ZIP。','ZIP save cancelled or failed.','A gravação do ZIP foi cancelada ou falhou.'],
+  ['已收到 ZIP 保存回执。副本按面板序号命名，未收录原因见套版清单。','已收到 ZIP 儲存回條。副本以面板序號命名，未收錄原因見套版清單。','已收到 ZIP 儲存回覆。副本依面板序號命名，未收錄原因請見套版清單。','ZIP save confirmed. Copies use the panel numbers. See the list for reasons for omissions.','Gravação do ZIP confirmada. As cópias usam os números do painel. Consulte a lista para saber o motivo das exclusões.'],
+  ['已请求另存 ZIP，请核对文件。副本按面板序号命名，未收录原因见套版清单。','已要求另存 ZIP，請核對檔案。副本以面板序號命名，未收錄原因見套版清單。','已要求另存 ZIP，請核對檔案。副本依面板序號命名，未收錄原因請見套版清單。','ZIP save requested. Check the file. Copies use the panel numbers. See the list for reasons for omissions.','Gravação do ZIP pedida. Verifique o ficheiro. As cópias usam os números do painel. Consulte a lista para saber o motivo das exclusões.'],
+  ['已保留核对结果，可重试打包或逐份另存。','已保留核對結果，可重試封裝或逐份另存。','已保留核對結果，可再次封裝或逐份另存。','Review results retained. Retry packing or save each copy separately.','Resultados da verificação mantidos. Volte a compactar ou guarde cada cópia em separado.'],
+  ['未添加。为限制内存占用，每次最多 20 份、合计 48 MB，请分批添加。','未加入。為限制記憶體用量，每次最多 20 份、合計 48 MB，請分批加入。','未新增。為限制記憶體用量，每次最多 20 份、合計 48 MB，請分批新增。','Nothing added. To limit memory use, add up to 20 files per batch, up to 48 MB in total.','Nada adicionado. Para limitar a memória, adicione até 20 ficheiros num total máximo de 48 MB por lote.'],
+  ['未添加。新原稿与待另存的副本同名，请另开一批。','未加入。新原稿與待另存的副本同名，請另開一批。','未新增。新原稿與待另存的副本同名，請另開一批。','Nothing added. A new original has the same name as a pending copy. Start another batch.','Nada adicionado. Um novo original tem o mesmo nome de uma cópia por guardar. Inicie outro lote.'],
+
   ['按原文逐项对照，需要时再修正','逐項對照原文，需要時才修正','逐項比對原文，必要時再修正','Compare each item with the original before making changes','Compare cada item com o original antes de corrigir'],
   ['定位章节，联动预览页','定位章節並同步預覽頁面','定位章節並同步預覽頁面','Jump to a section and its preview page','Ir para a secção e a página de pré-visualização'],
   ['识别无格式的文字或 Word 文档','識別純文字或 Word 文件的結構','辨識純文字或 Word 文件的結構','Detect the structure of plain text or Word documents','Identificar a estrutura de texto simples ou de documentos do Word'],
@@ -170,7 +393,7 @@
   const key=shared.get(source);
   if(key)return app?.text?.(key,source)||source;
   const row=rows.get(source);
-  if(!row)return source;
+  if(!row)return mappingWords.has(source)?(globalThis.letterBatchLabel?.(source)??source):source;
   const value=(ui==='en-US'&&us.get(source))||row[columns.get(ui)??0];
   return args.length?value.replace(/\{(\d+)\}/g,(slot,index)=>{
    const n=args[index];
@@ -267,7 +490,17 @@
   caption(one(box,'.lt-choices > .lt-status:not([data-warning])'),reviewCount);
   bind(box,'footer > button:not(.primary)','上一页','下一页','选择本页可修项');
   caption(one(box,'footer > button.primary'),countLabel);
-  // Reasons, samples, suggested replacements and source lines are never targets.
+  // Only a paired-quote suggestion has a disabled checkbox, a tip and this fixed source.
+  // Never inspect the surrounding sample, a proposed replacement or other finding text.
+  const note='中文标点建议 · 成对核对后单独修改';
+  for(const tip of box.querySelectorAll(':scope > .lt-findings > article > label > input:disabled + span.lt-tip')){
+   const source=one(tip.parentElement.parentElement,'.lt-actions > small');
+   const n=source?.firstChild;
+   if(n?.nodeType!==3||sourceOf(n,'',n.data)!==note)continue;
+   caption(tip,['提示']);
+   caption(tip.nextElementSibling,['中文段内直引号，建议成对替换']);
+   caption(source,[note]);
+  }
   bind(box,'.lt-findings > article > .lt-actions > button','定位','忽略','误报','修正','仅本次检查有效，不上传原文');
  }
 
@@ -325,7 +558,32 @@
   if(recovery)return text('本机恢复')+' · '+text(recovery[1]);
   if(['‹ 文档中心','＋ 新建','打开草稿','打开 Word','最近关闭','开启、恢复或清除本浏览器的工作台恢复点',
    '工作联系函、通知、对外通知、公告、温馨提示、通报、报告、会议纪要 · 仅限助手 JSON 草稿',
-   '收回主窗口','撤销','重做'].includes(raw))return text(raw);
+   '只读普通 DOCX，可多选，最多同时阅读 4 份，每份不超过 8 MiB','收回主窗口','撤销','重做'].includes(raw))return text(raw);
+ }
+ // Fully rendered messages are accepted only on designated feedback controls.
+ // In particular, a file name, issue body or arbitrary error is never a translation key.
+ function message(raw){
+  if(/[。…]$/.test(raw)&&rows.has(raw))return text(raw);
+ }
+ const recoveryActions=new Map([
+  ['开启本机恢复？',['同意并开启']],
+  ['本机恢复已开启',['立即保存恢复点','关闭并清除']],
+  ['本机恢复',['恢复并继续自动保存','删除恢复点']],
+  ['确认删除本机恢复点？',['确认删除']],
+  ['退出工作台',['保留并退出','清除并退出','放弃本窗口修改并退出']],
+  ['退出并放弃未保存的修改？',['查看未保存稿','放弃修改并退出']],
+  ['关闭临时标签？',['关闭此稿','先另存']],
+  ['关闭标签？',['关闭此稿','先另存','移至最近关闭']],
+  ['用选中文字新建草稿？',['新建纯文字稿']]
+ ]);
+ function recoveryMessage(raw){
+  let m=/^找到 (\d+) 个标签和 (\d+) 份最近关闭。恢复后将继续在本浏览器明文保存稿件、附件及撤销内容，直到关闭并清除。$/.exec(raw);
+  if(m)return text('找到 {0} 个标签和 {1} 份最近关闭。恢复后将继续在本浏览器明文保存稿件、附件及撤销内容，直到关闭并清除。',+m[1],+m[2]);
+  m=/^共 (\d+) 份未保存或未核对（含最近关闭）。退出后无法恢复。$/.exec(raw);
+  if(m)return text('共 {0} 份未保存或未核对（含最近关闭）。退出后无法恢复。',+m[1]);
+  m=/^仅复制所选的 (\d+) 个字符，不带格式、图表、域或原文件信息。只读标签保留。新稿不进入本机恢复或最近关闭，需要保留请另存助手草稿。$/.exec(raw);
+  if(m)return text('仅复制所选的 {0} 个字符，不带格式、图表、域或原文件信息。只读标签保留。新稿不进入本机恢复或最近关闭，需要保留请另存助手草稿。',+m[1]);
+  return message(raw);
  }
  function question(box){
   const controls=one(box,'.lt-options');
@@ -335,9 +593,14 @@
   bind(controls,'button:first-child','取消');
   const group=one(box,'input.lt-name');
   if(!group){
-   // Other prompt bodies can contain a draft name. Only this fixed prompt
-   // has a static description and user-named buttons next to Cancel.
-   if(sourceOf(box,'aria-label',box.getAttribute('aria-label'))==='最近关闭'){
+   const title=sourceOf(box,'aria-label',box.getAttribute('aria-label'));
+   if(recoveryActions.has(title)){
+    write(box,'aria-label',[title]);
+    bind(box,'h2',title);
+    // A close prompt can include the draft title itself.
+    if(title!=='关闭标签？')caption(one(box,'p'),recoveryMessage);
+    bind(controls,'button:not(:first-child)',...recoveryActions.get(title));
+   }else if(title==='最近关闭'){
     write(box,'aria-label',['最近关闭']);
     bind(box,'h2','最近关闭');
     bind(box,'p','已开启本机恢复，• 表示未另存。','只在本次工作台中保留，• 表示未保存。');
@@ -356,6 +619,19 @@
   const m=/^(未保存 · )?(\d+) 字符$/.exec(raw);
   if(m)return (m[1]?text('未保存')+' · ':'')+text('{0} 字符',+m[2]);
  }
+ function tabStatus(raw){
+  let m=/^工作台最多同时阅读 4 份 Word，当前还可打开 (\d) 份。$/.exec(raw);
+  if(m)return text('工作台最多同时阅读 4 份 Word，当前还可打开 {0} 份。',+m[1]);
+  m=/^正在读取第 (\d) \/ (\d) 份 Word…$/.exec(raw);
+  return m?text('正在读取第 {0} / {1} 份 Word…',+m[1],+m[2]):message(raw);
+ }
+ function readerHint(raw){
+  const m=/^(仅分段显示普通正文，不还原分页、自动编号及页眉页脚。)(?:已略过 (\d+) 处图表、域或受保护内容。)?(关闭即移除，不参与恢复。)$/.exec(raw);
+  if(!m)return;
+  const start=text(m[1]),parts=[start];
+  if(m[2])parts.push(text('已略过 {0} 处图表、域或受保护内容。',+m[2]));
+  return parts.concat(text(m[3])).join(start.endsWith('。')?'':' ');
+ }
  function tabs(box){
   write(box,'aria-label',['多文档工作台']);
   bind(box,'header.lt-bar > strong','多文档工作台','独立编辑');
@@ -363,6 +639,7 @@
   bind(box,'header.lt-bar > label.lt-pref','中键关闭');
   bind(box,'header.lt-bar > span','修改保留在主窗口，收回后另存。');
   bind(box,'.lt-reader .lt-word-nav > button','上一节','下一节');
+  for(const hint of box.querySelectorAll(':scope > .lt-stage > .lt-reader > .lt-paper > .lt-kicker'))caption(hint,readerHint);
   bind(box,'.lt-reader button.lt-extract','选中文字另起草稿');
   for(const field of box.querySelectorAll('.lt-reader .lt-word-nav > select,.lt-reader textarea.lt-word-text'))
    write(field,'aria-label',['跳转阅读小节','Word 只读正文']);
@@ -381,10 +658,62 @@
    write(field,'aria-label',['文书主题','函件主题','文书正文','函件正文']);
   }
   caption(one(box,'footer.lt-foot > span:last-child:not([role])'),tabCount);
+  caption(one(box,'footer.lt-foot > span[role=status]'),tabStatus);
   const prompt=one(box,'dialog.lt-question');
   if(prompt)question(prompt);
  }
 
+ function gridLabel(raw){
+  const m=/^副本写入每页 (\d{1,2}) 行的目标网格$/.exec(raw);
+  if(m)return text('副本写入每页 {0} 行的目标网格',+m[1]);
+  if(raw==='每行字数仅供预览，写入行网格请先留空字数'||raw==='写入行网格需先选用纸张与页边距')return text(raw);
+ }
+ function gridPitch(raw){
+  // Keep measured tenths, including trailing zeros. Localise the label only.
+  const m=/^目标每页 (\d{1,2}) 行 · 格高 (\d{1,4}\.\d) 磅 · (?:不限每行字数|每行 (\d{1,3}) 字 · 格宽 (\d{1,4}\.\d) 磅)(。正文的字号或行距超出目标格，实际行数或字数可能较少。)?$/.exec(raw);
+  if(!m)return;
+  const pt=n=>columns.get(globalThis.letterAppLocale?.get?.()?.ui)===4?n.replace('.',','):n;
+  return text('目标每页 {0} 行 · 格高 {1} 磅',+m[1]).replace('{1}',pt(m[2]))+' · '+
+   (m[3]?text('每行 {0} 字 · 格宽 {1} 磅',+m[3]).replace('{1}',pt(m[4])):text('不限每行字数'))+
+   (m[5]?text(m[5]):'');
+ }
+ function stylesStatus(raw){
+  const m=/^已选 (\d+) 类段落。选用后仍需在智能套版中确认段落并另存副本。$/.exec(raw);
+  return m?text('已选 {0} 类段落。选用后仍需在智能套版中确认段落并另存副本。',+m[1]):message(raw);
+ }
+ function styles(box){
+  write(box,'aria-label',['页面与样式']);
+  bind(box,'.ls-row > h2','页面与样式');
+  bind(box,'.ls-row > button[name=close]','取消');
+  const page=one(box,'.ls-grid > .ls-edit > details');
+  if(page){
+   bind(page,'summary','页面、版心与网格');
+   bind(page,'label.ls-check > span','启用目标网格');
+   bind(page,'.ls-fields > button[name=resetMargins]','恢复 25.4 mm');
+   bind(page,'.ls-fields > label > span','纸张','上边距 (mm)','下边距 (mm)','左边距 (mm)','右边距 (mm)','每页行数','每行字数');
+   const columnsField=one(page,'.ls-fields > label > input[name=columns]');
+   if(columnsField)write(columnsField,'placeholder',['留空仅设行数']);
+   bind(page,'div.ls-note','纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。页码保持原样。',
+    '目标行数/每行字数，受字号和实际排版影响，另存需单独确认。');
+  }
+  caption(one(box,'.ls-grid > .ls-show > .ls-pitch'),gridPitch);
+  const fields=one(box,'.ls-grid > .ls-edit > fieldset > .ls-fields');
+  if(fields){
+   const latin=one(fields,'label > select[name=latin]');
+   if(latin){
+    bind(latin.parentElement,'span','西文字体');
+    options(latin,{'':'沿用原稿'});
+   }
+   bind(fields,'button[name=clearLatin]','清除西文字体');
+  }
+  bind(box,'.ls-grid > .ls-show > strong','预览已暂停');
+  bind(box,'.ls-grid > .ls-show > .ls-note:last-child','西文字体仅按名称试排，未检测安装状态。缺字可能替换，不下载或嵌入字体。请在 Word 中复核。');
+  caption(one(box,'.ls-row > div[role=status]'),stylesStatus);
+ }
+ function formatStatus(raw){
+  const m=/^已核对 (\d+) 段(并保存副本。|并请求另存，请在目标位置确认副本。)$/.exec(raw);
+  return m?text('已核对 {0} 段'+m[2],+m[1]):message(raw);
+ }
  function formatCounts(raw){
   if(raw==='输入后可预览段落结构')return text(raw);
   let m=/^(\d+) 个字符$/.exec(raw);
@@ -420,6 +749,7 @@
    options(kind,{letter:'联系函',notice:'通知',request:'请示',report:'报告',academic:'论文',unknown:'待确定'});
    options(style,presets); // Never touch the saved rule or the implicit font values.
    bind(check,'.sf-config > #sfConfigure','页面与样式');
+   caption(one(check,'.sf-config > #sfGridRow > #sfGridLabel'),gridLabel);
    bind(check,'#sfCustom > label','正文字体','字号（磅）','固定行距（磅）','首行缩进（字）');
    bind(check,'.sf-tools > button','选中明确段落','全不选','撤销');
    bind(check,'.sf-tools > label','仅待核对');
@@ -431,6 +761,38 @@
    caption(one(check,'.sf-pages > #sfRange'),formatCounts);
   }
   bind(box,'footer > button','返回导入','确认并另存 Word 副本');
+  caption(one(box,'footer > #sfStatus[data-error]'),formatStatus);
+ }
+ // These seven controls are initialised directly in the current UI language.
+ // Route by ID even on a second switch. The workbook headers are in tbody.
+ const mapControls={
+  Summary:'复用列对应关系',Save:'导出列对应方案',Open:'读取列对应方案',
+  Note:'只保存所选表头与模板字段，不保存数据行、编号或确认状态。',
+  Title:'核对表头和字段',Cancel:'取消',Use:'应用列对应关系'
+ };
+ const mappingWords=new Set([...Object.values(mapControls),'模板字段','当前对应','方案对应','不使用',
+  '请先确认列对应关系。','列对应文件无法读取。','副本已保存并核对。','已请求下载，请核对文件。','本次未能确认保存。']);
+ function mapping(box){
+  const label=globalThis.letterBatchLabel;
+  if(typeof label!=='function')return;
+  function set(el,key){
+   const n=el?.firstChild;
+   if(n?.nodeType!==3||n.nextSibling)return;
+   const next=label(key);
+   if(n.data!==next)n.data=next;
+  }
+  const tools=one(box,'.bx-work > aside > #bxMapTools');
+  const review=one(box,'.bx-work > main.bx-main > #bxMapReview');
+  if(tools)for(const id of ['Summary','Save','Open','Note'])set(one(tools,'#bxMap'+id),mapControls[id]);
+  if(!review)return;
+  for(const id of ['Title','Cancel','Use'])set(one(review,'.bx-pager > #bxMap'+id),mapControls[id]);
+  const table=one(review,'#bxMapDiff > table');
+  if(!table)return;
+  const heads=table.querySelectorAll(':scope > thead > tr > th[scope=col]');
+  if(heads.length!==3)return;
+  const name=label(mapControls.Title);
+  if(table.getAttribute('aria-label')!==name)table.setAttribute('aria-label',name);
+  ['模板字段','当前对应','方案对应'].forEach((key,i)=>set(heads[i],key));
  }
  function batchAction(raw){
   let m=/^确认生成 (\d+) 份副本$/.exec(raw);
@@ -443,12 +805,85 @@
   if(m)return text('待生成 {0} 份 · {1} 项',+m[1],+m[2]);
   if(['核对所选','返回选段','只打包已核对的副本和逐项清单，按本面板序号命名'].includes(raw))return text(raw);
  }
+ // Read only the first generated state line. Sibling nodes hold file names.
+ function fileState(raw){
+  const m=/^(等待预检|预检中|已预检|预检未通过|生成并回读中|已回读，待另存|生成失败|请求另存中|已收到保存回执|已请求另存，请核对文件|请重试另存) · (\d+) \/ (\d+) 项$/.exec(raw);
+  if(m)return text(m[1])+' · '+text('{0} / {1} 项',+m[2],+m[3]);
+ }
+ function batchStatus(raw){
+  let m=/^(预检中|生成并回读中|请求另存中) · (\d+ \/ \d+)$/.exec(raw);
+  if(m)return text(m[1])+' · '+m[2];
+  m=/^(预检|另存请求|生成并回读)结束 · (\d+) 份，失败 (\d+) 份。(请另存已回读的副本。|已收到保存回执|已请求另存，请核对文件|请重试另存)?$/.exec(raw);
+  if(m){
+   const summary=text(m[1]+'结束 · {0} 份，失败 {1} 份。',+m[2],+m[3]);
+   return summary+(m[4]?(/[。]$/.test(summary)?'':' ')+text(m[4]):'');
+  }
+  const retry='已保留核对结果，可重试打包或逐份另存。';
+  if(raw.endsWith(' '+retry)){
+   const error=message(raw.slice(0,-retry.length-1));
+   return error&&error+' '+text(retry);
+  }
+  return message(raw);
+ }
+ function tableSummary(raw){
+  const m=/^表 (\d+) · (\d+) 行 × (\d+|未知) 列$/.exec(raw);
+  if(m)return m[3]==='未知'?text('表 {0} · {1} 行 × 未知 列',+m[1],+m[2]):
+   text('表 {0} · {1} 行 × {2} 列',+m[1],+m[2],+m[3]);
+ }
+ function itemName(raw){
+  let m=/^第 (\d+) 段 · 第 (\d+) 位 · 成对引号$/.exec(raw);
+  if(m)return text('第 {0} 段 · 第 {1} 位 · 成对引号',+m[1],+m[2]);
+  m=/^表 (\d+) 转为三线表$/.exec(raw);
+  if(m)return text('表 {0} 转为三线表',+m[1]);
+  m=/^第 (\d+) 段$/.exec(raw);
+  if(m)return text('第 {0} 段',+m[1]);
+ }
+ function wordItem(line){
+  const check=one(line,'label > input[type=checkbox]');
+  if(!check)return;
+  const key=sourceOf(check,'aria-label',check.getAttribute('aria-label'));
+  if(!key)return;
+  write(check,'aria-label',itemName);
+  const table=/^表 \d+ 转为三线表$/.test(key);
+  caption(one(line,'label > strong'),raw=>{
+   const m=/^(\d+ · )(.+)$/.exec(raw);
+   if(!m)return;
+   const label=table?tableSummary(m[2])||message(m[2]):
+    m[2]===key?itemName(key):['正文','成文日期'].includes(m[2])?text(m[2]):null;
+   return label&&m[1]+label;
+  });
+  if(!table)return;
+  // For table rows alone word-batch.js emits the generated size summary
+  // in place of a sample. Never touch paragraph text or quote pairs.
+  caption(one(line,'label + div.wb-text:not(.wb-sample)'),tableSummary);
+  bind(line,'small:not(.wb-after)','原稿 · 保留原表内容、列宽及行列顺序');
+  bind(line,'small.wb-after','套版 · 改为三线表 · 表顶、首行下方与表底三条横线');
+ }
  function wordBatch(box){
   bind(box,'header > #wbTitle','Word 选段套版');
-  bind(box,':scope > p','只处理勾选项。简单表格须单独勾选才会改成三线表。自动编号、图片及复杂结构保留原样。关闭前请逐份另存或导出 ZIP，包内按面板序号列出处理结果。','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存或导出 ZIP。包内以序号对应原稿，含全部项目的处理清单。');
+  bind(box,'p','只处理勾选项。简单表格须单独勾选才会改成三线表。自动编号、图片及复杂结构保留原样。关闭前请逐份另存或导出 ZIP，包内按面板序号列出处理结果。','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存或导出 ZIP。包内以序号对应原稿，含全部项目的处理清单。');
   bind(box,'header > button','添加 Word','关闭');
   const files=one(box,'.wb-split > nav');
-  if(files)write(files,'aria-label',['原稿与副本']);
+  if(files){
+   write(files,'aria-label',['原稿与副本']);
+   for(const state of files.querySelectorAll(':scope > button[aria-current] > small:first-of-type'))caption(state,fileState);
+  }
+  const section=one(box,'.wb-split > section');
+  if(section){
+   if(files&&!files.firstElementChild&&!one(section,'.wb-bar')){
+    bind(section,'h3','添加一份或多份普通 .docx 文档');
+    bind(section,'p','先逐份预检，再勾选标题或正文。默认不选中任何段落。');
+   }
+   bind(section,'small','沿用打开面板时选定的段落规则，纸张和页边距保留原稿设置。',
+    '原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。',
+    '引号修正会改动文字，须在末尾逐对勾选。行政编号、引用和原稿均需复核。');
+   // The first paragraph names the copy and must not enter the translator.
+   bind(section,'p + p:not(.wb-error)','文档没有可选段落。','本文件未选段，将跳过。','没有可安全调整的段落，保留原件。');
+   caption(one(section,'p.wb-error'),message);
+   for(const line of section.querySelectorAll(':scope > .wb-row'))wordItem(line);
+  }
+  caption(one(box,'.wb-status[role=status]'),batchStatus);
+  bind(box,'footer > small','未加载打包组件，请逐份另存。');
   const select=one(box,'.wb-split > section > .wb-bar > select');
   if(select){
    write(select,'aria-label',['本文件套版样式']);
@@ -492,6 +927,14 @@
   if(el.matches('dialog#laTextReview'))return review(el);
   if(el.matches('dialog.lt-work,main.lt-work.lt-child'))return tabs(el);
   if(el.matches('dialog.lt-question')&&el.parentElement?.matches('dialog.lt-work'))return question(el);
+  if(el.matches('dialog#batchDialog'))return mapping(el);
+  if(el.matches('dialog#letterStylesPanel'))return styles(el);
+  if(el.matches('#letterStylesPanel > .ls-grid > .ls-show > .ls-pitch'))return caption(el,gridPitch);
+  if(el.matches('#letterStylesPanel > .ls-row > div[role=status]'))return caption(el,stylesStatus);
+  if(el.matches('.lt-work > .lt-foot > span[role=status]'))return caption(el,tabStatus);
+  if(el.matches('#sfGridRow > #sfGridLabel'))return caption(el,gridLabel);
+  if(el.matches('#formatDialog > footer > #sfStatus[data-error]'))return caption(el,formatStatus);
+  if(el.matches('#letterWordBatch > .wb-status[role=status]'))return caption(el,batchStatus);
   if(el.matches('dialog#formatDialog'))return format(el);
   if(el.matches('dialog#letterWordBatch'))return wordBatch(el);
  }

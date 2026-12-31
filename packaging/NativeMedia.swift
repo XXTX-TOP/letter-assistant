@@ -255,7 +255,7 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
         }
     }
     func webView(_ webView:WKWebView,start task:WKURLSchemeTask) {
-        guard let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
+        guard accepts(webView),let url=task.request.url else {task.didFailWithError(URLError(.badURL));return}
         if url.absoluteString.hasPrefix(PhotoUpload.prefix) {
             receivePhoto(webView,task,url);return
         }

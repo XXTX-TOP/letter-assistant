@@ -23,7 +23,8 @@
     <button type="button" id="bxDownload">下载 Excel 填写表</button>
     <button type="button" id="bxHistory">查看本机版本</button>
     <h3>02　导入数据</h3>
-    <label class="bx-file">选择 Excel 文件<input type="file" id="bxBook" accept=".xlsx"></label>
+    <label class="bx-file bx-import">选择 Excel 文件<input type="file" id="bxBook" accept=".xlsx" aria-describedby="bxInputName"></label>
+    <bdi id="bxInputName" hidden aria-live="polite" dir="auto" translate="no"></bdi>
     <p>仅处理数据表。每行一份 Word，沿用同一记录 ID 更新，换行序不影响对应关系。</p>
     <details id="bxMapTools" hidden>
      <summary id="bxMapSummary"></summary>
@@ -48,7 +49,8 @@
     <label>文件名规则<input id="bxMask" value="{序号}-{标题}" maxlength="110"></label>
     <p>可用 {模板}、{标题}、{文号}、{记录ID}、{序号}。自动附记录标识与版本号。</p>
     <details><summary>还原自定义填表稿</summary>
-     <label class="bx-file">选择同模板的草稿<input type="file" id="bxDraft" accept=".json"></label>
+     <label class="bx-file bx-import">选择同模板的草稿<input type="file" id="bxDraft" accept=".json" aria-describedby="bxDraftName"></label>
+     <bdi id="bxDraftName" hidden aria-live="polite" dir="auto" translate="no"></bdi>
     </details>
    </aside>
    <main class="bx-main">

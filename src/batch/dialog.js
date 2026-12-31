@@ -108,7 +108,16 @@
    for(const name of ['Filters','Pages','Deliver','Report','Run','ConfirmBox','IgnoreBox','Back'])hide(name);
    hide('Plan',false);
   }
+  function inputName(){
+   // The file input is reset so the same path can be selected after an Excel edit.
+   // Display only a successfully parsed source, never interpret or translate its name.
+   for(const [id,draft] of [['InputName',false],['DraftName',true]]){
+    const name=!!book?.localDraft===draft&&book?.inputName||'';
+    x(id).textContent=name;hide(id,!name);
+   }
+  }
   function mapView(){
+   inputName();
    clear();
    hide('MapTools',!book||!!book.localDraft);
    x('Heading').textContent=ui(book?'核对列与字段':'填写字段');
@@ -244,7 +253,7 @@
    book=null;mapView();x('Ignore').checked=false;
    x('Book').value='';x('Draft').value='';
    say(ui('正在读取表格，不运行公式…'));
-   book=await F.read(t,file);mapView();
+   book={...await F.read(t,file),inputName:file.name};mapView();
   });
   x('Draft').onchange=()=>task(async()=>{
    const file=x('Draft').files[0];if(!file)return;
@@ -255,7 +264,7 @@
        !draft.values||draft.values.recordId!==draft.recordId||!t.fields.every(f=>typeof draft.values[f.key]==='string'))
     invalid(ui('草稿与当前 Word 模板不匹配。'));
    const headers=t.fields.map(f=>f.label),cells=t.fields.map(f=>draft.values[f.key]);
-   book={localDraft:true,sheet:{name:'自定义草稿',rows:[{line:1,cells,issues:[]}],headers},warnings:[],mapping:F.autoMap(t,headers)};
+   book={localDraft:true,inputName:file.name,sheet:{name:'自定义草稿',rows:[{line:1,cells,issues:[]}],headers},warnings:[],mapping:F.autoMap(t,headers)};
    mapView();
   });
   function setting(){

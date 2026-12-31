@@ -43,8 +43,12 @@
  function describe(t){
   record(t);
   const id=read(t,'id'),version=read(t,'version'),mode=read(t,'mode'),custom=read(t,'custom');
-  const numbered=read(t,'numbered'),manualOnly=read(t,'manualOnly');
+  const numbered=read(t,'numbered'),manualOnly=read(t,'manualOnly'),title=read(t,'title');
   safeName(id);
+  if(title!==undefined){
+   text(title);
+   if(/^(?:catalog|word)\//.test(id))need(id.slice(id.indexOf('/')+1)===title,'模板标识与文种不符。');
+  }
   if(typeof version==='string'){safeName(version);need(version===version.trim())}
   else need(Number.isSafeInteger(version),'模板版本无效。');
   need(id===id.trim()&&!read(t,'blocked'),'模板不可用。');
@@ -68,7 +72,9 @@
     need(!names.has(name)||names.get(name)===key,'模板字段名或显示名归一化后重名。');
     names.set(name,key);
    }
-   return {key,label,required:key==='recordId'||!!required,format};
+   const field={key,label,required:key==='recordId'||!!required,format};
+   if(choices?.length)field.choices=list(choices).map(text);
+   return field;
   });
   need(keys.has('recordId')&&(numbered===undefined||numbered===keys.has('docNo')),'模板缺少记录ID或文号定义不一致。');
   let slots=null;
@@ -89,14 +95,16 @@
    options={series:{prefix:read(series,'prefix'),width:read(series,'width'),start:read(series,'start')}};
   }
   // Validate the caller's current numbering policy. No prefix, grant or counter goes into the plan.
-  const current=letterBatchFlow.configure({id,version,mode,fields,numbered,manualOnly},options);
+  const current=letterBatchFlow.configure({id,version,mode,fields,numbered,manualOnly,title},options);
   return {current,names,slots};
  }
  function columns(headers){
-  const labels=list(headers),byName=new Map();
+  const labels=list(headers),byName=new Map(),seen=new Set();
   labels.forEach((label,i)=>{
-   const name=clean(text(label));
-   need(!byName.has(name),'表头重名或归一化后冲突，请先区分列名。');
+   // Ignore internal spacing only to reject ambiguities, never to guess a replacement column.
+   const name=clean(text(label)),compact=clean(label.normalize('NFKC').replace(/\s+/gu,''));
+   need(!byName.has(name)&&!seen.has(compact),'表头重名或归一化后冲突，请先区分列名。');
+   seen.add(compact);
    byName.set(name,i);
   });
   return {labels,byName};
@@ -104,6 +112,8 @@
  // Corruption check only. Files are untrusted; confirmation and the usual F.plan checks still apply.
  function checksum({current:t,slots},pairs){
   const data=[schema,t.id,t.version,t.mode,slots,!!t.numbered,!!t.manualOnly,t.fields,pairs];
+  // Catalog and Word IDs already contain the title. Opaque preset IDs do not.
+  if(t.title!==undefined&&!/^(?:catalog|word)\//.test(t.id))data.push(t.title);
   return (~documentCRC(new TextEncoder().encode(JSON.stringify(data)))>>>0).toString(16).padStart(8,'0');
  }
  function validate({current:t,names},labels,map){

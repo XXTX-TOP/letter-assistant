@@ -102,14 +102,14 @@
  function pack(tabs,closed,current){
   let budget=maxPack;
   function encode(t){
-   const {id,data,imported,field,start,end,scroll,group,pinned,saved,undo,redo}=t;
+   const {id,data,imported,field,start,end,direction,scroll,group,pinned,saved,undo,redo}=t;
    // Only these two fields can change after a validated import. Never
    // replace a usable checkpoint with text the reader would later reject.
    if(project(data))requireDraft(!/[\x00-\x08\x0b-\x1f\ufffe\uffff]/.test(data.title+data.body));
    requireDraft(!/[\r\n]/.test(subject(data))&&!data.body.includes('\r')&&subject(data).length<=180&&data.body.length<=50000);
    const source=JSON.stringify(data);
    requireDraft(new Blob([source]).size<=maxBytes);
-   const item=JSON.stringify({id,source,imported,field,start,end,scroll,group,pinned,saved,undo,redo});
+   const item=JSON.stringify({id,source,imported,field,start,end,direction,scroll,group,pinned,saved,undo,redo});
    budget-=item.length;
    requireDraft(budget>=0);
    return item;
@@ -125,19 +125,20 @@
   const doc=JSON.parse(text),seen=new Set();
   requireDraft(doc?.v===1&&Array.isArray(doc.tabs)&&doc.tabs.length<=maxOpen&&Array.isArray(doc.closed)&&doc.closed.length<=maxRecent);
   function decode(encoded){
-   const {id,source,imported,field,start,end,scroll,group,pinned,saved,undo,redo}=JSON.parse(encoded);
+   const {id,source,imported,field,start,end,direction,scroll,group,pinned,saved,undo,redo}=JSON.parse(encoded);
    requireDraft(Number.isSafeInteger(id)&&id>0&&id<1e9&&!seen.has(id)&&typeof group==='string'&&group.length<=20&&
     typeof imported==='boolean'&&typeof pinned==='boolean'&&typeof source==='string'&&new Blob([source]).size<=maxBytes&&
     Array.isArray(undo)&&Array.isArray(redo)&&undo.length+redo.length<=60);
    seen.add(id);
    const data=parse(source);
    const equal={subject:subject(data),body:data.body};
-   for(const v of [saved,...undo,...redo,{...equal,field,start,end,scroll}]){
+   for(const v of [saved,...undo,...redo,{...equal,field,start,end,direction,scroll}]){
     requireDraft(v&&keys.includes(v.field)&&typeof v.subject==='string'&&!/[\r\n]/.test(v.subject)&&typeof v.body==='string'&&
      !v.body.includes('\r')&&keys.every(k=>v[k].length<=limits[k]&&(!protectedField(data,k)||equal[k]===v[k]))&&
+     (v.direction===undefined||['none','forward','backward'].includes(v.direction))&&
      Number.isInteger(v.start)&&Number.isInteger(v.end)&&v.start>=0&&v.end>=v.start&&v.end<=v[v.field].length&&Number.isFinite(v.scroll));
    }
-   return {id,data,imported,field,start,end,scroll,group,pinned,saved,undo,redo};
+   return {id,data,imported,field,start,end,direction,scroll,group,pinned,saved,undo,redo};
   }
   const tabs=doc.tabs.map(decode),closed=doc.closed.map(decode);
   requireDraft(tabs.length?tabs.some(t=>t.id===doc.active):doc.active===null);
@@ -183,7 +184,7 @@
   e.stopPropagation();
  }
  function snapshot(t){
-  return {subject:subject(t.data),body:t.data.body,field:t.field,start:t.start,end:t.end,scroll:t.scroll};
+  return {subject:subject(t.data),body:t.data.body,field:t.field,start:t.start,end:t.end,direction:t.direction,scroll:t.scroll};
  }
  const dirty=t=>!t.reader&&(subject(t.data)!==t.saved.subject||t.data.body!==t.saved.body);
  const name=t=>t.reader?'只读 · '+t.reader.name:subject(t.data).trim()||'未命名'+(t.data.kind||'函件')+' '+t.id;
@@ -200,15 +201,17 @@
   function remember(){
    // A popup may close before compositionend. Its marked range belongs
    // to the provisional DOM value, not the text kept in the checkpoint.
-   if(composing)return;
+   // Keyboard tab switches can blur the field after display:none, when
+   // scrollTop is already zero. select() captured the visible state first.
+   if(composing||pane.hidden)return;
    const el=fields[t.field];
-   t.start=el.selectionStart;t.end=el.selectionEnd;t.scroll=fields.body.scrollTop;
+   t.start=el.selectionStart;t.end=el.selectionEnd;t.direction=el.selectionDirection;t.scroll=fields.body.scrollTop;
   }
   function restore(){
    const el=fields[t.field];
-   const {start,end,scroll}=t;
+   const {start,end,direction,scroll}=t;
    el.focus({preventScroll:true});
-   el.setSelectionRange(start,end);
+   el.setSelectionRange(start,end,direction??'none');
    fields.body.scrollTop=scroll;
    remember();
   }
@@ -235,7 +238,7 @@
    (back?t.redo:t.undo).push(snapshot(t));
    const state=from.pop();
    for(const k of keys)fields[k].value=t.data[field(t.data,k)]=state[k];
-   t.field=state.field;t.start=state.start;t.end=state.end;t.scroll=state.scroll;
+   t.field=state.field;t.start=state.start;t.end=state.end;t.direction=state.direction;t.scroll=state.scroll;
    lastInput=null;
    restore();changed();
   }
@@ -376,6 +379,7 @@
   const left=button(tools,'左移',()=>step(-1));
   const right=button(tools,'右移',()=>step(1));
   const split=button(tools,'分离窗口',detach);
+  split.dataset.ltAction='detach';
   const close=button(tools,'关闭标签',()=>closeTab(current));
   const check=button(tools,'核对副本',()=>choose(true));
   const save=button(tools,'另存草稿',saveCopy,'lt-primary');
@@ -906,11 +910,16 @@
   dialog.ondrop=dialog.ondragover=stop;
   window.addEventListener('beforeunload',beforeLeave);
   window.addEventListener('pagehide',pageHide);
+  dialog.rejoin=()=>{
+   if(!popup||locked())return false;
+   join(popup);
+   return !popup;
+  };
   workspace=dialog;
   dialog.showModal();
   add(blank());
   globalThis.letterWorkbenchRefresh?.(dialog);
   return true;
  }
- globalThis.letterTabs=Object.freeze({open,get isOpen(){return !!workspace}});
+ globalThis.letterTabs=Object.freeze({open,rejoin:()=>workspace?.rejoin()===true,get isOpen(){return !!workspace}});
 })();

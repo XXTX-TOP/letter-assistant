@@ -963,8 +963,16 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         browser.receiveSelection(url)
     }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
+    func webView(_ view:WKWebView,createWebViewWith configuration:WKWebViewConfiguration,
+                 for action:WKNavigationAction,windowFeatures:WKWindowFeatures)->WKWebView? {
+        browser?.detach(view,configuration,action)
+    }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
-        decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
+        if action.targetFrame==nil {
+            decisionHandler(browser?.permitsDetach(webView,action)==true ? .allow : .cancel)
+        } else {
+            decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
+        }
     }
     func webView(_ webView:WKWebView,runOpenPanelWith parameters:WKOpenPanelParameters,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping ([URL]?)->Void) {
         let panel=NSOpenPanel()

@@ -36,7 +36,7 @@ if native:
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
 reading_panels=('spread','outline','styles','profiles','word-batch','tabs','tools')
-parts += ('reading/launch.js','reading/spread.js','reading/tools.js')
+parts += ('reading/launch.js','reading/spread.js','reading/buttons.js')
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
     parts += ('mac-native-body.js','mac-form-fields.js')

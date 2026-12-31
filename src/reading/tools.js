@@ -244,18 +244,5 @@
   button(controls,'重新检查',scan);
   box.showModal();scan();pick.focus();
  }
- for(const [anchor,name] of [['formatLaunch','laWriting'],['formatProject','laWritingProject']]){
-  const owner=by(anchor);if(!owner)continue;
-  const b=button(null,'文书工具',tools,'link lt-trigger');
-  b.id=name;b.setAttribute('aria-haspopup','dialog');owner.after(b);
- }
- // Starting at Home must never force the hidden editor to measure its pages.
- function mount(){
-  if(document.body.classList.contains('laHome'))return;
-  observer.disconnect();
-  letterSpread.mount();
- }
- const observer=new MutationObserver(mount);
- observer.observe(document.body,{attributes:true,attributeFilter:['class']});
- requestAnimationFrame(mount);
+ globalThis.letterWritingTools=Object.freeze({open:tools});
 })();

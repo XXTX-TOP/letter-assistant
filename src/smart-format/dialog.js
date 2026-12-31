@@ -19,7 +19,8 @@ const letterFormatDialog=(()=>{
  options($('sfProfile'),api.choices);
  const saved=new Option('已选规则','saved');
  $('sfProfile').add(saved);
- const choice=()=>state.profile==='saved'?{...state.rule,applyLayout:!!state.applyLayout,applyGrid:!!state.applyGrid}:state.custom;
+ const choice=()=>state.profile==='saved'?{...state.rule,applyLayout:!!state.applyLayout,applyGrid:!!state.applyGrid,
+  applyFooter:!!state.applyFooter}:state.custom;
  function showRule(){
   saved.hidden=saved.disabled=!state.rule;
   saved.textContent=state.rule?'已选 · '+state.rule.name:'已选规则';
@@ -29,6 +30,9 @@ const letterFormatDialog=(()=>{
   $('sfGridRow').hidden=!grid;
   $('sfGrid').disabled=!grid||!state.applyLayout||grid.columns!==null;
   $('sfGrid').checked=!!state.applyGrid;
+  const footer=state.profile==='saved'&&state.rule?.footer;
+  $('sfFooterRow').hidden=$('sfFooter').disabled=!footer;
+  $('sfFooter').checked=!!footer&&state.applyFooter;
   $('sfGridLabel').textContent=!grid?'':grid.columns!==null?'每行字数仅供预览，写入行网格请先留空字数':
    !state.applyLayout?'写入行网格需先选用纸张与页边距':'副本写入每页 '+grid.rows+' 行的目标网格';
  }
@@ -113,7 +117,7 @@ const letterFormatDialog=(()=>{
    const current=item.file?await api.file(item.file):api.text(item.source);
    if(token!==generation||!dlg.open)return;
    doc=current;
-   state=item.state??={kind:doc.prediction.kind,profile:doc.profileId,rule:globalThis.letterStyles?.current?.()||null,applyLayout:false,applyGrid:false,
+   state=item.state??={kind:doc.prediction.kind,profile:doc.profileId,rule:globalThis.letterStyles?.current?.()||null,applyLayout:false,applyGrid:false,applyFooter:false,
     custom:{font:'宋体',size:14,line:520,rule:'exact',indent:0,chars:'200'},edits:new Map(),history:[]};
    for(const el of controls)el.hidden=false;
    refreshDetection();sync();render(true);
@@ -133,7 +137,8 @@ const letterFormatDialog=(()=>{
  function snapshot(){
   if(!state)return;
   const {kind,profile,custom,edits,history}=state;
-  history.push({kind,profile,custom,rule:state.rule,applyLayout:state.applyLayout,applyGrid:state.applyGrid,edits:new Map(edits)});
+  history.push({kind,profile,custom,rule:state.rule,applyLayout:state.applyLayout,applyGrid:state.applyGrid,
+   applyFooter:state.applyFooter,edits:new Map(edits)});
   while(history.length>40||history.length>1&&history.reduce((sum,h)=>sum+h.edits.size,0)>24000)history.shift();
  }
  function change(fn,resetPage=false){
@@ -153,9 +158,10 @@ const letterFormatDialog=(()=>{
    state.profile=state.kind==='academic'?'paper':'office';$('sfProfile').value=state.profile;
   }
  });
- $('sfProfile').onchange=()=>change(()=>{state.profile=$('sfProfile').value;state.applyLayout=state.applyGrid=false});
+ $('sfProfile').onchange=()=>change(()=>{state.profile=$('sfProfile').value;state.applyLayout=state.applyGrid=state.applyFooter=false});
  $('sfLayout').onchange=()=>change(()=>{state.applyLayout=$('sfLayout').checked;state.applyGrid=false});
  $('sfGrid').onchange=()=>change(()=>{state.applyGrid=state.applyLayout&&!$('sfGrid').disabled&&$('sfGrid').checked});
+ $('sfFooter').onchange=()=>change(()=>{state.applyFooter=!$('sfFooter').disabled&&$('sfFooter').checked});
  $('sfConfigure').onclick=()=>{
   const token=generation;
   if(!doc||saving||!globalThis.letterStyles?.open())return;
@@ -163,7 +169,7 @@ const letterFormatDialog=(()=>{
   box?.addEventListener('close',()=>{
    if(!dlg.open||box.returnValue!=='selected'||token!==generation)return;
    const rule=letterStyles.current();
-   if(rule)change(()=>{state.rule=rule;state.profile='saved';state.applyLayout=state.applyGrid=false;sync()});
+   if(rule)change(()=>{state.rule=rule;state.profile='saved';state.applyLayout=state.applyGrid=state.applyFooter=false;sync()});
   },{once:true});
  };
  for(const el of $('sfCustom').querySelectorAll('input,select')){
@@ -284,7 +290,8 @@ const letterFormatDialog=(()=>{
   else if(doc.guarded)setStatus('原稿有签发、归档或只读标记，或无法确认其保护状态，仅供查看。',true);
   else if(doc.blocks.every(b=>b.locked))setStatus('文稿含受保护内容或复杂结构，请在原应用中核对。',true);
   else if(!changes.size)setStatus('请选择段落。无法确定的内容默认保留原样。');
-  else setStatus(state.profile==='saved'&&state.applyGrid?'副本将写入纸张、边距和目标行网格。实际行数受段落设置和字体影响，请在 Word 中核对。':
+  else setStatus(state.profile==='saved'&&state.applyFooter?'副本将添加页码。仅支持没有页眉页脚的单节纯文字稿，请在 Word 中核对页码和分页。':
+   state.profile==='saved'&&state.applyGrid?'副本将写入纸张、边距和目标行网格。实际行数受段落设置和字体影响，请在 Word 中核对。':
    state.profile==='saved'&&state.applyLayout?'副本将使用所选纸张及边距。请核对换行和页数，文字及编号不变。':
    '只调整所选段落的样式。编号、文字、版心和图片保持原样。');
   globalThis.letterWorkbenchRefresh?.(dlg);

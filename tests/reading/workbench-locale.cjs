@@ -14,7 +14,7 @@
  const mark='<script id="laAppLocale">';
  assert.ok(shell.includes(mark));
  const scripts=['reading/i18n.js','reading/spread.js','reading/tabs.js','smart-format/engine.js',
-  'smart-format/dialog.js','reading/word-batch.js','reading/tools.js'].map(read).join('\n;\n');
+  'smart-format/dialog.js','reading/word-batch.js','reading/tools.js','reading/buttons.js'].map(read).join('\n;\n');
  const code=read('reading/i18n.js');
  assert.doesNotMatch(code,/\b(?:MutationObserver|TreeWalker|localStorage|fetch)\b|\.(?:innerHTML|innerText|textContent|value|files)\b/);
  async function run(){

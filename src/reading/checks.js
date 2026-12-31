@@ -102,11 +102,13 @@
  // The five width substitutions are shared with wordReview.punctuation.
  // Even when wordReview is present, only allow them on plain Chinese prose.
  const technical=/[0-9０-９a-zＡ-Ｚａ-ｚ@＠%％#＃&=<>\/\\_～~\[\]〔〕{}|]|[〇零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億](?:单元|[年号月日时分秒元圆角室栋层台户项件])/iu;
+ const ratio=/([〇零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億])[ \u3000]*[:：][ \u3000]*(?=[〇零一二三四五六七八九十百千万亿两壹贰叁肆伍陆柒捌玖拾佰仟萬億])/gu;
  function checkProse(line,offset,emit){
   const review=typeof wordReview!=='undefined'?wordReview:globalThis.wordReview;
   for(const m of line.matchAll(/[^，。！？；]+[，。！？；]?/gu)){
-   const s=m[0],base=offset+m.index;
-   if(!han.test(s)||technical.test(s))continue;
+   if(!han.test(m[0])||technical.test(m[0]))continue;
+   // Mask only the ratio separator and its padding. Leave nearby prose editable.
+   const s=m[0].replace(ratio,(value,left)=>left+'\uFFFC'.repeat(value.length-1)),base=offset+m.index;
    const corrected=review?.punctuation?.(s);
    for(const mark of s.matchAll(/[,;:!?]/gu)){
     const i=mark.index,to=marks[mark[0]];
@@ -244,7 +246,7 @@
    while(next<protectedSpans.length&&protectedSpans[next].end<=start)next++;
    const reserved=next<protectedSpans.length&&protectedSpans[next].start<start+line.length;
    if(!s)citation=false;
-   else if(/^(?:引用|原文|引文|摘录)(?:如下)?[:：]$/u.test(s))citation=true;
+   else if(/^(?:引用|原文|引文|摘录)(?:如下)?\s*[:：]/u.test(s))citation=true;
    const plain=plainClauses(line,stack);
    if(citation||reserved||b.locked||seal.test(line)||link.test(line)||legal.test(line)||
       finance.test(line)||meta.test(s)||roleSkip.has(row?.role)){

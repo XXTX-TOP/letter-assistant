@@ -45,6 +45,15 @@
 #batchDialog :is(input:not([type=checkbox]),select){display:block;width:100%;font-size:14px}
 #batchDialog input[type=checkbox]{width:15px;height:15px;min-width:15px;flex:none;margin:3px 0 0;accent-color:var(--bx-accent)}
 #batchDialog input[type=file]{font-size:12px;padding:6px;cursor:pointer}
+#batchDialog .bx-import{position:relative;display:block;flex:none;overflow:hidden;cursor:pointer;
+ color:var(--bx-accent);border:1px solid var(--bx-line);border-radius:9px;
+ background:var(--bx-pane);font-weight:550;padding:8px 12px;text-align:center}
+#batchDialog .bx-import input[type=file]{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0}
+#batchDialog .bx-import:has(input:disabled){opacity:.55;cursor:default}
+#batchDialog .bx-import:hover{background:var(--bx-mark)}
+#batchDialog .bx-import:focus-within{outline:2px solid var(--bx-accent);outline-offset:2px}
+#batchDialog :is(#bxInputName,#bxDraftName){display:block;font-size:13px;overflow-wrap:anywhere;color:var(--bx-text)}
+#batchDialog :is(#bxInputName,#bxDraftName)::before{content:"✓ ";color:var(--bx-accent)}
 #batchDialog ::file-selector-button{color:var(--bx-text);background:var(--bx-soft);border:0;padding:6px 7px;border-radius:5px;margin-right:5px}
 #batchDialog .bx-half>*,#batchDialog #bxFilters>*{flex:1}
 #batchDialog #bxFilters>:first-child{flex:2}

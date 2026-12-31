@@ -11,13 +11,15 @@ import WebKit
     func presentApproved(_ bytes:Data) async -> Bool { fatalError("Unexpected OFD open") }
 }
 
-@main @MainActor final class HostCheck:NSObject,WKScriptMessageHandler {
+@main @MainActor final class HostCheck:NSObject,WKScriptMessageHandler,WKUIDelegate,WKNavigationDelegate {
     var web:WKWebView!
     var window:NSWindow!
     var host:MacCenterHost!
     var root:NSView!
     var started=false
     var outputs=0
+    weak var child:WKWebView?
+    var childCount=0
     let dir=FileManager.default.temporaryDirectory.appendingPathComponent("center-workbench-"+UUID().uuidString)
     enum Problem:Error { case missing(String) }
     func require(_ value:Bool,_ label:String) throws {
@@ -35,11 +37,14 @@ import WebKit
         })
         let config=WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.preferences.javaScriptCanOpenWindowsAutomatically=true // Only this fixture uses scripted clicks.
         config.setURLSchemeHandler(files,forURLScheme:"letterfile")
         config.userContentController.addScriptMessageHandler(files,contentWorld:.page,name:"fileStream")
         config.userContentController.add(self,name:"letterCenter")
         let frame=NSRect(x:0,y:0,width:1220,height:805)
         web=WKWebView(frame:frame,configuration:config)
+        web.uiDelegate=self
+        web.navigationDelegate=self
         window=NSWindow(contentRect:frame,styleMask:[.titled,.resizable,.closable],backing:.buffered,defer:false)
         window.title="Disposable offline test"
         let original=NSViewController()
@@ -66,6 +71,21 @@ import WebKit
                 catch { print("FAIL",error,(error as NSError).userInfo); exit(4) } }
         }
     }
+    func webView(_ view:WKWebView,createWebViewWith config:WKWebViewConfiguration,for action:WKNavigationAction,
+                 windowFeatures:WKWindowFeatures)->WKWebView? {
+        guard let pane=host.detach(view,config,action) else {return nil}
+        childCount+=1
+        child=pane
+        return pane
+    }
+    func webView(_ view:WKWebView,decidePolicyFor action:WKNavigationAction,
+                 decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
+        if action.targetFrame==nil {
+            decisionHandler(host.permitsDetach(view,action) ? .allow : .cancel)
+        } else {
+            decisionHandler(action.request.url?.isFileURL==true ? .allow : .cancel)
+        }
+    }
     func check(_ js:String) async throws -> Bool {
         try await web.callAsyncJavaScript(js,arguments:[:],in:nil,contentWorld:.page) as? Bool == true
     }
@@ -75,6 +95,56 @@ import WebKit
             try await Task.sleep(nanoseconds:35_000_000)
         }
         throw Problem.missing(label)
+    }
+    func checkDetach() async throws {
+        let split="""
+            document.querySelector('[data-lt-action=detach]').click();
+            document.querySelector('.lt-question .lt-options button:last-child').click();
+            return true
+            """
+        _=try await check("""
+            const field=document.querySelector('.lt-work .lt-body');
+            field.focus();field.value='试写稿';
+            field.dispatchEvent(new InputEvent('input',{inputType:'insertText',bubbles:true}));
+            field.setSelectionRange(1,3,'backward');
+            window.open('about:blank#wrong','_blank');
+            return true
+            """)
+        try require(childCount==0,"wrong popup URL")
+        _=try await check(split)
+        try await until("draft pane"){self.child?.window != nil}
+        guard let first=child,let panel=first.window else {throw Problem.missing("detached window")}
+        try require(first !== web && panel !== window && first.configuration.userContentController.userScripts.isEmpty
+                    && first.configuration.userContentController !== web.configuration.userContentController
+                    && first.url?.isFileURL != true,"isolated window")
+        let edit=try await first.callAsyncJavaScript("""
+            const field=document.querySelector('.lt-body');
+            if(!field||field.value!=='试写稿'||field.selectionStart!==1||field.selectionEnd!==3||
+               field.selectionDirection!=='backward'||window.opener||window.webkit?.messageHandlers?.fileStream||
+               window.webkit?.messageHandlers?.letterCenter||document.scripts.length)return false;
+            field.value='试写稿B';
+            field.dispatchEvent(new InputEvent('input',{inputType:'insertReplacementText',bubbles:true}));
+            field.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+            return true;
+            """,arguments:[:],in:nil,contentWorld:.page) as? Bool
+        try require(edit==true,"child state, focus or authority")
+        let denied=try await check("window.open('about:blank','_blank');return letterTabs.rejoin()===false")
+        try require(denied && childCount==1,"single pane and marked text")
+        _=try await first.evaluateJavaScript("document.querySelector('.lt-body').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))")
+        panel.performClose(nil)
+        try await until("child close"){
+            try await self.check("return document.querySelector('.lt-stage .lt-body')?.value==='试写稿B'")
+        }
+        let undo=try await check("""
+            const undo=document.querySelector('.lt-tools button');undo.click();
+            return document.querySelector('.lt-stage .lt-body').value==='试写稿'
+            """)
+        try require(undo,"undo after rejoin")
+        _=try await check(split)
+        try await until("second pane"){self.childCount==2 && self.child?.window != nil}
+        _=try await child?.evaluateJavaScript("document.querySelector('.lt-primary').click()")
+        try await until("explicit return"){try await self.check("return document.querySelector('.lt-stage .lt-body')?.value==='试写稿'")}
+        print("PASS isolated child, secondary requests refused, IME, close, selection, undo, explicit rejoin")
     }
     func verify() async throws {
         try require(host.visible && !host.loaded && web.window == nil,"initial centre")
@@ -95,6 +165,8 @@ import WebKit
             }
             try require(window.attachedSheet==nil,"reentrant panel")
             if id=="batch" {
+                _=try await check("window.open('about:blank','_blank');return true")
+                try require(childCount==0,"no batch popup")
                 let ok=try await check("""
                   document.querySelector('#bxDownload').click();
                   for(let i=0;i<120;i++){
@@ -107,7 +179,13 @@ import WebKit
                 let bytes=try Data(contentsOf:dir.appendingPathComponent("native.xlsx"))
                 try require(ok && bytes.prefix(4)==Data([80,75,3,4]) && outputs==1,"native receipt")
             }
+            if id=="tabs" {try await checkDetach()}
             host.requestToolClose()
+            if id=="tabs" {
+                try await until("discard confirmation"){
+                    try await self.check("const b=document.querySelector('.lt-question .lt-options button:last-child');b?.click();return !!b")
+                }
+            }
             try await until(id+" return"){!self.host.presentingTools}
             try require(window.contentViewController===originalCenter && window.frame==originalFrame
                 && web.superview===root && web.window==nil && root.constraints.filter{$0.firstItem === web}.count==4,
