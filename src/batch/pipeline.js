@@ -235,8 +235,9 @@
    ensure(!signal?.aborted,'已停止打包，已生成的文稿仍保存在本机。');
    const entry=await L.files(h);
    const root=h.filename.slice(0,-5);
-   files.push({name:h.filename,data:entry.docx},{name:root+'.草稿.json',data:entry.draft});
-   included.push({recordId:h.id,word:h.filename,draft:root+'.草稿.json',draftSha256:entry.draftSha,wordSha256:h.sha,version:h.version});
+   const draft=root+(p.template.mode==='regional'?'.region.json':'.草稿.json');
+   files.push({name:h.filename,data:entry.docx},{name:draft,data:entry.draft});
+   included.push({recordId:h.id,word:h.filename,draft,draftSha256:entry.draftSha,wordSha256:h.sha,version:h.version});
   }
   files.push({name:manifestName,data:JSON.stringify({...report(p),included},null,2)});
   return letterBatchWorkbook.zip(files);

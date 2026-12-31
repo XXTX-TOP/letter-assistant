@@ -29,6 +29,10 @@ def script(root: Path) -> str:
         "return globalThis.LetterMacau; })();",
         *(read('src/region-host/' + path) for path in
           ('catalog.js', 'preview.js', 'host.js')),
+        # Use the same private writers and models as the regional editor.
+        # Nothing here should resolve a font or construct an example on load.
+        *(read('src/batch/reg-' + group + '.js') for group in
+          ('general', 'hk', 'mo', 'tw', 'gb', 'sg', 'us')),
         "return mountRegionalEditor(button);\n}",
         read('src/region-host/launcher.js'),
         "})();",

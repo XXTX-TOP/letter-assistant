@@ -62,6 +62,7 @@
  }
  async function prepare(t,values,no){
   if(t.custom)return customWord(t,values,no);
+  if(t.mode==='regional')return letterBatchRegional.output(t,values,no);
   const {d,m}=C.prepare(t,values,no);
   // Reuse the same engine, styles and layout, with no implicit font embedding or user-preference writes.
   const blob=await exportThread.write(m);
@@ -93,7 +94,9 @@
     need(item.docNo&&copy.requestHead?.code===item.docNo,'项目请示页眉文号与台账不一致，请核对。');
    }else if(item.docNo)need(full.includes(norm(item.docNo)),'实际成品未找到对应文号，请核对模板。');
    // Check the title and authored content, not a separately generated preview.
-   const specialist=C.verify(t,draft,model,full,item.values);
+   const specialist=t.mode==='regional'
+    ?letterBatchRegional.verify(t,draft,model,full,norm)
+    :C.verify(t,draft,model,full,item.values);
    const fields=specialist?[]:t.mode==='letter'?[draft.subject.replace(/^主题\s*[:：]\s*/,''),draft.body]:t.mode==='team'?[draft.title,item.values.name]:
     t.mode==='Resident'?workForms.resident.lines(draft.kind,draft.sheet).map(line=>line.text):
     t.mode==='Reports'&&model?.items?.[0]?.field==='handoverTitle'&&model.items[1]?.field==='handoverTitle'?
@@ -108,7 +111,8 @@
   }
   const root=await filename(t,item,version,mask,part),raw=JSON.stringify(draft);
   const round=JSON.parse(raw);
-  if(!t.custom){
+  if(t.mode==='regional')letterBatchRegional.readback(t,raw,model.values);
+  else if(!t.custom){
    if(t.mode==='letter')letterTools.validateDraft(round);
    else projectDocs.normalize(round,true);
   }

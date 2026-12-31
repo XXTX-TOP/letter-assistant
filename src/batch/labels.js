@@ -8,6 +8,9 @@
   ['zh-HK',1],['zh-MO',1],['zh-TW',2],['zh-Hant',2],['en',3],['pt',4]
  ]);
  const labels=new Map([
+  ['地区与双语文书…','地區及雙語文書…','地區與雙語文書…','Regional and bilingual documents…','Documentos regionais e bilingues…'],
+  ['地区与双语文书','地區及雙語文書','地區與雙語文書','Regional and bilingual documents','Documentos regionais e bilingues'],
+  ['地区文书暂不可用。','地區文書暫不可用。','地區文書暫時無法使用。','Regional documents are unavailable.','Os documentos regionais estão indisponíveis.'],
   ['复用列对应关系','重用欄位對應','重複使用欄位對應','Reuse column mappings','Reutilizar correspondências'],
   ['导出列对应方案','匯出欄位對應','匯出欄位對應','Export mapping','Exportar correspondências'],
   ['读取列对应方案','讀取欄位對應','讀取欄位對應','Load mapping','Carregar correspondências'],
@@ -82,7 +85,7 @@
   ['不导入','不匯入','不匯入','Do not import','Não importar'],
   ['无列名','未命名欄','未命名欄','Unnamed column','Coluna sem nome'],
   ['共 {0} 个字段。请先下载填写表。','共 {0} 個欄位。請先下載供填寫的表格。','共 {0} 個欄位。請先下載填寫表。','Fields ({0}). Download the input sheet first.','Campos ({0}). Transfira primeiro a folha de preenchimento.'],
-  ['共 {0} 个文种，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。','共 {0} 個文件類別，{1} 個支援批量填寫。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。','共 {0} 個文件類型，{1} 個支援批次填寫。示範表和識別碼以 EXAMPLE- 開頭的記錄不會產生文件。','Batch fields are available for {1} of {0} document types. The example sheet and records with identifiers starting with EXAMPLE- are skipped.','Há campos para geração em lote em {1} de {0} tipos de documento. A folha de exemplo e os registos cujo identificador começa por EXAMPLE- são ignorados.'],
+  ['共 {0} 个模板，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。','共 {0} 個範本，{1} 個支援批量填寫。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。','共 {0} 個範本，{1} 個支援批次填寫。示範表和識別碼以 EXAMPLE- 開頭的記錄不會產生文件。','Batch fields are available for {1} of {0} templates. The example sheet and records with identifiers starting with EXAMPLE- are skipped.','Há campos para geração em lote em {1} de {0} modelos. A folha de exemplo e os registos cujo identificador começa por EXAMPLE- são ignorados.'],
   ['「{0}」共 {1} 条。','「{0}」共 {1} 筆記錄。','「{0}」共 {1} 筆記錄。','Records in “{0}” ({1}).','Registos em «{0}» ({1}).'],
   ['未对应列 {0}','未配對的欄 {0}','未對應的欄 {0}','Unmapped columns · {0}','Colunas sem correspondência · {0}'],
   ['原文件仅供读取。','原檔案僅供讀取。','原始檔案僅供讀取。','The original file is read-only.','O ficheiro original é só de leitura.'],

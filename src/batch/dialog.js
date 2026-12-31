@@ -51,7 +51,7 @@
   const x=id=>box.querySelector('#bx'+id);
   const hide=(key,v=true)=>{x(key).hidden=v};
   const say=(s,bad=false)=>{x('Notice').textContent=s;x('Notice').dataset.problem=String(bad)};
-  const templates=C.list(),pageSize=30;
+  const templates=C.list().slice(),pageSize=30;
   let awaitingPreset=null,pendingMapping=null;
   const personal=()=>x('Kind').value==='preset';
   const badges={same:'原件一致',changed:'文件已变化',renamed:'疑似改名',missing:'未提供',ambiguous:'无法唯一对应',
@@ -127,7 +127,7 @@
    const headers=book?headings('模板字段','Excel 对应列','填写要求'):headings('字段','要求','填写说明');
    const line=grid(x('Scroll'),ui('模板对应关系'),headers);
    for(const f of t.fields){
-    const detail=[f.help,f.choices?.length?ui('可选 {0}',f.choices.join(ui('、'))):'',f.example?ui('示例 {0}',f.example):''].filter(Boolean).join('\n');
+    const detail=[f.help,f.choices?.length&&!f.choicesExplained?ui('可选 {0}',f.choices.join(ui('、'))):'',f.example?ui('示例 {0}',f.example):''].filter(Boolean).join('\n');
     if(!book){line([f.label,ui(f.required?'必填':'选填'),detail]);continue}
     const select=el('select');
     select.setAttribute('aria-label',ui('{0}对应列',f.label));
@@ -140,7 +140,7 @@
    const info=templates.filter(row=>!row.blocked).length;
    if(book)checkMap();
    else say(t.custom||t.preset?ui('共 {0} 个字段。请先下载填写表。',t.fields.length):
-     ui('共 {0} 个文种，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。',templates.length,info));
+     ui('共 {0} 个模板，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。',templates.length,info));
    enabled();
   }
   function config(){
@@ -170,6 +170,7 @@
   }
   const groups=new Map();
   const catalogName=name=>globalThis.letterAppLocale?.templateName?.(name)||name;
+  if(globalThis.letterRegional?.batchTemplates)option(x('Kind'),ui('地区与双语文书…'),'regional');
   option(x('Kind'),ui('使用自定义 Word 模板…'),'custom');
   option(x('Kind'),ui('使用「我的模板」版式…'),'preset');
   x('PresetPrompt').textContent=ui('选择 .模板.json 文件');
@@ -185,6 +186,19 @@
   }
   x('Kind').onchange=()=>{
    clearPreset();x('Preset').value='';x('Tag').value='';x('Doc').value='';
+   if(x('Kind').value==='regional'){
+    reset(null);
+    try{
+     const choices=globalThis.letterRegional.batchTemplates();
+     if(!choices?.length)throw Error(ui('地区文书暂不可用。'));
+     const group=el('optgroup');group.label=ui('地区与双语文书');
+     for(const item of choices)option(group,item.title+(item.blocked?' · '+ui('需原表填写'):''),item.id);
+     templates.push(...choices);
+     const old=x('Kind').querySelector('option[value="regional"]');
+     old.replaceWith(group);
+     x('Kind').value=choices[0].id;
+    }catch(e){say(F.readable(e),true);return}
+   }
    reset(templates.find(q=>q.id===x('Kind').value));
   };
   x('Preset').onchange=()=>task(async()=>{
@@ -324,7 +338,7 @@
    if(head){
     const file=await L.files(head);
     panel.append(action(ui('取回 v{0} Word',head.version),()=>task(()=>save(file.docx,head.filename))),
-     action(ui('下载草稿'),()=>task(()=>save(file.draft,head.filename.slice(0,-5)+'.草稿.json'))));
+     action(ui('下载草稿'),()=>task(()=>save(file.draft,head.filename.slice(0,-5)+(t.mode==='regional'?'.region.json':'.草稿.json')))));
     if(head.version>1){
      const versions=el('select');
      versions.setAttribute('aria-label',ui('历史版本'));

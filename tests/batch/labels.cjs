@@ -15,7 +15,7 @@
  const sample='新增 / recordId / 0007 / {序号}-{标题} / {1} / $& / <b>Á</b>';
  const progress='已处理 {0} / {1}　已保存 {2}　失败 {3}';
  const protection='将此记录标为「{0}」并停止自动更新。此标记只在本机生效，不能撤回。确认继续？';
- const summary='共 {0} 个文种，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。';
+ const summary='共 {0} 个模板，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。';
  const sheetReady='已生成填写表。请在「数据」工作表填入记录，每项用独立文本 ID。';
  const tags=['zh-Hans-CN','zh-Hant-HK','zh-Hant-MO','zh-Hant-TW','en-GB','en-US','en-SG','pt-MO'];
  let ui;

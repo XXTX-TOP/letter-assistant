@@ -32,6 +32,7 @@ function installRegionalEditor() {
   }
   function open() { return ensureView().open(); }
   window.letterRegional = Object.freeze({
+    batchTemplates: () => ensureView().batchTemplates(),
     openDraft: (file,valid) => ensureView().openDraft(file,valid),
     focus: () => view?.focus(),
     open, isOpen: () => view?.isOpen() ?? false,

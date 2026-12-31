@@ -15,6 +15,7 @@ def embed(html: str, src: Path) -> str:
          'samples-forms samples-resident samples-special records custom-diff render ledger pipeline labels dialog'),
         ('letterBatchPreset', 'batch', 'preset'),
         ('letterBatchExternalAudit', 'batch', 'external-audit'),
+        ('letterBatchRegional', 'batch', 'regional'),
         ('letterBatchMapping', 'batch', 'mapping'),
         ('letterTabs', 'reading', 'tabs'),
         ('letterOutline', 'reading', 'outline'),

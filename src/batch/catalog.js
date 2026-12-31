@@ -151,6 +151,7 @@
  }
  function baseDocument(t,v,number=''){
   need(!t.blocked&&!t.custom,'请选择当前版本支持的内置模板。');
+  if(t.mode==='regional')return letterBatchRegional.prepare(t,v,number);
   for(const adapter of adapters()){
    if(!adapter)continue;
    const spec=adapter.define(t.title);

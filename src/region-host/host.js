@@ -452,5 +452,14 @@ function mountRegionalEditor(button) {
   }).observe(pages.parentElement);
   else window.addEventListener('resize',() => {if (isOpen()) preview.fit();});
   readLanguage();
-  return Object.freeze({isOpen,hasUnsaved,action,open,openDraft,focus});
+  function batchTemplates() {
+    // A batch cannot borrow the live form, preview or unsaved values.
+    // The adapter receives the registered models, not the draft registry.
+    return letterBatchRegional.register(catalog, words, prefs(),
+      target => regionalPreview(target, {business, available}), {
+        general:batchGeneralRules, HK:batchHkRules, MO:batchMoRules, TW:batchTwRules,
+        GB:batchGbRules, SG:batchSgRules, US:batchUsRules
+      });
+  }
+  return Object.freeze({isOpen,hasUnsaved,action,open,openDraft,focus,batchTemplates});
 }

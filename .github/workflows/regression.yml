@@ -35,7 +35,20 @@ jobs:
           node tests/batch/labels.cjs
           node tests/batch/records.cjs
           node tests/batch/records.scale.cjs
+      - name: Verify the registered field rules for regional and bilingual templates
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/reg-general.cjs --hosted
+          node tests/batch/reg-hk.cjs
+          node tests/batch/reg-tw.cjs
+          node tests/batch/reg-mo.cjs --hosted
+          node tests/batch/reg-gb.cjs reply
+          node tests/batch/reg-gb.cjs notice
+          node tests/batch/reg-gb.cjs decision
+          node tests/batch/reg-sg.cjs
+          node tests/batch/reg-us.cjs
       - name: Check atomic rollback, cancellation and 1, 100, 1001 editable outputs through Document Center
+        if: ${{ !cancelled() }}
         run: node tests/batch/output.cjs
       - name: Claim the last valid number and verify concurrent independent contract numbers across windows
         if: ${{ !cancelled() }}
@@ -293,6 +306,9 @@ jobs:
           retention-days: 7
           path: ${{ runner.temp }}/center-performance.json
           if-no-files-found: error
+      - name: Verify regional Excel templates through the actual editor with installed fonts
+        if: ${{ !cancelled() && steps.center.outcome == 'success' }}
+        run: CHROMIUM_FOR_TEST="$(command -v google-chrome)" node tests/batch/regional-flow.cjs
   regression:
     needs: product-contact
     if: ${{ always() && !cancelled() && (github.event_name != 'workflow_dispatch' || !inputs.pane_only) && (needs['product-contact'].result != 'success' || needs['product-contact'].outputs.regression != 'false') }}
