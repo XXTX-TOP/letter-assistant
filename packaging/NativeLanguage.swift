@@ -138,10 +138,12 @@ struct OfficeTextReview {
 
 @MainActor
 final class NativeLanguageTool {
+    var diagnostic: ((StaticString)->Void)?
     private var sheet:LanguageReviewSheet?
     func open(for window:NSWindow) {
         guard window.attachedSheet==nil,sheet==nil else {return}
         let next=LanguageReviewSheet()
+        next.diagnostic=diagnostic
         sheet=next
         next.present(for:window){[weak self] in self?.sheet=nil}
     }
@@ -149,6 +151,7 @@ final class NativeLanguageTool {
 
 @MainActor
 final class LanguageReviewSheet:NSObject,NSTextViewDelegate {
+    var diagnostic: ((StaticString)->Void)?
     private let panel=NSPanel(contentRect:NSRect(x:0,y:0,width:680,height:620),styleMask:[.titled],backing:.buffered,defer:false)
     private let input=NSTextView(frame:NSRect(x:0,y:0,width:620,height:180))
     private let output=NSTextView(frame:NSRect(x:0,y:0,width:620,height:250))
@@ -207,6 +210,8 @@ final class LanguageReviewSheet:NSObject,NSTextViewDelegate {
         parent.beginSheet(panel){[weak self] _ in self?.finished()}
     }
     private func finished() {
+        if task != nil {diagnostic?("cancel")}
+        diagnostic=nil
         task?.cancel();input.string="";output.string="";status.stringValue=""
         let callback=complete;complete=nil;callback?()
     }
@@ -228,14 +233,17 @@ final class LanguageReviewSheet:NSObject,NSTextViewDelegate {
     }
     @objc private func analyze() {
         guard task==nil else {return}
+        diagnostic?("start")
         let whole=input.string
         let selected=input.selectedRange()
         guard selected.length==0 || Range(selected,in:whole) != nil else {
+            diagnostic?("invalid")
             output.string="";status.stringValue="请重新选择完整文字。";return
         }
         let value=Range(selected,in:whole).map{selected.length>0 ? String(whole[$0]):whole} ?? whole
         output.string=""
         do {try OfficeTextReview.validate(value)} catch {
+            diagnostic?("invalid")
             status.stringValue=error is OfficeTextReviewError ? "所选文字为空或超过长度限制。":"无法分析。"
             return
         }
@@ -246,7 +254,8 @@ final class LanguageReviewSheet:NSObject,NSTextViewDelegate {
                 let text=try await Task.detached(priority:.userInitiated){try OfficeTextReview.analyze(value).display()}.value
                 try Task.checkCancellation()
                 output.string=text;status.stringValue="分析完成。原文未修改，请人工复核。"
-            } catch {output.string="";status.stringValue="分析未完成。"}
+                diagnostic?("ok")
+            } catch {diagnostic?(Task.isCancelled ? "cancel":"invalid");output.string="";status.stringValue="分析未完成。"}
             task=nil;update()
         }
         update()

@@ -9,7 +9,7 @@ const {execFileSync}=require('node:child_process');
  try{
   const page=await browser.newPage({offline:true,viewport:{width:1420,height:960},acceptDownloads:true});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
-  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   await page.evaluate(()=>{projectUI.choose('工作联系函');restore({subject:'合成检索样稿',to:'示例单位',seq:'7',date:'2026-12-13',body:''});revision++;remember()});
   const body=page.locator('#body'),hint=page.locator('#body+.letterCompletion'),overlay=page.locator('.letterCompletionGhost');
@@ -70,6 +70,7 @@ const {execFileSync}=require('node:child_process');
    const a=e.getBoundingClientRect(),b=g.getBoundingClientRect(),cs=getComputedStyle(e);
    return {x:b.left-a.left,y:b.top-a.top,bottom:b.bottom-a.top,line:parseFloat(cs.lineHeight),scale:a.width/e.offsetWidth,
     scroll:e.scrollTop,clientHeight:e.clientHeight,offsetHeight:e.offsetHeight,visible:!g.hidden,
+    contentBottom:(e.clientTop+e.clientHeight-parseFloat(cs.paddingBottom))*a.height/e.offsetHeight,
     mirrorEmpty:document.querySelector('.letterCompletionMirror').textContent===''};
   });
   await type('消防');await overlay.waitFor({state:'visible'});const first=await geometry();
@@ -80,6 +81,8 @@ const {execFileSync}=require('node:child_process');
   assert(Math.abs(fourth.y-first.y-3*fourth.line*fourth.scale)<3,JSON.stringify({first,fourth}));
   assert(fourth.mirrorEmpty&&fourth.bottom<fourth.offsetHeight);
   const multiPDF=await savePDF('multi-before.pdf');assert(multiPDF.includes('消防'));assert(!multiPDF.includes('消防系统'));
+  // The previous edit also ended in 消防. Prove which revision was printed.
+  assert(multiPDF.includes(earlier.replace(/\s/g,'')+'消防'),'printed a stale multiline revision');
   const multiWord=await saveWord('multi-before.docx');assert(multiWord.includes('消防'));assert(!multiWord.includes('消防系统'));
   // Caret before an existing paragraph, not at the end of the full document.
   await body.fill(earlier+'\n后续事项另行说明。');await body.focus();
@@ -96,7 +99,30 @@ const {execFileSync}=require('node:child_process');
   await page.evaluate(()=>{
    const original=Element.prototype.getBoundingClientRect, range=Range.prototype.getBoundingClientRect;
    window.__ghostGeometry=[];
+   const changes=new MutationObserver(()=>{});
+   window.__ghostProbe={read:0,writes:0,clip:0};
+   const field=$('body'),scroll=Object.getOwnPropertyDescriptor(Element.prototype,'scrollLeft');
+   let measuredSuffix=false;
+   // A clipping read after the mirror has already been emptied would
+   // invalidate the geometry produced by the suffix width measurement.
+   Object.defineProperty(field,'scrollLeft',{...scroll,get(){
+    if(measuredSuffix){
+     measuredSuffix=false;
+     window.__ghostProbe.clip++;
+     window.__ghostProbe.writes+=changes.takeRecords().length;
+    }
+    return scroll.get.call(this);
+   }});
    Element.prototype.getBoundingClientRect=function(){
+    if(this.classList?.contains('letterCompletionMirror')){
+     measuredSuffix=false;
+     changes.disconnect();
+     changes.observe(this,{childList:true,subtree:true,characterData:true,attributes:true});
+    }else if(this.parentElement?.classList.contains('letterCompletionMirror')){
+     window.__ghostProbe.read++;
+     measuredSuffix=this===this.parentElement.lastElementChild;
+     window.__ghostProbe.writes+=changes.takeRecords().length;
+    }
     const r=original.call(this);
     if(this.classList?.contains('letterCompletionMirror')||this.parentElement?.classList.contains('letterCompletionMirror'))
      window.__ghostGeometry.push([this.tagName,r.x,r.y,r.width,r.height]);
@@ -108,21 +134,57 @@ const {execFileSync}=require('node:child_process');
      window.__ghostGeometry.push(['range',r.x,r.y,r.width,r.height]);
     return r;
    };
-   window.__restoreGhostGeometry=()=>{Element.prototype.getBoundingClientRect=original;Range.prototype.getBoundingClientRect=range;delete window.__ghostGeometry;delete window.__restoreGhostGeometry};
+   window.__restoreGhostGeometry=()=>{
+    delete field.scrollLeft;
+    changes.disconnect();Element.prototype.getBoundingClientRect=original;Range.prototype.getBoundingClientRect=range;
+    const probe=window.__ghostProbe;
+    delete window.__ghostProbe;delete window.__ghostGeometry;delete window.__restoreGhostGeometry;
+    return probe;
+   };
   });
   await type('合成文字用于验证自动换行。'.repeat(8)+'\n消防');
   await hint.waitFor({state:'visible'});await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+  let probe;
   try{await overlay.waitFor({state:'visible',timeout:5000});}
   catch(error){console.log('Synthetic scrolled caret geometry',JSON.stringify(await page.evaluate(()=>{
    const e=$('body'),r=e.getBoundingClientRect(),cs=getComputedStyle(e);
    return {clientWidth:e.clientWidth,clientHeight:e.clientHeight,scrollHeight:e.scrollHeight,scrollTop:e.scrollTop,line:cs.lineHeight,rect:[r.x,r.y,r.width,r.height],mirror:window.__ghostGeometry};
   })));throw error;}
-  finally{await page.evaluate(()=>window.__restoreGhostGeometry());}
+  finally{probe=await page.evaluate(()=>window.__restoreGhostGeometry());}
+  assert(probe.read>=2&&probe.writes===0,'a layout write between ghost geometry reads '+JSON.stringify(probe));
+  assert(probe.clip>0,'did not check the measured candidate against the scrolled field');
   const scrolled=await geometry();assert(scrolled.scroll>0&&scrolled.mirrorEmpty,JSON.stringify(scrolled));
   await body.evaluate(e=>{e.scrollTop=0});await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
   assert.equal(await hint.getAttribute('data-presentation'),'strip');
   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});await overlay.waitFor({state:'visible'});
   await page.keyboard.press('Escape');assert(await hint.isHidden());
+  // At 120% zoom the last half CSS pixel of the scroll range may be
+  // unreachable. Keep the line inside the content rect without ever
+  // pulling a genuinely scrolled-off candidate into view.
+  const oldStyle=await body.evaluate(e=>e.style.cssText);
+  const edge='班组核对运行台账。\n'.repeat(16)+'变频恒压供水';
+  try{
+   await body.evaluate(e=>{
+    Object.assign(e.style,{height:'170px',width:'254px',lineHeight:'28px',padding:'10px 12px',
+     fontSize:'19px',letterSpacing:'1.1px',zoom:'1.2'});
+    e.scrollIntoView({block:'center'});
+   });
+   await type(edge);
+   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+   await overlay.waitFor({state:'visible'});
+   const atEnd=await geometry();
+   assert(atEnd.scroll>0&&atEnd.mirrorEmpty&&atEnd.bottom<=atEnd.contentBottom+.1,
+    'fractional end position '+JSON.stringify(atEnd));
+   assert.equal(await overlay.textContent(),'机组');
+   await body.evaluate(e=>{e.scrollTop-=3});
+   await page.waitForFunction(()=>document.querySelector('.letterCompletionGhost').hidden);
+   assert.equal(await hint.getAttribute('data-presentation'),'strip');
+   await body.evaluate(e=>{e.scrollTop=e.scrollHeight});
+   await overlay.waitFor({state:'visible'});
+   assert.equal(await body.inputValue(),edge);
+   await page.keyboard.press('Escape');assert(await hint.isHidden());
+   assert.equal(await body.inputValue(),edge);
+  }finally{await body.evaluate((e,style)=>{e.style.cssText=style},oldStyle)}
   // A candidate that cannot fit horizontally stays in the strip rather
   // than overwriting text on the next visual row.
   await page.evaluate(()=>{const e=$('body');e.style.width='90px';e.style.height='200px'});

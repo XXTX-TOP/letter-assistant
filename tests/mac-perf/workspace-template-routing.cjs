@@ -82,6 +82,40 @@ function fixture() {
 }
 
 async function main(){
+  {
+    const f=fixture(), {ctx,send}=f, calls=[];
+    const button=ctx.$('quickTypes').children.find(b=>b.textContent===notice);
+    assert.ok(button);
+    button.dataset.laOriginal=notice;
+    button.textContent='External notice';
+    assert.equal(await send('pinned','External notice'),false);
+    assert.equal(await send('pinned',notice),true);
+    assert.equal(ctx.projectUI.kind,notice);
+    f.edit('编辑器的合成正文');
+    ctx.$('laLocaleDialog').open=true;
+    let fileCalls=0;
+    ctx.$('save').onclick=()=>++fileCalls;
+    assert.equal(await send('file','save'),false);
+    assert.equal(await send('template',letter),false);
+    assert.equal(fileCalls,0);
+    ctx.$('laLocaleDialog').open=false;
+    ctx.window.letterRegional={isOpen:()=>true,action:async id=>{calls.push(id);return false}};
+    for(const file of ['open','save','printPdf','export','saveWord','fresh','importWord']){
+      assert.equal(await send('file',file),false);
+    }
+    assert.deepEqual(calls,['open','save','print','export']);
+    assert.equal(await send('template',letter),false);
+    assert.equal(ctx.projectUI.kind,notice);
+    ctx.window.letterRegional.isOpen=()=>false;
+    ctx.window.letterAppLocale={open:()=>calls.push('settings')};
+    f.state.composing=true;
+    await send('language','');
+    assert.equal(calls.includes('settings'),false);
+    f.state.composing=false;
+    await send('language','');
+    assert.equal(calls.at(-1),'settings');
+    console.log('PASS localized pin identity, cancelled regional actions, covered primary and composition');
+  }
   const {ctx,send,state,snapshot,store,prompts,edit}=fixture();
   assert.deepEqual(snapshot(),[letter,letter,'',false]);
   const move=async(route,key,kind=key,pin=key,text='')=>{

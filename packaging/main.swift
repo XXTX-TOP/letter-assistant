@@ -90,7 +90,55 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     var window: NSWindow!
     var web: WKWebView!
     var wordDirty=false
+    // The five tools compile in isolation too. Their only observer argument
+    // is a literal. Never accept an error, URL, selection, transcript or ID.
+    private enum LocalTool: Int { case ocr, voice, pdf, ofd, text, speechAssets }
+    private var toolStarts=[LocalTool:TimeInterval]()
+    private func toolSink(_ tool:LocalTool) -> (StaticString)->Void {
+        { [weak self] label in
+            guard let self, let view=self.web,
+                  self.transfers.acceptsPage(view.url) else {return}
+            let labels=["start","ok","cancel","read","invalid","decode","recognize",
+                        "unavailable","limit","empty","review","timeout","picker","resource","busy","render"]
+            guard let signal=labels.firstIndex(of:String(describing:label)) else {return}
+            let time=ProcessInfo.processInfo.systemUptime
+            var us = -1
+            if signal==0 {
+                self.toolStarts[tool]=time
+            } else if signal != 12 {
+                guard let begin=self.toolStarts.removeValue(forKey:tool) else {return}
+                if time>=begin,time-begin<=600 {us=Int((time-begin)*1_000_000)}
+            }
+            view.callAsyncJavaScript("globalThis.letterToolReceipt?.(tool, signal, us)",
+                arguments:["tool":tool.rawValue,"signal":signal,"us":us],
+                in:nil,in:.page,completionHandler:nil)
+        }
+    }
     private let localOCR=NativeOCRPanel()
+    private var browser: MacCenterHost?
+    private var launchDocument: URL?
+    private func returnToDocuments() {
+        guard !exportingPDF, !transfers.proofInProgress, !officeLinks.blocksQuit,
+              closeCheck == nil, nativeBody?.presented != true, nativeForm?.blocksClose != true
+        else { NSSound.beep();return }
+        browser?.goHome()
+    }
+    private func routeChanged(home:Bool) {
+        if home {
+            FormPrediction.revoke()
+            reviewCenter.invalidate()
+#if LETTER_PERSONAL_PREVIEW
+            personalStart=UUID()
+            if personalPressure { personalMemoryPressure(true) }
+#endif
+        }
+#if LETTER_PERSONAL_PREVIEW
+        if !home {
+            if openedPersonal, PersonalPreview.enabled, PersonalPreview.predicts { startPersonalIfReady() }
+            else { attachPersonalEditor() }
+        }
+#endif
+    }
 #if compiler(>=6.2)
     private var desktop: AnyObject?
 #endif
@@ -108,9 +156,76 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     private let localAI = NativeAI()
     private let localFunctions = NativeFunctionDispatch()
     private lazy var semanticCompletion=NativeSemanticCompletion(page:page)
+#if LETTER_PERSONAL_PREVIEW
+    private lazy var personal=PersonalPreview(page:page)
+    private var openedPersonal=false
+    private var personalStart=UUID()
+    private var personalPressure=false
+    private func personalMemoryPressure(_ raised:Bool) {
+        personalPressure=raised
+        guard raised, openedPersonal, PersonalPreview.enabled, browser?.visible == true else {return}
+        semanticCompletion.trimParkedPrediction()
+    }
+    private func attachPersonalEditor(remaining: Int = 20) {
+        guard PersonalPreview.enabled, !openedPersonal, browser?.visible != true,
+              browser?.loaded != false, transfers.acceptsPage(web.url) else { return }
+        if web.isLoading {
+            if remaining > 0 {
+                let epoch = personalStart
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.1) { [weak self] in
+                    guard let self, self.personalStart == epoch else { return }
+                    self.attachPersonalEditor(remaining:remaining-1)
+                }
+            }
+            return
+        }
+        personal.attach(web)
+        openedPersonal=true
+        DispatchQueue.main.async { [weak self] in self?.startPersonalIfReady() }
+    }
+    private func startPersonalIfReady(){
+        guard browser?.visible != true else {return}
+        let ticket=UUID()
+        personalStart=ticket
+        startPersonal(ticket,remaining:25)
+    }
+    // Only retry while WebKit finishes or the previous process is exiting.
+    // A later user choice or navigation invalidates the entire request.
+    private func startPersonal(_ ticket:UUID,remaining:Int){
+        guard ticket==personalStart,PersonalPreview.predicts,openedPersonal,
+              personal.web===web,transfers.acceptsPage(web.url) else{return}
+        if web.isLoading || semanticCompletion.stoppingPersonalWorker {
+            if remaining>0 {
+                DispatchQueue.main.asyncAfter(deadline:.now()+0.1){[weak self] in
+                    self?.startPersonal(ticket,remaining:remaining-1)
+                }
+            }
+            return
+        }
+        guard PersonalPreview.predicts,let window,window.isVisible,personal.web===web,
+              transfers.acceptsPage(web.url),!web.isLoading,!semanticCompletion.isBusyForDiagnostic,
+              localAIInterlock.permitsSemanticToggle(semanticAuthorized:false,
+                diagnosticBusy:diagnosticAI.isBusy,sheetVisible:window.attachedSheet != nil) else{return}
+        semanticCompletion.startPersonal(window)
+    }
+    private func applyPersonal(_ setting:PersonalPreview.Setting,_ on:Bool){
+        if !on && (setting == .ai || setting == .prediction) {personalStart=UUID()}
+        if setting == .ai && !on {
+            diagnosticAI.stop()
+            localAI.stopPersonalReview()
+            localFunctions.stop()
+        }
+        semanticCompletion.refreshPersonalPreferences(expansionChanged:setting == .expansion)
+        if on && (setting == .ai || setting == .prediction) {startPersonalIfReady()}
+        personal.refresh()
+    }
+#endif
     private let localModelManager = NativeModelManager()
     private var localAIInterlock=LocalAIModelInterlock()
     private lazy var diagnosticAI = NativeDiagnosticAI(page:page,admit:{[weak self] in
+#if LETTER_PERSONAL_PREVIEW
+        guard PersonalPreview.permitsAI else{return false}
+#endif
         guard let self,self.window != nil else{return false}
         return self.localAIInterlock.permitsDiagnostic(semanticBusy:self.semanticCompletion.isBusyForDiagnostic,
                    diagnosticBusy:false,sheetVisible:self.window.attachedSheet != nil)
@@ -146,7 +261,17 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didCommit navigation:WKNavigation!) {
         if webView===web {
+            browser?.navigation()
+#if LETTER_PERSONAL_PREVIEW
+            openedPersonal=false
+            personalStart=UUID()
+            personal.didLosePage()
+#endif
+            toolStarts.removeAll()
             nativeBody?.pageLost(); nativeForm?.pageLost()
+            // A reload can reuse both the WKWebView and the numeric body ID.
+            // Revoke the panel and every outstanding capture before the new page runs.
+            cancelPDF()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -157,6 +282,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         webView.callAsyncJavaScript("""
             if(document.readyState==='loading')
               await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+            // Never count seeing the library as an editable document.
+            if(window.letterDocumentCenter?.state().home)return false;
             const end=performance.now()+30000;
             while(pending && performance.now()<end)await new Promise(resolve=>setTimeout(resolve,30));
             const controls=document.querySelectorAll('.editor textarea:enabled,.editor input:enabled,.editor select:enabled');
@@ -170,14 +297,22 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     }
     func webView(_ webView:WKWebView,didFailProvisionalNavigation navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
     func webView(_ webView:WKWebView,didFail navigation:WKNavigation!,withError error:Error) {finishStartup(false)}
-#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
+#if LETTER_PERSONAL_PREVIEW || (LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents))
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         guard #available(macOS 13.0, *), webView === web, transfers.acceptsPage(webView.url) else { return }
+#if LETTER_PERSONAL_PREVIEW
+        personal.attachPreferences(webView)
+        attachPersonalEditor()
+#endif
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
         LetterIntentHandoff.attach { [weak self] template in
             self?.offerShortcut(template) ?? false
         }
+#endif
     }
+#endif
 
+#if LETTER_APP_INTENTS_PREVIEW && canImport(AppIntents)
     @available(macOS 13.0, *)
     private func offerShortcut(_ template: LetterIntentTemplate) -> Bool {
         guard shortcutNavigation == nil, window != nil, window.attachedSheet == nil,
@@ -201,6 +336,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             self.web.callAsyncJavaScript("""
                 if(document.readyState==='loading')
                   await new Promise(resolve=>document.addEventListener('DOMContentLoaded',resolve,{once:true}));
+                if(window.letterDocumentCenter?.state().home)
+                  return (await window.letterDocumentCenter.action('shortcut',kind))===true;
                 const end=performance.now()+30000;
                 while((typeof pending!=='undefined'&&pending)&&performance.now()<end)
                   await new Promise(resolve=>setTimeout(resolve,30));
@@ -265,6 +402,38 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         writing.addItem(.separator())
         let semanticMenu=writing.addItem(withTitle:"启用本机 AI 行内补全（实验）",action:#selector(toggleSemanticCompletion),keyEquivalent:"")
         semanticMenu.target=self
+        var predictionButton: NSToolbarItem?
+        if NativeSemanticCompletion.supportsPrediction {
+            let prediction=writing.addItem(withTitle:"启用 Qwen3 逐字续写…",action:#selector(togglePrediction),keyEquivalent:"")
+            prediction.target=self
+            let button=NSToolbarItem(itemIdentifier:.init("localPrediction"))
+            button.target=self
+            button.action=prediction.action
+#if LETTER_PERSONAL_PREVIEW
+            if PersonalPreview.enabled {button.action = #selector(pressPersonalPrediction)}
+#endif
+            button.isBordered=true
+            button.autovalidates=false
+            button.visibilityPriority = .high
+            predictionButton=button
+            semanticCompletion.bindPrediction(prediction,button:button)
+            FormPrediction.send={ [weak self] owner, request, deliver in
+                let notify:NativeSemanticCompletion.Observe?=FormPrediction.captureDelivery().map{ report in
+                    { event in
+                        switch event {
+                        case .sent: report(.modelSent)
+                        case .cancelled: report(.modelCancelled)
+                        case .timeout: report(.modelTimeout)
+                        case .unavailable: report(.modelUnavailable)
+                        case .writeFailed: report(.modelFailed)
+                        }
+                    }
+                }
+                return self?.semanticCompletion.predict(owner:owner,request:request,
+                    measure:FormPrediction.captureMeasurement(),notify:notify,receive:deliver)
+            }
+            semanticCompletion.onPredictionEnd={ FormPrediction.revoke() }
+        }
         let expansionMenu=writing.addItem(withTitle:"允许生成式短续写（实验）",action:#selector(toggleSemanticExpansion),keyEquivalent:"")
         expansionMenu.target=self
         let modelManager = writing.addItem(withTitle:"本地 AI 模型管理…",action:#selector(openModelManager),keyEquivalent:"")
@@ -277,12 +446,32 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         ofdItem.target=self
         NSApp.mainMenu = menu
         let config = WKWebViewConfiguration()
+        let startInEditor = hostedStartupProbe
+        if startInEditor {
+            config.userContentController.addUserScript(WKUserScript(source:"window.letterInitialEditor=true;",injectionTime:.atDocumentStart,forMainFrameOnly:true))
+        }
+#if LETTER_PERSONAL_PREVIEW
+        if preview && PersonalPreview.enabled {
+            personal.onHome={ [weak self] in self?.browser?.visible == true }
+            personal.install(on:config,menu:appMenu)
+            personal.change={ [weak self] key,value in self?.applyPersonal(key,value) }
+            personal.retryAI={ [weak self] in self?.startPersonalIfReady() }
+            semanticCompletion.personalStatus={ [weak self] status,retryable in
+                self?.personal.showStatus(status,retryable:retryable)
+            }
+        }
+#endif
 #if !arch(arm64)
 #error("The Mac application requires Apple Silicon")
 #endif
         let diagnosticArch = "arm64"
         config.userContentController.addUserScript(WKUserScript(source:"window.letterCPU='\(diagnosticArch)'",injectionTime:.atDocumentStart,forMainFrameOnly:true))
         let media=NativeMedia(page)
+#if LETTER_PERSONAL_PREVIEW
+        if preview && PersonalPreview.enabled {
+            media.onMemoryPressure={ [weak self] raised in self?.personalMemoryPressure(raised) }
+        }
+#endif
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         if #available(macOS 14.0, *) {
             let nativeBody = NativeBodyBridge(page: page)
@@ -310,26 +499,59 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
             config.userContentController.add(self,name:"letterDesktop")
+            config.userContentController.add(self,name:"letterCenter")
         }
 #endif
         web=WKWebView(frame:.zero,configuration:config)
         nativeBody?.bind(to:web,editMenu:edit)
         nativeForm?.bind(to:web,editMenu:edit)
         semanticCompletion.bind(web:web,item:semanticMenu,expansion:expansionMenu)
+        localOCR.diagnostic=toolSink(.ocr)
+        speechTool.diagnostic=toolSink(.voice)
+        speechTool.assetDiagnostic=toolSink(.speechAssets)
+        ofdReader.diagnostic=toolSink(.ofd)
+        languageTool.diagnostic=toolSink(.text)
+        pdfReview.diagnostic=toolSink(.pdf)
         web.uiDelegate=self
         web.navigationDelegate=self
         let screen=NSScreen.main?.visibleFrame.size ?? NSSize(width:1280,height:800)
         let rect=NSRect(x:0,y:0,width:min(1460,screen.width*0.95),height:min(1010,screen.height*0.91))
         window=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],backing:.buffered,defer:false)
         window.title=preview ? "工作联系函助手 · 预览版" : "工作联系函助手"
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {window.title="工作联系函助手 · 个人体验版"}
+#endif
         window.delegate=self
         window.minSize=NSSize(width:860,height:590)
 #if compiler(>=6.2)
         if #available(macOS 26, *) {
-            let workspace = MacWorkspace(window:window,web:web,menu:menu)
+            let workspace = MacWorkspace(window:window,web:web,menu:menu,prediction:predictionButton)
+            workspace.languageChanged = { [weak self] display in
+                self?.semanticCompletion.localizeMenu { display.text($0) }
+                self?.nativeBody?.pdfText = { display.text($0) }
+            }
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
+            workspace.requestBodyPDF = { [weak self] in
+                guard let self, let body = self.nativeBody, body.presented else { return false }
+                if !self.exportingPDF {
+                    body.requestPDF { [weak self] title, sheet in self?.printDocument(title, owner: sheet) }
+                }
+                return true
+            }
             workspace.openTool = { [weak self] tool in self?.reviewCenter.openFromSidebar(tool) }
             desktop = workspace
+            workspace.centerCommand = { [weak self] key in
+                if key == "home" { self?.returnToDocuments() }
+                else { self?.browser?.shortcut(key) }
+            }
+            browser = MacCenterHost(window,web:web,transfers:transfers,pdf:pdfReview,ofd:ofdReader) { [weak self,weak workspace] home,labels in
+                workspace?.setCenter(home,labels)
+                self?.routeChanged(home:home)
+            }
+            if let url = launchDocument {
+                launchDocument=nil
+                browser?.receiveSelection(url)
+            }
         } else {
             window.contentView=web
         }
@@ -400,6 +622,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     // has drained, and cannot resume an older or explicitly disabled session.
     private func withLocalModelTool(_ reason:SemanticSessionLifecycle.Reason,
                                     _ open:(@escaping ()->Void)->Void) {
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled && !PersonalPreview.permitsAI && reason != .modelManager {
+            personal.show();return
+        }
+#endif
         guard window.attachedSheet==nil,!semanticCompletion.isPaused else{return}
         guard let invocation=localAIInterlock.beginManual(diagnosticBusy:diagnosticAI.isBusy,
                                                          sheetVisible:window.attachedSheet != nil) else{
@@ -426,6 +653,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         alert.beginSheetModal(for:window,completionHandler:nil)
     }
     @objc private func toggleSemanticCompletion(){
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled && (!PersonalPreview.permitsAI || semanticCompletion.activePrediction){
+            personal.show();return
+        }
+#endif
         guard localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,diagnosticBusy:diagnosticAI.isBusy,
                                                       sheetVisible:window.attachedSheet != nil) else{
             if diagnosticAI.isBusy {showDiagnosticBusy()}
@@ -433,7 +665,75 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         }
         semanticCompletion.toggle(window:window)
     }
-    @objc private func toggleSemanticExpansion(){semanticCompletion.toggleExpansion()}
+#if LETTER_PERSONAL_PREVIEW
+    // A personal preference survives a worker's idle exit. The menu always
+    // toggles that preference, but the inactive toolbar button offers to load.
+    @objc private func pressPersonalPrediction(){
+        if PersonalPreview.predicts && !semanticCompletion.activePrediction && !semanticCompletion.isAuthorized {
+            startPersonalIfReady()
+            return
+        }
+        togglePrediction()
+    }
+#endif
+    @objc private func togglePrediction(){
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {
+            guard PersonalPreview.permitsAI, !semanticCompletion.isAuthorized || semanticCompletion.activePrediction else{
+                personal.show();return
+            }
+            let on = !PersonalPreview.value(.prediction)
+            PersonalPreview.set(.prediction,on)
+            applyPersonal(.prediction,on)
+            return
+        }
+#endif
+        // Revocation also wins during the editor handshake or a tool pause.
+        // Closing an existing grant never requires available model files.
+        if semanticCompletion.activePrediction {
+            semanticCompletion.stop()
+            return
+        }
+        guard NativeSemanticCompletion.supportsPrediction,
+              localAIInterlock.permitsSemanticToggle(semanticAuthorized:semanticCompletion.isAuthorized,
+                  diagnosticBusy:diagnosticAI.isBusy,sheetVisible:window.attachedSheet != nil) else{return}
+        if semanticCompletion.isAuthorized {
+            semanticCompletion.toggle(window:window,prediction:true)
+            return
+        }
+        guard window.isKeyWindow, NSApp.modalWindow == nil,
+              (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return }
+        let alert=NSAlert()
+        alert.messageText="本次写作启用 Qwen3 逐字续写？"
+        alert.informativeText="在原生主题、标题或正文行尾确认输入后，本机模型会读取本行光标前最多 120 字。不会联网或自动下载模型。\n\n带 AI 标记的建议可能不准确。按 Tab 采纳，按 Esc 放弃，按 ⌥↓ 查看备选。未采纳的内容不会写进文稿。关闭窗口或闲置 5 分钟后停止。"
+        alert.addButton(withTitle:"本次启用")
+        alert.addButton(withTitle:"取消")
+        alert.beginSheetModal(for:window){[weak self] answer in
+            guard answer == .alertFirstButtonReturn else{return}
+            // AppKit may still report the consent sheet in its completion
+            // handler. Recheck the window and interlock after sheet dismissal.
+            DispatchQueue.main.async { [weak self] in
+                guard let self,self.window.isVisible,self.window.isKeyWindow,NSApp.modalWindow==nil,
+                      (self.window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true,
+                      !self.semanticCompletion.isBusyForDiagnostic,
+                      self.localAIInterlock.permitsSemanticToggle(semanticAuthorized:false,diagnosticBusy:self.diagnosticAI.isBusy,
+                                                                sheetVisible:self.window.attachedSheet != nil) else{return}
+                self.semanticCompletion.toggle(window:self.window,prediction:true)
+            }
+        }
+    }
+    @objc private func toggleSemanticExpansion(){
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {
+            guard PersonalPreview.permitsAI else{personal.show();return}
+            let on = !PersonalPreview.value(.expansion)
+            PersonalPreview.set(.expansion,on)
+            applyPersonal(.expansion,on)
+            return
+        }
+#endif
+        semanticCompletion.toggleExpansion()
+    }
     @objc private func openLocalFunctions() {
         withLocalModelTool(.function){localFunctions.open(window:window,web:web,trustedPage:page,finished:$0)}
     }
@@ -521,6 +821,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
         if approvedClose {return true}
+        if sender === window, let browser, browser.loaded, !browser.visible {
+            returnToDocuments()
+            return false
+        }
         if closeCheck == nil {DispatchQueue.main.async {NSApp.terminate(nil)}}
         return false
     }
@@ -560,7 +864,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         closeTimeout=timer
         RunLoop.main.add(timer,forMode:.modalPanel)
         RunLoop.main.add(timer,forMode:.default)
-        web.callAsyncJavaScript("return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
+        web.callAsyncJavaScript("if(window.letterDocumentCenter?.state().loaded===false)return '';return await window.letterFinishWrites()",arguments:[:],in:nil,in:.page) { [weak self] result in
             guard let self,self.closeCheck == token else {return}
             let message=(try? result.get() as? String) ?? "未能确认最后一次保存。请返回文稿检查。"
             self.completeClose(message)
@@ -587,7 +891,15 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }
-    func applicationDidBecomeActive(_ notification: Notification) { updates.activated() }
+    func applicationDidBecomeActive(_ notification: Notification) {
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {
+            if openedPersonal {personal.scheduleVersionCheck()}
+            return
+        }
+#endif
+        updates.activated()
+    }
     func applicationWillTerminate(_ notification: Notification) {
         nativeBody?.pageLost(); nativeForm?.pageLost()
         localAIInterlock.close()
@@ -600,9 +912,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         diagnosticAI.stop()
         thumbnails.stop()
         fileIntegrity.stop()
-        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop();updates.applyOnExit()
+        finishStartup(false);cancelPDF();transfers.cancelProof();peers.finish();vault.stopWatching();filingSQLite.stop()
+#if LETTER_PERSONAL_PREVIEW
+        personalStart=UUID()
+        if PersonalPreview.enabled {return}
+#endif
+        updates.applyOnExit()
     }
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+        browser?.navigation()
+#if LETTER_PERSONAL_PREVIEW
+        openedPersonal=false
+        personalStart=UUID()
+        personal.didLosePage()
+#endif
         if webView===web { reviewCenter.invalidate(); nativeBody?.pageLost(); nativeForm?.pageLost() }
         semanticCompletion.stop()
         diagnosticAI.stop()
@@ -617,6 +940,20 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         guard let window, NativeSpotlightTool.registryID(Bundle.main.bundleIdentifier) != nil else {return false}
         return spotlightTool.continueActivity(userActivity,for:window)
     }
+    func application(_ application:NSApplication,open urls:[URL]) {
+        guard urls.count==1, let url=urls.first, url.isFileURL,
+              ["json","docx","dotx","txt","md","pdf","ofd"].contains(url.pathExtension.lowercased()) else {
+            NSSound.beep();return
+        }
+        guard let browser else {
+            if launchDocument == nil {launchDocument=url} else {NSSound.beep()}
+            return
+        }
+        guard nativeBody?.presented != true, nativeForm?.blocksClose != true, !exportingPDF,
+              !transfers.proofInProgress, !officeLinks.blocksQuit, closeCheck == nil else {NSSound.beep();return}
+        presentEditorWindow()
+        browser.receiveSelection(url)
+    }
     func applicationShouldTerminateAfterLastWindowClosed(_ sender:NSApplication)->Bool { true }
     func webView(_ webView:WKWebView, decidePolicyFor action:WKNavigationAction,decisionHandler:@escaping (WKNavigationActionPolicy)->Void) {
         decisionHandler(action.request.url?.resolvingSymlinksInPath() == page.resolvingSymlinksInPath() ? .allow : .cancel)
@@ -625,45 +962,97 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         let panel=NSOpenPanel()
         panel.canChooseDirectories=false
         panel.allowsMultipleSelection=parameters.allowsMultipleSelection
-        panel.beginSheetModal(for:window) { response in completionHandler(response == .OK ? panel.urls : nil) }
+        let trusted = webView === web && frame.isMainFrame && transfers.acceptsPage(webView.url)
+        panel.beginSheetModal(for:window) { [weak self] response in
+            let selected = response == .OK ? panel.urls : nil
+            guard trusted, let browser=self?.browser else { completionHandler(selected);return }
+            Task { @MainActor in
+                await browser.stageEditorChoice(selected?.count == 1 ? selected?.first : nil)
+                completionHandler(selected)
+            }
+        }
     }
     func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping (Bool)->Void) {
         let alert=NSAlert()
         alert.messageText=message
-        alert.addButton(withTitle:"继续")
-        alert.addButton(withTitle:"取消")
-        alert.beginSheetModal(for:window){ response in completionHandler(response == .alertFirstButtonReturn) }
+        let owner = nativeBody?.pdfOwner
+        let label = owner == nil ? nil : nativeBody?.pdfText
+        alert.addButton(withTitle:label?("继续") ?? "继续")
+        alert.addButton(withTitle:label?("取消") ?? "取消")
+        guard let parent = owner ?? window, parent.attachedSheet == nil else {
+            completionHandler(false); return
+        }
+        alert.beginSheetModal(for:parent){ response in completionHandler(response == .alertFirstButtonReturn) }
     }
     // Capture each measured page once. Print pagination in a WKWebView can reflow fixed
     // controls and produce blank output. Use the existing A4 preview as the page boundary.
     private var exportingPDF=false
     private var pdfPanel:NSSavePanel?
+    private var pdfCleanup: UUID?
     private var pdfTask:Task<Void,Never>?
     private var awaitingPDF:(id:UUID,cancel:()->Void)?
     private var archiveFailed=false
     private func cancelPDF(){
+        pdfCleanup=nil
         pdfTask?.cancel();pdfTask=nil
         let pending=awaitingPDF
         awaitingPDF=nil;pending?.cancel()
         let panel=pdfPanel
         pdfPanel=nil;exportingPDF=false
         panel?.cancel(nil)
+        nativeBody?.endPDF()
     }
-    private func printDocument(_ title:String) {
+    private func endPDFRequest(_ script: String) {
+        // Keep the export slot until the current page confirms cleanup. A late
+        // reply cannot resume TextKit on a new document, even in the same web view.
+        let owner = nativeBody?.pdfOwner
+        let request = UUID()
+        pdfCleanup = request
+        exportingPDF = true
+        let released = ";!filing.printing && !pdfPosition && !document.body.classList.contains('pdfCapture') && !document.documentElement.classList.contains('pdfCapture')"
+        web.evaluateJavaScript(script + released) { [weak self] value, error in
+            guard let self, self.pdfCleanup == request else { return }
+            if error == nil, value as? Bool == true {
+                self.finishPDFCleanup(request, owner: owner, restored: true)
+                return
+            }
+            // Retry only the idempotent view restoration. Never reissue a save.
+            self.web.evaluateJavaScript("if(filing.printing)filing.finishPDF(false);restorePDFView()" + released) { [weak self] retry, problem in
+                self?.finishPDFCleanup(request, owner: owner, restored: problem == nil && retry as? Bool == true)
+            }
+        }
+    }
+    private func finishPDFCleanup(_ request: UUID, owner: NSWindow?, restored: Bool) {
+        guard pdfCleanup == request else { return }
+        pdfCleanup = nil
+        exportingPDF = false
+        guard let owner, nativeBody?.pdfOwner === owner else { return }
+        if restored { nativeBody?.endPDF() }
+        else { nativeBody?.pageLost() } // Retain a copyable, read-only recovery buffer.
+    }
+    private func printDocument(_ title:String, owner:NSWindow? = nil) {
         guard !exportingPDF else {return}
+        guard let parent = owner ?? window, parent.attachedSheet == nil,
+              owner == nil || (owner === nativeBody?.pdfOwner && parent.sheetParent === window) else {
+            endPDFRequest("filing.finishPDF(false);globalThis.letterLog?.measure?.('PDF','chooseFile')?.('PDF_CANCEL')")
+            return
+        }
         exportingPDF=true
         let panel=NSSavePanel()
         pdfPanel=panel
         panel.nameFieldStringValue=String(title.prefix(70)).replacingOccurrences(of:"/",with:"-").replacingOccurrences(of:":",with:"-")+".pdf"
         panel.allowedContentTypes=[.pdf]
         panel.isExtensionHidden=false
-        panel.beginSheetModal(for:window) { [weak self] response in
+        panel.beginSheetModal(for:parent) { [weak self] response in
             guard let self=self,self.pdfPanel===panel else {return}
+            if let owner, owner !== self.nativeBody?.pdfOwner || owner.sheetParent !== self.window {
+                self.cancelPDF()
+                return
+            }
             self.pdfPanel=nil
             if response == .OK, let target=panel.url { self.createPDF(target) }
             else {
-                self.web.evaluateJavaScript("filing.finishPDF(false)",completionHandler:nil)
-                self.exportingPDF=false
+                self.endPDFRequest("filing.finishPDF(false);globalThis.letterLog?.measure?.('PDF','chooseFile')?.('PDF_CANCEL')")
             }
         }
     }
@@ -673,15 +1062,14 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         else if archiveFailed {
             script="filing.finishPDF(false);finishPDF(true);notify('PDF 已保存，未能确认归档。请保留文件并检查发文台账。')"
         } else {script="finishPDF(true);notify('PDF 已保存并归档，可在发文台账中查看。')"}
-        web.evaluateJavaScript(script,completionHandler:nil)
-        exportingPDF=false
+        endPDFRequest(script)
     }
     private func createPDF(_ target:URL) {
         guard pdfTask==nil else {return}
         let total=NativeStage("PDFExport")
         let before:String
         do {before=try NativeWriter.identity(target)}
-        catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:window,completionHandler:nil);return}
+        catch {total.end(false);finishPDF(false);NSAlert(error:error).beginSheetModal(for:nativeBody?.pdfOwner ?? window,completionHandler:nil);return}
         pdfTask=Task { @MainActor [weak self] in
             guard let self else {total.end(false);return}
             do {
@@ -715,7 +1103,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 guard !Task.isCancelled else {return}
                 self.pdfTask=nil
                 self.finishPDF(false)
-                if !(error is PDFRenderError) {NSAlert(error:error).beginSheetModal(for:self.window,completionHandler:nil)}
+                if !(error is PDFRenderError) {NSAlert(error:error).beginSheetModal(for:self.nativeBody?.pdfOwner ?? self.window,completionHandler:nil)}
             }
         }
     }
@@ -826,6 +1214,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage) {
         guard message.frameInfo.isMainFrame,web.url?.resolvingSymlinksInPath()==page.resolvingSymlinksInPath() else { return }
 #if compiler(>=6.2)
+        if #available(macOS 26, *), message.name=="letterCenter" {
+            if message.webView===web, let payload=message.body as? [String:Any] { browser?.receive(payload) }
+            return
+        }
         if #available(macOS 26, *), message.name=="letterDesktop" {
             if let payload=message.body as? [String:Any] { (desktop as? MacWorkspace)?.receive(payload) }
             return

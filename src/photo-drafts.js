@@ -7,6 +7,9 @@ const photoDrafts=(()=>{
  const working=kind=>'work:'+kind;
  let connection,chain=Promise.resolve(),waiting=0;
  const tasks=new Map(),seen=new Map(),epochs=new Map();
+ // IndexedDB may commit before localStorage rejects the recovery marker.
+ // Remember only this editor's committed revision, never its draft bytes.
+ const unpublished=new Map();
  function open(){
   if(connection)return connection;
   connection=new Promise((ok,fail)=>{
@@ -40,18 +43,42 @@ const photoDrafts=(()=>{
  // one project draft. No per-keystroke snapshots or extra storage keys.
  const textSlots=new Map();
  const slotFor=kind=>kind==='工作联系函'?'letter':'project';
- function watchText(kind,key,raw){
-  textSlots.set(slotFor(kind),{kind,key,raw});
+ function watchText(kind,key,raw,resuming=false){
+  textSlots.set(slotFor(kind),{kind,key,raw,continuing:resuming,cover:{}});
+  unpublished.delete(working(kind));
   seen.set(working(kind),active(kind));
+ }
+ function restoredLetter(resuming){
+  unpublished.delete(working('工作联系函'));
+  const slot=textSlots.get('letter');
+  if(slot){slot.continuing=resuming;slot.receipt=null;slot.cover={}}
+ }
+ // A shared recovery marker alone cannot prove that this editor displays
+ // the corresponding page. Keep only an opaque revision, scoped to this
+ // opening. A delayed write can update its old token, never a fresh form.
+ function bindPhoto(kind,version){
+  const slot=textSlots.get(slotFor(kind));
+  if(slot?.kind===kind&&version&&active(kind)===version)slot.cover.version=version;
+ }
+ function ownsPhoto(kind,version){
+  const slot=textSlots.get(slotFor(kind)),id=working(kind);
+  return !!version&&slot?.kind===kind&&slot.cover.version===version&&
+   seen.get(id)===version&&!unpublished.has(id);
  }
  function saveText(kind,key,raw){
   const slot=textSlots.get(slotFor(kind));
   ensure(slot?.kind===kind&&slot.key===key,'当前文种已更改，请先另存当前文件。');
   checkWriter(kind);
+  // Superseded saves may never publish a centre revision. Keep the last
+  // verified predecessor only along this live writer, not by slot name.
+  const prior=slot.continuing&&slot.raw&&!active(kind)
+   ?(slot.receipt?.version||slot.receipt?.predecessor?slot.receipt:{raw:slot.raw}):null;
   if(raw===null)localStorage.removeItem(key);
   else localStorage.setItem(key,raw);
   slot.raw=raw;slot.written=raw!==null;slot.displaced=false;
   clear(kind);
+  slot.continuing=!!raw;
+  slot.receipt=raw?globalThis.letterDocumentCenter?.saved(key,raw,prior):null;
  }
  // Different renderers may publish before the other's storage event arrives.
  // Keep the losing editor's own last save without re-publishing it as current.
@@ -92,6 +119,9 @@ const photoDrafts=(()=>{
   tasks.delete(id);
   epochs.set(id,{});
   if(active(kind))localStorage.removeItem(prefix+kind);
+  const slot=textSlots.get(slotFor(kind));
+  if(slot?.kind===kind)slot.cover={};
+  unpublished.delete(id);
   seen.set(id,'');
  }
  // Snapshot captures strings synchronously. The image bytes are immutable,
@@ -122,7 +152,10 @@ const photoDrafts=(()=>{
     if(pinned)ensure(headers.filter(h=>h.pinned).length<12,'带图手动版本已满，请先另存并删除不再需要的版本。');
     if(!pinned){
      checkWriter(kind);
-     if(seen.get(id))ensure(old?.revision===seen.get(id),'其他窗口已更新这份带图草稿，请先另存文件。');
+     // checkWriter still checks the published marker against the opening
+     // baseline. A retry must additionally match the last committed head.
+     const expected=unpublished.get(id)||seen.get(id);
+     if(expected)ensure(old?.revision===expected,'其他窗口已更新这份带图草稿，请先另存文件。');
     }
     A.putVerified(s('pictures'),next,blobs,reuse||new Set(headers.flatMap(h=>h.photos)));
     if(old)collect(s,headers,old,photos);
@@ -135,8 +168,10 @@ const photoDrafts=(()=>{
    // externally displaced working draft.
    if(epochs.get(id)!==epoch||(!current()&&!tasks.has(id)))return false;
    checkWriter(kind);
-   try{localStorage.setItem(prefix+kind,revision);seen.set(id,revision)}
-   catch{throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
+   try{localStorage.setItem(prefix+kind,revision)}
+   catch{unpublished.set(id,revision);throw Error('带图草稿已存入最近草稿，无法标记为启动时恢复。')}
+   seen.set(id,revision);unpublished.delete(id);
+   if(current()&&token.cover)token.cover.version=revision;
   }
   return current();
  }
@@ -150,6 +185,8 @@ const photoDrafts=(()=>{
   const id=pinned?'pin:'+Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-'):working(kind);
   if(!pinned){
    observe(kind);
+   const slot=textSlots.get(slotFor(kind));
+   if(slot?.kind===kind)token.cover=slot.cover;
    tasks.set(id,token);
   }
   const epoch=epochs.get(id);
@@ -194,6 +231,7 @@ const photoDrafts=(()=>{
    ensure(old&&old.revision===h.revision,'这份草稿已有新版本，请重新打开草稿箱。');
    collect(s,rows,old);s('heads').delete(h.id);s('text').delete(h.id);
   }),'readwrite');
+  unpublished.delete(h.id);
   if(!h.pinned&&active(h.kind)===h.revision){
    localStorage.removeItem(prefix+h.kind);
    seen.set(h.id,'');
@@ -205,11 +243,11 @@ const photoDrafts=(()=>{
   pending++;$('state').textContent='正在核对带图草稿…';
   read(id,revision).then(d=>{
    if(!unchanged()||revision!==active(kind))return notify('保留了本次输入，上次带图草稿可在「最近草稿」中恢复。');
-   apply(d);seen.set(id,revision);$('state').textContent='已恢复带图草稿 · '+kind;
+   apply(d);seen.set(id,revision);bindPhoto(kind,revision);$('state').textContent='已恢复带图草稿 · '+kind;
   }).catch(err=>{
    if(unchanged())$('state').textContent='带图稿未恢复，请核对版本';
    notify(err.message||'请从最近草稿中核对带图版本。');
   }).finally(()=>{pending--});
  }
- return {large:d=>size(d)>384*1024,observe,watchText,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,flush:()=>chain,get busy(){return waiting>0}};
+ return {large:d=>size(d)>384*1024,observe,watchText,restoredLetter,saveText,otherWrite,checkWriter,save,clear,list,read,remove,resume,active,working,bindPhoto,ownsPhoto,flush:()=>chain,get busy(){return waiting>0}};
 })();

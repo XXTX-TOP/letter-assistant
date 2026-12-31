@@ -16,7 +16,7 @@ const {execFileSync}=require('node:child_process');
   const total=async()=>((await stored())?.counts??[]).reduce((n,row)=>n+row[1],0);
   const countIs=n=>page.waitForFunction(({key,n})=>{const raw=localStorage.getItem(key);return (raw?JSON.parse(raw).counts.reduce((s,r)=>s+r[1],0):0)===n},{key:KEY,n},{timeout:6000});
   const waitReady=async()=>{await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)})};
-  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);await waitReady();
+  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');await waitReady();
   const field=page.locator('#body'),hint=page.locator('#body+.letterCompletion');
   const say=async text=>{await field.fill('');await field.focus();await page.keyboard.insertText(text)};
   const options=()=>hint.locator('.letterCompletionAlternatives button').allTextContents();

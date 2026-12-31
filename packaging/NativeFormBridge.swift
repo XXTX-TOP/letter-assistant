@@ -21,6 +21,7 @@ import WebKit
         var next = 0
         var outstanding = 0
         var acceptedSeq = 0
+        var predictionField: String?
         var recoveryChecked = false
         var accepted: String
         var latest: String
@@ -147,11 +148,37 @@ import WebKit
         if op == "suggest" {
             guard let edit = active, edit.id == session, !edit.failed, !marking,
                   !changingMode, recovery.isEmpty else { return }
+            if data["prediction"] != nil {
+                guard let role = edit.predictionField,
+                      let fields = data["prediction"] as? [String:String], fields["field"] == role else { return }
+            }
             (overlay as? NativeFormControl)?.suggest(data)
             return
         }
         if op == "invalidate" {
             if active?.id == session && !marking { dismiss() }
+            return
+        }
+        let pausing = op == "pausePDF" || op == "pauseCenter"
+        if pausing || op == "resumePDF" || op == "resumeCenter" {
+            let reason: NativeFormControl.PauseReason =
+                (op == "pauseCenter" || op == "resumeCenter") ? .center : .pdf
+            guard let edit = active, edit.id == session, let field = overlay as? NativeFormControl,
+                  !marking, !edit.failed, !changingMode, recovery.isEmpty,
+                  field.pauseReason == (pausing ? nil : reason) else { return }
+            // Never transfer a retained undo manager to a new field or replay
+            // unacknowledged input into a newer draft.
+            if let seq = data["seq"] as? Int, seq == edit.next {
+                if pausing {
+                    if field.pause(reason) { return }
+                } else if edit.outstanding == 0, edit.acceptedSeq == seq,
+                          let box = Self.frame(data, in: view.bounds, flipped: view.isFlipped) {
+                    field.frame = box
+                    if field.resume(in: view) { return }
+                }
+            }
+            dismiss()
+            release(session, in: view)
             return
         }
         var refused = op == "open"
@@ -175,10 +202,24 @@ import WebKit
               let start = data["start"] as? Int, let length = data["length"] as? Int,
               start >= 0, length >= 0, start <= value.utf16.count, length <= value.utf16.count - start else { return }
         let edit = Edit(session, label, value)
+        if let role = data["predictionField"] as? String,
+           (role == "body" && kind == "multiline" && label == "正文") ||
+           (role == "title" && kind == "multiline" && label == "函件主题") ||
+           (role == "title" && kind == "text" && label == "标题") {
+            edit.predictionField = role
+        }
         guard let field = NativeFormControl(kind: kind, label: label, value: value, limit: limit, start: start,
                                             length: length, send: { [weak self] action, value, range in
             self?.send(edit, action, value, range)
         }) else { return }
+        field.setHintReport { [weak self,weak edit] seq,action,metrics in
+            DispatchQueue.main.async { [weak self,weak edit] in
+                guard let self,let edit,self.active === edit,!edit.failed,
+                      let view=self.web,self.accepts(view) else{return}
+                view.callAsyncJavaScript("globalThis.letterFormFields?.hintReceipt?.(session,seq,action,metrics)",
+                    arguments:["session":edit.id,"seq":seq,"action":action.rawValue,"metrics":metrics],in:nil,in:.page,completionHandler:nil)
+            }
+        }
         field.setHintCancellation { [weak self, weak edit] session, seq in
             // A normal keystroke supersedes the old request in apply(). Wait
             // one turn to avoid a second WebKit call for every character.
@@ -214,6 +255,7 @@ import WebKit
         else if #available(macOS 14, *) {
             let field = overlay as? NativeFormControl
             args["nativeFocused"] = field?.ownsInputFocus == true
+            if changed, field?.reportingShortCommit == true { args["confirmedTail"] = true }
             if changed { field?.trackSuggestion(session: edit.id, seq: edit.next) }
             else { field?.clearSuggestion() }
         }

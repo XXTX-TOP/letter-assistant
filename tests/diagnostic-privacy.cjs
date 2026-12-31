@@ -24,7 +24,7 @@ function fixture(){
    .replace('%%DIAGNOSTIC_COMMIT%%','unknown'),ctx,{filename:name+'.js'});
  }
  const log=ctx.letterLog;
- return {log,get,files,calls,open(){get('logButton').onclick();tab.onclick()},
+ return {ctx,log,get,files,calls,open(){get('logButton').onclick();tab.onclick()},
   body:()=>get('logList').children.map(n=>n.textContent).join('\n'),
   toggle:checked=>get('logAIEnable').onchange({target:{checked}}),
   connect(reply){ctx.window.webkit={messageHandlers:{letterDiagnosticAI:{
@@ -34,11 +34,43 @@ test('only severe events enter the latest six buckets within 64 records',()=>{
  const {log}=fixture();
  assert.deepEqual(Object.keys(log.rules).filter(k=>['ERROR','FATAL'].includes(log.rules[k][2])).sort(),severe.slice().sort());
  for(const code of ['constructor','UNKNOWN','MARK','SAVE','RESOURCE','PDF_FAIL'])log.add(code,privateFields);
+ assert.equal(log.hasDiagnostic,false);
  assert.equal(log.diagnosticSnapshot().length,0);
  for(const code of severe)log.add(code,privateFields,99);
  assert.deepEqual(Array.from(log.diagnosticSnapshot(),r=>r.code),severe.slice(-6));
- for(let j=0;j<64;j++)log.add('SAVE',{count:j});
+ for(let j=0;j<63;j++)log.add('SAVE',{count:j});
+ assert.equal(log.hasDiagnostic,true);
+ assert.deepEqual(Array.from(log.diagnosticSnapshot(),r=>r.code),['FILE_FAIL']);
+ log.add('SAVE',{count:63});
+ assert.equal(log.hasDiagnostic,false);
  assert.equal(log.diagnosticSnapshot().length,0);
+});
+test('completion-only logging keeps the preview scheduler and promptly detaches on opt-out',()=>{
+ const {ctx,log}=fixture();
+ let args,enabled=true,listeners=0;
+ const original=(...a)=>{args=a};
+ const hooks={addEventListener(){listeners++},removeEventListener(){listeners--}};
+ Object.assign(ctx.document,hooks);
+ Object.assign(ctx,{letterPersonal:{enabled:()=>enabled},previewSync:{request:original},$:()=>hooks,
+  cancelAnimationFrame(){},revision:1,projectUI:{active:false}});
+ vm.runInNewContext(fs.readFileSync('src/log-trace.js','utf8'),ctx);
+ log.configure(1,'补全');
+ assert.equal(ctx.previewSync.request,original);assert.equal(listeners,0);
+ const action=ctx.letterCompletionLog.begin('body');
+ action.shown(1);
+ const proof=log.report().proof;
+ assert(proof.some(e=>e.code==='CP_SHOWN'&&e.trace>0));
+ log.configure(1,'预览');
+ assert.notEqual(ctx.previewSync.request,original);assert(listeners>0);
+ ctx.previewSync.request(()=>{},'body',true,privateFields);
+ assert.equal(args[3],privateFields);clean(log.report());
+ log.configure(1,'补全');assert.equal(ctx.previewSync.request,original);assert.equal(listeners,0);
+ log.configure(1);assert(listeners>0);
+ const before=log.events().length;
+ enabled=false;log.configure(0);
+ assert.equal(ctx.previewSync.request,original);assert.equal(listeners,0);
+ action.end('CP_CANCEL','cancel');
+ assert.equal(log.events().length,before);
 });
 test('duplicate severe events keep the slowest bucket',()=>{
  const {log}=fixture();

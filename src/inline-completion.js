@@ -51,18 +51,40 @@
   const decide=letterContextCompletion.resolve||letterContextCompletion.suggest;
   return decide({left,heading,kind,title,room,truncated:pos>640,experimental});
  }
+ // Only retain a fixed origin for each live hint. Keep business objects and
+ // the AppKit response unmodified, including frozen context results.
+ const origins=new WeakMap();
+ function marked(hint,source){
+  if(globalThis.letterCompletionLog&&hint&&typeof hint==='object')origins.set(hint,source);
+  return hint;
+ }
+ function nativeOrigin(hint){return origins.get(hint)||'rule'}
  function nativeContinuation(field,pos,room){
   if(!globalThis.letterFormFields?.owns?.(field))return null;
-  const result=continuation(field,pos,room);
+  const result=marked(continuation(field,pos,room),'context');
   if(!result)return result;
   const title=['subject','docTitle'].includes(field.id);
   if(!title&&!['body','docBody'].includes(field.id))return result;
   const prefix=field.value.slice(Math.max(0,pos-121),pos).split('\n').at(-1);
   if(!title){
    if(result.exploratory)return nativeOptions(field,prefix,room)||result;
+   if(prefix.length>120)return result;
+   if(!result.fromSlot&&!result.rootTie){
+    // Let the user stop at an independently recognized word (消防) when
+    // context suggests a longer noun (消防设施). Never truncate a phrase
+    // ourselves, promote an ambiguous option or displace a visible choice.
+    if(result.complete||!/^[\u3400-\u9fff]{2,}$/u.test(result.suffix)||
+       (result.alternatives&&(!result.ranked||result.alternatives.length>=5)))return result;
+    const word=nativeOptions(field,prefix,room);
+    if(!word)return result;
+    const choices=result.alternatives||[result.suffix];
+    const shorter=(word.alternatives||[word.suffix]).filter(x=>
+     x&&x.length<result.suffix.length&&result.suffix.startsWith(x)&&!choices.includes(x));
+    if(!shorter.length)return result;
+    return {...result,alternatives:[...choices,...shorter].slice(0,5),ranked:true};
+   }
    // A one-character slot must not trump a recognised longer noun.
    // Keep richer contextual actions when the user has started a request.
-   if(!(result.fromSlot||result.rootTie)||prefix.length>120)return result;
    const noun=nativeOptions(field,prefix,room);
    if(result.rootTie)return noun?.alternatives?noun:result;
    if(noun?.suffix?.length===1&&noun.suffix!==result.suffix)return noun;
@@ -86,10 +108,14 @@
   const typed=field.value,tail=result.suffix;
   if(typed.endsWith('的')||/(?:会议纪|会议记|工作总)$/u.test(typed))return result;
   if(known.suffix===tail)return result;
+  if(result.completeTitle){
+   const alternatives=[...new Set([...(result.alternatives||[tail]),known.suffix])].slice(0,5);
+   return {suffix:tail,alternatives,ranked:true};
+  }
   return known;
  }
  const attached=new Map();
- let overlay=null,mirror=null,mirrorPrefix=null,mirrorSuffix=null,ghostFrame=null;
+ let overlay=null,mirror=null,mirrorPrefix=null,mirrorMarker=null,mirrorSuffix=null,ghostFrame=null;
  const composing=new WeakSet();
  let generation=0,timer=null,queuedCaret=null,watch=null,controller=null,state=null,accepting=false,commitWait=null,commitTimer=null;
  const beforeIME=new WeakMap();
@@ -107,7 +133,10 @@
   const cancel=document.createElement('button');cancel.type='button';cancel.textContent='关闭 Esc';cancel.tabIndex=-1;
   cancel.setAttribute('aria-label','关闭当前文字候选');
   cancel.addEventListener('pointerdown',e=>e.preventDefault());
-  cancel.addEventListener('click',()=>clear());
+  cancel.addEventListener('click',()=>{
+   if(state?.field===field&&!el.hidden)state.trace?.end('CP_REJECT','explicit');
+   clear();
+  });
   el.append(text,button,alternatives,cancel);field.insertAdjacentElement('afterend',el);
   const result={el,text,button,alternatives};attached.set(field,result);return result;
  }
@@ -120,8 +149,10 @@
   overlay=document.createElement('span');overlay.className='letterCompletionGhost';overlay.hidden=true;
   overlay.setAttribute('aria-hidden','true');
   mirror=document.createElement('div');mirror.className='letterCompletionMirror';mirror.setAttribute('aria-hidden','true');
-  mirrorPrefix=document.createElement('span');mirrorSuffix=document.createElement('span');
-  mirror.append(mirrorPrefix,mirrorSuffix);document.body.append(overlay,mirror);
+  mirrorPrefix=document.createElement('span');mirrorMarker=document.createElement('span');mirrorSuffix=document.createElement('span');
+  mirrorMarker.style.cssText='display:inline-block;width:0;vertical-align:top;padding:0;margin:0;border:0';
+  mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;text-indent:0;left:0;top:0';
+  mirror.append(mirrorPrefix,mirrorMarker,mirrorSuffix);document.body.append(overlay,mirror);
  }
  function hideGhost(){
   if(ghostFrame!=null){cancelAnimationFrame(ghostFrame);ghostFrame=null}
@@ -137,6 +168,9 @@
   }
   return true;
  }
+ const glyphStyle=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontKerning',
+  'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
+ const wrappingStyle=['textIndent','overflowWrap','wordBreak','lineBreak','hyphens','tabSize'];
  function paintGhost(s){
   const p=attached.get(s.field);
   if(!p||!s.suffix)return;
@@ -162,43 +196,59 @@
      field.clientHeight-topPad-bottomPad<line)return;
   const width=field.clientWidth-leftPad-rightPad;
   if(width<=0)return;
+  // Computed style is live. Snapshot the few values we actually use before
+  // attaching or changing either probe, including after a zoom or font swap.
+  const font=glyphStyle.map(key=>cs[key]),wrapping=wrappingStyle.map(key=>cs[key]);
   ensureGhost();
-  const properties=['fontFamily','fontSize','fontStyle','fontWeight','fontStretch','fontVariant','fontKerning',
-   'fontFeatureSettings','fontVariationSettings','letterSpacing','wordSpacing','lineHeight','textRendering'];
-  for(const key of properties){mirror.style[key]=cs[key];overlay.style[key]=cs[key]}
-  mirror.style.textIndent=cs.textIndent;mirror.style.width=width+'px';mirror.style.direction='ltr';
+  for(let i=0;i<glyphStyle.length;i++){
+   const key=glyphStyle[i];mirror.style[key]=font[i];overlay.style[key]=font[i];
+  }
+  for(let i=0;i<wrappingStyle.length;i++)mirror.style[wrappingStyle[i]]=wrapping[i];
+  mirror.style.width=width+'px';mirror.style.direction='ltr';
   const wrap=field.wrap!=='off';
   mirror.style.whiteSpace=wrap?'pre-wrap':'pre';
-  for(const key of ['overflowWrap','wordBreak','lineBreak','hyphens','tabSize'])mirror.style[key]=cs[key];
   // A zero-width inline-block of one full line marks the insertion point,
   // while the preceding glyph Range proves it has not moved to the next
-  // visual row. Measure the suggestion separately so it cannot reflow text.
-  let x,y,w,mirrorScale;
+  // visual row. The separate, absolutely positioned suffix stays out of
+  // line layout. Populate both probes before the first geometry read so
+  // measuring the candidate cannot force a second style/layout pass.
+  let left,top,visibleX,mirrorScale;
   try{
    mirrorPrefix.textContent=s.value.slice(0,s.pos);
-   mirrorSuffix.style.cssText='display:inline-block;width:0;height:'+line+'px;vertical-align:top;padding:0;margin:0;border:0';
-   const a=mirror.getBoundingClientRect(),marker=mirrorSuffix.getBoundingClientRect(),last=mirrorPrefix.firstChild;
+   mirrorMarker.style.height=mirrorSuffix.style.height=line+'px';
+   mirrorSuffix.textContent=s.suffix;
+   const a=mirror.getBoundingClientRect(),marker=mirrorMarker.getBoundingClientRect(),last=mirrorPrefix.firstChild;
    if(!last||last.nodeType!==Node.TEXT_NODE)return;
    const range=document.createRange();range.setStart(last,last.length-1);range.setEnd(last,last.length);
    const glyph=range.getBoundingClientRect();
    mirrorScale=a.width/width;
    if(!Number.isFinite(mirrorScale)||mirrorScale<=0)return;
-   y=(marker.top-a.top)/mirrorScale;x=(marker.left-a.left)/mirrorScale;
+   const y=(marker.top-a.top)/mirrorScale,x=(marker.left-a.left)/mirrorScale;
    // A marker that wrapped or was displaced must not paint on the next
    // visible row. Font glyph bounds may be smaller than the actual linebox.
    if(glyph.width<=0||Math.abs(glyph.right-marker.left)>1.5*mirrorScale||
       glyph.top+glyph.height/2<marker.top||glyph.top+glyph.height/2>marker.bottom)return;
-   mirrorSuffix.style.cssText='position:absolute;display:inline-block;white-space:pre;width:max-content;height:'+line+'px;text-indent:0;left:0;top:0';
-   mirrorSuffix.textContent=s.suffix;w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
-  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent='';mirrorSuffix.style.cssText=''}
-  if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
-  const visibleX=x-field.scrollLeft,visibleY=y-field.scrollTop;
-  // Do not paint a wrapped or clipped candidate on top of another line;
-  // the accessible strip remains available in these cases.
-  if(visibleX<0||visibleY<0||visibleX+w+4>width||
-     visibleY+line>field.clientHeight-topPad-bottomPad)return;
-  const left=rect.left+(field.clientLeft+leftPad+visibleX)*sx,top=rect.top+(field.clientTop+topPad+visibleY)*sy;
-  if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
+   const w=mirrorSuffix.getBoundingClientRect().width/mirrorScale;
+   if(![x,y,w].every(Number.isFinite)||x<0||y<0||w<=0)return;
+   // Read the scroll and clipping geometry before emptying the fixed,
+   // off-screen mirror. A clipped suggestion keeps its accessible strip.
+   visibleX=x-field.scrollLeft;
+   const scrollTop=field.scrollTop,height=field.clientHeight-topPad-bottomPad;
+   let visibleY=y-scrollTop;
+   if(visibleX<0||visibleY<0||visibleX+w+4>width)return;
+   if(visibleY+line>height){
+    // At fractional zoom scrollTop can stop between CSS pixels while
+    // scrollHeight and clientHeight are integers. Snap just the final
+    // physical pixel inward, only if both layouts prove the same bottom.
+    if(s.pos!==s.value.length||scrollTop<=0||
+       (visibleY+line-height)*sy*(window.devicePixelRatio||1)>1||
+       y+line+topPad+bottomPad!==field.scrollHeight)return;
+    visibleY=height-line;
+   }
+   left=rect.left+(field.clientLeft+leftPad+visibleX)*sx;
+   top=rect.top+(field.clientTop+topPad+visibleY)*sy;
+   if(!reliableRect(field,{left,top,right:left+w*sx,bottom:top+line*sy,width:w*sx}))return;
+  }finally{mirrorPrefix.textContent='';mirrorSuffix.textContent=''}
   overlay.style.left=(left/mirrorScale)+'px';overlay.style.top=(top/mirrorScale)+'px';
   overlay.style.maxWidth=(width-visibleX)+'px';overlay.style.height=line+'px';
   overlay.style.transformOrigin='top left';overlay.style.transform='scale('+(sx/mirrorScale)+','+(sy/mirrorScale)+')';
@@ -233,26 +283,42 @@
   const now=current(s.field);
   return !!now&&now.kind===s.kind&&now.pos===s.pos&&now.value===s.value&&now.stamp===s.stamp;
  }
+ function retireQueued(){
+  if(queuedCaret?.bubble)window.removeEventListener('input',queuedCaret.bubble);
+  clearTimeout(timer);timer=null;queuedCaret=null;
+ }
  function clear(){
+  queuedCaret?.trace?.end('CP_CANCEL','cancel');
+  if(!accepting)state?.trace?.end('CP_CANCEL','cancel');
   generation++;
   cancelNative?.(true);
-  clearTimeout(timer);timer=null;queuedCaret=null;clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
+  retireQueued();clearInterval(watch);watch=null;clearTimeout(commitTimer);commitTimer=null;commitWait=null;
   controller?.abort();controller=null;
   hideGhost();
   if(state){const p=attached.get(state.field);if(p){p.el.hidden=true;p.text.textContent='';p.alternatives.replaceChildren();p.alternatives.hidden=true;p.text.classList.remove('letterCompletionTextHidden');delete p.el.dataset.presentation;delete p.el.dataset.candidateSource}}
   state=null;
  }
  function show(s,suffix,source,options=[]){
-  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){clear();return;}
+  if(!same(s)||!validSuffix(suffix)||s.field.maxLength>=0&&s.value.length+suffix.length>s.field.maxLength){s.trace?.end('CP_FILTER','invalid');clear();return;}
   s.suffix=suffix;s.source=source;
   const admitted=[suffix,...options.filter(x=>x!==suffix&&validSuffix(x))].slice(0,5);
+  const rankStart=s.trace?.elapsed();
   let ordered=admitted;
-  try{ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted)}catch(_){}
+  if(typeof letterAdaptiveCompletion!=='undefined'){
+   try{
+    ordered=letterAdaptiveCompletion.rank(s.kind,s.prefix,source,admitted);
+    s.trace?.step('CP_RANK',undefined,ordered.length,s.trace.elapsed()-rankStart);
+   }catch(_){
+    s.trace?.step('CP_FALLBACK','error',admitted.length,s.trace.elapsed()-rankStart);
+   }
+  }
+  const removed=options.length+(options.includes(suffix)?0:1)-admitted.length;
+  if(removed>0)s.trace?.step('CP_FILTER','filtered',removed);
   s.options=Object.freeze(ordered);
   const p=panel(s.field);p.text.textContent=(source==='context'?'接着写：':source==='semantic'?'本地 AI 建议：':source==='general'?'开放术语：':source==='word'?'专业联想：':'常用表达：')+suffix;p.el.dataset.candidateSource=source;
   p.button.hidden=false;p.button.textContent='采纳 Tab';p.button.setAttribute('aria-label','采纳当前文字候选');
   renderAlternatives(p,s,s.options.slice(1));
-  p.el.hidden=false;paintGhost(s);
+  p.el.hidden=false;paintGhost(s);s.trace?.shown(ordered.length);
  }
  function renderAlternatives(p,s,options,total=null){
   p.alternatives.replaceChildren();
@@ -272,13 +338,13 @@
   if(decision?.type==='unique'){show(s,decision.suffix,'general');return}
   if(!same(s)||!['shared','choices'].includes(decision?.type)||!Number.isSafeInteger(decision.count)||decision.count<2||
      !Array.isArray(decision.alternatives)||decision.alternatives.length<2||decision.alternatives.length>5||
-     new Set(decision.alternatives).size!==decision.alternatives.length||!decision.alternatives.every(validSuffix)){clear();return}
+     new Set(decision.alternatives).size!==decision.alternatives.length||!decision.alternatives.every(validSuffix)){s.trace?.end('CP_FILTER','invalid');clear();return}
   const shared=decision.type==='shared'?decision.suffix:null;
   const fits=suffix=>validSuffix(suffix)&&(s.field.maxLength<0||s.value.length+suffix.length<=s.field.maxLength);
   if((decision.type==='shared'&&(!fits(shared)||!decision.alternatives.every(x=>x.startsWith(shared))))||
-     (decision.type==='choices'&&decision.suffix!==null)){clear();return}
+     (decision.type==='choices'&&decision.suffix!==null)){s.trace?.end('CP_FILTER','invalid');clear();return}
   const choices=decision.alternatives.filter(fits);
-  if(!choices.length&&!shared){clear();return}
+  if(!choices.length&&!shared){s.trace?.end('CP_FILTER','length');clear();return}
   s.suffix=shared;s.source=shared?'general-shared':'general-choices';s.options=Object.freeze(choices);
   const p=panel(s.field);p.el.dataset.candidateSource=s.source;
   p.text.textContent=shared?'共同补全：'+shared:'开放术语备选（请选择）：';
@@ -286,18 +352,27 @@
   renderAlternatives(p,s,choices.filter(x=>x!==shared),decision.count);
   p.el.hidden=false;
   if(shared){paintGhost(s)}else{hideGhost();p.text.classList.remove('letterCompletionTextHidden');p.el.dataset.presentation='strip'}
+  s.trace?.shown(choices.length);
  }
- function schedule(field,localOnly){
+ function schedule(field,localOnly,trace){
+  trace?.request();
+  const began=trace?.elapsed();
   const s=current(field);
-  if(!s)return;
+  if(!s){trace?.end('CP_FILTER','guard');return}
+  s.trace=trace;
+  trace?.step('CP_CONTEXT',undefined,undefined,trace.elapsed()-began);
+  const routeStart=trace?.elapsed();
   const token=generation;state=s;
   watch=setInterval(()=>{if(state===s&&!same(s))clear()},150);
   const writing=!s.middle&&continuation(field,s.pos,field.maxLength<0?64:field.maxLength-s.value.length);
-  if(writing?.complete)return;
+  if(writing?.complete){trace?.end('CP_FILTER','complete');return}
   const decision=(!writing||writing.rootTie||writing.fromSlot)?resolveCandidate(s.kind,s.prefix):null;
   const preferShort=writing?.fromSlot&&decision?.suffix?.length===1&&decision.suffix!==writing.suffix;
   const preferChoices=writing?.rootTie&&['choices','shared'].includes(decision?.type);
-  if(writing&&!preferShort&&!preferChoices){show(s,writing.suffix,'context',writing.alternatives);return}
+  if(writing&&!preferShort&&!preferChoices){
+   trace?.route('context',trace.elapsed()-routeStart);
+   trace?.step('CP_GENERATE',undefined,writing.alternatives?.length||1,trace.elapsed()-routeStart);
+   show(s,writing.suffix,'context',writing.alternatives);return}
   // Same-line completions are local short words only. An existing
   // continuation is never removed or replaced to accept a candidate.
   if(s.middle){
@@ -309,31 +384,51 @@
     for(let i=1;i<x.length;i++)if(s.value.startsWith(x.slice(i),s.pos))return true;
     return false;
    };
-   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix)))return clear();
+   if(!decision||decision.alternatives.some(overlaps)||(decision.suffix&&overlaps(decision.suffix))){
+    trace?.end('CP_FILTER',decision?'overlap':'empty');return clear();
+   }
   }
   if(decision){
+   trace?.route(decision.source||'general',trace.elapsed()-routeStart);
+   trace?.step('CP_GENERATE',undefined,decision.count??decision.alternatives?.length??1,trace.elapsed()-routeStart);
    if(decision.type==='unique')show(s,decision.suffix,decision.source,decision.alternatives);
    else showGeneral(s,decision);
    return;
   }
-  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){clear();return}
+  if(localOnly||s.kind==='纪要'||s.prefix.trim().length<3||!provider){
+   trace?.route('rule',trace.elapsed()-routeStart);
+   trace?.end('CP_FILTER','empty');clear();return
+  }
   // An edit made without permission must not reserve the provider slot or
   // become eligible later. Recheck when a queued request actually starts.
-  try{if(!provider.enabled())return clear()}catch{return clear()}
+  trace?.route(nativeAdapter?'bridge':'external',trace.elapsed()-routeStart);
+  try{if(!provider.enabled()){trace?.end('CP_FILTER','unavailable');return clear()}}
+  catch{trace?.end('CP_FAULT','error');return clear()}
   const c=new AbortController();controller=c;
   const live=()=>!c.signal.aborted&&token===generation&&state===s;
+  const waitStart=trace?.wait(c.signal);
   return requestLatest(c.signal,async()=>{
+   trace?.queued(waitStart);
    try{
     if(!live())return;
-    if(!same(s)||!provider.enabled())return clear();
+    if(!same(s)){trace?.end('CP_STALE','changed');return clear()}
+    if(!provider.enabled()){trace?.end('CP_FILTER','revoked');return clear()}
+    const contextStart=trace?.elapsed();
     const context=semanticContext(s.kind,s.prefix,s.value,s.pos);
-    if(!context)return clear(); // A privacy veto cannot fall back to a raw prefix.
+    trace?.step('CP_CONTEXT',context?undefined:'guard',undefined,trace.elapsed()-contextStart);
+    if(!context){trace?.end('CP_FILTER','guard');return clear()} // A privacy veto cannot fall back to a raw prefix.
     if(!live())return;
+    const sent=trace?.elapsed();
     const suffix=await provider.suggest(context,c.signal);
-    if(!live())return;
-    if(!provider.enabled()||!validSuffix(suffix)||!same(s))return clear();
+    if(!live()){if(suffix)trace?.late();return}
+    trace?.step('CP_GENERATE',undefined,suffix?1:0,trace.elapsed()-sent);
+    if(!provider.enabled()||!validSuffix(suffix)||!same(s)){
+     if(!same(s))trace?.end('CP_STALE','changed');
+     else trace?.end('CP_FILTER',suffix?'invalid':'empty');
+     return clear();
+    }
     show(s,suffix,'semantic');
-   }catch(_){if(live())clear()}
+   }catch(_){if(live()){trace?.end('CP_FAULT','error');clear()}}
    finally{if(controller===c)controller=null}
   });
  }
@@ -369,10 +464,25 @@
   const form=globalThis.letterFormFields;
   return !!form?.owns?.(field)&&(typeof form.contextFor!=='function'||!!form.contextFor(field));
  }
+ function nativePredictor(){
+  if(!nativeAdapter||nativeAdapter!==globalThis.letterSemanticCompletion)return null;
+  const send=nativeAdapter.predictor?.(),token=generation;
+  if(!send)return null;
+  return (field,pos)=>{
+   if(token!==generation||!ownsCurrentField(field)||composing.has(field)||withdrawn(field,pos)||
+      field.selectionStart!==pos||field.selectionEnd!==pos)return null;
+   const context=globalThis.letterFormFields.contextFor(field);
+   const title=context?.title&&['subject','docTitle'].includes(field.id);
+   if(!context||!(title||isBody(field)))return null;
+   if(title&&(pos!==field.value.length||addressedAction.test(field.value.replace(/\s+/gu,''))||
+      /先生|女士|联系人|负责人|(?:公司|集团)(?:名称|地址|为|：)/u.test(field.value)))return null;
+   return send(context.kind,title?'title':'body',field.value,pos);
+  };
+ }
  function nativeFallback(){
   if(!nativeReady)return null;
   const token=generation;
-  return (field,pos,room,live,deliver)=>{
+  return (field,pos,room,live,deliver,trace)=>{
    const kind=activeKind(field);
    if(token!==generation||!nativeReady||cancelNative||!ownsCurrentField(field)||!isBody(field)||!hasKind(kind)||kind==='纪要'||withdrawn(field,pos))return null;
    const value=field.value;
@@ -405,24 +515,32 @@
     if(retract&&offered)deliver('');
    }
    cancelNative=cancel;
+   trace?.route('bridge');
+   const waiting=trace?.wait(abort.signal);
    requestLatest(abort.signal,async()=>{
+    trace?.queued(waiting);
     try{
      if(!valid())return;
      // A deterministic result that did not fit is not a model invitation.
      const local=()=>continuation(field,pos,room)||resolveCandidate(kind,prefix)||
       (!long&&prefix!==line&&resolveCandidate(kind,line));
-     if(local())return;
+     if(local()){trace?.end('CP_FILTER','overlap');return}
      // Keep the original full window for the privacy gate. Do not use a
      // sentence boundary to drop a negative instruction or a closed issue.
      const left=value.slice(Math.max(0,pos-240),pos);
      if(/[\u200b-\u200f\u2060\ufeff]/u.test(left))return;
+     const started=trace?.elapsed();
      const context=semanticContext(kind,prefix,value,pos);
-     if(!context||!valid())return;
+     trace?.step('CP_CONTEXT',context?undefined:'guard',undefined,trace.elapsed()-started);
+     if(!context||!valid()){trace?.end('CP_FILTER',context?'changed':'guard');return}
      if(!long&&prefix!==line&&context.recent!==line.slice(0,boundary+1).trim())return;
+     const sent=trace?.elapsed();
      const suffix=await provider.suggest(context,abort.signal);
-     if(abort.signal.aborted||!valid()||!validSuffix(suffix)||suffix.length>room||local())return;
+     if(abort.signal.aborted||!valid()){if(suffix)trace?.late();return}
+     trace?.step('CP_GENERATE',undefined,suffix?1:0,trace.elapsed()-sent);
+     if(!validSuffix(suffix)||suffix.length>room||local()){trace?.end('CP_FILTER',suffix?'filtered':'empty');return}
      offered=true;deliver(suffix);
-    }catch{}finally{if(!offered)cancel()}
+    }catch{trace?.end('CP_FAULT','error')}finally{if(!offered){trace?.end('CP_CANCEL','cancel');cancel()}}
    });
    return cancel;
   };
@@ -476,7 +594,7 @@
   const fits=x=>validSuffix(x)&&x.length<=room&&(!extended||neutralEnding(partial,x));
   // A reviewed primary is a single offer, even if a ranker also returned
   // lower-ranked options. Do not infer a primary from a list of choices.
-  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return {suffix:d.suffix};
+  if(d?.type==='unique'&&['word','dictionary','general'].includes(d.source)&&fits(d.suffix))return marked({suffix:d.suffix},d.source);
   const options=d?.alternatives;
   if(!Array.isArray(options)||options.length<2||options.length>5||
      !Number.isSafeInteger(d.count)||d.count<options.length||new Set(options).size!==options.length||
@@ -484,26 +602,41 @@
   const shared=d.type==='shared'&&d.source==='general-shared'&&fits(d.suffix)&&options.every(x=>x.startsWith(d.suffix));
   if(!shared&&!(d.type==='choices'&&d.source==='general-choices'&&d.suffix===null))return null;
   const alternatives=options.filter(fits);
-  return alternatives.length>=2?{suffix:shared?d.suffix:'',alternatives}:null;
+  return alternatives.length>=2?marked({suffix:shared?d.suffix:'',alternatives},d.source):null;
  }
  function nativeSuffix(field,prefix){return nativeOptions(field,prefix)?.suffix??''}
- function queue(field,localOnly=false){
+ function queue(field,localOnly=false,ime=false,event=null){
+  const trace=globalThis.letterCompletionLog?.begin('body',ime);
   const token=generation,registered=provider;
   // Capture this edit before yielding. Any intermediate caret move retires it.
   // A programmatic restore or selection change need not fire another input.
   const pos=field.selectionStart,value=field.value,kind=activeKind(field);
   const stamp=field.id==='body'?revision:projectUI.stamp;
-  if(pos!==field.selectionEnd)return;
-  queuedCaret={field,pos};
-  const queued=setTimeout(()=>{
-   if(timer!==queued||token!==generation)return;
-   timer=null;queuedCaret=null;
+  if(pos!==field.selectionEnd){trace?.end('CP_FILTER','changed');return}
+  const pending=queuedCaret={field,pos,trace};
+  const run=()=>{
+   if(queuedCaret!==pending||token!==generation)return;
+   retireQueued();
    if(pos!==field.selectionStart||pos!==field.selectionEnd||kind!==activeKind(field)||
-      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value)return;
-   return schedule(field,localOnly||provider!==registered);
-  },COMMIT_DELAY_MS);
-  timer=queued;
+      stamp!==(field.id==='body'?revision:projectUI.stamp)||value!==field.value){trace?.end('CP_STALE','changed');return}
+   return schedule(field,localOnly||provider!==registered,trace);
+  };
+  // During continuous typing even a zero-delay timer can wait behind a
+  // frame. For an ordinary trusted insertion, after the edit has bubbled
+  // through the editor, take the first available checkpoint. The timer
+  // still owns IME recovery, stopped propagation, and non-browser hosts.
+  timer=setTimeout(run,COMMIT_DELAY_MS);
+  if(COMMIT_DELAY_MS||!event?.isTrusted||!event.bubbles||event.isComposing||
+     event.inputType!=='insertText'||typeof queueMicrotask!=='function')return;
+  pending.bubble=e=>{
+   if(e!==event)return;
+   queueMicrotask(run);
+  };
+  window.addEventListener('input',pending.bubble);
  }
+ // The first trusted edit immediately following a verified insertion is
+ // the only undo we can associate. Never store text to reconstruct history.
+ let lastAcceptance=null;
  function accept(field,selected=null){
   const s=state;
   if(!s||s.field!==field||!same(s))return false;
@@ -512,7 +645,7 @@
   const suffix=selected??s.suffix;
   if(!validSuffix(suffix)||field.maxLength>=0&&s.value.length+suffix.length>field.maxLength)return false;
   const expected=s.value.slice(0,s.pos)+suffix+s.value.slice(s.pos);
-  clear();accepting=true;
+  accepting=true;clear();let verified=false;
   try{
    // insertText is the browser's native editing transaction, so existing
    // document input handlers, preview, undo and autosave all see it. Do not
@@ -520,6 +653,9 @@
    if(typeof document.execCommand!=='function')return false;
    const ok=document.execCommand('insertText',false,suffix);
    if(!ok||field.value!==expected)return false;
+   verified=true;
+   s.trace?.end('CP_ACCEPT','explicit');
+   if(s.trace)lastAcceptance={field,trace:s.trace,prior:s.value.length,at:s.trace.elapsed()};
    // The native insertText input was deliberately ignored above. Continue
    // only after verified single-character acceptance, never call the model
    // on this path or automatically commit the next suggestion.
@@ -530,7 +666,7 @@
        (field.id==='body'?revision:projectUI.stamp)===proofStamp})}catch(_){};
    return true;
   }catch(_){return false}
-  finally{accepting=false;}
+  finally{accepting=false;if(!verified)s.trace?.end('CP_FAULT','write');}
  }
  const isBody=e=>['body','docBody'].includes(e?.id)&&e instanceof HTMLTextAreaElement;
  document.addEventListener('compositionstart',e=>{
@@ -554,10 +690,15 @@
    if(token!==generation||document.activeElement!==field||composing.has(field)||
       before.kind!==activeKind(field)||before.value===field.value)return;
    beforeIME.delete(field);
-   queue(field);
+   queue(field,false,true);
   },0);
  });
  document.addEventListener('input',e=>{
+  if(lastAcceptance){
+   const previous=lastAcceptance;lastAcceptance=null;
+   if(e.inputType==='historyUndo'&&e.isTrusted&&previous.field===e.target&&
+      previous.trace.elapsed()-previous.at<30000&&previous.prior===e.target.value.length)previous.trace.undo();
+  }
   if(!isBody(e.target)){if(state||timer||commitWait)clear();return}
   if(!composing.has(e.target)){
    const before=beforeIME.get(e.target);
@@ -572,7 +713,7 @@
   clear();
   if(accepting||e.isComposing||composing.has(e.target)||globalThis.letterFormFields?.owns?.(e.target)||
      !['insertText','insertFromComposition'].includes(e.inputType))return;
-  queue(e.target);
+  queue(e.target,false,e.inputType==='insertFromComposition',e);
  });
  document.addEventListener('keydown',e=>{
   if(!isBody(e.target)||e.isComposing||composing.has(e.target)||e.keyCode===229)return;
@@ -580,7 +721,7 @@
    if(accept(e.target)){e.preventDefault();e.stopPropagation();}return;
   }
   if(e.key==='Escape'&&(state?.suffix||state?.options?.length)&&same(state)){
-   clear();e.preventDefault();e.stopPropagation();return;
+   state.trace?.end('CP_REJECT','explicit');clear();e.preventDefault();e.stopPropagation();return;
   }
   if(state||timer||commitWait)clear();
  },true);
@@ -590,7 +731,7 @@
   if(state&&!same(state))clear();
  });
  document.addEventListener('pointerdown',e=>{if((state||timer||commitWait)&&!e.target.closest('.letterCompletion'))clear()},true);
- document.addEventListener('focusout',e=>{if(isBody(e.target)){composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
+ document.addEventListener('focusout',e=>{if(isBody(e.target)){lastAcceptance=null;composing.delete(e.target);beforeIME.delete(e.target);clear()}},true);
  window.addEventListener('scroll',refreshGhost,true);window.addEventListener('resize',refreshGhost);
  window.addEventListener('blur',clear);window.addEventListener('pagehide',clear);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)clear()});
@@ -601,5 +742,5 @@
   }
   if(!['dictionary','general','general-shared','general-choices','word'].includes(state?.source))clear();
  }
- globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,localDelay:COMMIT_DELAY_MS});
+ globalThis.letterCompletion=Object.freeze({registerProvider,providerChanged,clear,nativePredictor,nativeFallback,nativeSuffix,nativeOptions,nativeContinuation,nativeOrigin,localDelay:COMMIT_DELAY_MS});
 })();

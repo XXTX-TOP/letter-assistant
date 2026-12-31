@@ -13,7 +13,7 @@ const assert=require('node:assert/strict');
   const cdp=await page.context().newCDPSession(page);
   page.on('request',r=>{if(/^https?:/.test(r.url()))process.exitCode=1});
   page.on('pageerror',e=>{console.error(e);process.exitCode=1});
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
   const start=Date.now(),end=start+minutes*60000;
   let pass=0,initial=0,high=0;

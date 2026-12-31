@@ -14,7 +14,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
   p.on('request',r=>{if(/^https?:/.test(r.url()))network.push(r.url())});
   p.on('dialog',d=>{messages.push(d.message());return accept?d.accept():d.dismiss()});
   p.setDefaultTimeout(10000);
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   assert.deepEqual(await p.evaluate(()=>[$('requestCategory').options.length,document.documentElement.style.getPropertyValue('--record-mark')]),[0,'']);
   const ready=()=>p.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   const select=async name=>{if(await p.isVisible('#railShow'))await p.click('#railShow');await p.locator('#quickTypes').getByRole('button',{name,exact:true}).click();await ready()};

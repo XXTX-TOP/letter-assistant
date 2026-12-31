@@ -7,7 +7,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
  try{
   const p=await browser.newPage({offline:true,viewport:{width:1420,height:960}}),errors=[],requests=[];
   p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))requests.push('external')});p.on('dialog',d=>d.accept());
-  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await p.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready;restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'虚构原创补全验收',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
   const field=p.locator('#body'),hint=p.locator('#body+.letterCompletion');
   const say=async(text,f=field)=>{await f.fill('');await f.focus();await p.keyboard.insertText(text)};
@@ -77,6 +77,7 @@ const {execFileSync}=require('node:child_process'),assert=require('node:assert/s
   assert(eighthSaved.includes('实验室设备台')&&!eighthSaved.includes('实验室设备台账'));
   const eighthPrinted=execFileSync('pdftotext',['-','-'],{input:await p.pdf({format:'A4',printBackground:true}),maxBuffer:1048576}).toString().replace(/\s/g,'');
   assert(eighthPrinted.includes('实验室设备台')&&!eighthPrinted.includes('实验室设备台账'));
+  assert(!eighthPrinted.includes('水泵出水'),'prior edit leaked into the new print snapshot');
   await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'实验室设备台账');await undo();assert.equal(await field.inputValue(),'实验室设备台');
   await say('办公设备');await hint.waitFor({state:'visible'});assert.equal(await hint.getAttribute('data-candidate-source'),'general-choices');
   assert.deepEqual(new Set(await hint.locator('.letterCompletionAlternatives button').allTextContents()),new Set(['报废','调拨','领用']));

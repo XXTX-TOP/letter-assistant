@@ -10,8 +10,20 @@ function createLivePreview(){
   globalThis.letterTrace?.cancel();unschedule();
   if(advanced){cancelAnimationFrame(advanced.frame);advanced=null}
  }
+ function retireInput(ticket){
+  if(ticket.insertTimer!=null){
+   clearTimeout(ticket.insertTimer);ticket.insertTimer=null;
+  }
+  if(ticket.tail){
+   document.removeEventListener('input',ticket.tail);ticket.tail=null;
+  }
+  if(!ticket.bubble)return;
+  window.removeEventListener('input',ticket.bubble);
+  ticket.bubble=null;
+ }
  function unschedule(){
   if(!pending)return;
+  retireInput(pending);
   if(pending!==advanced)cancelAnimationFrame(pending.frame);
   clearTimeout(pending.timer);pending=null;
  }
@@ -28,6 +40,7 @@ function createLivePreview(){
   const field=e?.target;
   if(e?.type!=='input'||e.isComposing||!nativeBody(field)||markedBody.get(field)===generation)return false;
   if(e.inputType==='insertText')return e.isTrusted===true&&e.data?.length<=2;
+  if(!e.inputType&&globalThis.letterFormFields?.confirmedTail?.(e))return true;
   // Corrections, deletions and change/input repair can arrive without
   // insertText metadata. Prove a small edit against the last painted body
   // before advancing it. This hint changes scheduling only, never trust,
@@ -54,13 +67,43 @@ function createLivePreview(){
   advanced=ticket;
   flush(ticket);
  }
- function request(paint,target,prompt=false){
+ // In a short, already laid-out plain letter, a quiet browser turn can
+ // update the page before the next paint. Only a real insertion qualifies.
+ // A second edit, document replacement or composition retires the hint.
+ // Neither the frame nor its existing 64 ms deadline moves.
+ function offerInsertion(ticket,event){
+  const field=event?.target;
+  if(field?.id!=='body'||nativeBody(field)||event.type!=='input'||event.isTrusted!==true||
+     event.inputType!=='insertText'||event.isComposing||draftIME||active(field)||markedBody.get(field)===generation||
+     !event.data||event.data.length>2||/[\r\n]/.test(event.data)||!bodyPlan?.plainKey||
+     bodyPlan.source.length>=2048||field.value.length!==bodyPlan.source.length+event.data.length||
+     document.activeElement!==field||document.hidden)return;
+  ticket.insertTimer=setTimeout(()=>{
+   if(ticket.insertTimer==null)return;
+   ticket.insertTimer=null;
+   if(field.isConnected&&document.activeElement===field&&!document.hidden&&!draftIME&&
+      !active(field)&&markedBody.get(field)!==generation)advance(ticket);
+  },0);
+ }
+ function atWindow(ticket,event){
+  const field=event.target;
+  ticket.bubble=e=>{
+   if(e!==event)return;
+   queueMicrotask(()=>{
+    if(ticket.bubble&&pending===ticket&&field.isConnected&&document.activeElement===field&&
+       !document.hidden&&!draftIME&&!active(field)&&markedBody.get(field)!==generation)advance(ticket);
+   });
+  };
+  window.addEventListener('input',ticket.bubble);
+ }
+ function request(paint,target,prompt=false,event=null){
   if(pending){
+   retireInput(pending);
    pending.target=target;pending.paint=paint;return;
   }
   const ticket=pending={paint,target};
   // Give a small committed Mac edit a chance to reach the next paint
-  // instead of waiting for that frame to start. Use the same two callbacks.
+  // instead of waiting for that frame to start. Preserve both fallbacks.
   // After an early paint, the outstanding frame only reopens the budget.
   // Subsequent input coalesces under the ordinary frame / 64 ms schedule.
   const early=prompt&&!advanced;
@@ -68,6 +111,25 @@ function createLivePreview(){
    if(advanced===ticket)advanced=null;else flush(ticket);
   });
   ticket.timer=setTimeout(()=>early?advance(ticket):flush(ticket),early?0:64);
+  if(!advanced&&!prompt&&target==='body'){
+   offerInsertion(ticket,event);
+   // An already due frame may run before a zero-delay timer. Register at
+   // the tail of the document phase so completion's window checkpoint has
+   // priority. A stopped event, IME start or replacement retires both hooks.
+   if(ticket.insertTimer!=null&&event.bubbles&&typeof queueMicrotask==='function'){
+    ticket.tail=e=>{
+     if(e!==event||pending!==ticket||!ticket.tail)return;
+     document.removeEventListener('input',ticket.tail);ticket.tail=null;
+     atWindow(ticket,event);
+    };
+    document.addEventListener('input',ticket.tail);
+   }
+   return;
+  }
+  // The native control already owns the input. Keep its direct checkpoint.
+  if(!early||target!=='body'||event?.target?.id!=='body'||event.inputType!=='insertText'||!event.data||
+     !promptInput(event)||/[\r\n]/.test(event.data)||typeof queueMicrotask!=='function')return;
+  atWindow(ticket,event);
  }
  // The native control owns the marked text. Keep a single committed string
  // for queued paints, autosaves and other reads, including selection replacement.
@@ -91,12 +153,33 @@ function createLivePreview(){
  document.addEventListener('compositionstart',({target:el})=>{
   if(guarded(el))draftIME={el,value:el.value,first:true,ended:false};
  });
+ // Printing can arrive after compositionend but before its final input or
+ // the deferred repair. Only take a replacement already present at the
+ // caret, with both sides unchanged. Never publish preedit text.
+ function preparePrint(){
+  if(!draftIME?.ended||!draftIME.data)return;
+  const {el,value:old,data,repair}=draftIME,session=sessions.get(el);
+  if(session?.start!==generation||!el.isConnected)return;
+  const value=el.value,end=el.selectionEnd,start=end-data.length;
+  if(value===old||start<0||value.slice(start,end)!==data)return;
+  const left=value.slice(0,start),right=value.slice(end);
+  if(left.length+right.length>old.length||!old.startsWith(left)||!old.endsWith(right))return;
+  if(repair()===value)session.printed=seen.get(el);
+ }
  function held(e){
   const session=sessions.get(e.target);
   if(session&&session.start!==generation&&(e.type==='compositionend'||e.isComposing||
    ['insertFromComposition','insertCompositionText','deleteCompositionText','deleteByComposition'].includes(e.inputType))){
    if(e.type!=='beforeinput'&&session.owner===generation&&e.target.value!==session.clean)e.target.value=session.clean;
    return true;
+  }
+  // Ignore only the same edit echoed before the deferred repair. A new
+  // edit, history event, refocus or document change invalidates the echo.
+  if(session?.printed&&e.type==='input'){
+   if(session.start===generation&&session.printed===seen.get(e.target)&&
+    !e.isComposing&&e.inputType!=='historyUndo'&&e.inputType!=='historyRedo'&&
+    e.target.value===session.printed.value)return true;
+   delete session.printed;
   }
   if(e.type==='compositionend'||!draftIME||e.target!==draftIME.el)return false;
   // Preserve the original selection for styled replacements.
@@ -129,6 +212,7 @@ function createLivePreview(){
    if(!accepts(el)||type==='input'&&held(e))return;
    if(type!=='input')endings.get(el)?.();
    if(type==='compositionstart'){
+    if(pending?.insertTimer!=null)retireInput(pending);
     endings.delete(el);
     if(guarded(el))sessions.set(el,{start:generation});
     if(nativeBody(el))markedBody.set(el,generation);
@@ -142,7 +226,7 @@ function createLivePreview(){
    if(before&&before.generation!==generation)return;
    if(type==='compositionend'){
     markedBody.delete(el);
-    if(draftIME?.el===el)draftIME.ended=true;
+    if(draftIME?.el===el)Object.assign(draftIME,{ended:true,data:e.data,repair});
    }
    const epoch=generation;
    // WebKit may deliver the final edit as a composing input before it
@@ -161,6 +245,8 @@ function createLivePreview(){
     if(bodyEnd){
      if(endings.get(el)!==repair)return;
      endings.delete(el);
+     const session=sessions.get(el);
+     if(session?.printed)delete session.printed;
     }
     const value=repair();
     if(final!==null&&final===value&&pending?.target===el.id)advance(pending);
@@ -204,18 +290,30 @@ function createLivePreview(){
    if(!active(el)&&el.isConnected)editors.get(el)(e);
   };
  }
- return {request,cancel,reset,flush,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
+ return {request,cancel,reset,flush,preparePrint,bind,field,read,held,promptInput,composing:active,get imePending(){return !!draftIME}};
 }
 const previewSync=createLivePreview();
 function showPendingDraft(){
+ globalThis.letterPersonal?.queueReview();
  // The native sidebar observes this node. Repeated assignments replace
  // its text node and wake the bridge on every edit in an unsaved burst.
  if(!$('report').hidden)$('report').hidden=true;
- if($('state').textContent!=='正在暂存…')$('state').textContent='正在暂存…';
+ const manual=globalThis.letterPersonal?.enabled('save')===false;
+ const status=$('state'),pending=manual?'自动保存已关闭 · 请手动保存草稿':'正在暂存…';
+ if(status.textContent!==pending&&!globalThis.letterAppLocale?.hasStatus?.(status,pending))status.textContent=pending;
 }
-function notify(s){$('flash').textContent=s;$('flash').hidden=false;clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>$('flash').hidden=true,4300)}
+function notify(s,notice){
+ const flash=$('flash');
+ flash.textContent=s;flash.hidden=false;
+ if(notice?.opened)globalThis.letterAppLocale?.draftNotice?.(flash.firstChild,notice);
+ globalThis.letterFormFields?.placeNotice?.();
+ clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>flash.hidden=true,4300);
+}
 function getDraft(){
- const d={version:1,embed:$('embed').checked,level:document.querySelector('[name=level]:checked').value,sync:$('sync').checked,blocks};
+ // Read the live radio group on this form. The whole document can contain
+ // thousands of preview nodes. Never cache the selection across restores.
+ const level=($('entry')?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
+ const d={version:1,embed:$('embed').checked,level,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
 }
@@ -382,7 +480,9 @@ function printPhotos(enabled){
   if(src)img.src=src;
  }
 }
-window.addEventListener('beforeprint',()=>printPhotos(true));
+// The print snapshot can run in the input task, before a queued frame.
+// Paint the last committed values before selecting the full-size photos.
+window.addEventListener('beforeprint',()=>{previewSync.preparePrint();previewSync.flush();printPhotos(true)});
 window.addEventListener('afterprint',()=>printPhotos(false));
 function releasePhotos(extra=[]){
  if(!photoURLs.size)return;
@@ -507,8 +607,44 @@ function measureParagraphs(measure,known,collect){
  });
  finish();
 }
-const frameMarkup=new WeakMap(),frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
+// A shifted page already owns its exact parts. Keep only the latest set
+// until a comparison or edit actually needs the canonical string.
+const frameMarkup=new class extends WeakMap {
+ get(frame){
+  const saved=super.get(frame);
+  if(!saved||typeof saved==='string')return saved;
+  const html=pageMarkup(saved.start,saved.parts,saved.footer);
+  super.set(frame,html);
+  return html;
+ }
+}();
+function pageMarkup(start,parts,footer){return start+parts.join('')+footer+'</article>'}
+const frameCursors=new WeakMap(),noticeHeaders=new WeakMap();
 const projectFrames=new WeakMap();
+const emptyLetterText='在左侧填写正文，内容将在这里自动排版。';
+const emptyLetterParagraph='<div class="para dim" data-offset="0">'+emptyLetterText+'</div>';
+// The first line and the empty hint have the same single caret anchor.
+// Keep the measured wrapper, table and signature if every surrounding byte
+// still matches. A heading, marked run, image, split or escaped text takes
+// the full path. Preserve attribute order for a byte-identical cold render.
+function patchFirstLine(frame,start,parts,footer){
+ if(parts.length!==3)return false;
+ const nodes=frameCursors.get(frame);
+ if(nodes?.length!==1)return false;
+ const node=nodes[0],text=node.firstChild,blank=parts[1]===emptyLetterParagraph;
+ if(node.dataset.offset!=='0'||node.childNodes.length!==1||text.nodeType!==3||
+    node.className!==(blank?'para':'para dim')||!frame.contains(node))return false;
+ const value=blank?text.data:/^<div data-offset="0" class="para">([^<&]+)<\/div>$/.exec(parts[1])?.[1];
+ if(!value||value.length>768||/[<&]/.test(value))return false;
+ const from=blank?'<div data-offset="0" class="para">'+value+'</div>':emptyLetterParagraph;
+ if(frameMarkup.get(frame)!==start+parts[0]+from+parts[2]+footer+'</article>')return false;
+ if(blank)node.removeAttribute('data-offset');
+ else node.removeAttribute('class');
+ node.className=blank?'para dim':'para';
+ if(blank)node.dataset.offset='0';
+ text.data=blank?emptyLetterText:value;
+ return true;
+}
 // A page may keep its text nodes when one plain paragraph changes.
 // In a notice the later paragraphs can also shift by UTF-16 offsets. Check
 // the whole page (including its original wrapper and footer) before writing
@@ -617,7 +753,6 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
    const cached=projectFrames.get(frame);
    if(cached?.parts===parts&&cached.start===(stationery||start)&&cached.footer===footer)continue;
   }
-  const markup=`${stationery?'':start}${parts.join('')}${footer}</article>`;
   if(i>=until&&!changedHeader){
    const nodes=frameCursors.get(frame);
    if(nodes&&nodes.length===positions.length&&frameMarkup.has(frame)){
@@ -626,14 +761,18 @@ function updateSheets(pp,m,px,skip,prior,until=pp.length,move=0,after=-1){
     for(let j=0;j<positions.length;j++){
      if(positions[j]!==null)nodes[j].setAttribute('data-offset',positions[j]);
     }
-    frameMarkup.set(frame,markup);
+    // shiftedParts allocated a fresh array. editPlainLine always reads
+    // this page's markup before changing a part in place.
+    frameMarkup.set(frame,{start:stationery?'':start,parts,footer});
     continue;
    }
   }
+  const markup=pageMarkup(stationery?'':start,parts,footer);
   if(changedHeader||frameMarkup.get(frame)!==markup){
    const before=!changedHeader&&prior?.[i];
-   const priorMarkup=before&&m.project&&(stationery?'':start)+before.join('')+footer+'</article>';
-   if(!before||!patchPlainParagraph(frame,before,parts,priorMarkup)){
+   const priorMarkup=before&&m.project&&pageMarkup(stationery?'':start,before,footer);
+   const firstLine=!m.project&&!changedHeader&&pp.length===1&&!before&&patchFirstLine(frame,start,parts,footer);
+   if(!firstLine&&(!before||!patchPlainParagraph(frame,before,parts,priorMarkup))){
     frame.innerHTML=stationery?stationery.start+markup:markup;
     if(changedHeader){
      if(stationery)noticeHeaders.set(frame,stationery);else noticeHeaders.delete(frame);
@@ -796,12 +935,17 @@ function editPlainLine(plan,point,source){
    known.set(next.slice(next.indexOf('class=')),height);
   }
   const measured=letterHeight(measure,known,plan,next);
-  if(measure.firstChild)measure.replaceChildren();
-  if(measured!==height)return false;
-  // Complete geometry reads before the write when every possible caret
-  // in this equal-height block fits. Clipped text still uses a live Range.
-  const follow=needsCaretFollow(node);
-  if(!follow)countPages();
+  // The off-screen fixed ruler has no effect on the sheet or the desk.
+  // Read them before clearing it so a cache miss needs just one layout.
+  // Clipped text still uses the live Range after the patch.
+  let follow;
+  try{
+   if(measured!==height)return false;
+   follow=needsCaretFollow(node);
+   if(!follow)countPages();
+  }finally{
+   if(measure.firstChild)measure.replaceChildren();
+  }
   patchParagraphText(node.firstChild,text);
   parts[index]=next;plan.lines[row]=text;plan.source=source;plan.reusedFrom=i+1;
   if(move&&!terminal){
@@ -816,7 +960,8 @@ function editPlainLine(plan,point,source){
   }else frameMarkup.set(frame,markup.replace(prev,()=>next));
   if(move){
    plan.characters+=move;
-   $('count').textContent=plan.characters+' 字';
+   const raw=plan.characters+' 字';
+   $('count').textContent=globalThis.letterAppLocale?.meter?.('count',raw)??raw;
   }
   heights=known;
   if(follow){followInput('body',node,caret);countPages()}
@@ -868,7 +1013,8 @@ function render(target,m){
  if($('signDate').required===m.sync)$('signDate').required=!m.sync;
  if($('signDate').disabled!==m.sync)$('signDate').disabled=m.sync;
  if(m.sync&&$('signDate').value!==m.date)$('signDate').value=m.date;
- const itemLabel=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ const rawItems=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
+ const itemLabel=globalThis.letterAppLocale?.meter?.('itemcount',rawItems)??rawItems;
  if($('itemcount').textContent!==itemLabel)$('itemcount').textContent=itemLabel;
  measure.style.width=g.width*px+'px';
  let pp=[[]],used=0;
@@ -942,7 +1088,7 @@ function render(target,m){
  const tail=[m.closing,...m.attachments].filter(Boolean);
  const tailMarks=m.rich?[...(m.closing?[m.rich.closing]:[]),...m.rich.attachments]:[];
  const end=tail.map((t,i)=>'<div class="para" data-source="'+(i||!m.closing?'attachment':'closing')+'">'+textMarks.html(t,tailMarks[i],esc)+'</div>').join('')+sig;
- const placeholder='<div class="para dim" data-offset="0">在左侧填写正文，内容将在这里自动排版。</div>';
+ const placeholder=emptyLetterParagraph;
  // On a fresh letter the title, signature and placeholder are independent
  // multi-element blocks. Give each its own formatting context at the same
  // width and origin as #measure. One write before the first layout read.
@@ -1010,7 +1156,8 @@ function render(target,m){
   paragraph=i+1;
   para(s,isHeading(s)?36:i===m.body.length-1&&!blocks.length&&endSize<room*.65?endSize:0,offset);
  }
- const count=characters+' 字';
+ const rawCount=characters+' 字';
+ const count=globalThis.letterAppLocale?.meter?.('count',rawCount)??rawCount;
  if($('count').textContent!==count)$('count').textContent=count;
  paragraph=0;attachmentPhase=true;
  // A matched suffix already owns all picture blocks and the signature.
@@ -1054,7 +1201,8 @@ function countPages(){
  const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
- const label=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const raw=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
+ const label=globalThis.letterAppLocale?.meter?.('pages',raw)??raw;
  if($('pages').textContent!==label)$('pages').textContent=label;
 }
 let viewFrame=0,resizePending=false,measuredDeskWidth=0;
@@ -1076,7 +1224,22 @@ function followInput(target,edited=null,knownCaret){
   rect=s.querySelector('.pagenum').getBoundingClientRect();
  }else if(target==='body'||target==='docBody'){
   const caret=knownCaret??$(target).selectionEnd;let node=edited;
-  for(let i=s.childElementCount-1;i>=0&&!node;i--){
+  let page=node?-1:s.childElementCount-1;
+  if(page>0&&target==='body'&&bodyPlan?.pp.length===page+1){
+   // A checkpoint records the page before its paragraph is placed.
+   // The first checkpoint strictly after the caret bounds the search,
+   // even if that paragraph or the preceding one spans several pages.
+   const points=bodyPlan.points;
+   let lo=0,hi=points.length-1;
+   if(hi>=0&&points[hi].offset>caret){
+    while(lo<hi){
+     const mid=(lo+hi)>>1;
+     if(points[mid].offset<=caret)lo=mid+1;else hi=mid;
+    }
+    page=points[lo].page;
+   }
+  }
+  for(let i=page;i>=0&&!node;i--){
    const parts=frameCursors.get(s.children[i]);
    if(!parts?.length||+parts[0].dataset.offset>caret)continue;
    for(let j=parts.length-1;j>=0;j--){

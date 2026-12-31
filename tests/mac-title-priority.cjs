@@ -96,5 +96,64 @@ for(const row of cases){
   console.error(row.slice(0,3).join(' | '),error.message);
  }
 }
-console.log('mac-title-priority:',cases.length-failures,'passed,',failures,'failed');
+// Check the message that the editor actually receives. A valid document
+// ending in an intermediate list is useless if a later lookup replaces it.
+const frames=[
+ // kind, committed title, primary, must also offer, must not offer
+ ['温馨提示','关于园区设备巡检','的温馨提示',['卡','情况'],/的通知$/u],
+ [letter,'关于设备巡检','的函',['卡'],/^(?:查|修)/u],
+ ['对外通知','关于电梯巡检','的通知',[],/^(?:查|修)/u],
+ ['台账','消防设施巡检','台账',[],/^(?:查|修|测)/u],
+ ['对外通知','关于楼道杂物清理','的通知',[],/楼道杂物/u],
+ ['通告','关于屋顶排水沟清理','的通告',[],/排水沟|通知/u],
+ [letter,'关于雨水口清理','的函',[],/雨水口/u],
+ ['公告','关于小区排水管清理','的公告',[],/排水沟/u],
+ ['公告','关于清理楼道杂物','的公告',[],/楼道杂物/u],
+ ['温馨提示','关于公共区域清理楼道杂物','的温馨提示',[],/楼道杂物/u],
+ [letter,'关于清理排水沟','的函',[],/清理/u],
+ ['公告','关于公交线路调整','方案',['说明','的公告']],
+ ['对外通知','关于公共区域照明维修','方案',['计划','安排','的通知']],
+ ['通知','关于班车临时调整','出发时间',['集合地点','的通知']],
+ ['温馨提示','关于设备巡检情','况',[],/的通知$/u],
+ ['温馨提示','关于设备巡检的温','馨提示'],
+ ['温馨提示','关于设备巡检的温馨提','示',[],/醒/u],
+ [letter,'关于巡检记录的工作联','系函',[],/的函|编号|模板/u],
+ ['会议通知','关于组织防台会议的通','知',[],/水试验/u],
+ ['会议纪要','关于设备巡检计划的会议纪','要',[],/的会议纪要/u],
+ ['会议记录','关于组织整改的会议记','录',[],/的会议记录/u],
+ ['公告','关于照明维修方','案'],
+ [letter,'关于园区设备巡检记','录']
+];
+for(const [kind,left,expected,other=[],exclude] of frames){
+ try{
+  const t=mount(kind===letter?'subject':'docTitle',180,kind);
+  setup.runInContext(t.ctx);
+  t.send(left);t.tick();
+  const [m]=t.hints(),list=m?.alternatives??[m?.suffix];
+  assert.equal(m?.suffix,expected,JSON.stringify(list));
+  assert.ok(other.every(s=>list.includes(s)),JSON.stringify(list));
+  if(exclude)assert.ok(!list.some(s=>exclude.test(s)),JSON.stringify(list));
+  assert.ok(new Set(list).size===list.length&&list.length<=5);
+  assert.equal(t.el.value,left);
+  assert.deepEqual(t.edits,['beforeinput','input']);
+ }catch(error){
+  failures++;
+  console.error(kind,left,error.message);
+ }
+}
+// At the field limit only whole insertions may survive. In particular, a
+// missing five-character genre is not permission to split 巡检 into 巡 + 检查.
+for(const [left,room,first] of [
+ ['关于设备巡检',1,'卡'],['关于电梯巡检',1,null],['关于消防设施巡检',2,'情况'],
+ ['关于电梯巡检',4,'情况'],['关于电梯巡检',5,'的温馨提示']
+]){
+ const t=mount('docTitle',left.length+room,'温馨提示');
+ setup.runInContext(t.ctx);
+ t.send(left);t.tick();
+ const [m]=t.hints();
+ assert.equal(m?.suffix??null,first,left+' / '+room);
+ assert.ok((m?.alternatives??[]).every(s=>s.length<=room));
+ assert.equal(t.el.value,left);
+}
+console.log('mac-title-priority:',cases.length+frames.length-failures,'passed,',failures,'failed + 5 length checks');
 if(failures)process.exitCode=1;

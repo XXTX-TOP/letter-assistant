@@ -11,7 +11,7 @@ const assert=require('node:assert/strict');
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   const exercise=async(id,label)=>{
    await page.locator('#'+id).focus();

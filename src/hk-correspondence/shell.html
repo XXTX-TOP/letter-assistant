@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-HK"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none';script-src 'unsafe-inline';style-src 'unsafe-inline';img-src data:;base-uri 'none';form-action 'none'">
+<title>香港政府公函 · 工作聯繫函助手</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#172c32;background:#e8edef;font:15px/1.55 system-ui,sans-serif}header,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{background:#12383d;color:white;padding:14px 22px;justify-content:space-between}header strong{font-size:18px}button,input,textarea,select{font:inherit;border:1px solid #bac9ca;border-radius:6px;padding:7px 9px;color:inherit;background:white}button{cursor:pointer;color:#124446;border:0;font-weight:550}button.primary{background:#b9eddb}button:disabled{opacity:.55;cursor:default}main{display:grid;grid-template-columns:clamp(320px,33vw,490px) 1fr;height:calc(100vh - 70px)}
+aside{background:#fff;padding:18px 22px;overflow:auto}summary{font-weight:650;cursor:pointer;padding:13px 0;font-size:16px}details{border-bottom:1px solid #dee6e6;padding-bottom:8px}label{display:block;margin:0 0 12px;font-weight:540}input:not([type=checkbox]),textarea,select{display:block;width:100%;font-weight:400;margin-top:5px}textarea{resize:vertical}input:focus,textarea:focus,select:focus{outline:2px solid #237973}section{min-width:0;display:flex;flex-direction:column}#desk{overflow:auto;flex:1;padding:8px 14px 28px}#status{padding:10px 20px;color:#285153;font-size:14px}.hint,small{color:#4c666d;font-size:13px}.hint{padding:10px 12px;background:#eef6f4;border-radius:6px}#message{color:#ffe2b3;margin-right:auto}#envelope{background:#f6f8fa}
+#measure,.paper{font-family:var(--latin),var(--face),MingLiU,"Songti TC","Noto Serif CJK TC",serif;line-break:strict;overflow-wrap:anywhere;color:black}#measure{position:fixed;left:-12000px;visibility:hidden}#sheets{width:max-content;margin:auto}.paper{background:white;box-shadow:0 2px 8px #06171b22;margin:0 auto 16px}.docP{tab-size:2em;white-space:pre-wrap;overflow-wrap:anywhere}.docBold{font-weight:bold}
+@media(max-width:720px){main{display:block;height:auto}aside{max-height:55vh}#desk{max-height:70vh}}
+.paper{position:relative}.mast{position:absolute;left:62.4pt;right:62.4pt;top:62.4pt;line-height:15pt;font-size:10.5pt;writing-mode:horizontal-tb;text-align:center}
+.mast section{display:grid;grid-template-columns:1fr 80pt 1fr;min-height:60pt;align-items:center}
+.mast section+section{grid-template-columns:1fr 1fr;align-items:start}
+.mast section div{text-align:left;white-space:pre-wrap;min-width:0}.mast section div:last-child{text-align:right}
+.mast img{display:block;align-self:start;margin:1pt auto 0;object-fit:contain}
+.vertical{writing-mode:vertical-rl;text-orientation:mixed;width:100%;height:100%;overflow:hidden}
+#stationery{background:#1b5a54;color:white;width:100%;margin-top:8px}#fonts{display:block;margin:8px 0;color:#804900}
+@page{size:A4;margin:0}
+@media print{body{background:white}header,aside,#status,#measure{display:none}main,section,#desk,#sheets{display:block;overflow:visible;height:auto;max-height:none;padding:0;margin:0;width:auto}#sheets{zoom:1!important}.paper{margin:0;box-shadow:none;break-after:page}.paper:last-child{break-after:auto}}
+</style>
+<header><strong>香港政府公函</strong><span id="message" role="alert"></span><nav>
+<button id="open">開啟草稿</button><input type="file" id="file" hidden accept=".json">
+<button id="save">儲存草稿</button><button id="print">列印 / PDF</button><button class="primary" id="word">匯出 Word</button></nav></header>
+<main><aside>
+<label><input type="checkbox" id="enabled" checked> 啟用香港公函 · 繁體中文 · 第三版</label>
+<small>獨立選用 · 2021 年 1 月版。只供起草，發送前請核實部門信箋、權限及簽署。</small>
+<div id="official" hidden><button id="stationery">香港政府專用公函</button>
+<small>只限已具合法使用權的官方用途。首次從禮賓處讀取區徽並在本機快取。請勿用作商標、宣傳或普通信箋。<a href="https://www.protocol.gov.hk/tc/proh/proh.html" target="_blank" rel="noreferrer">使用限制</a> · <a href="https://www.protocol.gov.hk/tc/notices.html" target="_blank" rel="noreferrer">版權公告</a></small></div>
+<small id="fonts" role="status"></small>
+<div id="form"></div>
+<details><summary>信封面文字</summary><div id="mail"></div><textarea id="envelope" aria-label="信封面文字" readonly rows="6"></textarea><small>可選取複製。內部派遞請另核地址是否需要。</small></details>
+<p class="hint">軟件預設 A4、約 22 mm 邊距、正文 13 磅、行距 22 磅。使用本機字型，缺字或替代字型可能改變換行。Word 請另核實分頁。</p>
+<small>參考公務員事務局《政府公文寫作手冊》第三版公函冊第 1–12、85–86 頁。未獲政府認證。請只在獲准的裝置處理資料。</small>
+</aside><section><div id="status" role="status"></div><div id="desk"><div id="sheets"></div></div></section></main>
+<div id="measure" aria-hidden="true"></div>
+<script>
+'use strict';
+/*bundle*/
+</script></html>

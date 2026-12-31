@@ -607,3 +607,192 @@ test('maintenance checks show useful choices without inserting or importing a pu
  f.messages.length=0;f.edit('设备检修，暂缓核对');await f.advance(0);
  assert.deepEqual(f.offers(),[]);
 });
+
+test('center entry offers only the current, focused, editable title or body to AppKit',()=>{
+ for(const kind of ['工作联系函','对外通知']){
+  for(const name of ['title','body']){
+   const f=fixture(kind),el=f[name],{env,bridge,messages}=f;
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=el;
+   const openFromCenter=()=>bridge.enterFromCenter(el);
+   assert.equal(openFromCenter(),false,'no direct-editor auto attachment');
+   env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:true})};
+   assert.equal(openFromCenter(),false);
+   env.letterDocumentCenter.state=()=>({active:true,loaded:true,home:false});
+   f.emit('compositionstart',el);
+   assert.equal(openFromCenter(),false);
+   f.emit('compositionend',el);
+   env.document.hasFocus=()=>false;
+   assert.equal(openFromCenter(),false);
+   env.document.hasFocus=()=>true;
+   env.document.activeElement=null;
+   assert.equal(openFromCenter(),false);
+   env.document.activeElement=el;
+   el.styled=true;assert.equal(openFromCenter(),false);
+   el.styled=false;
+   env.activeSaves=1;assert.equal(openFromCenter(),false);env.activeSaves=0;
+   assert.equal(messages.length,0);
+   el.value='复核施工安排';el.setSelectionRange(2,4);
+   assert.equal(openFromCenter(),true);
+   assert.equal(messages[0].predictionField,name);
+   assert.equal(messages[0].start,2);assert.equal(messages[0].length,2);
+   assert.equal(openFromCenter(),false);
+   assert.equal(messages.length,1);
+  }
+ }
+});
+
+test('cold center activation waits for the real vault status and drops stale focus requests',async()=>{
+ const source=require('node:fs').readFileSync(path.join(root,'src/mac-vault.js'),'utf8');
+ for(const race of ['before','during','ime','move','revision','focus','click','tab','leave','save','failed']){
+  const {env,title,bridge,advance,emit,messages}=fixture();
+  let done,home=false;
+  const ops=[];
+  env.webkit.messageHandlers.letterVault={postMessage({op}){
+   ops.push(op);
+   return new Promise(resolve=>{done=resolve});
+  }};
+  vm.runInNewContext(source,env);
+  env.document.hasFocus=()=>true;
+  env.document.activeElement=title;
+  env.letterDocumentCenter={state:()=>({active:true,loaded:true,home})};
+  if(race==='during')await advance(32);
+  title.value='设备维护';title.setSelectionRange(2,2);
+  assert.equal(bridge.enterFromCenter(title),false,'do not open ahead of status');
+  if(race!=='during')await advance(32);
+  assert.deepEqual(ops,['status']);
+  assert.equal(env.letterVault.busy,true);
+  assert.equal(messages.length,0);
+  if(race==='ime'){emit('compositionstart',title);emit('compositionend',title)}
+  if(race==='move')title.setSelectionRange(3,3);
+  if(race==='revision')env.revision++;
+  if(race==='focus'){emit('focusout',title);emit('focusin',title)}
+  if(race==='click')emit('pointerdown',title);
+  if(race==='tab')emit('keydown',title,{key:'Tab'});
+  if(race==='leave')home=true;
+  if(race==='save')env.activeSaves++;
+  done(race==='failed'?{error:'offline'}:{connected:false});
+  await advance(32);
+  assert.equal(env.letterVault.busy,false);
+  assert.equal(title.value,'设备维护');
+  assert.equal(messages.length,['before','during','failed'].includes(race)?1:0,race);
+  if(messages.length)assert.deepEqual([messages[0].op,messages[0].start,messages[0].length],['open',2,0]);
+ }
+});
+
+test('center keeps an attached vault editable while waiting for its first reconciliation',async()=>{
+ const {env,body,bridge,advance,messages}=fixture();
+ const ops=[];
+ let finish;
+ Object.assign(env.filing,{flush:async()=>{},summary:async()=>[]});
+ env.webkit.messageHandlers.letterVault={postMessage({op}){
+  ops.push(op);
+  if(op==='status')return {connected:true,id:'fake'};
+  return new Promise(resolve=>{finish=resolve});
+ }};
+ vm.runInNewContext(require('node:fs').readFileSync(path.join(root,'src/mac-vault.js'),'utf8'),env);
+ env.document.hasFocus=()=>true;
+ env.document.activeElement=body;
+ env.letterDocumentCenter={state:()=>({active:true,loaded:true,home:false})};
+ assert.equal(bridge.enterFromCenter(body),false);
+ await advance(35);
+ assert.deepEqual(ops,['status']);
+ assert.equal(messages.length,0);
+ await advance(60);
+ assert.deepEqual(ops,['status','list']);
+ assert.equal(messages.length,0);
+ assert.equal(env.letterVault.busy,true);
+ finish({cursor:'empty',added:[],removed:[]});
+ await advance(1);
+ assert.equal(env.letterVault.busy,false);
+ assert.equal(messages.length,1);
+ assert.equal(messages[0].predictionField,'body');
+});
+
+test('clicking a partly visible body can expose it without accepting a clipped overlay',()=>{
+ for(const kind of ['工作联系函','对外通知']){
+  for(const scenario of ['bottom','top','no room','still clipped','obscured','other focus','typing','selection','outside','zoomed','read-only','held','other writer']){
+   const {env,emit,body,messages}=fixture(kind);
+   const rect={x:25,y:scenario==='top'?42:380,width:286,height:125};
+   const port={top:100,bottom:460,left:10,right:350};
+   if(scenario==='no room')port.top=355;
+   let moves=0;
+   const panel={clientHeight:port.bottom-port.top,scrollHeight:930,getBoundingClientRect:()=>port};
+   body.closest=q=>q==='section.editor'?panel:null;
+   body.getBoundingClientRect=()=>({...rect,top:rect.y,bottom:rect.y+125});
+   body.scrollIntoView=o=>{
+    moves++;
+    assert.equal(o.block,'nearest');
+    assert.equal(o.behavior,'instant');
+    if(scenario==='still clipped')return;
+    rect.y=scenario==='top'?121:321;
+    if(scenario==='selection')body.setSelectionRange(0,1);
+   };
+   body.value='甲𠮷乙';body.setSelectionRange(3,3);
+   env.document.activeElement=scenario==='other focus'?null:body;
+   env.document.elementFromPoint=(_,y)=>y>=port.top&&y<=port.bottom&&
+     (scenario!=='obscured'||y<400)?body:null;
+   if(scenario==='zoomed')env.visualViewport={scale:2};
+   if(scenario==='typing')emit('compositionstart',body);
+   if(scenario==='held')env.photoDrafts.busy=true;
+   if(scenario==='other writer')env.photoDrafts.checkWriter=()=>{throw Error('other writer')};
+   if(scenario==='read-only')body.matches=q=>q.startsWith('textarea')||q.includes('readonly');
+   emit('click',body,{clientX:42,clientY:scenario==='top'?124:scenario==='outside'?517:418});
+   const valid=['top','bottom'].includes(scenario);
+   assert.equal(moves,Number(valid||['still clipped','selection'].includes(scenario)),scenario);
+   assert.equal(messages.length,Number(valid),scenario);
+   if(valid){
+    assert.equal(messages[0].op,'open');
+    assert.equal(messages[0].start,3);
+    assert.equal(messages[0].rect.y,rect.y);
+    assert.equal(messages[0].value,body.value);
+   }
+  }
+ }
+});
+
+test('center focus arriving behind WebKit visibility can attach only the untouched control',async()=>{
+ for(const event of ['focus','vault','repeat','timeout','blur','hide','inactive','edit','selection','revision','draft','field','home','marked','tap','typing','stale','fake','disabled','save']){
+  const {env,title,body,bridge,emit,advance,messages}=fixture(event==='vault'?'对外通知':'工作联系函');
+  let front=false,home=false,afterStatus,handlers=new Set();
+  const orig=env.addEventListener;
+  env.addEventListener=(key,fn)=>key==='focus'?handlers.add(fn):orig(key,fn);
+  env.removeEventListener=(key,fn)=>{if(key==='focus')handlers.delete(fn)};
+  const focus=(isTrusted=true)=>{for(const h of [...handlers])h({isTrusted})};
+  const el=event==='vault'?body:title;
+  env.letterDocumentCenter={state:()=>({active:true,loaded:true,home})};
+  env.document.activeElement=el;env.document.hasFocus=()=>front;
+  el.value='检修记录';el.setSelectionRange(2,3);
+  if(event==='vault')env.letterVault={deferStartup(fn){if(afterStatus)return false;afterStatus=fn;return true}};
+  assert.equal(bridge.enterFromCenter(el),false);
+  if(event==='repeat')assert.equal(bridge.enterFromCenter(el),false);
+  assert.equal(messages.length,0);
+  await advance(event==='timeout'?1500:72);
+  if(event==='blur')emit('window:blur',env);
+  if(event==='hide'){env.document.hidden=true;emit('visibilitychange',env.document);env.document.hidden=false}
+  if(event==='edit')el.value='设备记录';
+  if(event==='selection')el.setSelectionRange(1,2);
+  if(event==='revision')env.revision++;
+  if(event==='draft')env.letterIdentity=Symbol();
+  if(event==='field')env.document.activeElement=body;
+  if(event==='home')home=true;
+  if(event==='marked'){emit('compositionstart',el);emit('compositionend',el)}
+  if(event==='tap')emit('pointerdown',el);
+  if(event==='typing')emit('keydown',el,{key:'a'});
+  if(event==='disabled')bridge.setEnabled(false);
+  if(event==='save')env.activeSaves=1;
+  front=event!=='inactive';
+  focus(event!=='fake');
+  if(event==='stale')emit('focusout',el);
+  await advance(1);
+  if(event==='vault'){assert.equal(messages.length,0);assert.equal(typeof afterStatus,'function');afterStatus()}
+  await advance(10);
+  const ok=['focus','vault','repeat'].includes(event);
+  assert.equal(messages.length,Number(ok),event);
+  if(ok)assert.deepEqual([messages[0].op,messages[0].start,messages[0].length],['open',2,1]);
+  await advance(1500);
+  assert.equal(handlers.size,0,event+' focus listener released');
+  front=true;focus();await advance(10);
+  assert.equal(messages.length,Number(ok),event+' no replay');
+ }
+});

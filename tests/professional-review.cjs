@@ -29,3 +29,4 @@ const emoji='😀 合成条目。\n交接记录尚未确认。\n交接记录已�
 const r=review({kind:'报告',body:emoji,attachments:[]});
 assert.equal(r[0].id,'STATUS');assert.equal(emoji.slice(r[0].evidence[0].start,r[0].evidence[0].end),'交接记录尚未确认');
 console.log('Professional review synthetic old22',old.exact+'/'+old.count,'heldout48',hold.exact+'/'+hold.count,'FP',hold.fp,'FN',hold.fn,'UTF16/closed scope PASS');
+require('./professional-review-work.cjs');

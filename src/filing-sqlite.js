@@ -20,7 +20,35 @@ const filingSQLite=(()=>{
   const q=text(query,normalize);
   return rows.filter(r=>mode==='number'?!!q&&text(r.number,normalize)===q:!q||names.some(k=>text(r[k],normalize).includes(q))).map(r=>r.id);
  }
- function same(a,b){return a!==null&&b!==null&&JSON.stringify(a)===JSON.stringify(b)}
+ // Both snapshots come from projection(): ordered by id, with the same
+ // normalized string columns. Compare them without serializing the ledger.
+ function same(a,b){
+  if(!Array.isArray(a)||!Array.isArray(b)||a.length!==b.length)return false;
+  for(let i=0;i<a.length;i++){
+   const left=a[i],right=b[i];
+   if(!left||!right||left.id!==right.id)return false;
+   for(const k of names)if(left[k]!==right[k])return false;
+  }
+  return true;
+ }
+ // register-ui retains its private first IndexedDB getAll() until a second
+ // read completes. Compare the raw input of the six projected columns and
+ // id in archive order. A new order, alias, or change must go through the
+ // ordinary sorted, normalized comparison. No raw row escapes this call.
+ function recheck(first,latest,expected,normalize){
+  if(!Array.isArray(expected)||!Array.isArray(latest)||expected.length!==latest.length)return false;
+  if(first!==latest&&Array.isArray(first)&&first.length===latest.length){
+   let equal=true;
+   for(let i=0;i<latest.length;i++){
+    const a=first[i],b=latest[i];
+    if(!a||!b||a===b||a.id!==b.id){equal=false;break}
+    for(const k of names)if(a[k]!==b[k]){equal=false;break}
+    if(!equal)break;
+   }
+   if(equal)return true;
+  }
+  return same(expected,projection(latest,normalize));
+ }
  function newGeneration(){
   const h=Array.from(crypto.getRandomValues(new Uint8Array(16)),n=>n.toString(16).padStart(2,'0')).join('');
   return h.slice(0,8)+'-'+h.slice(8,12)+'-'+h.slice(12,16)+'-'+h.slice(16,20)+'-'+h.slice(20);
@@ -32,21 +60,32 @@ const filingSQLite=(()=>{
   async function reset(){cache=null;if(available())try{await send({version,op:'clear'})}catch(_){}}
   const clear=()=>{epoch++;return enqueue(reset)};
   async function run(rows,query,current=()=>true,mode='metadata'){
+   const log=globalThis.letterLog?.operation?.('LEDGER_SQL','web','prepare');
+   try{
+    const result=await search(rows,query,current,mode,log);
+    if(result)log?.ok(result.source==='sqlite'?'complete':'local');else log?.cancel('changed');
+    return result;
+   }catch(e){log?.fail();throw e}
+  }
+  async function search(rows,query,current,mode,log){
    // Keep project aliases out of document numbers, consistent with catalog.duplicate.
    const key=mode==='number'?numberKey:normalize;
    const ticket=epoch,p=projection(rows,key),q=text(query,key);
    const live=()=>ticket===epoch&&current();
    const local=()=>({ids:fallback(rows,query,key,mode),source:'js',projection:p});
    if(!live())return null;
+   log?.at('queue');
    return enqueue(async()=>{
     if(!live())return null;
     if(!['metadata','number'].includes(mode)||!available()||!p||q.length>600||q.includes('\u0000')){
+     log?.at('query');
      if(cache&&(!p||!same(cache.projection,p)))await reset();
      return live()?local():null;
     }
     const validKeys=(obj,keys)=>obj&&typeof obj==='object'&&Object.keys(obj).sort().join(',')===keys;
     try{
      if(!cache||!same(cache.projection,p)){
+      log?.at('index');
       const g=nonce();if(!generation.test(g))throw Error('sqlite');
       const ready=await send({version,op:'replace',generation:g,rows:p});
       if(ticket!==epoch)return null;
@@ -55,13 +94,19 @@ const filingSQLite=(()=>{
      }
      if(!live())return null;
      const g=cache.generation;
+     log?.at('query');
      const found=await send({version,op:'search',generation:g,query:q,mode});
      if(!live())return null;
+     log?.at('verify');
      if(!validKeys(found,'generation,ids,version')||found.version!==version||found.generation!==g||!Array.isArray(found.ids)||found.ids.length>p.length)throw Error('sqlite');
      const allowed=new Set(p.map(r=>r.id)),seen=new Set();
      for(const id of found.ids){if(typeof id!=='string'||!allowed.has(id)||seen.has(id))throw Error('sqlite');seen.add(id)}
      return {ids:found.ids,source:'sqlite',projection:p};
-    }catch(_){await reset();return live()?local():null}
+    }catch(_){
+     await reset();
+     if(!live())return null;
+     const replacement=local();log?.fail('local');return replacement;
+    }
    });
   }
   return Object.freeze({available,clear,run});
@@ -74,6 +119,6 @@ const filingSQLite=(()=>{
    Promise.resolve().then(()=>handler.postMessage(request)).then(v=>{clearTimeout(timer);resolve(v)},e=>{clearTimeout(timer);reject(e)});
   });
  }
- return Object.freeze({projection,fallback,same,create,native});
+ return Object.freeze({projection,fallback,same,recheck,create,native});
 })();
 if(typeof module!=='undefined')module.exports=filingSQLite;

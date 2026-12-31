@@ -15,7 +15,7 @@ const assert=require('node:assert/strict'),fs=require('node:fs');
   const results=[];
   for(const mode of ['ui','worker','worker','ui','ui','worker']){
    const page=await browser.newPage({offline:true});
-   await page.goto(pathToFileURL(process.argv[2]).href);await page.waitForSelector('.paper');
+   await page.goto(pathToFileURL(process.argv[2]).href+'#editor');await page.waitForSelector('.paper');
    const row=await page.evaluate(async mode=>{
     await songReady;await document.fonts.ready;
     $('subject').value='示例函件';$('body').value='测试项目工作事项。\n'.repeat(250);

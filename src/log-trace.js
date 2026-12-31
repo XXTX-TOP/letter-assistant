@@ -2,14 +2,195 @@
 ;(()=>{
  const journal=globalThis.letterLog;
  if(!journal)return;
+ // Correlate by the in-memory signal only. No field values, message IDs,
+ // selections, provider objects or Error objects enter the journal.
+ const signals=new WeakMap();
+ function completion(surface,ime=false){
+  const entry=journal.beginActivity(surface);
+  let origin='unknown',closed=false,offered=false,accepted=false;
+  function step(code,reason,count,ms){
+   entry.step(code,origin,reason,count,ms);
+  }
+  function end(code,reason){
+   if(closed)return;
+   closed=true;accepted=code==='CP_ACCEPT';
+   const timed=code==='CP_TIMEOUT'||code==='CP_FAULT'||code==='CP_FALLBACK';
+   step(code,reason,undefined,timed?entry.elapsed():undefined);
+  }
+  let modelVisible=false,decision=0,modelUndone=false,modelRejected=false;
+  let initial=-1,finished=false,returned=false,sent=false,cache;
+  function model(code,reason,ms){entry.step(code,'prediction',reason,undefined,ms)}
+  const trace={
+   modelAction(action,data){
+    if(!trace.active())return;
+    if(action>=12&&action<=16){
+     if(finished||!Array.isArray(data)||data.length)return;
+     if(action===12){if(!sent)model('CP_PREDICT_SENT');sent=true;return}
+     finished=true;
+     if(action===13)model('CP_CANCEL','cancel');
+     else if(action===14)model('CP_TIMEOUT','inference',entry.elapsed());
+     else if(action===15)model('CP_FILTER','unconfirmed');
+     else model('CP_FAULT','write',entry.elapsed());
+     return;
+    }
+    if(action===10||action===11){
+     if(!sent||finished||!Array.isArray(data)||data.length!==2)return;
+     const [hit,us]=data;
+     if((hit!==0&&hit!==1)||!Number.isInteger(us)||us<0||us>10000000||
+        initial>us||cache!==undefined&&cache!==hit||action===10&&initial>=0)return;
+     if(cache===undefined){cache=hit;model('CP_CACHE',hit?'hit':'miss')}
+     if(action===10){initial=us;model('CP_FIRST_READY',undefined,us/1000)}
+     else{finished=true;returned=true;model('CP_PREDICT_END',undefined,us/1000)}
+     return;
+    }
+    if(data!==undefined&&(!Array.isArray(data)||data.length))return;
+    if(action===6&&sent&&(initial>=0||returned)&&!modelVisible&&!decision&&!closed){
+     modelVisible=true;model('CP_SHOWN',undefined,entry.elapsed());
+    }else if(action===7&&modelVisible&&!decision&&!closed&&!modelRejected){
+     decision=7;closed=true;model('CP_ACCEPT','explicit');
+    }else if(action===8&&modelVisible&&!decision&&!modelRejected){
+     modelRejected=true;decision=8;model('CP_REJECT','explicit');
+    }else if(action===9&&decision===7&&!modelUndone){
+     modelUndone=true;model('CP_UNDO','undo');
+    }
+   },
+   prepared(){model('CP_PREDICT_TRY')},
+   localAction(action){
+    if(action===1&&!decision)trace.shown();
+    else if(action===2&&!decision&&offered&&!closed){decision=2;end('CP_ACCEPT','explicit')}
+    else if(action===3&&decision!==7&&offered)end('CP_REJECT','explicit');
+    else if(action===4)trace.undo();
+    else if(action===5&&!modelVisible&&!offered)end('CP_FILTER','unconfirmed');
+   },
+   step,end,elapsed:entry.elapsed,active:entry.active,
+   route(name,ms,count){
+    origin=name==='general-shared'||name==='general-choices'?'general':name;
+    step('CP_ROUTE',undefined,count,ms);
+   },
+   request(){step('CP_REQUEST',undefined,undefined,entry.elapsed())},
+   wait(signal){signals.set(signal,trace);return entry.elapsed()},
+   queued(start){step('CP_WAIT',undefined,undefined,entry.elapsed()-start)},
+   shown(count){
+    if(offered||closed)return;
+    offered=true;step('CP_SHOWN',undefined,count,entry.elapsed());
+   },
+   undo(){if(accepted){accepted=false;step('CP_UNDO','undo')}},
+   late(){if(!closed)end('CP_STALE','changed');else step('CP_STALE','changed')},
+   // Fixed native protocol. -1 is unavailable, never a 0 ms measurement.
+   native(v){
+    if(!Array.isArray(v)||v.length!==9||!v.every(n=>Number.isInteger(n)&&n>=-1&&n<=600000000))return false;
+    const [host,route,queue,prep,token,han,infer,warm,result]=v;
+    if(route<0||route>4||result<0||result>8||warm>1||
+       (route===0||route===4?[token,han,infer,warm].some(t=>t!==-1):
+        infer<0||warm<0||token>infer||han>infer||han>=0&&(token<0||han<token)))return false;
+    origin=['bridge','choose','compose','contextual','native'][route];
+    const measured=(code,time)=>{if(time>=0)step(code,undefined,undefined,time/1000)};
+    step('CP_ROUTE',result===8?'busy':undefined);
+    measured('CP_NATIVE',host);measured('CP_SCHEDULE',queue);measured('CP_PREP',prep);
+    if(warm>=0)step('CP_CACHE',warm?'reuse':'cold');
+    measured('CP_TOKEN',token);measured('CP_HAN',han);measured('CP_INFER',infer);
+    if(result===1)end('CP_TIMEOUT','inference');
+    if(result===2)end('CP_CANCEL','cancel');
+    if(result===3)end('CP_FAULT','model');
+    if(result===4)end('CP_FILTER','filtered');
+    if(result===5)end('CP_FALLBACK','resource');
+    if(result===6)end('CP_FAULT','exit');
+    if(result===7)end('CP_FAULT','protocol');
+    if(result===8)end('CP_FILTER','busy');
+    return true;
+   }
+  };
+  step('CP_INPUT',ime?'ime':undefined);
+  return trace;
+ }
+ // Sessions are weak keys, never journal values. Retain at most the last
+ // four tickets per mounted editor to allow a late paint or a quick undo.
+ const hosts=new WeakMap();
+ function offered(owner,seq,trace,message,count){
+  if(count)trace?.step('CP_OFFER',undefined,count);
+  if(!trace?.active())return;
+  if(message.prediction)trace.prepared();
+  const recent=hosts.get(owner)||new Map();
+  while(recent.size>=4)recent.delete(recent.keys().next().value);
+  recent.set(seq,{trace,prediction:!!message.prediction,local:!!count});hosts.set(owner,recent);message.measure=true;
+ }
+ function received(owner,seq,action,data){
+  const item=hosts.get(owner)?.get(seq);
+  if(!item?.trace.active()||!Number.isInteger(action))return;
+  if(action>=6){
+   if(item.prediction)item.trace.modelAction(action,data);
+  // A model-only dispatch has no unpainted local offer. Its single
+  // disposition was already reported by the worker or by cancellation.
+  }else if(item.local)item.trace.localAction(action);
+ }
+ globalThis.letterCompletionLog=Object.freeze({begin:completion,read:signal=>signals.get(signal),offered,received});
+
+ // A static event number and a bounded monotonic duration are all the
+ // main editor receives. Never query a native panel or the OFD document.
+ const tools=[['LOCAL_OCR','recognize'],['LOCAL_VOICE','recognize'],['LOCAL_PDF','read'],
+  ['LOCAL_OFD','read'],['LOCAL_TEXT','verify'],['VOICE_ASSETS','check']];
+ const outcomes=[null,['ok'],['cancel'],['fail','read','error'],['fail','verify','invalid'],
+  ['fail','decode','invalid'],['fail','recognize','error'],['fail','check','unavailable'],
+  ['fail','verify','limit'],['ok','postprocess','empty'],['ok','paint','review'],
+  ['fail','host','timeout'],['cancel','chooseFile','declined'],['fail','check','resource'],
+  ['cancel','prepare','busy'],['fail','paint','error']];
+ const inFlight=new Map();
+ globalThis.letterToolReceipt=(tool,signal,us)=>{
+  if(!Number.isInteger(tool)||tool<0||tool>=tools.length||
+     !Number.isInteger(signal)||signal<0||signal>=outcomes.length||
+     !Number.isInteger(us)||us< -1||us>600000000)return;
+  const [name,stage]=tools[tool];
+  if(!signal){
+   inFlight.get(tool)?.cancel('changed');
+   inFlight.set(tool,journal.operation(name,'mac',stage));
+   return;
+  }
+  // Dismissing the file picker is an isolated cancellation, not a sample
+  // of decode latency. No start/end pair spans the user's decision time.
+  const pick=signal===12;
+  const item=pick?journal.operation(name,'mac','chooseFile'):inFlight.get(tool);
+  if(!item)return;
+  if(!pick)inFlight.delete(tool);
+  const [finish,position,reason]=outcomes[signal];
+  if(position)item.at(position);
+  item[finish](reason,pick||us<0?null:us/1000);
+ };
+
  // Defer observers, bridge callbacks and the trace graph until the
  // user enables collection. Ordinary input keeps the original scheduler.
+ // Detailed completion receipts live above this block. Only attach the
+ // layout/preview observers for a scope that actually needs them.
+ const observesPreview=()=>!!journal.mode&&(!journal.scope||['输入','预览','排版','性能'].includes(journal.scope));
  const detach=journal.subscribe(()=>{
-  if(journal.mode){detach();install()}
+  if(observesPreview()){detach();install()}
  });
  function install(){
  const now=()=>performance.now(),version=()=>projectUI?.active?projectUI.stamp:revision;
  const original=previewSync.request;
+ // Only our post-paint probes. The editor owns its own frame and fallback.
+ const probes=new Set();
+ let probeEpoch=journal.epoch,probeRevision;
+ function clearProbes(){
+  for(const id of probes)cancelAnimationFrame(id);
+  probes.clear();
+ }
+ // A paused WebView can run the paint fallback many times before its next
+ // frame. Do not keep a paint closure, document or control in those callbacks.
+ function sampleFrame({id,parent,start,epoch},v){
+  if(probeRevision!==v){clearProbes();probeRevision=v}
+  // The journal holds at most 256 events. A frame outside that window
+  // could no longer be associated with its paint.
+  if(probes.size>=256){
+   const first=probes.values().next().value;
+   cancelAnimationFrame(first);probes.delete(first);
+  }
+  let probe,done=false;
+  probe=requestAnimationFrame(()=>{
+   done=true;probes.delete(probe);
+   if(epoch===journal.epoch&&v===version()&&!pending)emit('FRAME',{revision:v},now()-start,{id,parent});
+  });
+  if(!done)probes.add(probe);
+ }
  let current=null,pending=null,input=null,ime=null,observer=null,scroll=0,frame=0,installed=false;
  function emit(code,values,ms,t=current){
   return journal.add(code,values,ms,t?.id,t?.parent);
@@ -28,8 +209,8 @@
    pending=input=ime=null;
   }
  };
- function request(paint,target,prompt){
-  if(!installed)return original(paint,target,prompt);
+ function request(paint,target,prompt,event){
+  if(!installed)return original(paint,target,prompt,event);
   const time=now(),id=journal.trace(),revision=version();
   const t={id,revision,epoch:journal.epoch,start:input?.at??time,wait:time,ime,
    hit:0,miss:0,coalesced:pending?pending.coalesced+1:0,parent:0};
@@ -65,13 +246,11 @@
       if(data.ime!=null)journal.sample('IME',data.ime);
      }
     }
-    if(journal.enabled('性能')&&!t.failed){
-     requestAnimationFrame(()=>{
-      if(t.epoch===journal.epoch&&v===version()&&!pending)emit('FRAME',{revision:v},now()-t.start,t);
-     });
+    if(t.epoch===journal.epoch&&journal.enabled('性能')&&!t.failed){
+     sampleFrame(t,v);
     }
    }
-  },target,prompt);
+  },target,prompt,event);
  }
  function start(e){
   if(e.target.closest?.('#entry,#docEditor'))input={at:now()};
@@ -87,8 +266,14 @@
   });
  }
  function setup(){
-  if(installed===!!journal.mode)return;
-  installed=!!journal.mode;
+  // A scope change can invalidate probes without detaching the listeners.
+  if(probeEpoch!==journal.epoch){
+   probeEpoch=journal.epoch;
+   clearProbes();
+  }
+  const enabled=observesPreview();
+  if(installed===enabled)return;
+  installed=enabled;
   previewSync.request=installed?request:original;
   globalThis.letterTrace=installed?tracing:null;
   const method=installed?'addEventListener':'removeEventListener';

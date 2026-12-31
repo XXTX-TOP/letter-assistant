@@ -131,9 +131,12 @@ const documentCheck=(()=>{
   if(simple&&typeof d.body==='string'&&body?.value===d.body&&typeof body.setSelectionRange==='function'){
    const names=typeof d.attachments==='string'?d.attachments:typeof d.attachment==='string'?d.attachment:null;
    const attachments=names===null?null:names.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
-   for(const row of professionalReview.review({kind:d.kind||'工作联系函',body:d.body,attachments})){
-    issues.push({label:row.label,control,advisory:true,evidence:row.evidence});
-   }
+   const trace=globalThis.letterLog?.operation?.('GOV_RULES','web','verify');
+   try{
+    const results=professionalReview.review({kind:d.kind||'工作联系函',body:d.body,attachments});
+    for(const row of results)issues.push({label:row.label,control,advisory:true,evidence:row.evidence});
+    trace?.ok(results.length?'review':'complete');
+   }catch(e){trace?.fail();throw e}
   }
   return issues;
  }
@@ -149,7 +152,11 @@ const documentCheck=(()=>{
   }
  }
  function inspect(d,m,output=false){
-  const rows=review(d,m),box=$('report');
+  const log=globalThis.letterLog?.operation?.('DOC_RULES','web','verify');
+  let rows;
+  try{rows=review(d,m);log?.ok(rows.length?'review':'complete')}
+  catch(e){log?.fail();throw e}
+  const box=$('report');
   // Copy can be repeated without rerunning the page check first.
   if(!m){box.replaceChildren();box.hidden=true}
   if(!rows.length)return true;

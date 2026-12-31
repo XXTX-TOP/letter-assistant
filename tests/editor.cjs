@@ -16,8 +16,43 @@ const {execFileSync}=require('node:child_process');
   const errors=[],prompts=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',async d=>{prompts.push(d.message());await d.accept()});
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
+  await page.evaluate(()=>{
+   const body=$('body'),paper=()=>$('sheets').querySelector('.paper');
+   function write(s){
+    body.value=s;body.setSelectionRange(s.length,s.length);render('body');
+    const el=paper().querySelector('[data-offset]');
+    if(frameCursors.get(paper().parentNode)?.[0]!==el||el.dataset.offset!=='0')throw Error('first caret');
+    if(s&&!s.includes('\n')&&el.textContent!==s)throw Error('first paragraph text changed');
+   }
+   function compare(value,reuse){
+    const old=paper(),head=old.querySelector('.subject'),sign=old.querySelector('.sign');
+    write(value);
+    const current=paper(),live=current.outerHTML;
+    const kept=current===old&&head&&current.querySelector('.subject')===head&&sign&&current.querySelector('.sign')===sign;
+    if(!!kept!==reuse)throw Error('unexpected first-line reuse');
+    write('不同的前段\n另一个段落');resetMetrics();write(value);
+    if(live!==paper().outerHTML)throw Error('first line differs from complete pagination');
+   }
+   restore({...defaults(),subject:'首段试验',org:'测试部门',to:'示例接收人',date:'2026-12-27',body:'',sync:true,embed:false});render();
+   compare('请核查电梯状态',true);compare('',true);
+   compare('工具🔧 & <文字>',false);compare('',false);
+   compare('第一段',true);
+   $('subject').value='另一主题';compare('',false);
+   if(!paper().querySelector('.subject').textContent.includes('另一主题'))throw Error('stale subject');
+   // Changing a radio programmatically does not emit input. The next edit
+   // must pick it up and invalidate a previously reusable page header.
+   for(const level of ['紧急','加急','普通']){
+    const radio=$('entry').querySelector('input[name="level"][value="'+level+'"]');
+    radio.checked=true;
+    $('body').value='合成'+level+'内容';render('body');
+    const saved=validDraft(JSON.stringify(getDraft()));
+    if(saved.level!==level||!paper().querySelector('.code').textContent.includes('☑'+level))throw Error('stale letter priority');
+    restore(saved);render('body');
+    if(!radio.checked||getDraft().level!==level)throw Error('lost letter priority on restore');
+   }
+  });
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}
    const manual=$('guideData').textContent;
@@ -86,6 +121,7 @@ const {execFileSync}=require('node:child_process');
    const input=$('body'),sheets=$('sheets'),snapshot=()=>sheets.innerHTML;
    function edit(from,to,text){
     input.setRangeText(text,from,to,'end');render('body');
+    check(!$('measure').firstChild,'preview retained text in the offscreen ruler');
    }
    function compare(label){
     const partial=snapshot();
@@ -95,6 +131,65 @@ const {execFileSync}=require('node:child_process');
     restore(getDraft());
     check(snapshot()===partial,label+' changed pages, offsets or footers');
     check(reviewLayout(model()).length===0,label+' review');
+   }
+   // No animation frame can run between the edit and beforeprint here.
+   // A just-opened IME session must not replace the last committed value.
+   restore({subject:'打印同步',body:'打印前的旧段落'});
+   input.focus();
+   input.value='实验室设备台';
+   input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertText',data:input.value}));
+   input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   input.value+='zhang';
+   input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText',data:'zhang'}));
+   window.dispatchEvent(new Event('beforeprint'));
+   try{
+    check(sheets.textContent.includes('实验室设备台')&&!/打印前的旧段落|实验室设备台账|zhang/.test(sheets.textContent),'print committed editing frame');
+    check(input.value==='实验室设备台zhang','print must not commit or erase marked input');
+   }finally{
+    window.dispatchEvent(new Event('afterprint'));
+    input.value='实验室设备台';
+    input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:''}));
+   }
+   // A confirmed IME replacement can reach the print boundary before
+   // either its input notification or the next event-loop turn.
+   {
+    const initial={subject:'关于资料核查的函',to:'示例单位',seq:'8',body:'请核实设备台帐记录。'};
+    const begin=()=>{
+     restore(initial);input.focus();input.setSelectionRange(6,7);
+     input.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+     input.setRangeText('zhang',6,7,'end');
+     input.dispatchEvent(new InputEvent('input',{bubbles:true,isComposing:true,inputType:'insertCompositionText',data:'zhang'}));
+    };
+    const end=()=>input.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:'账'}));
+    const settle=()=>input.setRangeText('账',6,11,'end');
+    const echo=()=>input.dispatchEvent(new InputEvent('input',{bubbles:true,inputType:'insertFromComposition',data:'账'}));
+    const snapshotNow=expected=>{
+     window.dispatchEvent(new Event('beforeprint'));
+     try{
+      check(sheets.textContent.includes(expected)&&!sheets.textContent.includes('zhang')&&getDraft().body===expected,'IME print snapshot '+expected);
+     }finally{window.dispatchEvent(new Event('afterprint'))}
+    };
+    begin();const start=revision;settle();end();
+    snapshotNow('请核实设备台账记录。');snapshotNow('请核实设备台账记录。');echo();
+    await new Promise(resolve=>setTimeout(resolve,0));
+    check(revision===start+1&&input.selectionStart===7,'print and final IME input must commit once');
+    begin();end();snapshotNow(initial.body);
+    check(input.value==='请核实设备台zhang记录。','late IME value must remain untouched');
+    settle();echo();snapshotNow('请核实设备台账记录。');
+    begin();settle();end();restore({...initial,body:'下一份合成稿。'});
+    snapshotNow('下一份合成稿。');
+    // The Mac PDF bridge consumes the checked layout without a beforeprint event.
+    begin();settle();end();
+    const host=window.webkit;
+    let sent=false;
+    try{
+     window.webkit={messageHandlers:{printDoc:{postMessage(){sent=sheets.textContent.includes('请核实设备台账记录。')}}}};
+     await $('printPdf').onclick();
+     check(sent&&getDraft().body==='请核实设备台账记录。','PDF bridge must see the complete IME edit');
+    }finally{
+     filing.finishPDF(false);
+     if(host===undefined)delete window.webkit;else window.webkit=host;
+    }
    }
    // Selection controls and native status are live, but repeating their
    // existing values should not wake the observer for every key.
@@ -238,6 +333,18 @@ const {execFileSync}=require('node:child_process');
    const rect=Range.prototype.getBoundingClientRect;
    try{
     Range.prototype.getBoundingClientRect=function(){caretReads++;return rect.call(this)};
+    // A cache miss supplies fresh geometry. Clearing the ruler before
+    // checking visibility would invalidate it and force a second layout.
+    const readBounds=deskView.getBoundingClientRect;
+    let readWhileMeasured=false;
+    try{
+     deskView.getBoundingClientRect=function(){
+      if($('measure').firstChild)readWhileMeasured=true;
+      return readBounds.call(this);
+     };
+     edit(at,at+1,'核');
+    }finally{delete deskView.getBoundingClientRect}
+    check(readWhileMeasured,'stale geometry between paragraph measurement and viewport read');
     edit(at,at+1,'现');
     check(!caretReads,'forced caret layout for visible line');
     deskView.scrollTop=0;

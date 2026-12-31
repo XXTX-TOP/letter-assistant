@@ -44,7 +44,7 @@ const fs=require('node:fs/promises'),os=require('node:os');
    await p.waitForSelector('#previewTools:not([hidden])');
   };
   const shot=async label=>{if(process.env.NOTICE_PROOF)await p.screenshot({path:path.join(process.env.NOTICE_PROOF,label+'.png')})};
-  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   assert(await p.evaluate(async()=>getComputedStyle(document.body).fontFamily.includes('Letter Song')&&(await document.fonts.load('16px "Letter Song"','通知')).length>0));
   const cdp=await p.context().newCDPSession(p);
   await cdp.send('DOM.enable');await cdp.send('CSS.enable');
@@ -113,7 +113,42 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.click('#meetAgenda > button');await p.fill('#agenda-5','补充事项');await ready();
   await open(await data());assert.equal(await p.inputValue('#agenda-5'),'补充事项');
   await shot('meeting');
+  // Compare the active writer to the full formatted document. Exercise both
+  // list boundaries, repeated edits, blank rows and a multi-line header.
+  const contact=await data();
+  const prev=await p.evaluate(()=>{
+   const m=projectDocs.meetingNotice;
+   const q={...m.defaults(),intro:'例稿\n请查收',venue:'虚构地点',when:'月度交流会第一组和第二组请在当日下午分批到场',
+    agenda:Array.from({length:12},(_,i)=>'事项'+(i+1)),rules:['签到','请准备材料','']};
+   const d=projectDocs.blank(m.kind);d.body=m.compose(q);
+   if(!projectUI.openDraft(d,true))return false;
+   const edit=(key,i,value)=>{
+    const field=$(key+'-'+i);field.value=value;
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+    q[key][i]=value.replace(/\n+/g,' ');
+    if($('docBody').value!==m.compose(q))throw Error('stale notice row '+key+i);
+   };
+   edit('agenda',9,'试');edit('agenda',9,'试验');edit('agenda',9,'试验𠮷');edit('agenda',9,'');
+   edit('rules',2,'复查');edit('rules',2,'复查资料');edit('rules',2,'复查\n归档');
+   edit('agenda',0,'首项');edit('agenda',0,'首项待核');
+   $('meetVenue').value=q.venue='合成新地点';
+   $('meetVenue').dispatchEvent(new Event('input',{bubbles:true}));
+   edit('agenda',0,'首项待核验');
+   const expected=m.compose(q),stale=$('agenda-0');
+   $('meetEdit').click();
+   if(stale.isConnected||$('meetRules').firstChild||$('meetAgenda').firstChild||$('meetVenue').value)return false;
+   if($('docBody').value!==expected)return false;
+   $('meetEdit').click();
+   stale.value='迟到的旧输入';stale.dispatchEvent(new Event('input',{bubbles:true}));
+   return $('agenda-0')!==stale&&$('agenda-0')?.value===q.agenda[0]&&$('meetVenue').value===q.venue&&
+    projectUI.get().body===expected;
+  });
+  assert(prev,'reset or repeated numbering failed');
+  await open(contact);await ready();
+  assert.equal(await p.inputValue('#agenda-5'),'补充事项');
   await open({...await data(),body:'旧稿原样保留',marks:undefined});assert(await p.isVisible('#docBody'));assert.equal(await p.inputValue('#docBody'),'旧稿原样保留');
+  assert.equal(await p.locator('#meetRules *,#meetAgenda *').count(),0);
+  assert.equal(await p.inputValue('#meetVenue'),'');
   await choose('会议纪要');await open({...await data(),rows:[['复查事项','示例部门','三日内']]});
   await drag('#sheets .docGrid td','复查事项');await mark('bold');assert.deepEqual((await data()).marks['rows.0.0'],[[0,4,1,'']]);
   console.log('Titles, existing drafts, meeting dates, list marks and grid cells passed.');

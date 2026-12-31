@@ -16,7 +16,8 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 SOURCES = (
-    "packaging/main.swift", "packaging/MacWorkspace.swift",
+    "packaging/main.swift", "packaging/MacWorkspace.swift", "packaging/WorkspaceLabels.swift",
+    "packaging/DocumentCenter.swift", "packaging/DocumentCenterFiles.swift", "packaging/MacCenterHost.swift",
     "packaging/MacInspector.swift", "packaging/NativeHelp.swift",
     "packaging/WordAddin.swift", "packaging/Updates.swift",
     "packaging/NativeSpotlight.swift",
@@ -27,6 +28,11 @@ SOURCES = (
     "packaging/VaultStore.swift", "packaging/NativeVault.swift", "packaging/NativeQuickLook.swift", "packaging/NativeAI.swift", "packaging/NativeThumbnails.swift", "packaging/NativeFileIntegrity.swift", "packaging/NativeLanguage.swift", "packaging/NativeSpeech.swift", "packaging/NativeDocKind.swift", "packaging/NativeModelManager.swift", "packaging/NativeSemanticCompletion.swift", "packaging/OFDReader.swift", "packaging/NativePDFReview.swift", "packaging/NativeOfficeLinks.swift",
     "packaging/NativeFilingSQLite.swift",
 )
+PERSONAL = os.environ.get("LETTER_PERSONAL_PREVIEW") == "1"
+if PERSONAL:
+    if os.environ.get("LETTER_PREVIEW") != "1":
+        raise SystemExit("Personal defaults require an independent preview build")
+    SOURCES += ("packaging/PersonalPreview.swift",)
 MODULE = "LetterAssistant"
 SCHEMA = "letter-swift-objects-v1"
 
@@ -64,6 +70,8 @@ def compiler_inputs(arch):
               "-framework", "Cocoa", "-framework", "WebKit"]
     link_flags = [*common, "-lsqlite3"]
     compile_flags = ["-parse-as-library", "-O", *common, "-emit-object"]
+    if PERSONAL:
+        compile_flags.extend(["-D", "LETTER_PERSONAL_PREVIEW"])
     identity = {
         "schema": SCHEMA, "host": platform.machine(), "target": arch,
         "xcode": output(["xcodebuild", "-version"]), "swift": swift,
@@ -116,7 +124,8 @@ def build(arch, destination, local_modules):
     if not cache_base:
         require_native(arch)
         # Preserve the ordinary one-shot compilation when caching is not requested.
-        run(["swiftc", "-parse-as-library", "-O", "-target", arch + "-apple-macos26.0",
+        guard_flags = ["-D", "LETTER_PERSONAL_PREVIEW"] if PERSONAL else []
+        run(["swiftc", "-parse-as-library", *guard_flags, "-O", "-target", arch + "-apple-macos26.0",
              "-module-cache-path", str(local_modules), "-framework", "Cocoa", "-framework", "WebKit",
              *SOURCES, "-lsqlite3", "-o", str(destination)])
         check_executable(destination)

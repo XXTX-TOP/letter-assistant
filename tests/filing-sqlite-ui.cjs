@@ -28,7 +28,7 @@ const {chromium}=require('playwright-core'),assert=require('node:assert/strict')
   const p=await context.newPage(), errors=[];
   p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('network')});
   p.on('dialog',d=>d.accept());
-  const url=pathToFileURL(path.resolve(process.argv[2]||'dist/macos/LetterAssistant.html')).href;
+  const url=pathToFileURL(path.resolve(process.argv[2]||'dist/macos/LetterAssistant.html')).href+'#editor';
   await p.goto(url);await p.waitForSelector('.paper');
   assert.equal(await p.evaluate(()=>!!filing.database),false);
   const ids=await p.evaluate(async()=>{

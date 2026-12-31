@@ -1,0 +1,66 @@
+/* Language and regional editing remain available when AppKit hides the browser toolbar. */
+#laLocaleActions{display:flex;align-items:center;justify-content:flex-end;gap:4px 12px;flex-wrap:wrap;min-width:0;padding:9px 0 0}
+#laRegionalSlot{display:flex;min-width:0}
+#laRegionalSlot:empty{display:none}
+#laLocaleButton,#laRegionalSlot>button{font:inherit;font-size:13px;font-weight:550;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:0;min-height:32px;height:auto;max-width:100%;padding:5px 8px;color:var(--wine);background:var(--subtle);border:1px solid transparent;border-radius:7px;white-space:normal;overflow-wrap:anywhere;line-height:1.4}
+#laLocaleButton:hover,#laRegionalSlot>button:hover,#laLocaleClose:hover{color:var(--accent);background:var(--hover);border-color:var(--edge)}
+#laLocaleButton svg,#laLocaleClose svg{fill:none;stroke:currentColor;stroke-width:1.7;width:17px;height:17px;flex-shrink:0}
+#laLocaleDialog{box-sizing:border-box;position:fixed;margin:auto;inset:0;padding:22px;max-height:calc(100vh - 32px);max-width:calc(100vw - 32px);width:452px;background:var(--pane);color:var(--text);border:1px solid var(--line);border-radius:16px;box-shadow:var(--drop);overflow:auto;overscroll-behavior:contain;text-align:left}
+#laLocaleDialog::backdrop{background:rgb(20 29 45 / 32%)}
+#laLocaleDialog header{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px}
+#laLocaleTitle{font-size:19px;font-weight:600;line-height:1.35;margin:0}
+#laLocaleClose{height:32px;width:32px;background:none;border:1px solid transparent;border-radius:50%;color:var(--sub);padding:0}
+#laLocaleChoices{display:grid;gap:12px}
+#laLocaleChoices label{display:grid;gap:4px;min-width:0;font-size:14px;font-weight:550;color:var(--text)}
+#laLocaleChoices label:first-child{border-bottom:1px solid var(--line);padding-bottom:16px}
+#laLocaleChoices small{font-size:12px;font-weight:400;color:var(--sub)}
+#laLocaleChoices select{min-width:0;width:100%;height:auto;min-height:38px;padding:6px 12px;border:1px solid var(--edge);color:var(--text);background-color:var(--control);font-size:14px;font-weight:400;border-radius:7px}
+#laLocaleDialog p{font-size:13px;line-height:1.55;color:var(--sub);margin:14px 0 0}
+#laLocaleDialog #laLocaleProblem{padding:8px 12px;color:var(--warning);background:var(--warning-bg);border-radius:7px}
+#laLocaleDialog :focus-visible,#laLocaleActions :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) #quickTypes button{white-space:normal;height:auto;min-height:36px;padding-block:7px;overflow-wrap:anywhere;text-align:left;font-size:14px}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) :is(#chooseType,#typeGroups button,.editor>.heading .actions2 button){white-space:normal;overflow-wrap:anywhere}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .editor>.heading{flex-wrap:wrap}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .editor>.heading .actions2{margin-left:auto;max-width:100%;flex-wrap:wrap}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .brand h1{white-space:normal;line-height:1.15;max-width:16em}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{white-space:normal;line-height:1.15}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions{min-width:0}
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .footerTools{flex-wrap:wrap}
+/* The document pane varies independently of the window. Keep both
+   tool groups within the fixed-height native and web preview bars. */
+:root:is([data-la-ui^=en],[data-la-ui^=pt]) .view>.tool{container:previewTools / inline-size}
+@container previewTools (max-width:830px){
+ /* Let the actual fallback face set its ascent and descent. Some CJK
+    system fonts extend beyond a 15px line even for Latin numbers. */
+ .view>.tool .navs{gap:4px;line-height:normal;min-width:0}
+ .view>.tool .navs:last-child{flex:none}
+ .view>.tool .navs :is(.live,.follow),.view>.tool .navs :is(#pages,#wordLabel){font-size:13px;line-height:normal}
+ .view>.tool .navs .live{gap:6px}
+ .view>.tool .navs .live:before{flex:none}
+ .view>.tool .navs .vert{margin-inline:3px}
+ .view>.tool .navs .follow{margin:0;gap:4px}
+ .view>.tool .navs #fit.fit{font-size:0;gap:0;flex:0 0 28px;padding:0}
+}
+@container previewTools (max-width:510px){
+ .view>.tool .navs b.live{font-size:0;gap:0;flex:none}
+ .view>.tool .navs :is(#pages,#wordLabel){overflow-wrap:anywhere}
+ .view>.tool .navs .follow{max-width:95px}
+ .view>.tool .navs #zoom{width:42px;font-size:13px}
+}
+@container previewTools (max-width:410px){
+ .view>.tool .navs{gap:2px}
+ .view>.tool .navs #edit{font-size:13px;line-height:normal;padding:0;width:auto}
+}
+@media(max-width:1200px){
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{font-size:13px;padding-inline:6px}
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions svg{display:none}
+}
+@media(max-width:620px){
+ #laLocaleActions{justify-content:flex-start;gap:6px}
+ #laLocaleButton,#laRegionalSlot>button{min-height:36px}
+ #laLocaleDialog{padding:16px}
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions{overflow-x:auto}
+ :root:is([data-la-ui^=en],[data-la-ui^=pt]) .top .actions button{flex-shrink:0;white-space:nowrap}
+}
+body.pdfCapture #laLocaleActions{display:none!important}
+@media print{#laLocaleActions,#laLocaleDialog{display:none!important}}

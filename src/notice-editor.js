@@ -3,7 +3,7 @@
 function makeNoticeEditor({changedDoc,kind}){
  const p=projectDocs,m=p.meetingNotice,full=$('docTitle'),topic=$('topicName'),body=$('docBody');
  const titleButton=$('titleMode'),switcher=$('meetEdit');
- let ending='',detail=false,parts=null;
+ let ending='',detail=false,parts=null,rowEdit=null;
  function titleMode(useTopic){
   const show=!!ending&&useTopic;
   $('topicWrap').hidden=!show;full.hidden=show;full.required=!show;topic.required=show;
@@ -39,8 +39,11 @@ function makeNoticeEditor({changedDoc,kind}){
  };
  const inputs={intro:'meetIntro',when:'meetWhen',early:'meetEarly',venue:'meetVenue',attendees:'meetAttendees'};
  function update(heading,order){
+  rowEdit=null;
   if(!detail)return;
-  const content=m.compose(parts);
+  apply(m.compose(parts),heading,order);
+ }
+ function apply(content,heading,order){
   if(content.length>p.schema.body){
    const previous=m.read(body.value);
    if(previous)mode(previous);
@@ -63,7 +66,13 @@ function makeNoticeEditor({changedDoc,kind}){
    bar.className='labelrow';title.textContent=label+' '+(i+1);title.htmlFor=area.id=key+'-'+i;
    area.value=text;area.rows=2;area.placeholder='填写内容，自动编号';area.setAttribute('data-meet',key);
    previewSync.field(area,()=>{
-    area.value=area.value.replace(/\n+/g,' ');list[i]=area.value;update();
+    if(!detail||parts[key]!==list||!host.contains(area))return;
+    if(area.value.includes('\n'))area.value=area.value.replace(/\n+/g,' ');
+    if(list[i]===area.value)return;
+    list[i]=area.value;
+    if(rowEdit?.area===area&&rowEdit.content===body.value)rowEdit.content=rowEdit.replace(area.value);
+    else rowEdit={area,...m.rowWriter(parts,key,i)};
+    apply(rowEdit.content);
    });
    const actions=document.createElement('span');actions.className='actions2';
    const move=step=>{
@@ -97,10 +106,17 @@ function makeNoticeEditor({changedDoc,kind}){
   parts.when=$('meetWhen').value=stamp+time;update();$('meetWhen').focus();
  };
  function mode(item){
-  parts=item;detail=!!item;
+  const wasDetail=detail;
+  rowEdit=null;parts=item;detail=!!item;
   $('meetingNotice').hidden=kind()!==m.kind;$('meetParts').hidden=!detail;$('plainBody').hidden=detail;
   switcher.textContent=detail?'编辑全文':'分项填写';
-  if(!detail)return;
+  if(!detail){
+   if(!wasDetail)return;
+   $('meetAgenda').replaceChildren();$('meetRules').replaceChildren();
+   for(const id of Object.values(inputs))$(id).value='';
+   $('meetCalendar').value='';
+   return;
+  }
   for(const [k,id] of Object.entries(inputs))$(id).value=k==='early'&&parts[k]==='____'?'':parts[k];
   $('meetCalendar').value='';rows('agenda');rows('rules');
  }

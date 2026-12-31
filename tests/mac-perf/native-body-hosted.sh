@@ -12,6 +12,7 @@ case "$mode" in
   window)
     node tests/mac-perf/native-body-bridge.cjs
     node tests/mac-perf/native-body-completion.cjs
+    node --test tests/mac-perf/split-pdf-session.cjs
     ;;
   profile) ;;
   *) exit 64 ;;

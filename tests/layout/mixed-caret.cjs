@@ -11,7 +11,7 @@ const box={top:0,bottom:500,left:0,right:500,width:500,height:500};
 const frame={},fields={follow:{checked:true},desk:{getBoundingClientRect:()=>box},
  sheets:{childElementCount:1,children:[frame]},docBody:{selectionEnd:25}};
 let actual;
-const ctx={innerWidth:1200,$:id=>fields[id],Node:{TEXT_NODE:3},NodeFilter:{SHOW_TEXT:4},
+const ctx={innerWidth:1200,bodyPlan:null,$:id=>fields[id],Node:{TEXT_NODE:3},NodeFilter:{SHOW_TEXT:4},
  frameCursors:new WeakMap([[frame,[block]]]),document:{
   createTreeWalker(){let i=0;return {nextNode:()=>nodes[i++]||null}},
   createRange(){return {setStart(node,offset){actual=[node.data,offset]},collapse(){},
@@ -78,3 +78,51 @@ const priorWalks=walks;
 check(99,['普通段落',4]);
 assert.equal(walks,priorWalks);
 console.log('PASS mixed caret, empty nodes, UTF-16 and cold vs incremental positioning');
+
+// Compact model of a letter with a split paragraph and two attachment-only
+// pages. A checkpoint refers to the page BEFORE its paragraph is placed.
+function fragment(offset,data){
+ const text=leaf(data);
+ return {dataset:{offset:String(offset)},firstChild:text,childNodes:[text]};
+}
+const frames=[[fragment(1,'甲')],[fragment(3,'乙')],[fragment(5,'丙𠮷')],[fragment(8,'丁')],
+ [fragment(10,'戊')],[fragment(12,'己')],[],[]];
+fields.sheets={children:frames,childElementCount:frames.length,querySelector:()=>frames[0][0]};
+const plan={pp:frames,points:[{offset:5,page:1},{offset:10,page:3},{offset:12,page:4}]};
+let visits=0;
+ctx.frameCursors={get(frame){visits++;return frame}};
+function locate(caret,expected,target='body',edited=null){
+ visits=0;actual=undefined;
+ fields[target].selectionEnd=caret;
+ follow(target,edited);
+ assert.deepEqual(actual,expected,target+' at '+caret);
+ return visits;
+}
+const untracked=locate(1,['甲',0]);
+ctx.bodyPlan=plan;
+const first=locate(1,['甲',0]),boundary=locate(5,['丙𠮷',0]),middle=locate(8,['丁',0]);
+assert.equal(locate(8,['丁',0],'body',frames[3][0]),0);
+locate(0,['甲',0]); // Leading whitespace.
+locate(9,['丁',1]); // Before the next paragraph.
+locate(10,['戊',0]);
+locate(12,['己',0]);
+locate(98,['己',1]); // A stale selection still clamps to the last fragment.
+// Insertion before the checkpoint shifts the same plan in place. Follow
+// the displayed frame offsets, even if the numeric caret has not moved.
+frames[0][0]=fragment(1,'甲一');
+for(const [node] of frames.slice(1))if(node)node.dataset.offset=String(Number(node.dataset.offset)+1);
+for(const p of plan.points)p.offset++;
+locate(5,['乙',1]);
+locate(6,['丙𠮷',0]);
+locate(9,['丁',0]);
+// A plan belonging to another template or page count must never bound
+// this lookup. The unrelated checkpoint would hide the final paragraph.
+ctx.bodyPlan={pp:frames,points:[{offset:20,page:0}]};
+locate(13,['己',0],'docBody');
+ctx.bodyPlan.pp=frames.slice(1);
+locate(13,['己',0]);
+ctx.bodyPlan={pp:frames,points:[]};
+locate(13,['己',0]);
+ctx.bodyPlan=null;
+console.log(JSON.stringify({cursorFrameLookups:{untracked,first,boundary,middle}}));
+assert.ok(first<=2&&boundary<=2&&middle<=1,'skip pages after the next body checkpoint');

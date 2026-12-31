@@ -6,12 +6,15 @@ else:
 import argparse
 import json
 import re
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from xml.etree import ElementTree as ET
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 ROOT = Path(__file__).resolve().parents[1]
+if not __package__:
+    sys.path.insert(0, str(ROOT))
 OFFICE = ROOT / 'office'
 VERSION = json.loads((ROOT / '.codex-plugin/plugin.json').read_text(encoding='utf-8'))['version']
 DEFAULT = 'https://xxtx-top.github.io/letter-assistant/word'
@@ -33,7 +36,7 @@ def endpoint(raw):
     return raw.rstrip('/')
 
 
-def manifest(origin):
+def base_manifest(origin):
     src = (OFFICE / 'word/manifest.xml').read_text(encoding='utf-8')
     require(re.fullmatch(r'\d+\.\d+\.\d+', VERSION), '版本号不正确')
     src = src.replace('%%GROUPS%%', ribbon.XML).replace('%%RESOURCES%%', ribbon.RESOURCES)
@@ -51,6 +54,36 @@ def manifest(origin):
     require(len(ids) == len(set(ids)) and all(len(key) <= 32 for key in ids) and all(e.get('resid') in ids for e in xml.iter() if e.get('resid')),
             'Word 按钮和资源没有一一对应')
     return data
+
+
+def manifest(origin):
+    from tools import locale_manifest
+    return locale_manifest.localize(base_manifest(origin), ROOT / 'src/locale')
+
+
+def word_labels(html):
+    """Include only the pane copy and the catalogue. No examples or review notes."""
+    from tools import locale_content as lc
+    root = ROOT / 'src/locale'
+    sources = [root / 'index.js', root / 'controls.js', OFFICE / 'word/labels.js']
+    for path in sources:
+        require(path.resolve() == path and path.is_file(), '请检查加载项语言组件')
+    data = lc.bundle(lc.content(), {t: lc.load(lc.CONTENT / (t + '.json')) for t in lc.VARIANTS}, root)
+    keys = set(re.findall(r'data-la-(?:text|placeholder|label)="([A-Za-z0-9.]+)"', html))
+    keys.update(('office.templates', 'status.noResults'))
+    require(keys <= set(data['messages']), '请核对任务窗格语言键')
+    def keep(values):
+        return {k: v for k, v in values.items() if k in keys}
+
+    resources = {'profiles': lc.load(root / 'profiles.json'), 'catalog': data['catalog'],
+                 'messages': keep(data['messages']), 'variants': {}}
+    for tag, group in data['variants'].items():
+        resources['variants'][tag] = {'messages': keep(group.get('messages', {})),
+                                      'catalog': group.get('catalog', {})}
+    payload = json.dumps(resources, ensure_ascii=False, separators=(',', ':')).replace('<', '\\u003c')
+    # Isolate host-specific scripts from CommonJS globals exposed by some WebViews.
+    return ('(function(module){\n"use strict";\nconst letterLocaleResources=' + payload + ';\n' +
+            '\n'.join(path.read_text(encoding='utf-8') for path in sources) + '\n})();\n').encode()
 
 
 def offline_checker(rules):
@@ -109,10 +142,11 @@ def contents(origin):
         scripts = re.findall(r'<script (?:defer )?src="([^"]+)">', html)
         allowed = ['rules.js', 'collector.js', 'taskpane.js']
         if host == 'word':
+            data['word/labels.js'] = word_labels(html)
             for shared in ('issue.css', 'word-audit.css'):
                 data['word/taskpane.css'] += b'\n' + (ROOT / 'src' / shared).read_bytes()
             allowed.insert(0, 'https://appsforoffice.microsoft.com/lib/1/hosted/office.js')
-            allowed[-1:-1] = ['inspect.js', 'editing.js', 'commands.js']
+            allowed[-1:-1] = ['inspect.js', 'labels.js', 'editing.js', 'commands.js']
             require(re.findall(r'<script (?:defer )?src="([^"]+)">', data['word/commands.html'].decode()) ==
                     [allowed[0], 'commands.js'], '请检查功能区命令脚本')
             digest = sha256()

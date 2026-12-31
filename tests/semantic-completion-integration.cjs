@@ -33,7 +33,7 @@ async function assertSuggestion(panel,expected){
   const page=await browser.newPage({offline:true,viewport:{width:1420,height:960}});
   let downloads=0,network=0;const errors=[];
   page.on('download',()=>downloads++);page.on('request',r=>{if(/^https?:/.test(r.url()))network++});page.on('pageerror',e=>errors.push(e.message));
-  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await page.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready;await new Promise(requestAnimationFrame)});
   await page.evaluate(()=>{
    projectUI.choose('工作联系函');
@@ -127,7 +127,7 @@ async function assertSuggestion(panel,expected){
   const portable=await browser.newPage({offline:true,viewport:{width:1420,height:960}});
   const portableErrors=[];let portableNetwork=0;
   portable.on('pageerror',e=>portableErrors.push(e.message));portable.on('request',r=>{if(/^https?:/.test(r.url()))portableNetwork++});
-  await portable.goto(pathToFileURL(path.resolve(process.argv[2])).href);
+  await portable.goto(pathToFileURL(path.resolve(process.argv[2])).href+'#editor');
   await portable.evaluate(async()=>{await songReady;await document.fonts.ready;projectUI.choose('工作联系函');
    window.foreignCalls=0;window.lateNativeCalls=0;
    letterSemanticCompletion.setReady(true); // absent bridge cannot acquire slot

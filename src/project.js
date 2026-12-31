@@ -102,13 +102,22 @@ const projectDocs=(()=>{
     '因特殊情况无法参会的，请提前向会议组织部门请假。请勿无故缺席、迟到、早退。']
   });
   const mask='____月____日（星期____）____时____分';
-  function compose(q){
-   const numbered=items=>items.map((s,i)=>(i+1)+'. '+(s.trim()||'________'));
+  const numbered=(s,i)=>(i+1)+'. '+(s.trim()||'________');
+  function sections(q){
    const sign=q.early&&q.early!=='0'?'请提前'+q.early+'分钟到场签到':'';
    const when=(q.when.trim()||mask)+(sign?(!q.when.trim()||q.when.length>20?'\n签到安排：'+sign+'。':'（'+sign+'）'):'');
-   return [q.intro.trim(),heads[0],'会议时间：'+when,'会议地点：'+(q.venue.trim()||'________________________'),
-    '参会人员：'+(q.attendees.trim()||'___________________________________'),heads[1],...numbered(q.agenda),
-    heads[2],...numbered(q.rules)].filter(Boolean).join('\n');
+   const header=[q.intro.trim(),heads[0],'会议时间：'+when,'会议地点：'+(q.venue.trim()||'________________________'),
+    '参会人员：'+(q.attendees.trim()||'___________________________________'),heads[1]].filter(Boolean).join('\n');
+   return [header,...q.agenda.map(numbered),heads[2],...q.rules.map(numbered)];
+  }
+  const compose=q=>sections(q).join('\n');
+  // A single active row can change repeatedly without renumbering either
+  // list. Derive both boundaries from the same sections as the full writer.
+  function rowWriter(q,key,i){
+   const values=sections(q),at=(key==='agenda'?1:q.agenda.length+2)+i;
+   const before=values.slice(0,at).join('\n')+'\n';
+   const after=at+1===values.length?'':'\n'+values.slice(at+1).join('\n');
+   return {content:values.join('\n'),replace:s=>before+numbered(s,i)+after};
   }
   // Use the full text as the saved document. Only offer structured editing
   // when the entire body can be represented, including every numbered line.
@@ -133,7 +142,7 @@ const projectDocs=(()=>{
    if(q.agenda.includes(null)||q.rules.includes(null))return;
    return q;
   }
-  return {kind,defaults,compose,read};
+  return {kind,defaults,compose,read,rowWriter};
  })();
  // Publication copies and the regular downward red-header form share one issue
  // number. This component neither allocates serials nor infers publication rights.

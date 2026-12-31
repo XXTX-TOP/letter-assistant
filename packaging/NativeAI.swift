@@ -774,6 +774,11 @@ final class NativeAI: NSObject {
         }
     }
 
+#if LETTER_PERSONAL_PREVIEW
+    func stopPersonalReview(){
+        if panel != nil || task != nil {closePanel()}
+    }
+#endif
     @objc private func closePanel() {
         let closing = panel
         let window = parent

@@ -1,0 +1,13 @@
+.us-desk{display:grid;grid-template-columns:minmax(280px,375px) minmax(0,1fr);gap:24px;font:15px/1.45 system-ui,sans-serif;color:CanvasText;background:Canvas;padding:20px}
+.us-desk>div{min-width:0;overflow:auto;max-height:90vh;padding:4px 12px 14px 4px}
+.us-desk h1{margin:4px 0;font-size:25px}
+.us-desk small{letter-spacing:1.5px;font-weight:650}
+.us-desk label{display:block;margin:14px 0 6px;font-weight:550}
+.us-desk :is(input,textarea,select){box-sizing:border-box;display:block;font:inherit;font-weight:400;width:100%;margin-top:5px;padding:9px;border-radius:6px;border:1px solid #8795a4;background:Field;color:FieldText}
+.us-desk textarea{resize:vertical}
+.us-desk p,.us-desk [role=status]{font-size:13px;line-height:1.55;margin:8px 0 14px}
+.us-actions{display:flex;gap:10px;flex-wrap:wrap}
+.us-actions button{background:#165e59;color:white;border:0;border-radius:6px;font:inherit;padding:9px 18px;cursor:pointer}
+.us-actions button:disabled{background:#59636c;cursor:default}
+.us-sheet{white-space:pre-wrap;overflow-wrap:anywhere;color:#111;background:white;width:612pt;min-height:792pt;box-sizing:border-box;border:1px solid #ccd1d8}
+@media(max-width:760px){.us-desk{display:block;padding:8px}.us-desk>div{max-height:none}}

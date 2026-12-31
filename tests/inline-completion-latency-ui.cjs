@@ -9,23 +9,38 @@ const rounds=Number(roundsArg),warmRepeats=Number(warmArg);
 if(require.main===module)assert((candidateOnly||base)&&candidate&&Number.isSafeInteger(rounds)&&rounds>=3&&Number.isSafeInteger(warmRepeats)&&warmRepeats>=1);
 const launch={headless:true};if(process.env.LETTER_GENERAL_TEST_CHROMIUM){launch.executablePath=process.env.LETTER_GENERAL_TEST_CHROMIUM;launch.args=['--no-sandbox','--disable-dev-shm-usage','--disable-gpu']}else launch.channel='chrome';
 const median=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length/2)],p95=a=>a.slice().sort((x,y)=>x-y)[Math.floor(a.length*.95)];
-// Observe the timer that produced the DOM mutation. Preview work can also
-// request 0 ms, so the last timer registered for this edit is not sufficient.
+// Observe the exact callback that produced the DOM mutation. Preview work
+// can also schedule at either boundary. Neither registration nor an unrelated
+// microtask counts as a completed edit.
 function observeCommitTimers(){
  const native=window.setTimeout.bind(window);
+ const microtask=window.queueMicrotask.bind(window);
+ window.queueMicrotask=function(cb){
+  const capture=window.__latencyCapture,event=capture?.input;
+  if(typeof cb!=='function'||!event?.isTrusted||event.isComposing||event.inputType!=='insertText'||
+     event.currentTarget!==window||event.eventPhase!==Event.BUBBLING_PHASE)return microtask(cb);
+  const registered=performance.now();
+  return microtask(function(){
+   if(window.__latencyCapture!==capture)return cb();
+   const record={delay:0,registered,fired:performance.now(),dispatch:'input-checkpoint'};
+   capture.timer=record;
+   try{return cb()}
+   finally{microtask(()=>{if(capture.timer===record)capture.timer=null})}
+  });
+ };
  window.setTimeout=function(cb,delay,...args){
   const capture=window.__latencyCapture;
   if(!capture||![0,75,120].includes(delay)||typeof cb!=='function')return native(cb,delay,...args);
   const registered=performance.now();
   return native(function(...a){
    if(window.__latencyCapture!==capture)return Reflect.apply(cb,this,a);
-   const record={delay,registered,fired:performance.now()};
+   const record={delay,registered,fired:performance.now(),dispatch:'timer'};
    capture.timer=record;
    try{return Reflect.apply(cb,this,a)}
    finally{
     // Mutation records enqueued by this synchronous body run before the
     // cleanup microtask. A subsequent timer cannot claim this callback.
-    queueMicrotask(()=>{if(capture.timer===record)capture.timer=null});
+    microtask(()=>{if(capture.timer===record)capture.timer=null});
    }
   },delay,...args);
  };
@@ -34,7 +49,7 @@ async function open(browser,file){
  const ctx=await browser.newContext({offline:true,viewport:{width:1420,height:960}}),p=await ctx.newPage(),errors=[],external=[];
  await p.addInitScript(observeCommitTimers);
  p.on('pageerror',e=>errors.push(e.message));p.on('request',r=>{if(/^https?:/.test(r.url()))external.push('external')});p.on('dialog',d=>d.accept());
- await p.goto(pathToFileURL(path.resolve(file)).href);
+ await p.goto(pathToFileURL(path.resolve(file)).href+'#editor');
  await p.evaluate(async()=>{await songReady;await document.fonts.ready;restore({...defaults(),org:'虚构甲单位',branch:'示例部门',to:'虚构接收单位',stem:'DEMO',subject:'虚构提示延迟验收',date:'2027-02-03',signDate:'2027-02-03',seq:'007',embed:false});render()});
  return {ctx,p,errors,external};
 }
@@ -48,7 +63,8 @@ async function probe(p,idle,input,expected){
    let start=null,sync=null;
    const field=document.getElementById('body'),capture={timer:null};
    const edition=typeof letterContextCompletion==='undefined'?'shared':'mac-context';
-   field.addEventListener('input',()=>{
+   field.addEventListener('input',event=>{
+    capture.input=event;
     start=performance.now();window.__latencyCapture=capture;
     queueMicrotask(()=>{sync=performance.now()-start});
    },{capture:true,once:true});
@@ -58,7 +74,7 @@ async function probe(p,idle,input,expected){
     if(start===null||!h||h.hidden||!h.dataset.candidateSource||!records.some(r=>r.target===h))return;
     const t=capture.timer,now=performance.now();
     observer.disconnect();window.__latencyCapture=null;
-    if(!t||sync===null){clearTimeout(timeout);reject(Error('candidate was not produced by the committed input timer'));return}
+    if(!t||sync===null||t.registered<start||t.fired<t.registered){clearTimeout(timeout);reject(Error('candidate not produced by a measured commit callback'));return}
     // The existing event-to-DOM metric remains comparable. This extra sample
     // is the first render opportunity with a visible element, not a GPU timestamp.
     requestAnimationFrame(()=>{
@@ -67,7 +83,7 @@ async function probe(p,idle,input,expected){
      if(h.hidden||!target||target.hidden||!target.getClientRects().length||getComputedStyle(target).visibility!=='visible'){
       reject(Error('candidate not visible on the next frame'));return;
      }
-     resolve({edition,eventToHintMs:now-start,eventToFrameMs:performance.now()-start,
+     resolve({edition,dispatch:t.dispatch,eventToHintMs:now-start,eventToFrameMs:performance.now()-start,
       handlerMs:sync,requestedIdle:t.delay,reportedIdle:letterCompletion.localDelay??null,
       actualTimerMs:t.fired-t.registered,scheduleToHintMs:now-t.fired});
     });
@@ -282,8 +298,20 @@ if(require.main===module)(async()=>{
    try{
     const metrics=[];
     for(let i=0;i<4;i++)metrics.push(await probe(p,0,'变频恒压供水',/开放术语：机组/));
+    assert(metrics.every(m=>m.dispatch==='input-checkpoint'));
+    // A listener may prevent this one edit from reaching window. The same
+    // candidate and Escape verification must still pass via the real timer.
+    await p.evaluate(()=>{
+     function stop(e){
+      if(e.target.id!=='body'||e.inputType!=='insertText'||!e.data)return;
+      document.removeEventListener('input',stop);e.stopPropagation();
+     }
+     document.addEventListener('input',stop);
+    });
+    const fallback=await probe(p,0,'现场核查，值守交接清',/开放术语：单/);
+    assert.equal(fallback.dispatch,'timer');
     assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-    console.log(JSON.stringify({candidateOnly:true,metrics,safety:await safety(browser,candidate,0)}));
+    console.log(JSON.stringify({candidateOnly:true,metrics,fallback,safety:await safety(browser,candidate,0)}));
    }finally{await ctx.close()}
    return;
   }

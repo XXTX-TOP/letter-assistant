@@ -109,6 +109,9 @@ import CryptoKit
     func start() {
         let config=WKWebViewConfiguration()
         config.websiteDataStore = store
+        // Only the editor needs this route. The storage probes above stay independent.
+        config.userContentController.addUserScript(WKUserScript(source: "window.letterInitialEditor=true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         let media=NativeMedia(page)
         config.setURLSchemeHandler(media,forURLScheme:"letterfont")
         config.userContentController.addScriptMessageHandler(media,contentWorld:.page,name:"photoThumbnail")

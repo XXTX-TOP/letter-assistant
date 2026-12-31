@@ -53,28 +53,42 @@ function makePersonalPresets({store,guard}){
  const save=async local=>{
   if(!guard())return;
   const buttons=[$('presetStore'),$('presetExport')];
+  const log=globalThis.letterLog?.operation?.('PRESET_SAVE');
   try{
    const file=templatePreset.create(current(),name.value.trim(),read());
    const bytes=new Blob([JSON.stringify(file,null,2)],{type:'application/json'});
    if(bytes.size>2*1024*1024)throw Error('模板过大，请缩短固定文字。');
+   log?.at('verify');
    templatePreset.start(JSON.parse(await bytes.text()));
    for(const btn of buttons)btn.disabled=true;
+   log?.at(local?'write':'save');
    if(local)await store(file.name,bytes,[templatePreset.kind(file.draft)],'preset');
    else download(bytes,file.name+'.模板.json');
+   log?.ok(local?'complete':'download');
    hide();notify(local?'已存入“我的模板”，当前文稿未改动。':'已生成模板文件。可用“我的模板”在另一台电脑导入。');
-  }catch(e){status.textContent=e.message||'保存失败，请确认当前内容和模板名称。'}
+  }catch(e){log?.fail();status.textContent=e.message||'保存失败，请确认当前内容和模板名称。'}
   finally{for(const btn of buttons)btn.disabled=false}
  };
  $('presetStore').onclick=()=>save(true);
  $('presetExport').onclick=()=>save(false);
- function open(data){
+ function open(data,opening){
+  const log=opening||globalThis.letterLog?.operation?.('PRESET_OPEN');
+  try{
+   log?.at('verify');
+   const applied=activate(data,log);
+   if(applied)log?.ok();else log?.cancel('declined');
+  }catch(e){log?.fail();throw e}
+ }
+ function activate(data,log){
   if(!guard()||document.body.classList.contains('reading'))return;
   const draft=templatePreset.start(data);
+  log?.at('restore');
   if(draft.version===1){
    if(!canReplace()||!projectUI.choose('工作联系函'))return;
    restore(draft);revision++;remember();render();
   }else if(!projectUI.openDraft(draft))return;
   notify('已从“'+data.name+'”新建'+templatePreset.kind(draft)+'，请核对项目、日期和固定文字。');
+  return true;
  }
  async function readFile(file){
   if(file.size>2*1024*1024)throw Error('模板文件过大，请选择 2 MB 以内的 .模板.json。');
@@ -86,7 +100,8 @@ function makePersonalPresets({store,guard}){
  }
  async function load(file){
   if(!guard())return;
-  try{open(await readFile(file))}catch(e){notify(e.message)}
+  const log=globalThis.letterLog?.operation?.('PRESET_OPEN','web','read');
+  try{return open(await readFile(file),log)}catch(e){log?.fail();notify(e.message)}
  }
  $('loadPreset').onclick=()=>{hide();$('presetFile').click()};
  $('presetFile').onchange=e=>{const f=e.target.files[0];e.target.value='';if(f)load(f)};

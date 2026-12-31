@@ -1,0 +1,10 @@
+'use strict';
+const assert=require('node:assert/strict'),path=require('node:path'),fs=require('node:fs');
+const {groups}=require('../../src/catalog.js');
+const table=require('../../src/locale/catalog.json');
+const build=fs.readFileSync(path.join(__dirname,'../../src/document-center/bundle.py'),'utf8');
+assert.deepEqual(JSON.parse(build.match(/\bcounts = (\[[0-9, ]+\])/)[1]),Array.from(groups.values(),v=>v.length));
+const order=[...groups.keys(),...Array.from(groups.values()).flat()];
+assert.deepEqual(Object.keys(table).slice(0,order.length),order);
+assert.equal(order.length,161);
+console.log('Document centre: all 13 groups and 148 IDs use the editor order');

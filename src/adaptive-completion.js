@@ -106,34 +106,60 @@ const letterAdaptiveCompletion=(()=>{
   if(timer!==null){clearTimeout(timer);timer=null}
   tracker=null;
  }
+ function msg(key,raw,values){
+  return globalThis.letterAppLocale?.text?.('learn.'+key,raw,values)||raw;
+ }
+ function sentence(a,b){
+  return a+(/[.!?]$/.test(a)?' ':'')+b;
+ }
  function refresh(){
   if(!checkbox)return;
   checkbox.checked=prefs.enabled();checkbox.disabled=!prefs.available();clearButton.disabled=!prefs.canClear();
-  status.textContent=prefs.available()?'本机已确认采纳次数：'+prefs.count()+'。首选不变，仅调整少量专业备选。':prefs.canClear()?'原偏好数据格式异常，可明确清空后再开启。':'本机偏好储存不可用或其他窗口已更改，请刷新后重试。';
+  if(prefs.available()){
+   const count=prefs.count();
+   status.textContent=msg('total','本机已确认采纳次数：'+count+'。首选不变，仅调整少量专业备选。',{count});
+  }else status.textContent=prefs.canClear()?msg('invalid','原偏好数据格式异常，可明确清空后再开启。'):
+   msg('unavailable','本机偏好储存不可用或其他窗口已更改，请刷新后重试。');
  }
  function mounted(){
   const footer=document.querySelector('footer.byline');
   if(!footer||document.getElementById('letterLearnSettings'))return;
-  const open=document.createElement('button');open.type='button';open.id='letterLearnSettings';open.className='link';open.textContent='联想设置';open.setAttribute('aria-haspopup','dialog');
+  const open=document.createElement('button');open.type='button';open.id='letterLearnSettings';open.className='link';open.setAttribute('aria-haspopup','dialog');
+  function setName(){
+   open.textContent=globalThis.letterAppLocale?.text?.('surface.learnButton','联想设置')||'联想设置';
+  }
+  setName();
+  document.addEventListener('la-locale-change',setName);
   footer.insertBefore(open,footer.querySelector('#guideButton'));
   open.addEventListener('click',()=>{reset();prepare();mountDialog();refresh();if(typeof dialog.showModal==='function'){if(!dialog.open)dialog.showModal()}else dialog.setAttribute('open','')});
  }
  function mountDialog(){
   if(dialog)return;
-  dialog=document.createElement('dialog');dialog.id='letterLearnDialog';dialog.setAttribute('aria-label','本机词语联想偏好');
-  const title=document.createElement('h3');title.textContent='本机词语联想偏好';
-  const explain=document.createElement('p');explain.textContent='默认关闭。仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。';
-  const label=document.createElement('label');checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='letterLearnToggle';label.append(checkbox,document.createTextNode(' 启用本机备选词学习（实验）'));
+  dialog=document.createElement('dialog');dialog.id='letterLearnDialog';
+  const title=document.createElement('h3'),explain=document.createElement('p');
+  const label=document.createElement('label'),caption=document.createTextNode('');
+  checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.id='letterLearnToggle';label.append(checkbox,caption);
   status=document.createElement('p');status.id='letterLearnStatus';status.setAttribute('role','status');
-  clearButton=document.createElement('button');clearButton.type='button';clearButton.id='letterLearnClear';clearButton.textContent='清空已学习次数';
-  const close=document.createElement('button');close.type='button';close.id='letterLearnClose';close.textContent='关闭';
+  clearButton=document.createElement('button');clearButton.type='button';clearButton.id='letterLearnClear';
+  const close=document.createElement('button');close.type='button';close.id='letterLearnClose';
   dialog.append(title,explain,label,status,clearButton);
   globalThis.letterFormFields?.mountSuggestionPreferences?.(dialog);
   dialog.append(close);document.body.append(dialog);
+  function labels(){
+   dialog.lang=globalThis.letterAppLocale?.get?.().ui||'zh-Hans-CN';
+   title.textContent=msg('heading','本机词语联想偏好');dialog.setAttribute('aria-label',title.textContent);
+   const privacy=msg('privacy','仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。');
+   explain.textContent=globalThis.letterPersonal?privacy:sentence(msg('off','默认关闭。'),privacy);
+   caption.data=' '+msg('toggle','启用本机备选词学习（实验）');
+   clearButton.textContent=msg('clear','清空已学习次数');
+   close.textContent=globalThis.letterAppLocale?.text?.('menu.close','关闭')||'关闭';
+   refresh();
+  }
+  labels();
+  document.addEventListener('la-locale-change',labels);
   close.addEventListener('click',()=>{if(typeof dialog.close==='function')dialog.close();else dialog.removeAttribute('open')});
   checkbox.addEventListener('change',()=>{reset();prefs.setEnabled(checkbox.checked);refresh();globalThis.letterCompletion?.clear()});
   clearButton.addEventListener('click',()=>{reset();prefs.clear();refresh();globalThis.letterCompletion?.clear()});
-  refresh();
  }
  mounted();
  function rows(kind,prefix,source,options){
@@ -194,6 +220,15 @@ const letterAdaptiveCompletion=(()=>{
  window.addEventListener('blur',reset);window.addEventListener('pagehide',reset);
  document.addEventListener('visibilitychange',()=>{if(document.hidden)reset()});
  window.addEventListener('storage',e=>{if(e.key===KEY||e.key===null){reset();invalidated=true;prefs?.invalidate();refresh();globalThis.letterCompletion?.clear()}});
+ globalThis.letterPersonal?.bindLearning({
+  enabled:()=>prepare().enabled(),available:()=>prepare().available(),
+  setEnabled(value){
+   reset();
+   const ok=prepare().setEnabled(value);
+   refresh();globalThis.letterCompletion?.clear();
+   return ok;
+  }
+ },initialRaw!==null||invalidated);
  return Object.freeze({rank,accepted,contextChanged:reset});
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=letterAdaptiveCompletion;

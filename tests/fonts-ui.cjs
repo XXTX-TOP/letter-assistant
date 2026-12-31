@@ -18,7 +18,7 @@ const list=require('../src/faces.json');
   p.on('dialog',async d=>{dialogs.push(d.message());await d.accept()});
   p.setDefaultTimeout(14000);
   const ready=()=>p.evaluate(async()=>{await songReady;await personalFonts.catalog();await document.fonts.ready;await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
-  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   await p.click('#fontToggle');
   assert.equal(await p.locator('#fontTitle option').count(),16);
   assert.equal(await p.locator('#fontCount').innerText(),'已加载 0 / 15 款');
@@ -97,7 +97,7 @@ with zipfile.ZipFile(sys.argv[1]) as a,zipfile.ZipFile(sys.argv[2]) as b:
   assert(changed!==original,'test catalog was not isolated');
   const target=path.join(root,'isolated-licensed-fixture.html');
   await fs.writeFile(target,changed);
-  await p.goto(pathToFileURL(target).href);await ready();await p.click('#fontToggle');
+  await p.goto(pathToFileURL(target).href+'#editor');await ready();await p.click('#fontToggle');
   assert.equal(await p.evaluate(()=>personalFonts.hasOriginalFang()),false);
   const note=await upload([{name:'fixture.ttf',mimeType:'font/ttf',buffer:fixture}],1);
   assert.doesNotMatch(note,/本次窗口/);

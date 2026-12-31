@@ -20,7 +20,7 @@ const label=wide?'wide':'native';
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   page.setDefaultTimeout(16000);
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await page.waitForSelector('#sheets .paper');
   await page.evaluate(async()=>{await songReady;await document.fonts.ready});
   const cdp=await page.context().newCDPSession(page);

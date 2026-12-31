@@ -6,6 +6,21 @@ function attachVault(bridge){
  if(!bridge)return;
  const A=filing;
  let session={},status='自动同步关闭',running=false,connecting=false,attention=false,drop=false;
+ // The status read starts on the second frame. A field attached on the
+ // first frame would immediately lose its native editor when busy changes.
+ // Only one pending handoff is needed, even across repeated navigation.
+ let starting=true,onStarted=null;
+ function deferStartup(fn){
+  if(!starting)return false;
+  onStarted=fn;
+  return true;
+ }
+ function finishStartup(){
+  if(!starting||running||connecting)return;
+  starting=false;
+  const fn=onStarted;onStarted=null;
+  if(fn)queueMicrotask(fn);
+ }
  let root,queued=0,latest=null,seen=new Map(),incoming=new Map(),dirty=new Set(),uploaded=new Set(),conflicts=[];
  const note=(label,error=false)=>{
   status=label;attention=error;
@@ -160,13 +175,15 @@ function attachVault(bridge){
   if(!session.connected||connecting||drop)return;
   if(running){schedule();return}
   clearTimeout(queued);running=true;paint();
-  let writes=0,restored=0,delayed=0,problem='';
-  const failed=e=>{
+  const log=globalThis.letterLog?.operation?.('VAULT_SYNC','mac','read');
+  let writes=0,restored=0,delayed=0,problem='',failedStage='';
+  const failed=(e,stage)=>{
    if(e.waiting)delayed++;
-   else problem=problem||e.message;
+   else{problem=problem||e.message;failedStage=failedStage||stage}
   };
   try{
    await A.flush();
+   log?.at('compare');
    const added=await reconcile(manual);
    if(manual)retries=0;
    // The ledger is read once on connect and on explicit verification.
@@ -186,12 +203,14 @@ function attachVault(bridge){
     const prev=incoming.get(token);
     return !prev||!(current.get(prev[0])>=prev[1]);
    });
+   log?.at('restore');
    for(const [i,token] of newKeys.entries()){
     if(drop)break;
     note('核对同步记录　'+(i+1)+' / '+newKeys.length);
-    try{restored+=await pull(token)}catch(e){invalidate(token);failed(e)}
+    try{restored+=await pull(token)}catch(e){invalidate(token);failed(e,'restore')}
     if(changes.size>=256)await remember();
    }
+   log?.at('write');
    for(const id of tasks){
     if(drop)break;
     // Read the event count before taking the snapshot. An overlapping
@@ -208,10 +227,11 @@ function attachVault(bridge){
      seen.set(id,[row.events,token]);acknowledge(token,id,row.events);
      if(changes.size>=256)await remember();
      if(!remote.has(token))writes++;
-    }catch(e){retryWrites.add(id);failed(e)}
+    }catch(e){retryWrites.add(id);failed(e,'write')}
    }
    if(drop)return;
    await remember();
+   log?.at('verify');
    let state=session.cloud?'iCloud 上传状态待核':'系统未确认此目录使用 iCloud';
    if(session.cloud&&uploaded.size){
     const names=[...uploaded].slice(0,1024);
@@ -226,8 +246,11 @@ function attachVault(bridge){
    if(conflicts.length)totals.push('保留本机 '+conflicts.length+' 处冲突');
    if(problem)totals.push(problem);
    note(totals.join(' · '),!!(problem||delayed||conflicts.length));
-  }catch(e){note(e.message||'同步暂停，请稍后重试。',true)}
+   if(failedStage){log?.at(failedStage);log?.fail('partial')}
+   else log?.ok(conflicts.length?'conflict':delayed||uploaded.size?'unconfirmed':'complete');
+  }catch(e){log?.fail();note(e.message||'同步暂停，请稍后重试。',true)}
   finally{
+   log?.cancel();
    running=false;
    if(drop)await disconnect();
    else if(dirty.size||scan)schedule();
@@ -235,6 +258,7 @@ function attachVault(bridge){
     if(retries<4)schedule([4000,15000,45000,120000][retries++]);
    }else retries=0;
    paint();
+   finishStartup();
   }
  }
  async function disconnect(){
@@ -246,14 +270,16 @@ function attachVault(bridge){
    try{await receipts(s=>s('checked').delete(receiptRange(previous)),'readwrite')}catch(_){}
    await connected(result);
    note(result.forgot?'已断开，原目录中的文件均保留。':'已断开。请在钥匙串访问中检查本机保存的密钥。',!result.forgot);
-  }catch(e){note(e.message,true)}finally{drop=false;connecting=false;paint()}
+  }catch(e){note(e.message,true)}finally{drop=false;connecting=false;paint();finishStartup()}
  }
  async function connect(auto=false){
   if(running||connecting||session.connected)return;
   connecting=true;paint();
   try{await connected(await request(auto?'status':'connect'))}
   catch(e){note(e.message,true);if(auto)session.stale=true}
-  finally{connecting=false;paint()}
+  // An attached vault schedules an initial reconciliation. Let that finish
+  // too. The web field stays editable throughout, including on slow disks.
+  finally{connecting=false;paint();if(!session.connected)finishStartup()}
  }
  function paint(){
   if(!root)return;
@@ -306,7 +332,7 @@ function attachVault(bridge){
  window.addEventListener('pageshow',e=>{if(e.persisted)schedule()});
  // A disabled installation does not open the ledger at startup.
  requestAnimationFrame(()=>requestAnimationFrame(()=>connect(true)));
- return {show,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
+ return {show,deferStartup,changed:()=>{scan=true;retries=0;schedule()},sync,get active(){return !!session.connected},
   get issue(){return attention},get busy(){return running||connecting}};
 }
 window.letterVault=attachVault(window.webkit?.messageHandlers?.letterVault);

@@ -75,6 +75,8 @@ import WebKit
         try probe.startProbe()
         #if LETTER_BODY_PROFILE
         let timeout = 300
+        #elseif LETTER_PAIR_PROOF
+        let timeout = 285
         #else
         let timeout = probe.hosted ? 90 : 16
         #endif
@@ -89,6 +91,9 @@ import WebKit
         let page = URL(fileURLWithPath: CommandLine.arguments[1]).standardizedFileURL
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        // Compare the editor itself across versions, including editor startup.
+        config.userContentController.addUserScript(WKUserScript(source: "window.letterInitialEditor=true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         let media = NativeMedia(page)
         config.setURLSchemeHandler(media, forURLScheme: "letterfont")
         config.userContentController.addScriptMessageHandler(media, contentWorld: .page, name: "photoThumbnail")

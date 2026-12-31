@@ -8,7 +8,7 @@ const assert=require('node:assert/strict');
  try{
  const p=await browser.newPage({offline:true,viewport:{width:1280,height:800},acceptDownloads:true});
  const errors=[];p.on('pageerror',e=>errors.push(e.message));
- await p.goto(pathToFileURL(process.argv[2]).href);
+ await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
  await p.waitForSelector('.paper');await p.evaluate(()=>document.fonts.ready);
  assert.match(await p.innerText('.byline'),/熊世洁/);
  assert.match(await p.innerText('.byline'),/xiongshijie@dotmail\.com/);

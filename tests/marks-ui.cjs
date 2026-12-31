@@ -32,7 +32,7 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    const where=path.join(dir,name);await (await download).saveAs(where);return where;
   };
   const shot=async name=>{if(keep){await p.screenshot({path:path.join(dir,name+'.png')})}};
-  await p.goto(pathToFileURL(process.argv[2]).href);await ready();
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');await ready();
   await p.fill('#subject','关于现场复核的函');await p.fill('#to','示例单位');await p.fill('#body',body);
   await select('#body',6,10);await p.click('#formatBold');await p.click('#formatUnderline');await red();
   const expected=['核对现场','700','underline','rgb(255, 0, 0)'];
@@ -104,6 +104,37 @@ const fs=require('node:fs/promises'),path=require('node:path'),os=require('node:
    await p.setViewportSize({width:w,height:890});await ready();
    const ok=await p.evaluate(()=>{const b=$('formatBar');return b.scrollWidth<=b.clientWidth+1&&b.getBoundingClientRect().right<=innerWidth+1});
    assert(ok,'format bar overflow at '+w);
+   if([390,768,1060,1440].includes(w)){
+    const issues=await p.evaluate(()=>{
+     const issues=[],bar=$('formatBar'),previous=letterAppLocale.get().ui;
+     for(const ui of ['pt-MO','en-GB','en-US','en-SG','zh-Hant-HK','zh-Hant-MO','zh-Hant-TW','zh-Hans-CN']){
+      letterAppLocale.setUI(ui);
+      if(letterAppLocale.get().ui!==ui)issues.push([ui,'language did not switch']);
+      const tool=document.querySelector('.view>.tool');
+      if(tool?.offsetWidth){
+       const box=tool.getBoundingClientRect(),navs=tool.querySelectorAll('.navs');
+       if(tool.scrollWidth>tool.clientWidth+1||navs[0].getBoundingClientRect().right>navs[1].getBoundingClientRect().left+1)
+        issues.push([ui,'preview toolbar']);
+       for(const el of tool.querySelectorAll('.navs>*')){
+        if(!el.offsetWidth)continue;
+        const rect=el.getBoundingClientRect();
+        if(rect.top<box.top-1||rect.bottom>box.bottom+1||rect.left<box.left-1||rect.right>box.right+1||
+          el.scrollWidth>el.clientWidth+1||el.scrollHeight>el.clientHeight+1)
+         issues.push([ui,el.id||el.className,el.scrollWidth,el.clientWidth,el.scrollHeight,el.clientHeight]);
+       }
+      }
+      if(bar.scrollWidth>bar.clientWidth+1)issues.push([ui,'bar']);
+      for(const el of bar.querySelectorAll(':scope>button,:scope>label')){
+       if(!el.offsetWidth)continue;
+       if(el.scrollWidth>el.clientWidth+1||!(el.getAttribute('aria-label')||el.title||el.innerText.trim()))
+        issues.push([ui,el.id||el.title,el.scrollWidth,el.clientWidth]);
+      }
+     }
+     letterAppLocale.setUI(previous);
+     return issues;
+    });
+    assert.deepEqual(issues,[],'localized control overflow or missing label at '+w);
+   }
   }
   assert.deepEqual(network,[]);assert.deepEqual(errors,[]);
   console.log('Formatting, editing, keyboard shortcuts, ranges, typing, draft reopen, original Word, templates, 7 widths and offline use OK');

@@ -1,0 +1,47 @@
+{
+  "default": "zh-Hans-CN",
+  "aliases": {
+    "zh": "zh-Hans-CN", "zh-Hans": "zh-Hans-CN", "zh-Hant": "zh-Hant-TW",
+    "zh-CN": "zh-Hans-CN", "zh-HK": "zh-Hant-HK",
+    "zh-MO": "zh-Hant-MO", "zh-TW": "zh-Hant-TW", "en": "en-GB", "pt": "pt-MO"
+  },
+  "locales": {
+    "zh-Hans-CN": {"name":"简体中文（中国内地）","ui":"cn","region":"CN","word":"zh-CN","font":"sc","quotes":["“","”"],"colon":"：","stop":"。","comma":"，","list":"、","date":"cjk"},
+    "zh-Hant-HK": {"name":"繁體中文（香港）","ui":"hk","region":"HK","word":"zh-HK","font":"hk","quotes":["「","」"],"colon":"：","stop":"。","comma":"，","list":"、","date":"cjk"},
+    "zh-Hant-MO": {"name":"繁體中文（澳門）","ui":"hk","region":"MO","word":"zh-MO","font":"hk","quotes":["「","」"],"colon":"：","stop":"。","comma":"，","list":"、","date":"cjk"},
+    "zh-Hant-TW": {"name":"繁體中文（臺灣）","ui":"tw","region":"TW","word":"zh-TW","font":"tc","quotes":["「","」"],"colon":"：","stop":"。","comma":"，","list":"、","date":"cjk"},
+    "en-GB": {"name":"English (United Kingdom)","ui":"en","region":"GB","word":"en-GB","font":"latin","quotes":["‘","’"],"colon":": ","stop":".","comma":", ","list":", ","date":"dmy"},
+    "en-US": {"name":"English (United States)","ui":"en","region":"US","word":"en-US","font":"latin","quotes":["“","”"],"colon":": ","stop":".","comma":", ","list":", ","date":"mdy"},
+    "en-SG": {"name":"English (Singapore)","ui":"en","region":"SG","word":"en-SG","font":"latin","quotes":["“","”"],"colon":": ","stop":".","comma":", ","list":", ","date":"dmy"},
+    "pt-MO": {"name":"Português (Macau)","ui":"pt","region":"MO","word":"pt-MO","font":"latin","quotes":["«","»"],"colon":": ","stop":".","comma":", ","list":", ","date":"pt"}
+  },
+  "typography": {
+    "cjk":{"size":14,"line":480,"indent":2,"titleSize":19,"titleLine":620},
+    "latin":{"size":12,"line":360,"indent":0,"titleSize":17,"titleLine":520}
+  },
+  "fonts": {
+    "sc":["Songti SC","SimSun","Noto Serif CJK SC","PingFang SC"],
+    "hk":["PingFang HK","MingLiU_HKSCS","Noto Sans CJK HK","Noto Serif CJK HK","Microsoft JhengHei"],
+    "tc":["Songti TC","PMingLiU","Noto Serif CJK TC","PingFang TC","Microsoft JhengHei"],
+    "latin":["Times New Roman","Liberation Serif","Times","Noto Serif"]
+  },
+  "regions":{
+    "CN":{"paper":"A4","eastAsia":"zh-CN","latin":"en-GB","margin":25},
+    "HK":{"paper":"A4","eastAsia":"zh-HK","latin":"en-GB","margin":25},
+    "MO":{"paper":"A4","eastAsia":"zh-MO","latin":"pt-MO","margin":25},
+    "TW":{"paper":"A4","eastAsia":"zh-TW","latin":"en-GB","margin":25},
+    "GB":{"paper":"A4","eastAsia":"zh-CN","latin":"en-GB","margin":25},
+    "US":{"paper":"Letter","eastAsia":"zh-CN","latin":"en-US","margin":25.4},
+    "SG":{"paper":"A4","eastAsia":"zh-CN","latin":"en-SG","margin":25}
+  },
+  "papers":{"A4":[210,297],"Letter":[215.9,279.4]},
+  "months":{
+    "en":["January","February","March","April","May","June","July","August","September","October","November","December"],
+    "pt":["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"]
+  },
+  "referenceLabels":{
+    "zh-Hans-CN":"编号","zh-Hant-HK":"編號","zh-Hant-MO":"編號","zh-Hant-TW":"文號",
+    "en-GB":"Reference","en-US":"Reference","en-SG":"Reference","pt-MO":"Referência"
+  },
+  "columns":["cn","hk","tw","en","pt"]
+}

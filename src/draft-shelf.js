@@ -45,20 +45,30 @@ const draftShelf=(()=>{
  async function save(){
   if(!ready())return;
   try{
-   const d=projectUI.active?projectDocs.normalize(projectUI.get()):validDraft(getDraft());
+   const manual=globalThis.letterPersonal?.enabled('save')===false;
+   const project=projectUI.active,original=manual&&letterIdentity,rev=manual&&revision,at=manual&&projectUI.stamp;
+   const d=project?projectDocs.normalize(projectUI.get()):validDraft(getDraft());
    if(photoDrafts.large(d))await photoDrafts.save(d,title(d),true);
    else if(!keep(d,'手动保存'))throw Error('草稿太大或本机空间不足，请使用工具栏保存草稿文件。');
+   if(manual&&globalThis.letterPersonal?.enabled('save')===false&&original===letterIdentity&&
+      at===projectUI.stamp&&rev===revision&&projectUI.active===project){
+    if(project)projectUI.pinned();else savedRevision=rev;
+    $('state').textContent='已手动保存至最近草稿';
+   }
    search.value='';await show();note.textContent='已保存当前版本。';
   }catch(e){note.textContent=e.message||'无法保存，请检查填写内容。'}
  }
  function close(){panel.hidden=true;$('shelfButton').setAttribute('aria-expanded','false');$('shelfButton').focus()}
  async function openRecord(r){
+  const log=globalThis.letterLog?.operation?.('SHELF_OPEN','web','read');
   try{
    if(!ready(true))return;
    const rev=revision,stamp=projectUI.stamp;
    const d=r.raw?JSON.parse(r.raw):await photoDrafts.read(r.id,r.revision);
+   log?.at('verify');
    if(r.raw&&d.kind==='印发通知'&&d.blocks?.length)await projectDocs.dispatch.verifyImages(d);
    if(panel.hidden||rev!==revision||stamp!==projectUI.stamp||!ready(true))return;
+   log?.at('restore');
    if(d.format===projectDocs.format){
     if(!projectUI.openDraft(d))return;
    }else{
@@ -66,8 +76,9 @@ const draftShelf=(()=>{
     if(!canReplace()||!projectUI.choose('工作联系函'))return;
     restore(letter);revision++;remember();
    }
-   close();notify('已恢复所选版本，请核对项目、日期和编号。');
-  }catch(e){note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
+   close();log?.ok();notify('已恢复所选版本，请核对项目、日期和编号。');
+  }catch(e){log?.fail();note.textContent=e.message||'暂时无法恢复此版本，请先另存文件。'}
+  finally{log?.cancel('changed')}
  }
  let request=0,photoList;
  async function show(refresh=true){

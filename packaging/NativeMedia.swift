@@ -143,6 +143,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     private var uploads=[String:PhotoUpload]()
     private var decoding=0
     private var paused=false
+#if LETTER_PERSONAL_PREVIEW
+    var onMemoryPressure:((Bool)->Void)?
+#endif
     private let pressure=DispatchSource.makeMemoryPressureSource(eventMask:[.normal,.warning,.critical],queue:.main)
     init(_ page:URL){
         self.page=page.resolvingSymlinksInPath()
@@ -156,6 +159,9 @@ final class NativeMedia:NSObject,WKURLSchemeHandler,WKScriptMessageHandlerWithRe
     deinit {pressure.cancel()}
     func memoryPressure(_ raised:Bool) {
         paused=raised
+#if LETTER_PERSONAL_PREVIEW
+        onMemoryPressure?(raised)
+#endif
         guard raised else {return}
         for item in uploads.values {item.expiry?.cancel()}
         uploads.removeAll()
@@ -593,6 +599,7 @@ final class NativeOCRWork:@unchecked Sendable {
 
 @MainActor
 final class NativeOCRPanel:NSObject {
+    var diagnostic: ((StaticString)->Void)?
     private var panel:NSPanel?
     private weak var parent:NSWindow?
     private var current:NativeOCRWork?
@@ -606,6 +613,7 @@ final class NativeOCRPanel:NSObject {
     func open(in window:NSWindow) {
         guard panel==nil,window.attachedSheet==nil else {return}
         guard task==nil else {
+            diagnostic?("start");diagnostic?("busy")
             let notice=NSAlert()
             notice.messageText="上次识别正在取消"
             notice.informativeText="请稍候再选择图片，避免多份识别任务同时占用本机资源。"
@@ -628,7 +636,7 @@ final class NativeOCRPanel:NSObject {
         accessory.alignment = .centerY
         accessory.frame=NSRect(x:0,y:0,width:350,height:36)
         picker.accessoryView=accessory
-        guard picker.runModal() == .OK,let url=picker.url else {return}
+        guard picker.runModal() == .OK,let url=picker.url else {diagnostic?("picker");return}
         let selected=NativeOCRLanguage(rawValue:language.indexOfSelectedItem) ?? .simplified
         present(url,language:selected,in:window)
     }
@@ -707,6 +715,7 @@ final class NativeOCRPanel:NSObject {
         closeButton=close
         let work=NativeOCRWork()
         current=work
+        diagnostic?("start")
         window.beginSheet(sheet) { [weak self] _ in
             // Also cancel if the parent dismisses the sheet externally.
             if self?.panel===sheet {self?.reset()}
@@ -731,7 +740,16 @@ final class NativeOCRPanel:NSObject {
                 self.copyButton?.isEnabled = !value.text.isEmpty
                 let summary=value.text.isEmpty ? "未识别到文字，请换用更清晰的图片。" : "识别完成，请核对后选择复制。"
                 self.status?.stringValue=summary+" "+value.languageDescription
+                self.diagnostic?(value.text.isEmpty ? "empty":"ok")
             case .failure(let error):
+                switch error {
+                case .cancelled: self.diagnostic?("cancel")
+                case .unreadable: self.diagnostic?("read")
+                case .tooLarge,.dimensions,.tooMuchText: self.diagnostic?("limit")
+                case .image: self.diagnostic?("decode")
+                case .language: self.diagnostic?("unavailable")
+                case .recognition: self.diagnostic?("recognize")
+                }
                 self.status?.stringValue=error.explanation
             }
         }
@@ -755,6 +773,7 @@ final class NativeOCRPanel:NSObject {
         }
     }
     private func reset() {
+        if task != nil,panel != nil {diagnostic?("cancel")}
         current?.cancel()
         task?.cancel()
         // Keep a cancelled worker registered until Vision actually returns.

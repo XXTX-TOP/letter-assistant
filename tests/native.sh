@@ -9,6 +9,15 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeFileIntegrity.swift tests/NativeFileIntegrityTest.swift -o "$base/IntegrityChecks"
 "$base/IntegrityChecks"
 
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
+  packaging/DocumentCenter.swift tests/document-center/NativeCenterCheck.swift -o "$base/CenterChecks"
+"$base/CenterChecks"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+  -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
+  packaging/DocumentCenterFiles.swift tests/document-center/NativeFileCheck.swift -o "$base/CenterFileChecks"
+"$base/CenterFileChecks"
+
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
   bash tests/mac-perf/form-controls.sh
 fi
@@ -112,10 +121,11 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   packaging/NativeFilingSQLite.swift tests/NativeFilingSQLiteTest.swift -o "$base/FilingSQLiteChecks"
 "$base/FilingSQLiteChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
+  packaging/DocumentCenter.swift packaging/DocumentCenterFiles.swift packaging/MacCenterHost.swift \
   packaging/NativeSpotlight.swift \
   packaging/NativeBodyDelta.swift packaging/NativeBodyInput.swift packaging/NativeBodyBridge.swift packaging/NativeFormControl.swift packaging/NativeFormBridge.swift \
   -D LETTER_TEST_FIXTURES -module-cache-path "$base/cache" -framework Cocoa -framework WebKit \
-  "$base/main.swift" packaging/MacWorkspace.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
+  "$base/main.swift" packaging/MacWorkspace.swift packaging/WorkspaceLabels.swift packaging/MacInspector.swift packaging/NativeHelp.swift packaging/WordAddin.swift packaging/Updates.swift packaging/NativeMedia.swift packaging/NativeFiles.swift packaging/LayoutProof.swift packaging/NativePeer.swift packaging/VaultStore.swift packaging/NativeVault.swift packaging/NativeQuickLook.swift packaging/NativeAI.swift packaging/NativeThumbnails.swift packaging/NativeFileIntegrity.swift packaging/NativeLanguage.swift packaging/NativeSpeech.swift packaging/NativeDocKind.swift packaging/NativeModelManager.swift packaging/NativeSemanticCompletion.swift packaging/OFDReader.swift packaging/NativePDFReview.swift packaging/NativeOfficeLinks.swift packaging/NativeFilingSQLite.swift -lsqlite3 -o "$base/NativeQA"
 node - "$base" <<'JS'
 const p=require('./src/project.js'),fs=require('fs'),path=require('path');
 const {kinds,codes}=require('./src/resident.js');

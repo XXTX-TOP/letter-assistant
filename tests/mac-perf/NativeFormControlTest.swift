@@ -242,6 +242,80 @@ import AppKit
         func paint(_ offer: FormOffer, width: CGFloat = .greatestFiniteMagnitude) -> FormTail {
             drawView(FormTail(offer, font: .systemFont(ofSize: 15), maxWidth: width))
         }
+        // Generated options may extend the five existing local actions.
+        // They never change a visible Tab target or reorder an open list.
+        let existing = ["核查范围","核查情况","核查明细","核查过程","核查措施"]
+        let local = FormOffer(prefix: "核查范围", alternatives: existing)
+        let direct = FormOffer.withdrawn.appendingPrediction(["整理","联系"])!
+        precondition(direct.insertion == "整理" && paint(direct).showsGeneratedWord)
+        do {
+            // The collapsed model badge can preview alternatives, never insert them.
+            let draft = FormOffer.withdrawn.appendingPrediction(["验收", "设施", "设备", "验收资料"])!
+            let model = paint(draft, width: 460)
+            precondition(model.examples == ["设施", "设备"] && model.showsGeneratedWord)
+            precondition(model.help.contains("按 Tab 采纳") && !model.help.contains("Tab 前往下一栏"))
+            precondition(model.offer.insertion == "验收" && model.offer.clickedSuffix(at: 1) == nil)
+            let mark = NSPoint(x: model.measured.width - 3, y: model.measured.height / 2)
+            precondition(model.target(at: mark) == .expand && model.target(at: NSPoint(x: 3, y: mark.y)) == nil)
+            let menu = model.optionForArrow(125, flags: .option)!
+            precondition(menu.insertion == nil && menu.clickedSuffix(at: 2) == "设备")
+            precondition(paint(menu).examples.isEmpty && menu.appendingPrediction(["其他"]) == nil)
+            precondition(paint(direct).examples == ["联系"])
+            precondition(paint(draft, width: 108).examples.isEmpty)
+            let compact = FormTail.fitted(draft, font: .systemFont(ofSize: 15), maxWidth: 460) { candidate in
+                candidate.examples.isEmpty ? NSRect(origin: .zero, size: candidate.measured) : nil
+            }
+            precondition(compact?.0.offer == draft && compact?.0.examples.isEmpty == true)
+        }
+        let mixed = local.appendingPrediction(["核查范围","后续安排","登记表","情况说明"])!
+        let more = mixed.appendingPrediction(["后续安排","登记表","情况说明","后续安排如下"])!
+        precondition(more.alternatives.count == 9 && more.alternatives.starts(with: existing))
+        precondition(more.insertion == local.insertion && !more.generated.contains("核查范围"))
+        precondition(!paint(local).showsGeneratedWord && paint(more, width: 290).showsGeneratedWord)
+        do {
+            // A locally listed word can also be the model's top prediction.
+            // It should not be lost when the model's duplicate is removed.
+            let names = ["箱", "室", "系统", "设备", "专业人员"]
+            let base = FormOffer(prefix: "箱", alternatives: names)
+            let first = base.appendingPrediction(["系统", "设备", "中心"])!
+            let result = first.appendingPrediction(["系统", "设备", "中心", "系统中"])!
+            let full = paint(result, width: 460)
+            precondition(full.examples == ["中心", "系统"] && full.help.contains("系统"))
+            precondition(paint(first, width: 460).examples == full.examples)
+            precondition(result.insertion == "箱" && result.alternatives == names + ["中心", "系统中"])
+            precondition(result.generated == ["中心", "系统中"] && result.annotated("系统") == "系统")
+            precondition(paint(result, width: 116).examples.isEmpty)
+            let compact = first.predictionPreview { $0 == "中心 · AI、系统 ⌥↓" }
+            precondition(compact?.examples == ["中心", "系统"])
+            precondition(result.predictionPreview { $0 == compact?.label }?.examples == compact?.examples)
+            precondition(first.predictionPreview { _ in false } == nil)
+            precondition(first.insertion == "箱" && first.annotated("系统") == "系统")
+            // A sole agreement follows the model order in the collapsed
+            // preview only. The local choice is still local, even on a late update.
+            let shared = base.appendingPrediction(["系统","中心"])!
+            precondition(shared.predictionPreview { _ in true }?.examples == ["系统","中心"])
+            precondition(shared.insertion == "箱" && shared.alternatives == names + ["中心"])
+            precondition(shared.generated == ["中心"] && shared.annotated("系统") == "系统")
+            let received = shared.appendingPrediction(["系统","中心","系统中"])!
+            precondition(received.predictionPreview { _ in true }?.examples == ["系统","中心"])
+            let reversedOrder = base.appendingPrediction(["中心","系统"])!
+            precondition(reversedOrder.predictionPreview { _ in true }?.examples == ["中心","系统"])
+            precondition(reversedOrder.insertion == shared.insertion)
+            let disagree = base.appendingPrediction(["单位", "主管"])!
+            precondition(disagree.predictionPreview { !$0.hasPrefix("另选") } == nil)
+            let open = result.moving(down: true, option: true)!
+            precondition(open.insertion == nil && open.clickedSuffix(at: 2) == "系统")
+            precondition(open.appendingPrediction(["迟到"]) == nil)
+            let late = base.appendingPrediction(["治理", "情况"])!
+            let done = late.appendingPrediction(["治理", "情况", "系统", "登记"])!
+            precondition(paint(done, width: 460).examples == ["治理", "情况"])
+            let none = FormOffer(prefix: "", alternatives: ["登记","核实"], previewChoices: true)
+            let neutral = none.appendingPrediction(["核实","转交","分发"])!
+            precondition(neutral.insertion == nil && paint(neutral, width: 460).examples.isEmpty)
+        }
+        let browsing = mixed.moving(down:true, option:true)!
+        precondition(browsing.appendingPrediction(["后续安排如下"]) == nil)
+        precondition(browsing.insertion == nil && browsing.clickedSuffix(at:5) == "后续安排")
         checkPagedOffers(drawView)
         let long = "请于约定时间前完成现场复核，并将问题清单和后续处理安排一并反馈。"
         let width: CGFloat = 236
@@ -587,6 +661,31 @@ import AppKit
         precondition(events.last?.0 == "previous")
         body.retire()
         events.removeAll()
+        var reports: [Bool] = []
+        weak var observed: NativeFormControl?
+        let tail = NativeFormControl(kind: "multiline", label: "正文", value: "测试", limit: 40,
+                                     start: 2, length: 0) { action, _, _ in
+            if action == "change" { reports.append(observed?.reportingShortCommit == true) }
+        }!
+        observed = tail
+        let area = input(tail)
+        func commit(_ result: String) {
+            area.setMarkedText("test", selectedRange: NSRange(location: 4, length: 0), replacementRange: implicit)
+            precondition(tail.isComposing && !tail.reportingShortCommit)
+            area.insertText(result, replacementRange: implicit)
+            precondition(!tail.reportingShortCommit)
+        }
+        commit("设备")
+        precondition(reports == [true] && area.string == "测试设备")
+        area.insertText("台", replacementRange: implicit)
+        precondition(reports.last == false)
+        commit("账目表")
+        precondition(reports.last == false)
+        area.setSelectedRange(NSRange(location: 0, length: 2))
+        commit("实际")
+        precondition(reports.last == false && area.string == "实际设备台账目表")
+        precondition(reports.filter { $0 }.count == 1)
+        tail.retire()
         let single = make("text", "收文单位")!
         input(single).insertNewline(nil)
         precondition(events.last?.0 == "done")

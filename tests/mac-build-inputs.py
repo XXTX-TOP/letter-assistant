@@ -26,7 +26,8 @@ installer = load("mac_installer", "packaging/mac-installer.py")
 peer = load("build_peer", "packaging/build_peer.py")
 probe = load("mac_probe", "tests/layout/mac-probe.py")
 sources = Counter(builder.SOURCES)
-for name in ("NativeFilingSQLite", "NativeSemanticCompletion", "NativeBodyBridge", "NativeBodyInput", "NativeBodyDelta"):
+for name in ("NativeFilingSQLite", "NativeSemanticCompletion", "NativeBodyBridge", "NativeBodyInput", "NativeBodyDelta",
+             "DocumentCenter", "DocumentCenterFiles", "MacCenterHost"):
     assert sources[f"packaging/{name}.swift"] == 1, name
 
 

@@ -198,6 +198,8 @@ private struct Refusal: Error, CustomStringConvertible {
 
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        config.userContentController.addUserScript(WKUserScript(source: "window.letterInitialEditor=true;",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true, in: .page))
         let rules = """
         [{"trigger":{"url-filter":"^https?://"},"action":{"type":"block"}},
          {"trigger":{"url-filter":"^wss?://"},"action":{"type":"block"}}]

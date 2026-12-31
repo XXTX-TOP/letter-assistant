@@ -10,6 +10,7 @@ import WebKit
 final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private weak var web: WKWebView?
     private weak var window: NSWindow?
+    private let editorTitle: String
     private let split = NSSplitViewController()
     private let sidebar = TemplateSidebar()
     private let inspector = MacInspector()
@@ -19,8 +20,28 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private var reading = false
     private var disabled = Set<String>()
     private var ready = false
+    private var inCenter = false
+    private var centerLabels = [String:String]()
+    private weak var centerMenu: NSMenuItem?
+    private weak var centerSearch: NSMenuItem?
+    var centerCommand: ((String)->Void)?
+    var requestBodyPDF: (() -> Bool)?
+    func setCenter(_ visible:Bool,_ words:[String:String]) {
+        if inCenter == visible && (words.isEmpty || words == centerLabels) { return }
+        inCenter = visible
+        if !visible { updateEditorTitle() }
+        if !words.isEmpty { centerLabels = words }
+        updateCommands()
+    }
     private var appearance = ""
     private var beforeReading = false
+    private var regional = false
+    private var labels = WorkspaceLabels()
+    private weak var menuRoot: NSMenu?
+    private var localItems: [(NSMenuItem,String)] = []
+    private var localMenus: [(NSMenu,String)] = []
+    var languageChanged: ((WorkspaceLabels) -> Void)?
+
 
     typealias ID = NSToolbarItem.Identifier
     private static let commands: [(String, String, String, String)] = [
@@ -38,9 +59,13 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private let themeMenu = NSMenu(title: "外观")
     private let actionTitles = ["open":"返回草稿","export":"另存 Word"]
 
-    init(window: NSWindow, web: WKWebView, menu: NSMenu) {
+    private let predictionButton: NSToolbarItem?
+
+    init(window: NSWindow, web: WKWebView, menu: NSMenu, prediction: NSToolbarItem? = nil) {
+        predictionButton = prediction
         self.web = web
         self.window = window
+        editorTitle = window.title
         super.init()
         sidebar.choose = { [weak self] action, value, accepted in
             // Native marked text and modal state are checked before the hop.
@@ -110,6 +135,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         bar.autosavesConfiguration = false
         bar.allowsUserCustomization = false
         bar.delegate = self
+        menuRoot = menu
         installMenus(menu)
         window.toolbar = bar
     }
@@ -138,17 +164,20 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private var checkingPalette = false
 
     private var canPresentPalette: Bool {
-        guard ready, palette == nil, !checkingPalette, let window, window.isKeyWindow,
+        guard ready, !inCenter, !regional, palette == nil, !checkingPalette, let window, window.isKeyWindow,
               window.attachedSheet == nil, NSApp.modalWindow == nil,
               (window.firstResponder as? NSTextInputClient)?.hasMarkedText() != true else { return false }
         return true
     }
 
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        if inCenter { return menuItem === centerSearch }
         switch menuItem.action {
         case #selector(showPalette): return canPresentPalette
+        case #selector(languageAction), #selector(regionAction): return !reading && canPresentPalette
+        case #selector(switchInspector(_:)), #selector(togglePaper): return !regional
         case #selector(searchTemplates), #selector(toggleTemplates):
-            return ready && !reading && (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true
+            return ready && !regional && !reading && (window?.firstResponder as? NSTextInputClient)?.hasMarkedText() != true
         default: return true
         }
     }
@@ -173,7 +202,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
             guard let item = paletteItems[command.id], item.target === self,
                   item.menu != nil, item.action != nil, !item.isHidden, item.isEnabled else { return false }
             return item.menu !== fileMenu || enabled(command.id)
-        }
+        }.map { WorkspaceCommand($0.id, labels.text($0.title), labels.text($0.hint), readOnly:$0.readOnly) }
     }
 
     @objc private func showPalette() {
@@ -209,6 +238,15 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         let file = NSMenuItem()
         menu.insertItem(file, at: 1)
         file.submenu = fileMenu
+        let home = fileMenu.addItem(withTitle:"返回文档中心",action:#selector(backToCenter),keyEquivalent:"h")
+        home.keyEquivalentModifierMask=[.command,.shift]
+        home.target=self
+        home.image=NSImage(systemSymbolName:"house",accessibilityDescription:nil)
+        centerMenu = home
+        let find = fileMenu.addItem(withTitle:"搜索文档",action:#selector(findDocument),keyEquivalent:"f")
+        find.target=self
+        centerSearch=find
+        fileMenu.addItem(.separator())
         for (key,label,icon,shortcut) in Self.commands {
             if ["importWord","printPdf","filingButton"].contains(key) { fileMenu.addItem(.separator()) }
             let item = fileMenu.addItem(withTitle:label, action:#selector(fileAction(_:)), keyEquivalent:shortcut)
@@ -240,6 +278,13 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         paper.target = self
         paletteItems["paper"] = paper
         view.addItem(.separator())
+        let settings = view.addItem(withTitle:"语言与地区",action:#selector(languageAction),keyEquivalent:"")
+        settings.target = self
+        settings.image = NSImage(systemSymbolName:"globe", accessibilityDescription:nil)
+        let regions = view.addItem(withTitle:"地区模板…",action:#selector(regionAction),keyEquivalent:"")
+        regions.target = self
+        regions.image = NSImage(systemSymbolName:"doc.text", accessibilityDescription:nil)
+        view.addItem(.separator())
         let theme = view.addItem(withTitle:"外观",action:nil,keyEquivalent:"")
         theme.submenu = themeMenu
         for (key,label,icon) in Self.themes {
@@ -259,11 +304,27 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         [ID("format"), ID("document")]
     }
     func toolbarDefaultItemIdentifiers(_ toolbar:NSToolbar) -> [ID] {
-        [.toggleSidebar,.sidebarTrackingSeparator,.flexibleSpace,ID("appearance"),.space,
+        var items: [ID] = [.toggleSidebar,.sidebarTrackingSeparator,ID("centerHome"),.flexibleSpace,ID("appearance"),.space,
          ID("fresh"),ID("open"),ID("importWord"),ID("save"),ID("peerButton"),.space,ID("printPdf"),ID("export"),
          .space,ID("reviewCenter"),ID("format"),ID("document")]
+        if let predictionButton, let index = items.firstIndex(of: ID("reviewCenter")) {
+            items.insert(predictionButton.itemIdentifier, at: index)
+        }
+        return items
     }
     func toolbar(_ toolbar:NSToolbar, itemForItemIdentifier id:ID, willBeInsertedIntoToolbar flag:Bool) -> NSToolbarItem? {
+        if id == predictionButton?.itemIdentifier { return predictionButton }
+        if id.rawValue == "centerHome" {
+            let item = NSToolbarItem(itemIdentifier:id)
+            item.label = centerLabels["returnCenter"] ?? "返回文档中心"
+            item.image = NSImage(systemSymbolName:"house",accessibilityDescription:item.label)
+            item.toolTip = item.label + "  ⇧⌘H"
+            item.target = self
+            item.action = #selector(backToCenter)
+            item.isBordered = true
+            item.visibilityPriority = .high
+            return item
+        }
         if id.rawValue == "reviewCenter" {
             let item = NSToolbarItem(itemIdentifier:id)
             item.label = "审阅中心"
@@ -312,24 +373,102 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     }
     @objc private func showReviewCenter() { openReviewCenter?() }
 
+    @objc private func languageAction() {
+        withAvailableEditor { [weak self] in self?.send("language","") }
+    }
+    @objc private func regionAction() {
+        withAvailableEditor { [weak self] in self?.send("regional","") }
+    }
+
+    // Capture only known application labels, after all tool and help items
+    // have been installed. Titles never determine a command or template ID.
+    private func rememberMenu(_ menu:NSMenu) {
+        if WorkspaceLabels.has(menu.title) { localMenus.append((menu, menu.title)) }
+        for item in menu.items {
+            if WorkspaceLabels.has(item.title) { localItems.append((item, item.title)) }
+            if let child = item.submenu { rememberMenu(child) }
+        }
+    }
+
+    private func updateEditorTitle() {
+        guard !inCenter, WorkspaceLabels.has(editorTitle) else { return }
+        window?.title = labels.text(editorTitle)
+    }
+
+    private func selectLanguage(_ tag:String) {
+        let next = WorkspaceLabels(tag)
+        guard next.tag != labels.tag else { return }
+        if let root = menuRoot, localItems.isEmpty { rememberMenu(root) }
+        labels = next
+        updateEditorTitle()
+        for (menu, source) in localMenus { menu.title = next.text(source) }
+        for (item, source) in localItems { item.title = next.text(source) }
+        for item in bar.items {
+            switch item.itemIdentifier.rawValue {
+            case "appearance":
+                item.label = next.text("外观")
+                item.toolTip = next.text("切换外观")
+                if let popup = item as? NSMenuToolbarItem {
+                    for entry in popup.menu.items {
+                        if let original = Self.themes.first(where: { $0.0 == entry.identifier?.rawValue }) {
+                            entry.title = next.text(original.1)
+                        }
+                    }
+                }
+            case "reviewCenter":
+                item.label = next.text("审阅中心")
+                item.toolTip = next.text("文档审阅中心")
+            case "format","document":
+                let format = item.itemIdentifier.rawValue == "format"
+                item.label = next.text(format ? "格式" : "文稿")
+                item.title = item.label
+                item.toolTip = item.label + (format ? "  ⌘1" : "  ⌘2")
+            default: break
+            }
+        }
+        sidebar.localize(next)
+        languageChanged?(next)
+    }
+
     private func mapped(_ key:String) -> String {
         guard reading else {return key}
         return ["open":"backDraft","export":"saveWord"][key] ?? key
     }
     private func enabled(_ key:String) -> Bool {
-        ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
+        if inCenter { return key == "fresh" || key == "open" }
+        return ready && (!reading || ["open","importWord","export","filingButton","wordLibrary"].contains(key)) && !disabled.contains(mapped(key))
+    }
+    @objc private func backToCenter() {
+        if ready && !inCenter {centerCommand?("home")}
+    }
+    @objc private func findDocument() {
+        if inCenter {centerCommand?("search")}
     }
     private func updateCommands() {
+        let back=centerLabels["returnCenter"] ?? "返回文档中心"
+        centerMenu?.title=back
+        centerMenu?.isHidden=inCenter
+        centerMenu?.isEnabled=ready && !inCenter
+        centerSearch?.title=centerLabels["search"] ?? "搜索文档"
+        centerSearch?.isHidden = !inCenter
+        centerSearch?.isEnabled=inCenter
+        centerSearch?.keyEquivalent=inCenter ? "f" : ""
+        if let item=bar.items.first(where:{$0.itemIdentifier.rawValue=="centerHome"}) {
+            item.label=back
+            item.toolTip=back+"  ⇧⌘H"
+            item.isEnabled=ready && !inCenter
+        }
         for (key,label,_,shortcut) in Self.commands {
-            let title = reading ? actionTitles[key] ?? label : label
+            let title = labels.text(reading ? actionTitles[key] ?? label : label)
             let item = bar.items.first{$0.itemIdentifier.rawValue == key}
             item?.isEnabled = enabled(key)
             item?.label = title
             let keyEquivalent = reading && key == "export" ? "s" : reading && key == "save" ? "" : shortcut
             item?.toolTip = keyEquivalent.isEmpty ? title : title+"  ⌘"+keyEquivalent.uppercased()
-            if key == "export" { item?.title = title }
+            if key == "export" || key == "importWord" { item?.title = title }
             let entry = fileMenu.items.first{$0.identifier?.rawValue == key}
-            entry?.title = title
+            entry?.title = inCenter ? (centerLabels[key == "fresh" ? "newDocument" : "openFile"] ?? title) : title
+            entry?.isHidden = inCenter && key != "fresh" && key != "open"
             entry?.isEnabled = enabled(key)
             entry?.keyEquivalent = keyEquivalent
         }
@@ -358,18 +497,23 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         guard let mode=info["reading"] as? Bool,let active=info["kind"] as? String,
               let pin=info["pinned"] as? String,let theme=info["appearance"] as? String,
               let actions=info["disabled"] as? [String] else {return}
-        let changed = mode != reading || Set(actions) != disabled
-        if reading != mode {
+        let tag = info["ui"] as? String ?? "zh-Hans-CN"
+        let entering = info["region"] as? Bool == true
+        let changed = mode != reading || entering != regional || Set(actions) != disabled || labels.tag != tag
+        selectLanguage(tag)
+        if entering && !regional && !inspectorKey.isEmpty { displayInspector("") }
+        if (reading || regional) != (mode || entering) {
             let nav=split.splitViewItems[0]
-            if mode { beforeReading=nav.isCollapsed;nav.isCollapsed=true }
+            if mode || entering { beforeReading=nav.isCollapsed;nav.isCollapsed=true }
             else { nav.isCollapsed=beforeReading || (window?.frame.width ?? 0)<1070 }
         }
         reading=mode
+        regional=entering
         disabled=Set(actions)
         if changed { updateCommands() }
         if let status=info["status"] as? String,window?.subtitle != status { window?.subtitle=String(status.prefix(48)) }
         setAppearance(theme)
-        sidebar.reflect(kind:active,pin:pin,reading:mode)
+        sidebar.reflect(kind:active,pin:pin,reading:mode || entering)
         if let fields=info["options"] as? [String:Any] { inspector.refresh(fields,kind:active,reading:mode) }
     }
 
@@ -379,7 +523,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         displayInspector(inspectorKey==key && !split.splitViewItems[2].isCollapsed ? "" : key)
     }
     private func displayInspector(_ key:String) {
-        guard ready else {return}
+        guard ready, !regional || key.isEmpty else {return}
         let nav=split.splitViewItems[0],panel=split.splitViewItems[2]
         if !key.isEmpty {
             if panel.isCollapsed && !nav.isCollapsed && (window?.frame.width ?? 0)<1340 {
@@ -399,6 +543,7 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     @objc private func fileAction(_ sender:AnyObject) {
         let command = (sender as? NSToolbarItem)?.itemIdentifier.rawValue ?? (sender as? NSMenuItem)?.identifier?.rawValue
         guard let key=command,enabled(key) else {return}
+        if inCenter {centerCommand?(key);return}
         send("file",mapped(key))
     }
     @objc private func themeAction(_ sender:NSMenuItem) {
@@ -428,7 +573,8 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     @objc private func toggleTemplates() { openSidebar(search:false) }
     @objc private func searchTemplates() { openSidebar(search:true) }
     private func send(_ action:String,_ value:String) {
-        guard ready else {return}
+        guard ready, !inCenter else {return}
+        if action == "file", value == "printPdf", requestBodyPDF?() == true { return }
         web?.callAsyncJavaScript("macWorkspace(command,key)", arguments:["command":action,"key":value], in:nil,in:.page) { result in
             if case .failure = result { NSSound.beep() }
         }
@@ -475,6 +621,17 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         .shortcut("文件完整性校验","核对本机文件","checkmark.shield",.tool(.integrity))
     ]
     private let sections=NSSegmentedControl(labels:["模板","常用"],trackingMode:.selectOne,target:nil,action:nil)
+    private var labels=WorkspaceLabels()
+    func localize(_ value: WorkspaceLabels) {
+        labels=value
+        sections.setLabel(value.text("模板"), forSegment:0)
+        sections.setLabel(value.text("常用"), forSegment:1)
+        let hint=value.text(showingTools ? "搜索常用功能" : "搜索模板")
+        search.placeholderString=hint
+        search.setAccessibilityLabel(hint)
+        list.setAccessibilityLabel(value.text(showingTools ? "常用功能" : "文书模板"))
+        refresh()
+    }
     private var showingTools=false
     private var templateQuery="", toolQuery=""
     var navigate:((SidebarDestination)->Void)?
@@ -608,10 +765,10 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         showingTools=next
         list.browsingTemplates = !next
         search.stringValue=next ? toolQuery : templateQuery
-        let hint=next ? "搜索常用功能" : "搜索模板"
+        let hint=labels.text(next ? "搜索常用功能" : "搜索模板")
         search.placeholderString=hint
         search.setAccessibilityLabel(hint)
-        list.setAccessibilityLabel(next ? "常用功能" : "文书模板")
+        list.setAccessibilityLabel(labels.text(next ? "常用功能" : "文书模板"))
         more.image=NSImage(systemSymbolName:next ? "checklist" : "square.stack.3d.up",accessibilityDescription:nil)
         refresh()
     }
@@ -628,10 +785,10 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
         if q.isEmpty { rows = showingTools ? shortcuts : expanded ? all : pinned }
         else {
             let source=showingTools ? shortcuts : all
-            rows=source.filter { !$0.isGroup && ($0.title+" "+$0.detail).localizedCaseInsensitiveContains(q) }
+            rows=source.filter { !$0.isGroup && ($0.title+" "+labels.text($0.title)+" "+$0.detail).localizedCaseInsensitiveContains(q) }
             if rows.isEmpty { rows=[Row(action:"group",title:showingTools ? "没有匹配的功能" : "没有匹配的模板",detail:"")] }
         }
-        more.title = showingTools ? "文档审阅中心" : expanded || !q.isEmpty ? "常用模板" : "全部模板"
+        more.title = labels.text(showingTools ? "文档审阅中心" : expanded || !q.isEmpty ? "常用模板" : "全部模板")
         list.deselectAll(nil)
         list.reloadData()
         reflect(kind:kind,pin:pin,reading:reading)
@@ -718,11 +875,12 @@ private final class TemplateSidebar: NSViewController, NSTableViewDelegate, NSTa
                 label.trailingAnchor.constraint(equalTo:cell.trailingAnchor,constant:-2),
                 label.centerYAnchor.constraint(equalTo:cell.centerYAnchor)])
         }
-        cell.textField?.stringValue=value.title
+        let caption = labels.text(value.title)
+        cell.textField?.stringValue=caption
         cell.textField?.textColor=group ? .secondaryLabelColor : available(value) ? .labelColor : .disabledControlTextColor
         cell.imageView?.contentTintColor=available(value) ? .controlAccentColor : .disabledControlTextColor
         cell.imageView?.image=NSImage(systemSymbolName:value.symbol ?? icons[value.title] ?? "doc.text",accessibilityDescription:nil)
-        cell.toolTip=value.detail.isEmpty ? value.title : value.title+"\n"+value.detail
+        cell.toolTip=value.detail.isEmpty ? caption : caption+"\n"+labels.text(value.detail)
         return cell
     }
 }
@@ -890,7 +1048,7 @@ private final class WorkspacePalette: NSPanel, NSSearchFieldDelegate, NSTableVie
     // selection offsets stay local. Weak keys cannot retain a replaced draft.
     web.callAsyncJavaScript("""
         const mode = document.body.classList.contains('reading');
-        if (dispatchHub.active || letterGuide.active || filing.printing ||
+        if (globalThis.letterRegional?.isOpen?.() || dispatchHub.active || letterGuide.active || filing.printing ||
             previewSync.imePending || previewSync.composing(document.activeElement) ||
             document.querySelector('dialog[open]') ||
             Array.from(document.querySelectorAll('[aria-modal=true]')).some(el => el.getClientRects().length)) return 0;

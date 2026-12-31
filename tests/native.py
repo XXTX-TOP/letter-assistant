@@ -1,4 +1,4 @@
-"""Create a throwaway WebKit test executable. Substitute only UI prompts and window presentation. Isolated profiles and synthetic input only."""
+"""Create a throwaway editor test executable. Isolated profiles and synthetic input only."""
 from pathlib import Path
 import shutil
 import os
@@ -18,6 +18,12 @@ base.mkdir(exist_ok=True)
 for f in ['fonts/LetterFang.ttf','fonts/Song.ttf','dist/macos/LetterAssistant.html']:
  shutil.copyfile(f,base/Path(f).name)
 p=Path('packaging/main.swift').read_text()
+# NativeQA and DesktopQA exercise the editor, not the document center.
+# Change only the initial route in this copy, never the hosted readiness gate.
+route='let startInEditor = hostedStartupProbe'
+if p.count(route)!=1:
+ raise SystemExit('Expected exactly one native editor launch hook')
+p=p.replace(route,'let startInEditor = true')
 # The prompt-substitution harness below observes the classic save callback.
 # NativeFiles' real stream protocol is exercised independently in NativeFilesTest.
 p=p.replace('        config.userContentController.addScriptMessageHandler(transfers,contentWorld:.page,name:"fileStream")','')

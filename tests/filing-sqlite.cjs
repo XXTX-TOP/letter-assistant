@@ -16,6 +16,18 @@ assert.deepEqual(F.fallback(rows,'%_',norm),[id(5)]);
 assert.deepEqual(F.fallback(rows,"' OR 1=1 --",norm),[]);
 assert.equal(F.projection([rows[0],rows[0]],norm),null);
 assert.equal(F.projection([{...rows[0],id:'not-id'}],norm),null);
+{
+ const fresh=rows.map(r=>({...r,get body(){throw Error('forbidden')}}));
+ assert(F.recheck(rows,fresh,p,()=>{throw Error('redundant normalization')}));
+ assert(F.recheck(rows,[...fresh].reverse(),p,norm));
+ for(const k of ['id','title','number','project','recipient','issuer','date']){
+  const changed=rows.map(r=>({...r}));
+  changed[0][k]=k==='id'?id(101):'另一个值';
+  assert(!F.recheck(rows,changed,p,norm),k);
+  assert(!F.recheck(changed,changed,p,norm),k);
+ }
+ assert(!F.recheck(rows,fresh,null,norm));
+}
 const catalog=R.catalog(rows);
 const today='2026-12-25';const exact=new Set(F.fallback(rows,'026',norm,'number'));
 assert.deepEqual(catalog.list({scope:'letters',q:'',project:'虚构甲'},today).filter(x=>exact.has(x.id)).map(x=>x.id),[id(1),id(2)]);

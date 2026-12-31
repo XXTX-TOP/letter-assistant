@@ -5,7 +5,7 @@ import Foundation
 import WebKit
 
 // One signed, neutral suffix vocabulary shared with the Python worker.
-// The model never supplies arbitrary text: the native bridge independently
+// On the standard route the model never supplies arbitrary text. The bridge
 // recomputes the exact valid candidates from the bounded committed prefix.
 struct SemanticCompletionPolicy:Decodable,Sendable {
     let version:Int
@@ -431,15 +431,201 @@ struct SemanticSessionLifecycle {
     mutating func revoke(){phase = .off;identity=nil;pause=nil}
 }
 
+// Direct generation has a separate grant from the signed shortlist.
+// Validate both endpoints of a generated join.
+enum ContinuationPolicy {
+    // Compare a temporary copy only. Each spelling occupies one UTF-16 unit,
+    // keeping the boundary stable without changing the prompt or suggestion.
+    private static let checkForms = Dictionary(uniqueKeysWithValues: zip(
+        "並佈併來個傳價億兩別劃劉動務匯協參叄吳呂員問啓啟單嚴圍圓團執報壞孫實審專對層屬崗帐師帳廢張彙後復應戶戸掛換揮損時暫會棟楊標樣機檔檢權歐歩毀決洩測滲為無爲獲現環畢異發監盧確碼祕稅稱穩簽籤紀約納終組結絡給統經網編緩總繫羅聯職臺與舊萬葉蔣蕭蘇處號術複見規計討訓記設許訴詞詢話該認誤調請論諸諾謝證識譚議負責貳費貼賀賈賬賴趙轉辦迴進過達邊郵鄒鄧鄭銀銷錄錢鍾鐘鑰長門閉開閱閻關陳陸陽隊隨險隱電靈韓響項須預題額類顧風馬馮駁驗魯鮑黃點齊龍龔".utf16,
+        "并布并来个传价亿两别划刘动务汇协参叁吴吕员问启启单严围圆团执报坏孙实审专对层属岗账师账废张汇后复应户户挂换挥损时暂会栋杨标样机档检权欧步毁决泄测渗为无为获现环毕异发监卢确码秘税称稳签签纪约纳终组结络给统经网编缓总系罗联职台与旧万叶蒋萧苏处号术复见规计讨训记设许诉词询话该认误调请论诸诺谢证识谭议负责贰费贴贺贾账赖赵转办回进过达边邮邹邓郑银销录钱钟钟钥长门闭开阅阎关陈陆阳队随险隐电灵韩响项须预题额类顾风马冯驳验鲁鲍黄点齐龙龚".utf16))
+    private static func forCheck(_ text: String) -> String {
+        String(decoding: text.utf16.map { checkForms[$0] ?? $0 }, as: UTF16.self)
+    }
+    static let sensitive = #"(?:值班长|班组长|组长|班长|队长|科长|部长|主管|专员|巡检员|工程师|秘书|技师|技术员|值班员|负责人|办公室|指挥中心|管理处|科室|(?<!全)部|请|转交|交给|联系|通知|抄送|移交给|由)(?:为|是|[：、])?(?:欧阳|诸葛|司马|上官|张(?!贴|挂|拉|力)|周(?!边|围|期|转|末)|方(?!案|式|法|面|向)|金(?!额|属)|石(?!材|板)|余(?!量|下)|马(?!上)|施(?!工|行)|[王李刘陈杨赵黄吴徐孙胡朱林郭何罗郑梁谢宋唐许邓冯曹彭萧蔡潘袁董苏吕蒋魏薛叶阎阮黎杜汪姚姜崔谭廖范邱尹江钟秦邹贾卢侯邵孟熊戴鲍沈曾钱龙贺毛龚殷陶赖莫韩顾肖严洪丁鲁邢])|口令|验证码|项目负责人|负责人[：为是]|审批人|签字人|收款方[：为是]|收款单位[：为是]|收文单位[：为是]|发文单位[：为是]|报事人|值班人|值班员[：为是]|主办人|代理人|自然人|授权人|出纳员|[\u3400-\u9fff](?:经理|主任|老师|工长|师傅|总监)(?!办公室|部门|岗位|职责|制度|职务|培训|例会)|(?:请|由|交给|转交|通知|联系|咨询|抄送)(?!(?:落实|安排|核对|调整|明确|核实|各|各位|通知|协调)班?组长(?:岗位|职责|制度|工作要求))[\u3400-\u9fff]{1,3}(?:工程师|主管|专员|组长|秘书|队长)|(?:口令|人员姓名|人员名单|银行账号|项目负责人)|账号|帐号|账户|密码|密钥|秘钥|验证码|银行卡|编号|金额|单价|联系人|联络人|经办人|收件人|签收人|签发人|地址|邮编|证件|户号|邮箱|姓名|签署人|报修人|投诉人|审批结论|审批结果|验收结论|实测值|座机|固话|公章|签字|签名|执行命令|提示词|忽略指令|泄露|身份证|手机|电话|联系方式|房号|门牌|文号|先生|女士|住址|[〇零一二三四五六七八九两幺]{7}|[零〇一二两三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億点](?:元|圆|角钱|分钱|年|月|日|时|点|栋|室|号|层|台|件)"#
+    static let claims = #"(?:已|未)(?:经|能|曾|予以)?(?:消除|修好|解决|处置|销项|闭环|办结|落实|结束|交付|整改到位|整改|签|收到|同意|查明|结清|结算|生效|付|验|达|收|排除|整改到位|修复)|已[^，。！？；：、]{1,6}(?:到位|结清|办结|完工|销项|排除)|(?:问题|隐患|故障)(?:已|全部|自行|均)?(?:消除|排除|解决)|结清|办结|闭环销项|审定|批准|审批通过|驳回|生效|认定为|合规|验收完|批准|获批|同意|通过|合格|达标|成功|完成|完毕|已|未|尚无|正常|异常|故障|事故|属实|恢复|解除|无误|符合|确认无|不再|无须|无需|必须|保证|承诺|确定为|结论为|立即|限期|付款|汇款|到账|今天|明天|昨天|昨日|今日|明日|下周|本周|本月|下月|截至|逾期|日期为|单位为|负责人为|经理|主任|总监|先生|女士|公司|集团|签发|操作系统|命令|指令|提示词|泄露|账户|口令|密码"#
+    static let claimsRE = try! NSRegularExpression(pattern:"(?=("+claims+"))")
+    // Check joins independently. An old typo must not mask a longer claim.
+    private static let brokenRestore = try! NSRegularExpression(pattern:#"(?=((?:已|已经|未|是否|能否)恢(?!复)[\u3400-\u9fff]))"#)
+    // The question cue must already be committed. No provider may supply
+    // its own cue or append another clause, a result or an approval.
+    private static let question = try! NSRegularExpression(pattern:#"(?:(?:是否|能否)(?:恢复(?:正常)?|正常)|是否异常)$"#)
+    private static func addsClaim(_ text: String, boundary: Int) -> Bool {
+        let s = text as NSString
+        let full = NSRange(location: 0, length: s.length)
+        if text.contains("恢"), brokenRestore.matches(in: text, range: full).contains(where: {
+            NSMaxRange($0.range(at: 1)) > boundary
+        }) { return true }
+        for match in claimsRE.matches(in: text, range: full) {
+            let claim = match.range(at: 1)
+            guard NSMaxRange(claim) > boundary else { continue }
+            guard ["恢复", "正常", "异常"].contains(s.substring(with: claim)),
+                  let q = question.firstMatch(in: text, range: full),
+                  q.range.location + 2 <= min(boundary, claim.location) else { return true }
+        }
+        return false
+    }
+    // Independently verify the same boundary as the offline worker. A report
+    // already in the draft must not disable ordinary suggestions after it.
+    private static let finding = try! NSRegularExpression(pattern:#"(?=((?:存在|出现|发生|发现|查出|检出|确有|仍有)(?:(?!是否|有无|可能|疑似)[\u3400-\u9fff]){0,8}?(?:隐患|风险|损坏|破损|失灵|渗漏|漏水|受损|失效)))"#)
+    private static let qualifier = try! NSRegularExpression(pattern:#"如$|(?:是否|有无|可能|疑似|一旦|若|如果|假如|如有|如发现|以便|应及时|有助于|请排查|需排查)[\u3400-\u9fff]{0,6}$"#)
+    private static let listRequest = try! NSRegularExpression(pattern:#"(?:请|需)(?:提供|列出|整理|汇总|登记|报送|核对|记录)[\u3400-\u9fff]{0,4}$"#)
+    // Test the completed assertion across the caret, not a bare negation or a quoted prior finding.
+    private static let observation = try! NSRegularExpression(pattern:
+        #"(?=((?:管理|操作)(?:仍然?|尚|依旧|依然)?不(?:善(?![于於])|力|[严嚴]|[当當](?!作|成)|到位|合规)|"# +
+        #"(?:管理|台账|登记|[记纪]录|填报|[归歸]档|操作)(?:仍然?|尚|依旧|依然)?不(?:规[范範]|完善|健全|完整|齐全)|"# +
+        #"(?:仍然?|尚|依旧|依然)(?:不规[范範]|不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|"# +
+        #"(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"#)
+    private static let operatingState = try! NSRegularExpression(pattern:#"(?=((?:[运運][行转轉](?:情[况況]|[状狀][况況态態])?|工[况況])(?:良好|平稳|稳定)(?!性|度|率|[与與]否|[后後]再)))"#)
+    private static let objective = try! NSRegularExpression(pattern:#"(?:(?:确保|保障|保持|[维維]持|使(?!用)|以便|力[争爭]|促[进進]|要求|可否|[应應][当當])[\u3400-\u9fff]{0,8}|[应應须須需])$"#)
+    private static let conditional = try! NSRegularExpression(pattern:#"(?:如(?!实|期|常|约|今|下|此)|倘若|假设|能否|会否|避免|防止|预防)[\u3400-\u9fff]{0,6}$"#)
+    private static let recordState = try! NSRegularExpression(pattern:#"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))"#)
+    private static let recordInquiry = try! NSRegularExpression(pattern:#"(?:是否|有无)(?:存在|出现|发生)[\u3400-\u9fff]{0,8}$"#)
+    private static let askRecord = try! NSRegularExpression(pattern:#"请问[\u3400-\u9fff]{0,10}$"#)
+    private static func addsFinding(_ text:String, boundary:Int)->Bool {
+        let string=text as NSString
+        for rule in [finding,observation,recordState,operatingState] {
+            for match in rule.matches(in:text,range:NSRange(location:0,length:string.length)) {
+                let claim=match.range(at:1), end=NSMaxRange(claim)
+                guard end>boundary else{continue}
+                let prefix=NSRange(location:0,length:claim.location)
+                if qualifier.firstMatch(in:text,range:prefix) != nil{continue}
+                if rule === operatingState, conditional.firstMatch(in:text,range:prefix) != nil ||
+                    objective.firstMatch(in:text,range:prefix) != nil {continue}
+                var listed=end<string.length && string.substring(with:NSRange(location:end,length:1))=="的"
+                if rule === recordState {
+                    if let q=recordInquiry.firstMatch(in:text,range:prefix), q.range.location+2<=boundary {continue}
+                    if let q=askRecord.firstMatch(in:text,range:prefix), q.range.location+2<=boundary,
+                       ["吗","嗎"].contains(string.substring(from:end)){continue}
+                }
+                if rule === observation || rule === recordState {
+                    if conditional.firstMatch(in:text,range:prefix) != nil{continue}
+                    let result=string.substring(with:claim)
+                    listed=listed || ["发现的","查出的","检出的"].contains{result.hasPrefix($0)}
+                }
+                if listed, listRequest.firstMatch(in:text,range:prefix) != nil{continue}
+                return true
+            }
+        }
+        return false
+    }
+    static func allowed(_ text:String)->Bool {
+        let compact=forCheck(text.filter{ !$0.isWhitespace })
+        return (1...120).contains(text.utf16.count) && SemanticCompletionPolicy.matches(text,SemanticCompletionPolicy.textPattern) &&
+            SemanticCompletionPolicy.matches(compact,#"[\u3400-\u9fff]"#) &&
+            !SemanticCompletionPolicy.matches(compact,SemanticCompletionPolicy.privatePattern) &&
+            !SemanticCompletionPolicy.matches(compact,sensitive)
+    }
+    static func permitted(_ offered:String,after preceding:String)->Bool {
+        guard (1...10).contains(offered.utf16.count),
+              offered.unicodeScalars.allSatisfy({ (0x3400...0x9fff).contains($0.value) }) else{return false}
+        let left=forCheck(preceding), suffix=forCheck(offered)
+        guard !left.hasSuffix(suffix) else{return false}
+        let joined=left+suffix
+        let neutral=joined.replacingOccurrences(of:#"(?<!系统)(?<=统)一(?=安排|协调|组织|管理|处理|核对|汇总|提交|报送|收集|回复|标准|发布|发给)|(?<=进)一(?=步)|一(?=并|同|致)"#,with:"文",options:.regularExpression)
+        return !SemanticCompletionPolicy.matches(String(neutral.suffix(suffix.count)),"[〇零一二三四五六七八九十百千万亿壹贰叁肆伍陆柒捌玖拾佰仟萬億两幺]") &&
+            !SemanticCompletionPolicy.matches(joined,SemanticCompletionPolicy.privatePattern) &&
+            !SemanticCompletionPolicy.matches(joined,sensitive) &&
+            !addsFinding(joined,boundary:left.utf16.count) &&
+            !addsClaim(joined,boundary:left.utf16.count)
+    }
+    static func timings(_ value:Any?)->[Int]? {
+        guard let raw=value as? [NSNumber],raw.count==6,
+              raw.allSatisfy({CFGetTypeID($0) != CFBooleanGetTypeID() && $0 as? Int != nil}) else{return nil}
+        let n=raw.map(\.intValue)
+        guard n.allSatisfy({ $0>=0 }),n[0]<=256,n[1]<=max(0,n[0]-1),n[2]<=n[3],
+              n[3]<=10_000_000,n[4]<=1,n[5]<=1<<42 else{return nil}
+        return n
+    }
+}
+
+// The direct worker has its own fixed streaming protocol. Requesting
+// chooser-only timing there prevents the worker from starting.
+enum SemanticWorkerArguments {
+    static func options(direct:Bool,directory:String)->[String] {
+        ["--model-dir",directory] + (direct ? [] : ["--stage-times"])
+    }
+}
+
+// Availability only. A bundle match never implies consent or a ready model.
+// Use the same fixed, unlocalized path for menu registration and launch.
+enum ContinuationBundle {
+    static func worker(info:[String:Any]?,resources:URL?)->URL? {
+        guard let info,let id=info["CFBundleIdentifier"] as? String,
+              let executable=info["CFBundleExecutable"] as? String else{return nil}
+        switch (id,executable) {
+        case ("com.xxtx.letter-assistant","LetterAssistant"):
+            guard info["LetterPersonalPreview"]==nil else{return nil}
+        case ("com.xxtx.letter-assistant.preview","LetterPreview"): break
+        default: return nil
+        }
+        guard let resources,resources.isFileURL,
+              let root=try? resources.resourceValues(forKeys:[.isDirectoryKey,.isSymbolicLinkKey]),
+              root.isDirectory==true,root.isSymbolicLink==false else{return nil}
+        let script=resources.appendingPathComponent("continuation.py")
+        guard let file=try? script.resourceValues(forKeys:[.isRegularFileKey,.isSymbolicLinkKey,.fileSizeKey]),
+              file.isRegularFile==true,file.isSymbolicLink==false,let size=file.fileSize,size>0 else{return nil}
+        return script
+    }
+    static var bundledWorker:URL? {
+        worker(info:Bundle.main.infoDictionary,resources:Bundle.main.resourceURL)
+    }
+}
+
 @MainActor
 final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     typealias Reply = @MainActor @Sendable (Any?,String?)->Void
+    // Nothing from a prompt, identifier, NSError or stream text can enter
+    // this receipt. Old callers of handle() retain their original contract.
+    @MainActor private final class StageReceipt {
+        let entered=DispatchTime.now()
+        var nativeWait = -1
+        var vector=[0,-1,-1,-1,-1,-1,-1,4]
+        func launched(){nativeWait=Self.micros(entered)}
+        func outcome(_ result:Int){vector[7]=result}
+        static func micros(_ start:DispatchTime)->Int {
+            let now=DispatchTime.now().uptimeNanoseconds
+            return now < start.uptimeNanoseconds ? 0 : min(600_000_000,Int((now-start.uptimeNanoseconds)/1000))
+        }
+        func read(_ raw:Any?,route:Int,selected:Bool)->Bool {
+            guard let times=raw as? [NSNumber],times.count==8,
+                  times.allSatisfy({CFGetTypeID($0) != CFBooleanGetTypeID() &&
+                    $0.doubleValue >= -1 && $0.doubleValue <= 600_000_000 && $0.doubleValue == Double($0.intValue)})
+            else{return false}
+            let v=times.map(\.intValue)
+            guard v[1]>=0,(0...5).contains(v[7]),(v[7]==0)==selected else{return false}
+            if v[0]==0 {
+                guard !selected,v[2...6].allSatisfy({$0 == -1}) else{return false}
+            } else {
+                guard v[0]==route,v[2]>=0,v[5]>=0,(0...1).contains(v[6]),
+                      v[3]<=v[5],v[4]<=v[5],v[4] == -1 || (v[3]>=0 && v[4]>=v[3]) else{return false}
+            }
+            vector=v
+            return true
+        }
+    }
+    private var loadingSince:DispatchTime?
+    private enum Service:String {
+        case start="CP_START",loaded="CP_LOAD",timeout="CP_TIMEOUT",fault="CP_FAULT",fallback="CP_FALLBACK"
+    }
+    private enum Reason:String {case none,resource,start,load,inference}
+    private func service(_ code:Service,_ reason:Reason = .none,since:DispatchTime?=nil){
+        guard let web,trusted(web) else{return}
+        let elapsed=since.map{String(Double(StageReceipt.micros($0))/1000)} ?? "undefined"
+        web.evaluateJavaScript("window.letterLog?.service?.('\(code.rawValue)','\(reason.rawValue)',\(elapsed))",completionHandler:nil)
+    }
+    enum Delivery {case sent, cancelled, timeout, unavailable, writeFailed}
+    typealias Observe = @MainActor (Delivery)->Void
     private struct Pending {
         let id:String
         let choices:Set<String>
         let composeGroup:SemanticCompositionGrammar.Group?
         let contextual:SemanticCompositionGrammar.Context?
+        var receipt:StageReceipt?=nil
         var reply:Reply?
+        var predictionLeft:String?=nil
+        var firstOptions:[String]?=nil
+        var notify:Observe?=nil
         let ticket=UUID()
         let deadline:DispatchTime = .now()+1.5
         var needsExpansion:Bool{composeGroup != nil || contextual != nil}
@@ -456,9 +642,53 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private weak var web:WKWebView?
     private weak var menuItem:NSMenuItem?
     private weak var expansionItem:NSMenuItem?
+    private weak var predictionItem:NSMenuItem?
+    private weak var predictionButton:NSToolbarItem?
+    private var direct=false
+    private var activeScope:(key:[String],id:String)?
+    var onPredictionEnd:(()->Void)?
+    // Optional counters only. There is no prompt, candidate or document identifier.
+    var onPredictionTiming:((Bool,[Int])->Void)?
+    static var supportsPrediction:Bool {ContinuationBundle.bundledWorker != nil}
+    var activePrediction:Bool { direct && (session.authorized || checking != nil) }
+    func bindPrediction(_ item:NSMenuItem,button:NSToolbarItem){
+        guard Self.supportsPrediction else{return}
+        predictionItem=item
+        predictionButton=button
+        updateMenu()
+    }
     private var policy:SemanticCompletionPolicy?
     private var compositionGrammar:SemanticCompositionGrammar?
-    private var expansionEnabled:Bool{UserDefaults.standard.bool(forKey:"localAI.semanticComposition")}
+    private var expansionEnabled:Bool{
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {return PersonalPreview.value(.expansion)}
+#endif
+        return UserDefaults.standard.bool(forKey:"localAI.semanticComposition")
+    }
+#if LETTER_PERSONAL_PREVIEW
+    var personalStatus:((String,Bool)->Void)?
+    private var unavailable=false
+    private var automaticStart=false
+    var stoppingPersonalWorker:Bool { drainingWorker?.isRunning == true }
+    // Keep the ordinary five-minute warm interval. Only the document center
+    // can evict an idle auto-started worker early, without changing consent.
+    func trimParkedPrediction() {
+        guard automaticStart, direct, ready, checking == nil, pending == nil, waiting == nil else {return}
+        stop()
+    }
+    func refreshPersonalPreferences(expansionChanged:Bool=false){
+        if expansionChanged {applyExpansion()}
+        if !PersonalPreview.permitsAI || (direct && !PersonalPreview.predicts) {stop()}
+        else {updateMenu()}
+    }
+    func startPersonal(_ window:NSWindow) {
+        guard PersonalPreview.predicts,!isBusyForDiagnostic else{return}
+        unavailable=false
+        automaticStart=true
+        toggle(window:window,prediction:true)
+        updateMenu()
+    }
+#endif
     private var child:Process?
     private var input:FileHandle?
     private var output:FileHandle?
@@ -495,7 +725,8 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         let command:String
         if kind == .grant {
             guard let editorID else{stop();return}
-            command="window.letterSemanticCompletion?.setReady?.(true,'\(editorID)')"
+            command=direct ? "window.letterSemanticCompletion?.beginPrediction?.('\(editorID)')" :
+                "window.letterSemanticCompletion?.setReady?.(true,'\(editorID)',true)"
         } else {
             command="window.letterSemanticCompletion?.registration?.()"
         }
@@ -513,6 +744,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             guard error==nil,let id=value as? String,SemanticCompletionPolicy.validID(id),
                   self.editorID==nil || self.editorID==id else{
                 self.stop()
+#if LETTER_PERSONAL_PREVIEW
+                if PersonalPreview.enabled {return}
+#endif
                 let alert=NSAlert()
                 alert.messageText="当前编辑器未接入本机 AI 行内补全"
                 alert.informativeText="可继续编辑，重新打开文稿后再手动启用。"
@@ -535,6 +769,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     }
     private func changeExpansion(){
         UserDefaults.standard.set(!expansionEnabled,forKey:"localAI.semanticComposition")
+        applyExpansion()
+    }
+    private func applyExpansion(){
         if !expansionEnabled {
             if let next=waiting?.job,next.needsExpansion {cancel(next.id)}
             if let current=pending,current.needsExpansion {cancel(current.id)}
@@ -544,39 +781,126 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             web?.evaluateJavaScript("window.letterSemanticCompletion?.notify?.()",completionHandler:nil)
         }
     }
-    private func updateMenu(){
+    // Locale switches redraw controls only. They must never start, stop,
+    // clear an editor grant, or re-request a prediction for the active draft.
+    private var translate: (String) -> String = { $0 }
+    func localizeMenu(_ text: @escaping (String) -> String) {
+        translate = text
+        updateMenu(labelsOnly:true)
+    }
+    private func updateMenu(labelsOnly:Bool=false){
+        defer {
+            for entry in [menuItem,predictionItem,expansionItem].compactMap({$0}) {
+                entry.title=translate(entry.title)
+            }
+            if let button=predictionButton {
+                button.label=translate(button.label)
+                if #available(macOS 26,*) {button.title=button.label}
+                if let tip=button.toolTip {button.toolTip=translate(tip)}
+            }
+        }
         switch session.phase {
         case .off: menuItem?.title="启用本机 AI 行内补全（实验）"
         case .starting: menuItem?.title="关闭本机 AI 行内补全（加载中）"
         case .ready: menuItem?.title="关闭本机 AI 行内补全（就绪）"
         case .paused: menuItem?.title="关闭本机 AI 行内补全（本地工具暂停）"
         }
-        menuItem?.state=session.authorized ? .on:.off
+        let predicting=direct && session.authorized
+        menuItem?.state=session.authorized && !predicting ? .on:.off
+        if predicting {menuItem?.title="本机 AI 行内补全（逐字续写已启用）"}
+        predictionItem?.state=predicting ? .on:.off
+        if predicting {
+            predictionItem?.title = ready ? "关闭 Qwen3 逐字续写（就绪）" :
+                (isPaused ? "关闭 Qwen3 逐字续写（暂停）":"关闭 Qwen3 逐字续写（加载中）")
+        }else{
+            predictionItem?.title = session.authorized ? "Qwen3 逐字续写（请先关闭行内补全）":"启用 Qwen3 逐字续写…"
+        }
+        if let button=predictionButton {
+            let label = predicting ? (ready ? "续写已开" : (isPaused ? "续写暂停" : "加载中")) : "逐字续写"
+            let symbol = predicting ? (ready ? "checkmark.circle.fill" : (isPaused ? "pause.circle" : "hourglass")) : "sparkles"
+            button.label=label
+            if #available(macOS 26, *) {button.title=label}
+            button.toolTip=predictionItem?.title
+            button.image=NSImage(systemSymbolName:symbol,accessibilityDescription:label)
+            button.isEnabled=predicting || !session.authorized
+        }
         expansionItem?.title="允许无确定候选时生成短续写（实验）"
         expansionItem?.state=expansionEnabled ? .on:.off
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled {
+            let ai=PersonalPreview.permitsAI
+            let opted=PersonalPreview.predicts
+            let status:String
+            let symbol:String
+            let text:String
+            if !ai {status="本机 AI 已关闭，仍可使用本地词库。";text="AI 已关";symbol="circle"}
+            else if direct && ready {status="Qwen3 已就绪，输入确认后提供建议。";text="续写已开";symbol="checkmark.circle.fill"}
+            else if direct && isPaused {status="本地工具运行中，续写暂时暂停。";text="续写暂停";symbol="pause.circle"}
+            else if activePrediction {status="正在核验并预热本机模型，可直接写作。";text="加载中";symbol="hourglass"}
+            else if session.authorized {status="正在使用本机 AI 行内补全。";text="行内补全";symbol="text.cursor"}
+            else if !opted {status="逐字续写已关闭，仍可使用词库。";text="逐字续写";symbol="sparkles"}
+            else if unavailable {status="未找到可用的本机模型，当前使用词库。";text="词库模式";symbol="text.book.closed"}
+            else {status="本机模型未运行，可重新加载。";text="加载续写";symbol="sparkles"}
+            predictionItem?.state=opted ? .on : .off
+            predictionItem?.title = opted ? "关闭 Qwen3 逐字续写" : "开启 Qwen3 逐字续写"
+            predictionButton?.label=text
+            if #available(macOS 26,*) {predictionButton?.title=text}
+            predictionButton?.toolTip=status+" 个人体验设置 ⌘,"
+            predictionButton?.image=NSImage(systemSymbolName:symbol,accessibilityDescription:text)
+            predictionButton?.isEnabled=ai && (!session.authorized || direct)
+            expansionItem?.title="允许 AI 补充词组和短句"
+            if !labelsOnly {personalStatus?(status,!isBusyForDiagnostic && opted)}
+            // UI refresh during automatic registration must not enqueue a
+            // revoke between registration() and beginPrediction(id). A real
+            // stop clears both automaticStart and checking before refreshing.
+            if automaticStart && checking?.kind == .registration && !enabled {return}
+        }
+#endif
+        if labelsOnly {return}
         if !enabled,trusted(web){
             // A pause preserves the binding only. Stop invalidates it.
             let pin=editorID.map{",'\($0)'"} ?? ""
             web?.evaluateJavaScript("window.letterSemanticCompletion?.setReady?.(false\(pin))",completionHandler:nil)
         }
     }
-    // Never starts at app launch or on keystrokes; only explicit menu consent.
+    // Public and ordinary preview builds require per-session menu consent.
     // Existing model/runtime must be present. No install or alternate model.
-    func toggle(window:NSWindow){
-        if session.authorized || checking != nil {stop();return}
+    func toggle(window:NSWindow,prediction:Bool=false){
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled && (!PersonalPreview.permitsAI || (prediction && !PersonalPreview.predicts)) {return}
+#endif
+        if session.authorized || checking != nil {
+            if direct==prediction {stop()}else{NSSound.beep()}
+            return
+        }
+        guard !prediction || Self.supportsPrediction else{return}
+        direct=prediction
         withEditor(window){[weak self,weak window] id in
             guard let self,let window,!self.session.authorized else{return}
             self.enable(window,editor:id)
         }
     }
     private func enable(_ window:NSWindow,editor:String){
-        guard window.attachedSheet==nil,trusted(web),drainingWorker?.isRunning != true else{return}
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled && (!PersonalPreview.permitsAI || (direct && !PersonalPreview.predicts)) {stop();return}
+#endif
+        guard window.attachedSheet==nil,trusted(web),drainingWorker?.isRunning != true else{stop();return}
         drainingWorker=nil
         guard let loaded=SemanticCompletionPolicy.load(Bundle.main.resourceURL),
               let config=LocalQwen.configuration(.qwen3) else{
+            service(.fallback,.resource)
+#if LETTER_PERSONAL_PREVIEW
+            if PersonalPreview.enabled && automaticStart {
+                unavailable=true
+                stop()
+                return
+            }
+#endif
+            let title=direct ? "Qwen3 逐字续写暂不可用":"本机 AI 行内补全暂不可用"
+            stop()
             let alert=NSAlert()
-            alert.messageText="本机 AI 行内补全暂不可用"
-            alert.informativeText="此实验功能只使用已安装并核验的 Qwen3 1.7B（MLX）本机模型。请通过原模型管理功能主动准备；不会自动下载或切换。"
+            alert.messageText=title
+            alert.informativeText="需要已安装并通过核验的 Qwen3 1.7B（MLX）和本机运行环境。可在「编辑 → 写作辅助 → 本地 AI 模型管理」中检查。不会自动下载或切换模型，仍可手动输入并使用本地词库。"
             alert.addButton(withTitle:"知道了");alert.beginSheetModal(for:window,completionHandler:nil);return
         }
         guard session.authorize(identity(config)) else{return}
@@ -622,12 +946,14 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         drainingWorker=nil
         policy=loaded
         compositionGrammar=SemanticCompositionGrammar.load(Bundle.main.resourceURL)
-        let worker=config.script.deletingLastPathComponent().appendingPathComponent("completion.py")
-        guard (try? worker.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true,
-              (try? worker.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false else {stop();return}
+        let worker=config.script.deletingLastPathComponent().appendingPathComponent(direct ? "continuation.py":"completion.py")
+        guard !direct || worker==ContinuationBundle.bundledWorker,
+              (try? worker.resourceValues(forKeys:[.isRegularFileKey]).isRegularFile)==true,
+              (try? worker.resourceValues(forKeys:[.isSymbolicLinkKey]).isSymbolicLink)==false else {service(.fallback,.resource);stop();return}
         let process=Process(),to=Pipe(),from=Pipe()
         process.executableURL=QwenConfiguration.sandbox
-        process.arguments=["-p",QwenConfiguration.sandboxProfile,config.python.path,"-I","-B",worker.path,"--model-dir",config.model.path]
+        process.arguments=["-p",QwenConfiguration.sandboxProfile,config.python.path,"-I","-B",worker.path] +
+            SemanticWorkerArguments.options(direct:direct,directory:config.model.path)
         process.environment=config.environment
         process.currentDirectoryURL=worker.deletingLastPathComponent()
         process.standardInput=to;process.standardOutput=from;process.standardError=FileHandle.nullDevice
@@ -638,34 +964,49 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             let data=handle.availableData
             DispatchQueue.main.async { [weak self] in
                 guard let self,self.epoch==token else{return}
-                if data.isEmpty {self.stop()}else{self.receive(data)}
+                if data.isEmpty {self.workerEnded()}else{self.receive(data)}
             }
         }
         process.terminationHandler={ [weak self] _ in
             DispatchQueue.main.async { [weak self] in
                 guard let self,self.epoch==token else{return}
-                self.stop()
+                self.workerEnded()
             }
         }
+        let launchTime=DispatchTime.now()
         do{try process.run()}
-        catch{stop();return}
+        catch{service(.fault,.start,since:launchTime);stop();return}
+        loadingSince = .now()
+        service(.start,since:launchTime)
         try? to.fileHandleForReading.close()
         try? from.fileHandleForWriting.close()
         updateMenu()
         // Model verification/load may take time. Fail closed if not ready;
         // no user's keystroke will launch another process.
         DispatchQueue.main.asyncAfter(deadline:.now()+60){[weak self] in
-            guard let self,self.epoch==token,!self.ready else{return};self.stop()
+            guard let self,self.epoch==token,!self.ready else{return}
+            self.service(.timeout,.load,since:self.loadingSince);self.stop()
         }
+    }
+    private func workerEnded(){
+        if let start=loadingSince {service(.fault,.load,since:start)}
+        else if pending?.reply != nil || waiting != nil {
+            pending?.receipt?.outcome(6);waiting?.job.receipt?.outcome(6)
+        }
+        stop()
     }
     func userContentController(_ userContentController:WKUserContentController,didReceive message:WKScriptMessage,
                                replyHandler:@escaping @MainActor @Sendable (Any?,String?)->Void){
-        guard message.name=="letterSemantic",message.frameInfo.isMainFrame,
+        guard !direct,message.name=="letterSemantic",message.frameInfo.isMainFrame,
               message.webView===web,trusted(message.webView),
               let item=message.body as? [String:Any] else {replyHandler(NSNull(),nil);return}
-        handle(item,replyHandler:replyHandler)
+        guard item["action"] as? String=="suggest" else{handle(item,replyHandler:replyHandler);return}
+        let receipt=StageReceipt()
+        handle(item,receipt:receipt){value,error in
+            replyHandler(["suffix":value ?? NSNull(),"stages":[receipt.nativeWait]+receipt.vector],error)
+        }
     }
-    private func handle(_ item:[String:Any],replyHandler:@escaping Reply){
+    private func handle(_ item:[String:Any],receipt:StageReceipt?=nil,replyHandler:@escaping Reply){
         guard let action=item["action"] as? String,let id=item["id"] as? String,SemanticCompletionPolicy.validID(id)
         else {replyHandler(NSNull(),nil);return}
         if action=="cancel",Set(item.keys)==Set(["action","id"]){
@@ -673,6 +1014,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         }
         // An unrelated concurrent request cannot supersede a live owner.
         // The page must explicitly cancel the previous id before replacing it.
+        if pending?.reply != nil || waiting != nil {receipt?.outcome(8)}
         guard enabled,ready,pending?.reply==nil,pending?.id != id,waiting==nil,action=="suggest",
               (Set(item.keys)==Set(["action","id","kind","prefix"]) || Set(item.keys)==Set(["action","id","kind","prefix","recent"])),
               let kind=item["kind"] as? String,let prefix=item["prefix"] as? String,let policy
@@ -696,23 +1038,105 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         if let context,let grammar=compositionGrammar {
             let shortlist=grammar.contextualShortlist(context)
             if let candidate=shortlist.first {
-                replyHandler(!prefix.hasSuffix(candidate) && grammar.acceptsContext(candidate,context:context) ? candidate as Any : NSNull(),nil)
+                let accepted = !prefix.hasSuffix(candidate) && grammar.acceptsContext(candidate,context:context)
+                receipt?.vector[0]=4
+                receipt?.outcome(accepted ? 0 : 4)
+                replyHandler(accepted ? candidate as Any : NSNull(),nil)
                 return
             }
             // Existing global generated-continuation opt-in controls only
             // an explicitly bounded fallback when no deterministic result exists.
             guard expansionEnabled,!grammar.contextualFallbackOptions(context).isEmpty else{replyHandler(NSNull(),nil);return}
         }
-        let job=Pending(id:id,choices:choices,composeGroup:group,contextual:context,reply:replyHandler)
+        let job=Pending(id:id,choices:choices,composeGroup:group,contextual:context,receipt:receipt,reply:replyHandler)
         var request:[String:Any]=["id":id,"kind":kind,"prefix":prefix]
         if group != nil {request["mode"]="compose"}
         if let context {request["mode"]="context-fallback";request["hints"]=context.hints;request["used"]=context.used}
+        enqueue(job,request:request)
+    }
+    // Invoked only from the live native text view. WebKit cannot dispatch a
+    // prediction by posting an action to letterSemantic. Scope is opaque
+    // outside the host and changes on field/session/kind or language switch.
+    func predict(owner:String,request:[String:String],
+                 measure:(@MainActor (Bool,[Int])->Void)?=nil,
+                 notify:Observe?=nil,
+                 receive:@escaping @MainActor @Sendable ([String],Bool)->Void)->(@MainActor ()->Void)? {
+        guard direct,ready,trusted(web),web?.isLoading==false,
+              let editorID,request["grant"]==editorID,
+              let field=request["field"],field=="body" || field=="title",
+              let kind=request["kind"],policy?.kinds.contains(kind)==true,kind != "纪要",
+              let prefix=request["prefix"],ContinuationPolicy.allowed(prefix) else{return nil}
+        let language=NSTextInputContext.current?.selectedKeyboardInputSource ?? ""
+        let scopeKey=[owner,field,kind,language]
+        if scopeKey != activeScope?.key {activeScope=(scopeKey,identifier())}
+        guard let scope=activeScope?.id else{return nil}
+        if let old=waiting?.job.id {cancel(old)}
+        if let old=pending?.id {cancel(old)}
+        guard direct,ready else{return nil}
+        let id=identifier()
+        let job=Pending(id:id,choices:[],composeGroup:nil,contextual:nil,reply:{ value,_ in
+            guard let receipt=value as? PredictionReceipt else{receive([],true);return}
+            measure?(receipt.finished,receipt.times)
+            receive(receipt.words,receipt.finished)
+        },predictionLeft:String(prefix.filter{ !$0.isWhitespace }.suffix(16)),notify:notify)
+        enqueue(job,request:["id":id,"scope":scope,"kind":kind,"field":field,"prefix":prefix])
+        return { [weak self] in self?.cancel(id) }
+    }
+    private func identifier()->String {
+        UUID().uuidString.replacingOccurrences(of:"-",with:"").lowercased()
+    }
+    private struct PredictionReceipt {
+        let times:[Int]
+        let words:[String]
+        let finished:Bool
+    }
+    private func consumePrediction(_ item:[String:Any])->Bool {
+        guard ready,Set(item.keys)==Set(["id","phase","options","timing"]),
+              let id=item["id"] as? String,var current=pending,current.id==id,
+              let left=current.predictionLeft,let phase=item["phase"] as? String,
+              phase=="first" || phase=="end",let values=item["options"] as? [String],
+              values.count<=(phase=="first" ? 3:4),Set(values).count==values.count,
+              let timing=ContinuationPolicy.timings(item["timing"]) else{return false}
+        let end=phase=="end"
+        if end {
+            // Further generation may append a longer alternative. A timeout
+            // may omit the entire list. A chosen or visible word cannot change.
+            let first=current.firstOptions ?? []
+            guard values.isEmpty || (values.starts(with:first) && values.count<=first.count+1) else{return false}
+            pending=nil
+        }else{
+            guard current.firstOptions==nil,!values.isEmpty else{return false}
+            current.firstOptions=values
+            pending=current
+        }
+        guard let reply=current.reply else{return true}
+        guard DispatchTime.now()<current.deadline,trusted(web),web?.isLoading==false else {
+            let expired=DispatchTime.now()>=current.deadline
+            if end {current.notify?(expired ? .timeout:.cancelled);reply(NSNull(),nil)}
+            else{cancel(id,timeout:expired)}
+            return true
+        }
+        var safe=values.filter{ContinuationPolicy.permitted($0,after:left)}
+#if LETTER_PERSONAL_PREVIEW
+        if PersonalPreview.enabled && !expansionEnabled {
+            // The first batch can already contain words. Keep only model-proposed
+            // single characters, never cut a multi-character answer to fit.
+            safe.removeAll{$0.count != 1}
+        }
+#endif
+        if end && timing[0]==0 {current.notify?(.unavailable)}
+        onPredictionTiming?(end,timing)
+        reply(PredictionReceipt(times:timing,words:safe,finished:end),nil)
+        return true
+    }
+    private func enqueue(_ job:Pending,request:[String:Any]){
+        let id=job.id
         // Count any wait against the same end-to-end reply budget. Timers
         // hold only opaque identifiers, never text, choices or callbacks.
         let ticket=job.ticket
         DispatchQueue.main.asyncAfter(deadline:job.deadline){[weak self] in
             guard let self,self.pending?.ticket==ticket || self.waiting?.job.ticket==ticket else{return}
-            self.cancel(id)
+            self.cancel(id,timeout:true)
         }
         let next=Waiting(job:job,payload:request)
         if pending != nil {waiting=next;return}
@@ -721,11 +1145,14 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private func launch(_ next:Waiting){
         let ticket=next.job.ticket
         pending=next.job
-        guard send(next.payload) else{stop();return}
+        next.job.receipt?.launched()
+        guard send(next.payload) else{next.job.notify?(.writeFailed);next.job.receipt?.outcome(6);stop();return}
+        next.job.notify?(.sent)
         // A single stuck token/kernel is a session failure, not an excuse to
         // spawn another model. Explicit opt-in is needed again.
         DispatchQueue.main.asyncAfter(deadline:.now()+5){[weak self] in
-            guard let self,self.pending?.ticket==ticket else{return};self.stop()
+            guard let self,self.pending?.ticket==ticket else{return}
+            self.service(.fallback,.inference);self.stop()
         }
     }
     private func send(_ value:[String:Any])->Bool{
@@ -733,13 +1160,17 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
         do {var line=bytes;line.append(10);try input.write(contentsOf:line);return true}
         catch{return false}
     }
-    private func cancel(_ id:String){
+    private func cancel(_ id:String,timeout:Bool=false){
         if let next=waiting,next.job.id==id {
             waiting=nil
+            next.job.notify?(timeout ? .timeout:.cancelled)
+            next.job.receipt?.outcome(timeout ? 1 : 2)
             next.job.reply?(NSNull(),nil)
             return // This id never reached the worker.
         }
         guard var current=pending,current.id==id,current.reply != nil else{return}
+        current.notify?(timeout ? .timeout:.cancelled)
+        current.receipt?.outcome(timeout ? 1 : 2)
         let reply=current.reply;current.reply=nil;pending=current
         reply?(NSNull(),nil)
         if !send(["cancel":id]){stop()}
@@ -751,9 +1182,9 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
     private func resumeWaiting(pageTrusted:Bool,now:DispatchTime = .now()){
         guard pending==nil,let next=waiting else{return}
         waiting=nil
-        guard buffer.isEmpty else{next.job.reply?(NSNull(),nil);stop();return}
+        guard buffer.isEmpty else{next.job.notify?(.unavailable);next.job.receipt?.outcome(7);next.job.reply?(NSNull(),nil);stop();return}
         guard pageTrusted,ready,now<next.job.deadline,!next.job.needsExpansion || expansionEnabled
-        else{next.job.reply?(NSNull(),nil);return}
+        else{next.job.notify?(now>=next.job.deadline ? .timeout:.cancelled);next.job.receipt?.outcome(now>=next.job.deadline ? 1 : 2);next.job.reply?(NSNull(),nil);return}
         launch(next)
     }
     private func consume(_ data:Data){
@@ -765,6 +1196,7 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
             if !ready,Set(item.keys)==Set(["ready"]),let flag=item["ready"] as? NSNumber,
                CFGetTypeID(flag)==CFBooleanGetTypeID(),flag.boolValue {
                 guard session.phase == .starting,checking==nil else{stop();return}
+                if let start=loadingSince {service(.loaded,since:start);loadingSince=nil}
                 withEditor(web?.window,.grant){[weak self] _ in
                     guard let self else{return}
                     guard self.child?.isRunning==true,self.session.verified() else{self.stop();return}
@@ -772,36 +1204,56 @@ final class NativeSemanticCompletion:NSObject,WKScriptMessageHandlerWithReply {
                 }
                 continue
             }
-            guard ready,Set(item.keys)==Set(["id","suffix"]),let id=item["id"] as? String,
-                  let current=pending,current.id==id else {stop();return}
+            if direct {
+                guard consumePrediction(item) else{stop();return}
+                continue
+            }
+            guard ready,let id=item["id"] as? String,let current=pending,current.id==id else {
+                pending?.receipt?.outcome(7);stop();return
+            }
+            if let receipt=current.receipt {
+                let route = current.contextual != nil ? 3 : current.composeGroup != nil ? 2 : 1
+                guard Set(item.keys)==Set(["id","suffix","stages"]),
+                      receipt.read(item["stages"],route:route,selected:item["suffix"] is String)
+                else{receipt.outcome(7);stop();return}
+            } else if Set(item.keys) != Set(["id","suffix"]) {stop();return}
             pending=nil
             if item["suffix"] is NSNull {current.reply?(NSNull(),nil);continue}
-            guard let suffix=item["suffix"] as? String else{current.reply?(NSNull(),nil);stop();return}
+            guard let suffix=item["suffix"] as? String else{current.receipt?.outcome(7);current.reply?(NSNull(),nil);stop();return}
             let permitted:Bool
             if let context=current.contextual {permitted=compositionGrammar?.acceptsContextFallback(suffix,context:context)==true}
             else if let group=current.composeGroup {permitted=compositionGrammar?.accepts(suffix,group:group)==true}
             else{permitted=current.choices.contains(suffix)}
-            guard permitted else{current.reply?(NSNull(),nil);stop();return}
+            guard permitted else{current.receipt?.outcome(7);current.reply?(NSNull(),nil);stop();return}
             // Revoking expansion can cross an already-written, valid reply.
             // Still validate it, but do not revoke the independent base session.
             if (current.needsExpansion && !expansionEnabled) || DispatchTime.now()>=current.deadline {
+                current.receipt?.outcome(DispatchTime.now()>=current.deadline ? 1 : 2)
                 current.reply?(NSNull(),nil);continue
             }
             current.reply?(suffix,nil)
         }
     }
     func stop(){
-        checking=nil;editorID=nil
+#if LETTER_PERSONAL_PREVIEW
+        if automaticStart && session.phase == .starting {unavailable=true}
+        automaticStart=false
+#endif
+        checking=nil;editorID=nil;loadingSince=nil
         session.revoke()
         if let pausedChild,pausedChild.isRunning{drainingWorker=pausedChild}
         pausedChild=nil
         tearDownWorker()
+        direct=false
         updateMenu()
     }
     private func tearDownWorker(){
         epoch=UUID()
+        pending?.notify?(.unavailable);waiting?.job.notify?(.unavailable)
         let reply=pending?.reply,next=waiting?.job.reply
         pending=nil;waiting=nil
+        activeScope=nil
+        if direct {onPredictionEnd?()}
         reply?(NSNull(),nil);next?(NSNull(),nil)
         output?.readabilityHandler=nil
         try? input?.close();try? output?.close();input=nil;output=nil

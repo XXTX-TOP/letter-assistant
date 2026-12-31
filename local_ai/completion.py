@@ -425,7 +425,58 @@ def composition_messages(kind, prefix, group, grammar):
       {"role":"user","content":"文种："+kind+"\n已写："+prefix+"\n允许前导语："+"、".join(grammar["leads"])+"\n允许副词："+"、".join(grammar["modifiers"])+"\n允许动词："+"、".join(group["verbs"])+"\n允许对象："+"、".join(group["objects"])+"\n仅输出短后缀或0。"}
     ]
 
-def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, request_seconds=REQUEST_SECONDS, compose=None, grammar=None, contextual=None):
+class StageClock:
+    """One worker, one live request. Only eight bounded integers cross the pipe.
+
+    Time is in microseconds. A missing token or Han character is -1, not
+    zero. Only the actual stream path can mark a model invocation. Choosing
+    a dictionary index must never produce a fabricated first-Han latency.
+    """
+    def __init__(self):
+        self.used = False
+
+    @staticmethod
+    def us(delta):
+        return max(0, min(600000000, int(delta * 1000000)))
+
+    def reset(self, enqueued):
+        self.entered = time.monotonic()
+        self.route = self.result = 0
+        self.queue = self.us(self.entered - enqueued)
+        self.prep = self.token = self.han = self.infer = self.warm = -1
+
+    def stream(self, route):
+        self.started = time.monotonic()
+        self.route = route
+        self.prep = self.us(self.started - self.entered)
+        self.warm = int(self.used)
+        self.used = True
+
+    def chunk(self, chunk):
+        # MLX can withhold text until a complete Unicode scalar is available.
+        if self.token >= 0 and self.han >= 0:
+            return
+        if not chunk.text and (chunk.finish_reason is not None or
+                               type(getattr(chunk, "token", None)) is not int):
+            return
+        elapsed = self.us(time.monotonic() - self.started)
+        if self.token < 0:
+            self.token = elapsed
+        if self.han < 0 and re.search(r"[\u3400-\u9fff\uf900-\ufaff\U00020000-\U000323af]", chunk.text):
+            self.han = elapsed
+
+    def finish(self):
+        self.infer = self.us(time.monotonic() - self.started)
+
+    def failed(self, error):
+        self.result = 5 if isinstance(error, MemoryError) else 3
+
+    def reply(self, selected, cancelled, expired):
+        outcome = 2 if cancelled else 1 if expired else self.result or (4 if selected is None else 0)
+        return [self.route, self.queue, self.prep, self.token, self.han, self.infer, self.warm, outcome]
+
+
+def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, request_seconds=REQUEST_SECONDS, compose=None, grammar=None, contextual=None, meter=None):
     """The injected chooser is only for the pure synthetic fixture.
     Production supplies one actual preloaded MLX model.
     """
@@ -505,6 +556,8 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
         if item is None:
             break
         ident, kind, prefix, mode, hints, used, cancel, deadline = item
+        if meter is not None:
+            meter.reset(deadline - request_seconds)
         options = choices(kind, prefix, data)
         selected = None
         if mode in ("context","context-fallback") and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
@@ -517,7 +570,10 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                     allowed=contextual_fallback_options(group,grammar,hints,used)
                     if allowed:
                         try:suffix=contextual(kind,prefix,group,grammar,hints,used,cancel,deadline)
-                        except Exception:suffix=None
+                        except Exception as error:
+                            if meter is not None:
+                                meter.failed(error)
+                            suffix=None
                 if contextual_accepts(suffix,group,grammar,used) and suffix in allowed and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
                     selected=suffix
         elif mode=="compose" and compose is not None and grammar is not None and not options and not cancel.is_set() and time.monotonic()<deadline:
@@ -527,22 +583,30 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
                     suffix=compose(kind,prefix,group,grammar,cancel,deadline)
                     if composition_accepts(suffix,group,grammar) and not prefix.endswith(suffix) and not cancel.is_set() and time.monotonic()<deadline:
                         selected=suffix
-                except Exception:
+                except Exception as error:
+                    if meter is not None:
+                        meter.failed(error)
                     selected=None
         elif mode=="choose" and options and not cancel.is_set() and time.monotonic() < deadline and (grammar is None or not suppress_fixed_route(prefix,None,grammar)):
             try:
                 index = choose(kind, prefix, options, cancel, deadline)
                 if type(index) is int and 1 <= index <= len(options) and not cancel.is_set() and time.monotonic() < deadline:
                     selected = options[index - 1]
-            except Exception:
+            except Exception as error:
+                if meter is not None:
+                    meter.failed(error)
                 # No original text, model output or error path leaves this process.
                 selected = None
         with lock:
-            if cancel.is_set() or time.monotonic() >= deadline:
+            cancelled, expired = cancel.is_set(), time.monotonic() >= deadline
+            if cancelled or expired:
                 selected = None
             active = None
         if not shutdown.is_set():
-            write({"id": ident, "suffix": selected})
+            reply = {"id": ident, "suffix": selected}
+            if meter is not None:
+                reply["stages"] = meter.reply(selected, cancelled, expired)
+            write(reply)
     shutdown.set()
     return 1 if bad else 0
 
@@ -573,7 +637,7 @@ def completion_messages(kind, prefix, options):
     ]
 
 
-def make_chooser(model_dir):
+def make_chooser(model_dir, meter=None):
     qwen = fixed_qwen()
     qwen.runtime_check()
     manifest = qwen.MODELS["qwen3"]
@@ -590,6 +654,7 @@ def make_chooser(model_dir):
     def choose(kind, prefix, options, cancel, deadline, messages=None):
         # Model sees precisely one committed line prefix and finite vetted
         # options; no full drafts, cursor suffix, metadata or previous turns.
+        route = 1 if messages is None else 3
         messages = completion_messages(kind, prefix, options) if messages is None else messages
         tokens = tokenizer.apply_chat_template(messages, tokenize=True, add_generation_prompt=True, enable_thinking=False)
         if not isinstance(tokens, list) or not all(type(n) is int for n in tokens) or len(tokens) + MAX_TOKENS > 1536:
@@ -598,20 +663,27 @@ def make_chooser(model_dir):
             return None
         result, finish = "", None
         stream = stream_generate(model, tokenizer, prompt=tokens, max_tokens=MAX_TOKENS, sampler=sampler)
+        if meter is not None:
+            meter.stream(route)
         try:
             for chunk in stream:
                 if cancel.is_set() or time.monotonic() >= deadline or finish is not None or not isinstance(chunk.text, str):
                     return None
+                if meter is not None:
+                    meter.chunk(chunk)
                 result += chunk.text
                 if len(result) > 12:
                     return None
                 finish = chunk.finish_reason
         finally:
+            if meter is not None:
+                meter.finish()
             stream.close()
         if finish != "stop" or not re.fullmatch(r"(?:0|[1-9][0-9]?)", result.strip()):
             return None
         return int(result.strip())
     def compose(kind,prefix,group,grammar,cancel,deadline):
+        route = 2
         messages=composition_messages(kind,prefix,group,grammar)
         tokens=tokenizer.apply_chat_template(messages,tokenize=True,add_generation_prompt=True,enable_thinking=False)
         if not isinstance(tokens,list) or not all(type(n) is int for n in tokens) or len(tokens)+MAX_COMPOSE_TOKENS>1536:
@@ -620,15 +692,21 @@ def make_chooser(model_dir):
             return None
         result,finish="",None
         stream=stream_generate(model,tokenizer,prompt=tokens,max_tokens=MAX_COMPOSE_TOKENS,sampler=sampler)
+        if meter is not None:
+            meter.stream(route)
         try:
             for chunk in stream:
                 if cancel.is_set() or time.monotonic()>=deadline or finish is not None or not isinstance(chunk.text,str):
                     return None
+                if meter is not None:
+                    meter.chunk(chunk)
                 result+=chunk.text
                 if len(result)>28:
                     return None
                 finish=chunk.finish_reason
         finally:
+            if meter is not None:
+                meter.finish()
             stream.close()
         value=result.strip()
         if finish!="stop" or value=="0" or not composition_accepts(value,group,grammar):
@@ -648,6 +726,7 @@ def make_chooser(model_dir):
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Fixed local Qwen3 semantic completion worker")
     parser.add_argument("--model-dir", required=True, type=Path)
+    parser.add_argument("--stage-times", action="store_true")
     args = parser.parse_args(argv)
     out = sys.stdout.buffer
     try:
@@ -655,8 +734,9 @@ def main(argv=None):
         with open(os.devnull, "w") as sink, redirect_stdout(sink), redirect_stderr(sink):
             data = catalog()
             grammar = composition_grammar()
-            choose = make_chooser(args.model_dir)
-            return serve(sys.stdin.buffer, out, choose, data, compose=choose.compose, grammar=grammar, contextual=choose.contextual)
+            meter = StageClock() if args.stage_times else None
+            choose = make_chooser(args.model_dir, meter)
+            return serve(sys.stdin.buffer, out, choose, data, compose=choose.compose, grammar=grammar, contextual=choose.contextual, meter=meter)
     except Exception:
         return 1
 

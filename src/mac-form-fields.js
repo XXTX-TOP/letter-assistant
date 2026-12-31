@@ -22,7 +22,7 @@ const own=(map,key)=>Object.prototype.hasOwnProperty.call(map,key)?map[key]:null
 let enabled=true,active=null,marked=null,tab=false,frame=0,skipClick=false,intent=0;
 const post=m=>bridge.postMessage(m);
 function blocked(){
- return !enabled||document.hidden||marked||pending||previewSync.imePending||wordSession.busy||dispatchHub.active||
+ return !enabled||document.hidden||globalThis.letterDocumentCenter?.state().home||marked||pending||previewSync.imePending||wordSession.busy||dispatchHub.active||
   letterGuide.active||filing.printing||globalThis.letterPeers?.summary()||globalThis.letterVault?.busy||
   document.body.matches('.reading,.pdfCapture,.preparingPrint')||
   document.documentElement.matches('.nativeBodySide,.macPaperOnly')||
@@ -194,7 +194,7 @@ function contextFor(field){
  // A sheet or split editor may lend its field to the local resolver only
  // during the synchronous acknowledgement of its own committed edit.
  if(!s)return globalThis.letterNativeBody?.contextFor?.(field)??null;
- if(field!==s.el||s.applying||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
+ if(field!==s.el||s.applying||s.held||!focused(s)||activeSaves||photoDrafts.busy||!current(s))return null;
  const purpose=role(s);
  if(!purpose||!writer(s.documentKind))return null;
  const title=purpose==='title'||purpose==='topic';
@@ -226,21 +226,28 @@ function topicHint(s,hint){
  return choices.length>=2&&(hint.suffix===''||fits(hint.suffix))?
   {suffix:hint.suffix,alternatives:choices}:null;
 }
-function suggest(s,suffix,alternatives,ranked,exploratory){
+function hintReceipt(session,seq,action,metrics){
+ if(active?.session===session)globalThis.letterCompletionLog?.received(active,seq,action,metrics);
+}
+function suggest(s,suffix,alternatives,ranked,exploratory,trace,prediction){
  // Suggestions are optional. A refused hint must not reject an accepted edit.
  try{
   const message={op:'suggest',session:s.session,seq:s.seq,start:s.start,suffix};
   if(alternatives)message.alternatives=alternatives;
   if(ranked===true)message.ranked=true;
   if(explore&&exploratory===true&&alternatives&&!suffix)message.previewChoices=true;
-  post(message);s.offered=!!(suffix||alternatives);
- }catch{}
+  if(prediction)message.prediction=prediction;
+  if(trace&&(suffix||alternatives||prediction))globalThis.letterCompletionLog?.offered(s,s.seq,trace,message,alternatives?.length||(suffix?1:0));
+  post(message);s.offered=!!(suffix||alternatives||prediction);
+ }catch{trace?.end('CP_FAULT','error')}
 }
 function withdraw(s,notify=true){
  if(!s)return;
  if(s.request){
   const request=s.request;s.request=null;
-  clearTimeout(request.timer);request.cancel?.();
+  clearTimeout(request.timer);
+  if(!s.offered)request.trace?.end('CP_CANCEL','cancel');
+  request.cancel?.();
  }
  if(notify&&s.offered)suggest(s,'');
 }
@@ -255,38 +262,54 @@ function queueHint(s,changed,length,atExistingBreak){
  if(!changed||length||!start||room<=0||(start!==s.value.length&&!lineEnd)||
     purpose==='closing'&&s.value.trim().length<2)return withdraw(s);
  withdraw(s,false);
- const fallback=body&&source.nativeFallback?.();
- const request=s.request={};
+ const predictor=(body||purpose==='title')&&source.nativePredictor?.();
+ const fallback=body&&!predictor&&source.nativeFallback?.();
+ const trace=globalThis.letterCompletionLog?.begin('form');
+ const request=s.request={trace};
  const live=()=>s.request===request&&s.seq===seq&&s.start===start&&role(s)===purpose&&focused(s)&&current(s)&&
   !activeSaves&&!photoDrafts.busy&&writer(s.documentKind)&&!!geometry(s.anchor);
  request.timer=setTimeout(()=>{
-  if(active!==s||s.request!==request||seq!==s.seq)return;
-  let hint=null;
+  if(active!==s||s.request!==request||seq!==s.seq){trace?.late();return}
+  trace?.request();
+  const startRoute=trace?.elapsed();
+  let hint=null,prediction=null,origin='rule',routed=startRoute,failed=false;
   try{
    if(live()){
     // One extra unit distinguishes a 120-unit line from a truncated one.
     const tail=s.value.slice(Math.max(0,start-121),start),prefix=tail.slice(tail.lastIndexOf('\n')+1);
+    trace?.step('CP_CONTEXT',undefined,undefined,trace.elapsed()-startRoute);
+    routed=trace?.elapsed();
     if(purpose==='closing')hint=closingHint(s,room);
+    if(hint)origin='dictionary';
     if(!hint)hint=source.nativeContinuation?.(s.el,start,room);
-    if(hint?.complete)return withdraw(s);
+    if(hint?.complete){trace?.end('CP_FILTER','complete');return withdraw(s)}
     if(!hint&&prefix&&prefix.length<=120&&(body||purpose==='title'&&prefix===s.value))hint=source.nativeOptions(s.el,prefix,room);
+    if(trace&&origin!=='dictionary')origin=source.nativeOrigin?.(hint)||'rule';
     if(purpose==='topic')hint=topicHint(s,hint);
+    if(predictor&&live())prediction=predictor(s.el,start);
     if(!hint&&fallback&&live()){
      request.cancel=fallback(s.el,start,room,live,suffix=>{
       // Retiring an existing hint is safe during a save. Only the exact
       // session and request may do so, never a reply from the prior draft.
       if(active!==s||s.request!==request||s.seq!==seq||s.start!==start)return;
-      if(suffix===''||live())suggest(s,suffix);
-     });
+      if(suffix===''||live())suggest(s,suffix,undefined,undefined,undefined,trace);
+     },trace);
      // AppKit has already retired the previous seq. An empty offer here
      // would discard the new seq before its asynchronous reply arrives.
      if(request.cancel){s.offered=false;return}
     }
    }
-  }catch{}
-  if(s.request!==request)return;
-  s.request=null;
-  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory);
+  }catch{failed=true;trace?.end('CP_FAULT','error')}
+  if(s.request!==request){trace?.late();return}
+  if(!prediction)s.request=null;
+  if(trace&&!failed){
+   const elapsed=trace.elapsed()-routed;
+   trace.route(!hint&&prediction?'prediction':origin,elapsed);
+   if(hint)trace.step('CP_GENERATE',undefined,hint.alternatives?.length||1,elapsed);
+   else if(!prediction)trace.end('CP_FILTER','empty');
+  }
+  if(active===s&&seq===s.seq&&focused(s)&&(hint||s.offered||prediction))suggest(s,hint?.suffix??'',hint?.alternatives,hint?.ranked,hint?.exploratory,trace,prediction);
+  else if(hint||prediction)trace?.late();
  },source.localDelay);
 }
 function finish(s){
@@ -302,6 +325,7 @@ function finish(s){
 // host again or steal focus from the user who stayed in the ordinary field.
 function release(session){
  if(!active||active.applying||session!==active.session)return false;
+ globalThis.letterLog?.add?.('FORM_RELEASE');
  withdraw(active,false);
  active=null;
  return true;
@@ -326,11 +350,76 @@ function invalidate(finalize=false){
  else {withdraw(s);active=null}
  post({op:'invalidate',session:s.session});
 }
+// Keep one native text control while its page is temporarily off screen.
+// The two routes cannot resume one another. No text or undo data is copied.
+function park(reason){
+ const s=active;
+ if(!s||s.held||s.applying||!['text','multiline'].includes(s.kind)||!current(s))return;
+ withdraw(s);s.nativeSeq=null;s.held=reason;
+ try{post({op:'pause'+reason,session:s.session,seq:s.seq});return s.el}catch{s.held=null}
+}
+function beginPDF(){park('PDF')}
+function endPDF(){
+ if(active?.held==='PDF')schedule();
+}
+function beginCenter(){
+ if(!active||activeSaves||photoDrafts.busy||!writer(active.documentKind)||
+    !['body','docBody','subject','docTitle'].includes(active.el.id))return;
+ return park('Center');
+}
+function endCenter(previous,settled=false){
+ const s=active;
+ if(s?.held!=='Center')return false;
+ if(!previous||previous!==s.el||document.activeElement!==s.el||activeSaves||photoDrafts.busy||
+    !current(s)||!writer(s.documentKind))return invalidate();
+ // WebKit can restore its viewport several frames before the window gets
+ // focus. Reuse the bounded, trusted focus handshake for fresh fields.
+ // Expiry only drops the parked control. It cannot grant input focus.
+ if(document.hasFocus?.()===false){
+  if(settled)return invalidate();
+  const token=intent,start=previous.selectionStart,end=previous.selectionEnd;
+  waitForCenterFocus(()=>{
+   if(active!==s||s.held!=='Center')return;
+   if(intent!==token||start!==previous.selectionStart||end!==previous.selectionEnd)return invalidate();
+   endCenter(previous,true);
+  },()=>{if(active===s&&s.held==='Center')invalidate()});
+  return true;
+ }
+ const pos=geometry(s.anchor);
+ if(!pos)return invalidate();
+ s.held=null;s.unfocused=false;s.position=JSON.stringify(pos);
+ post({op:'resumeCenter',session:s.session,seq:s.seq,...pos});
+ return true;
+}
+// The web status banner must not occupy a native control's hit area, in
+// particular between endPDF() and the next frame. Move only our own status,
+// preferring the preview side. A genuine obstruction still fails geometry().
+function placeNotice(){
+ const flash=$('flash');
+ if(!flash?.style)return;
+ flash.style.translate='';
+ if(!active?.anchor?.isConnected||flash.hidden||document.hidden)return;
+ const {x,y,width:w,height:h}=active.anchor.getBoundingClientRect();
+ const {x:left,y:top,width,height}=flash.getBoundingClientRect();
+ if(!width||!height||!w||!h||left>=x+w||left+width<=x||top>=y+h||top+height<=y)return;
+ const gap=10;
+ if(x+w+width+2*gap<=innerWidth)flash.style.translate=Math.ceil(x+w+gap-left)+'px 0px';
+ else if(y>=height+2*gap)flash.style.translate='0px '+Math.floor(y-gap-height-top)+'px';
+ else if(x>=width+2*gap)flash.style.translate=Math.floor(x-gap-width-left)+'px 0px';
+ else if(y+h+height+2*gap<=innerHeight)flash.style.translate='0px '+Math.ceil(y+h+gap-top)+'px';
+}
 function refresh(){
  frame=0;
  const s=active;
  if(!s)return;
+ if(s.held==='Center'||(s.held==='PDF'&&(filing.printing||document.body.matches('.pdfCapture,.preparingPrint'))))return;
  const pos=current(s)&&geometry(s.anchor);
+ if(s.held==='PDF'){
+  if(!pos||!writer(s.documentKind))return invalidate();
+  s.held=null;s.position=JSON.stringify(pos);
+  post({op:'resumePDF',session:s.session,seq:s.seq,...pos});
+  return;
+ }
  if(!pos)return invalidate(true);
  const key=JSON.stringify(pos);
  if(key!==s.position){s.position=key;post({op:'move',session:s.session,...pos})}
@@ -338,11 +427,30 @@ function refresh(){
 function schedule(){
  if(active&&!frame)frame=requestAnimationFrame(refresh);
 }
-function open(el){
+// A click can land in a body field whose last lines are below the editor
+// pane. Expose only that field, then repeat the full native hit test. A
+// clipped, oversized or covered control keeps the ordinary web editor.
+function revealClick(el,event){
+ if(!Number.isFinite(event?.clientX)||!Number.isFinite(event.clientY)||el!==document.activeElement||
+    !['body','docBody','subject','docTitle'].includes(el.id)||
+    (globalThis.visualViewport?.scale??1)!==1||document.elementFromPoint(event.clientX,event.clientY)!==el)return;
+ const pane=el.closest('section.editor');
+ if(!pane||pane.scrollHeight<=pane.clientHeight)return;
+ const box=el.getBoundingClientRect(),area=pane.getBoundingClientRect();
+ if(box.height>pane.clientHeight||box.x<area.left||box.x+box.width>area.right||
+    (box.top>=area.top&&box.bottom<=area.bottom)||event.clientY<area.top||event.clientY>=area.bottom)return;
+ const a=el.selectionStart,b=el.selectionEnd;
+ el.scrollIntoView({block:'nearest',inline:'nearest',behavior:'instant'});
+ if(el!==document.activeElement||a!==el.selectionStart||b!==el.selectionEnd||
+    blocked()||activeSaves||photoDrafts.busy||previewSync.composing(el))return;
+ return geometry(el);
+}
+function open(el,event){
  if(blocked()||activeSaves||photoDrafts.busy)return false;
  const field=describe(el);
  if(!field||styled(field))return false;
- const {anchor,kind,label,limit}=field,pos=geometry(anchor),documentKind=projectUI.kind;
+ const {anchor,kind,label,limit}=field,documentKind=projectUI.kind;
+ const pos=geometry(anchor)||(event&&anchor===el&&writer(documentKind)&&revealClick(el,event));
  if(!pos||!writer(documentKind))return false;
  if(active?.anchor===anchor&&current(active)){active.unfocused=false;return true}
  invalidate(true);
@@ -353,8 +461,61 @@ function open(el){
  active={...field,session,documentKind,seq:0,value,start,identity:letterIdentity,rev:revision,
   stamp:projectUI.stamp,position:JSON.stringify(pos),dirty:false,applying:false};
  try{globalThis.letterCompletion?.clear()}catch{}
- try{post({op:'open',session,kind,label,value,limit,start,length,...pos});return true}
- catch{active=null;return false}
+ const target=role(active),scope=target==='body'||target==='title'?{predictionField:target}:{};
+ const log=globalThis.letterLog?.operation?.('MAC_FORM','form','host');
+ try{
+  post({op:'open',session,kind,label,value,limit,start,length,...scope,...pos});
+  // This bridge is one-way. Submission does not attest a rendered control.
+  log?.ok('requested');return true;
+ }catch{log?.fail();active=null;return false}
+}
+// Only an explicit transition from the center can wait for window focus.
+// WebKit can show a frame before AppKit has restored its first responder.
+// The timer only discards an abandoned handoff. It never opens a control.
+let cancelCenterFocus;
+function waitForCenterFocus(resume,discard){
+ cancelCenterFocus?.();
+ const now=()=>globalThis.performance?.now?.()??Date.now();
+ const until=now()+1000;
+ const clear=()=>{
+  clearTimeout(timer);
+  globalThis.removeEventListener('focus',focused);
+  cancelCenterFocus=null;
+ };
+ const cancel=()=>{
+  if(cancelCenterFocus!==cancel)return;
+  clear();discard?.();
+ };
+ const focused=e=>{
+  if(!e.isTrusted||cancelCenterFocus!==cancel)return;
+  clear();
+  if(now()<=until)queueMicrotask(resume);
+  else discard?.();
+ };
+ const timer=setTimeout(cancel,1000);
+ cancelCenterFocus=cancel;
+ globalThis.addEventListener('focus',focused);
+}
+function enterFromCenter(el){
+ cancelCenterFocus?.();
+ const state=globalThis.letterDocumentCenter?.state();
+ if(!state?.loaded||!state.active||state.home||active||!el||el!==document.activeElement||
+    document.hidden||marked||previewSync.imePending)return false;
+ const title=projectUI.active?'docTitle':'subject',body=projectUI.active?'docBody':'body';
+ if(el!==$(title)&&el!==$(body)||el.inputMode==='numeric'||el.inputMode==='decimal')return false;
+ const token=intent,identity=letterIdentity,rev=revision,stamp=projectUI.stamp;
+ const start=el.selectionStart,end=el.selectionEnd,value=el.value;
+ const resume=()=>{
+  if(token===intent&&identity===letterIdentity&&rev===revision&&stamp===projectUI.stamp&&
+     start===el.selectionStart&&end===el.selectionEnd&&value===el.value&&
+     document.hasFocus?.()===true&&el===document.activeElement)enterFromCenter(el);
+ };
+ if(document.hasFocus?.()!==true){
+  if(typeof globalThis.removeEventListener==='function')waitForCenterFocus(resume);
+  return false;
+ }
+ if(globalThis.letterVault?.deferStartup?.(resume))return false;
+ return open(el);
 }
 function navigate(s,direction){
  // The next editable field may belong to WebKit (calendar, number,
@@ -378,10 +539,19 @@ function navigate(s,direction){
 }
 function apply(message){
  const s=active;
- if(!s||s.applying||message?.session!==s.session||message.seq!==s.seq+1)return false;
+ if(!s||s.applying||s.held||message?.session!==s.session||message.seq!==s.seq+1)return false;
+ const log=globalThis.letterLog?.operation?.('MAC_WRITE','form','verify');
+ try{
+  const result=applyValue(s,message,log);
+  if(!result)log?.cancel('changed');
+  else if(message.action==='cancel')log?.cancel();else log?.ok();
+  return result;
+ }catch(e){log?.fail();throw e}
+}
+function applyValue(s,message,log){
  const {value,start,length,action}=message;
  if(!['change','cancel','done','next','previous'].includes(action)||!valid(s,value,start,length)||
-    action==='cancel'&&value!==s.value)return false;
+    action==='cancel'&&value!==s.value){log?.fail('invalid');return false}
  if(!current(s)){invalidate();return false}
  const text=s.kind==='text'||s.kind==='multiline',changed=value!==s.value;
  // A caret parked inside a bulk multiline replacement is not a line-end
@@ -389,6 +559,7 @@ function apply(message){
  // slicing or comparing the rest of the draft.
  const atExistingBreak=value[start]==='\n'&&s.value[s.value.length-(value.length-start)]==='\n';
  s.applying=true;
+ log?.at('write');
  try{
   if(changed){
    // marks-ui captures the original selection here, before the replacement.
@@ -402,8 +573,14 @@ function apply(message){
   }
   if(text&&(changed||s.el.selectionStart!==start||s.el.selectionEnd!==start+length))s.el.setSelectionRange(start,start+length);
   if(changed){
+   const prior=s.value,event=new Event('input',{bubbles:true});
+   const tail=message.confirmedTail===true&&message.nativeFocused===true&&action==='change'&&
+    s.kind==='multiline'&&(s.el.id==='body'||s.el.id==='docBody')&&!length&&start===value.length&&
+    value.length>prior.length&&value.length-prior.length<=2&&
+    !/[\r\n]/.test(value.slice(prior.length))&&value.startsWith(prior);
    s.dirty=true;s.value=value;
-   s.el.dispatchEvent(new Event('input',{bubbles:true}));
+   if(tail)s.commitEvent=event;
+   try{s.el.dispatchEvent(event)}finally{if(tail)s.commitEvent=null}
    if(s.other){
     // Trimming a structured row or a topic can leave the composition unchanged.
     if(!(s.part||s.key==='topicName')||projectUI.stamp!==s.stamp)s.stamp++;
@@ -428,12 +605,15 @@ function apply(message){
 }
 // Use the browser's first click hit-test and its UTF-16 caret, never a focus
 // listener on startup or an input event. An in-progress IME stays in WebKit.
-document.addEventListener('compositionstart',e=>{marked=e.target;invalidate()},true);
+document.addEventListener('compositionstart',e=>{intent++;marked=e.target;invalidate()},true);
 document.addEventListener('compositionend',()=>{marked=null},true);
 function loseFocus(){
+ cancelCenterFocus?.();
+ intent++;
  if(active){active.unfocused=true;active.nativeSeq=null;withdraw(active)}
 }
 document.addEventListener('focusout',e=>{
+ if(!active)intent++;
  if(marked===e.target)marked=null;
  if(active?.el===e.target)loseFocus();
 },true);
@@ -461,7 +641,7 @@ document.addEventListener('click',e=>{
   // Allow the original radio click/input to finish before recording revision.
   const identity=letterIdentity,token=++intent;
   setTimeout(()=>{if(token===intent&&identity===letterIdentity&&el.checked&&!active)open(el)},0);
- }else if(e.detail===1&&open(el)&&el.type==='date')e.preventDefault();
+ }else if(e.detail===1&&open(el,e)&&el.type==='date')e.preventDefault();
 });
 for(const type of ['beforeinput','input','change'])document.addEventListener(type,e=>{
  if(active&&!active.applying&&active.form===e.target.form)invalidate();
@@ -472,7 +652,10 @@ for(const type of ['resize','scroll']) {
 }
 globalThis.addEventListener('storage',()=>{if(active&&!writer(active.documentKind))invalidate()});
 globalThis.addEventListener('pagehide',invalidate);
-document.addEventListener('visibilitychange',()=>{if(document.hidden)withdraw(active);schedule()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){cancelCenterFocus?.();withdraw(active)}
+ schedule();
+});
 document.addEventListener('selectionchange',()=>{
  const s=active;
  if(s?.request&&!s.applying&&(s.el.selectionStart!==s.start||s.el.selectionEnd!==s.start))withdraw(s);
@@ -484,16 +667,36 @@ new MutationObserver(schedule).observe(document.body,{subtree:true,childList:tru
  attributeFilter:['class','style','hidden','open','disabled','readonly','inert','aria-hidden','aria-modal','type']});
 // This switch belongs to the current window, independently of the optional
 // dictionary-learning preference. It never enables a model or saves text.
-let explore=false;
+let explore=globalThis.letterPersonal?.enabled('explore')??false;
+function applyExplore(value){
+ if(typeof value!=='boolean'||!globalThis.letterPersonal)return;
+ explore=value;
+ const input=document.getElementById('letterExploreToggle');
+ if(input)input.checked=value;
+ if(active)withdraw(active);
+ globalThis.letterCompletion?.clear();
+}
 function mountSuggestionPreferences(dialog){
  if(!dialog||dialog.querySelector('#letterExploreToggle'))return;
  const label=document.createElement('label'),toggle=document.createElement('input');
  toggle.type='checkbox';toggle.id='letterExploreToggle';toggle.checked=explore;
- label.append(toggle,document.createTextNode(' 主动续写更多词句（实验）'));
+ const caption=document.createTextNode('');
+ label.append(toggle,caption);
  const help=document.createElement('p');help.id='letterExploreHelp';
- help.textContent='仅本窗口生效。原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。';
+ function labels(){
+  const text=(key,raw)=>globalThis.letterAppLocale?.text?.('learn.'+key,raw)||raw;
+  caption.data=' '+text('extend','主动续写更多词句（实验）');
+  const scope=globalThis.letterPersonal?text('preview','此体验版会记住选择。'):text('session','仅本窗口生效。');
+  help.textContent=scope+(/[.!?]$/.test(scope)?' ':'')+text('hint','原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。');
+ }
+ labels();
+ document.addEventListener('la-locale-change',labels);
  toggle.setAttribute('aria-describedby',help.id);
  toggle.addEventListener('change',()=>{
+  if(globalThis.letterPersonal){
+   if(!globalThis.letterPersonal.apply('explore',toggle.checked))toggle.checked=explore;
+   return;
+  }
   explore=toggle.checked;
   withdraw(active);
   globalThis.letterCompletion?.clear();
@@ -501,7 +704,10 @@ function mountSuggestionPreferences(dialog){
  dialog.append(label,help);
 }
 const experimentEnabled=()=>explore;
+// Allow a preview scheduling hint without making synthetic events trusted.
+const confirmedTail=e=>!!e&&active?.applying===true&&active.commitEvent===e&&
+ active.el===e.target&&active.el.value===active.value;
 const owns=el=>active?active.el===el:!!globalThis.letterNativeBody?.contextFor?.(el);
-Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,setEnabled,contextFor,owns,
- experimentEnabled,mountSuggestionPreferences})});
+Object.defineProperty(globalThis,'letterFormFields',{value:Object.freeze({apply,release,cancelHint,hintReceipt,setEnabled,contextFor,owns,beginPDF,endPDF,beginCenter,endCenter,placeNotice,enterFromCenter,
+ confirmedTail,experimentEnabled,mountSuggestionPreferences,...(globalThis.letterPersonal?{applyExplore}:{})})});
 })();

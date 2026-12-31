@@ -45,7 +45,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
    return passed;
   },ids);
   const outputs=['save','export','printPdf','blankForm'];
-  await p.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href);
+  await p.goto(pathToFileURL(path.resolve('dist/macos/LetterAssistant.html')).href+'#editor');
   assert.deepEqual(await call('host'),[]);
   await p.click('#peerButton');
   assert.equal(await p.getAttribute('#peerButton','aria-expanded'),'true');

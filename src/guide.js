@@ -110,13 +110,16 @@ const letterGuide=(()=>{
   $('fontPick').focus({preventScroll:true});
  };
  async function load(){
+  const log=globalThis.letterLog?.measure?.('FONT','check');
   try{await songReady}catch(_){} // A failed lookup is not evidence of absence.
-  if(dismissed)return;
-  const known=await fontAvailability.check(missing);
-  if(dismissed)return;
+  if(dismissed){log?.('FONT_CANCEL');return}
+  let known;
+  try{known=await fontAvailability.check(missing)}
+  catch(e){log?.('FONT_FAIL');throw e}
+  if(dismissed){log?.('FONT_CANCEL');return}
   const list=missing.filter(k=>known.get(k)!=='library'&&
     !(k==='宋体'&&nativeSong)&&!(k==='仿宋_GB2312'&&personalFonts.hasOriginalFang()));
-  globalThis.letterLog?.add(list.length?'FALLBACK':'FONT',{count:list.length});
+  log?.(list.length?'FALLBACK':'FONT',{count:list.length});
   const {mark,text}=fontAvailability.reminder(list),warn=!!mark&&read(fontKey)!==mark;
   remember(fontKey,mark);
   if(seen&&!warn)return;

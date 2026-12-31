@@ -125,6 +125,47 @@ test('without Worker, Cancel and pagehide both retire the outstanding direct wri
  }
 });
 
+test('export only clones branches leading to a reusable photo before worker handoff',async()=>{
+ const h=editor(),url='data:image/png;base64,iVBORw0KGgo=',other=url+'=';
+ const source=new Blob([Uint8Array.of(137,80,78,71,13,10,26,10)],{type:'image/png'});
+ h.ctx.photoSources.set(url,{source});
+ const pic=Object.freeze({url,h:200,w:100}),plain=Object.freeze({url:other,h:100,w:100});
+ const run=async sample=>{
+  h.ctx.sample=sample;
+  const outcome=vm.runInContext('exportThread.write(sample)',h.ctx),message=h.sent.at(-1);
+  message.finish();assert.equal(await outcome,sample.subject);
+  return message.model;
+ };
+ const rows=Array.from({length:4},(_,i)=>({cells:Array.from({length:3},(_,j)=>({
+  paras:[{text:'记录'+i+j},{pics:[]}]
+ }))}));
+ const slot=rows[2].cells[1].paras[1];
+ slot.pics=[{photo:plain,caption:'原字节'},{photo:pic,caption:'复用'}];
+ const sheet={type:'sheetPage',rows},model={subject:'稀疏图片',project:true,items:[{text:'前言'},sheet]};
+ function freeze(o){if(o&&typeof o==='object'){Object.freeze(o);Object.values(o).forEach(freeze)}return o}
+ function copies(a,b){
+  if(a===b||!a||typeof a!=='object')return 0;
+  return 1+Object.keys(a).reduce((n,k)=>n+copies(a[k],b[k]),0);
+ }
+ const next=await run(freeze(model));
+ const updated=next.items[1].rows[2].cells[1].paras[1];
+ assert.equal(updated.pics[1].photo.url,source);assert.equal(updated.pics[1].caption,'复用');
+ assert.equal(updated.pics[0].photo.url,other);assert.equal(slot.pics[1].photo.url,url);
+ // One model, items, page, rows, row, cells, cell, paragraphs, line,
+ // pictures, captioned picture and photo. Count before structured clone.
+ console.log('copied objects and arrays before posting a sparse table',copies(model,next));
+ assert.equal(copies(model,next),12);
+ assert.equal(updated.pics[0],slot.pics[0]);assert.equal(next.items[1].rows[0],rows[0]);
+ const data=structuredClone(next);
+ assert.deepEqual(new Uint8Array(await data.items[1].rows[2].cells[1].paras[1].pics[1].photo.url.arrayBuffer()),
+  new Uint8Array(await source.arrayBuffer()));
+ const letter=freeze({subject:'混合原图',blocks:[{pics:[]},{pics:[plain,pic]}]});
+ const result=await run(letter);
+ assert.equal(result.blocks[0],letter.blocks[0]);assert.equal(result.blocks[1].pics[0],plain);
+ assert.equal(result.blocks[1].pics[1].url,source);assert.equal(letter.blocks[1].pics[1].url,url);
+ h.ctx.photoSources.clear();h.ctx.photoSources.set('unrelated',{source});
+ assert.equal(await run(model),model);assert.equal(await run(letter),letter);
+});
 function photoExport(){
  const h=editor(),url='data:image/png;base64,iVBORw0KGgo=';
  const source=new Blob([Uint8Array.from(Buffer.from(url.split(',')[1],'base64'))],{type:'image/png'});

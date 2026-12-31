@@ -109,10 +109,10 @@ async function openCurrent(side=false){
  if(active||dispatchHub.active||letterGuide.active||filing.printing||
     document.querySelector('dialog[open],.tplBox[open]'))return false;
  if(!editing(field,other)||!field.getClientRects().length){
-  notify('请在支持纯文本正文的可编辑文稿中打开原生编辑。');return false;
+  notify('请先打开含纯文本正文的可编辑文稿。');return false;
  }
  if(side&&(!sideButton||innerWidth<=760||document.documentElement.classList.contains('macPaperOnly'))){
-  notify('当前显示区域不适合分栏，请使用原生编辑窗口。');return false;
+  notify('当前窗口无法分栏，请改用“独立编辑”。');return false;
  }
  if(!ready(true))return false;
  if(activeSaves||globalThis.letterVault?.busy){notify('请等当前保存或恢复完成后再编辑。');return false}
@@ -134,6 +134,7 @@ async function openCurrent(side=false){
  const s=active={id:++nextID,identity:letterIdentity,rev:revision,stamp:projectUI.stamp,seq:0,source,field,other,button,sideButton,kind,side};
  button.disabled=true;
  if(sideButton)sideButton.disabled=true;
+ const log=globalThis.letterLog?.operation?.('MAC_BODY',side?'split':'window','host');
  try{
   if(side){
    document.documentElement.classList.add('nativeBodySide');
@@ -141,19 +142,30 @@ async function openCurrent(side=false){
   }
   const ok=await bridge.postMessage({key:side?'openSide':'open',id:s.id,text:source,start,count});
   if(ok!==true)throw Error();
+  if(active===s)log?.ok();else log?.cancel('changed');
   return active===s;
  }catch(_){
-  if(active!==s)return false;
-  release(s);notify('原生编辑窗口未打开，仍可在原输入框编辑。');return false;
+  if(active!==s){log?.cancel('changed');return false}
+  log?.fail();
+  release(s);notify('未能打开正文窗口，仍可在原输入框编辑。');return false;
  }
 }
 function apply(d){
  const s=active;
  if(!s||s.applying||!['edit','bulk'].includes(d?.key)||!current(s))return false;
+ const log=globalThis.letterLog?.operation?.('MAC_WRITE',s.side?'split':'window','verify');
+ try{
+  const result=applyPatch(s,d,log);
+  if(result)log?.ok();else log?.cancel('changed');
+  return result;
+ }catch(e){log?.fail();throw e}
+}
+function applyPatch(s,d,log){
  const {source,field}=s,limit=Math.min(field.maxLength,50000);
  const patch=d.key==='bulk'?decodeBulk(d,s.id,s.seq,source,limit):d.changes===undefined?decodeEdit(d,s.id,s.seq,source,limit):
   decodeSparse(d,s.id,s.seq,source,limit);
- if(!patch)return false;
+ if(!patch){log?.fail('invalid');return false}
+ log?.at('write');
  // All ranges refer to the same source. Validate every part before making
  // any change, apply from right to left and notify the editor exactly once.
  const pieces=patch.pieces||[{location:d.location,end:patch.end,inserted:d.inserted}];
@@ -168,7 +180,7 @@ function apply(d){
    if(field.value.length!==d.length)throw Error();
    field.setSelectionRange(d.start,d.start+d.count);
   }catch(_){
-   field.value=source;field.setSelectionRange(a,b,direction);return false;
+   log?.fail('write');field.value=source;field.setSelectionRange(a,b,direction);return false;
   }
   s.source=field.value;
   // A programmatic event is not trusted input. It travels through the
@@ -195,9 +207,13 @@ function contextFor(field){
 }
 // Keep the original boolean API for older hosts. Exactly one ordinary
 // apply, including one input event. A missing or bad offer cannot undo it.
+function hintReceipt(session,seq,action,metrics){
+ if(active?.id===session)globalThis.letterCompletionLog?.received(active,seq,action,metrics);
+}
 function applyWithOffer(d,choices=false){
  const ok=apply(d);
  if(!ok)return ok;
+ let trace;
  try{
   const s=active,engine=globalThis.letterCompletion,form=globalThis.letterFormFields;
   if(!s||!engine||!form||resolving||s.id!==d.id||s.seq!==d.revision||d.key!=='edit'||
@@ -205,37 +221,64 @@ function applyWithOffer(d,choices=false){
      d.count||d.start!==d.location+d.inserted.length)return ok;
   const {field}=s,start=d.start,room=Math.min(field.maxLength,50000)-s.source.length;
   if(room<=0||(start!==s.source.length&&s.source[start]!=='\n'))return ok;
+  trace=globalThis.letterCompletionLog?.begin(s.side?'split':'window');
+  trace?.request();
+  const began=trace?.elapsed();
   const context=Object.freeze({kind:s.kind,title:false,heading:''});
   resolving={session:s,seq:s.seq,start,context};
   try{
-   if(form.contextFor?.(field)!==context||!form.owns?.(field))return ok;
+   if(form.contextFor?.(field)!==context||!form.owns?.(field)){trace?.end('CP_FILTER','guard');return ok}
+   trace?.step('CP_CONTEXT',undefined,undefined,trace.elapsed()-began);
+   const routed=trace?.elapsed();
    let hint=engine.nativeContinuation?.(field,start,room);
    if(!hint){
     const prefix=s.source.slice(Math.max(0,start-121),start).split('\n').at(-1);
     if(prefix&&prefix.length<=120)hint=engine.nativeOptions?.(field,prefix,room);
    }
-   if(!hint||hint.complete)return ok;
+   if(hint?.complete){trace?.end('CP_FILTER','complete');return ok}
+   const prediction=choices===true&&engine.nativePredictor?.()?.(field,start);
+   const elapsed=trace&&trace.elapsed()-routed;
+   trace?.route(!hint&&prediction?'prediction':engine.nativeOrigin?.(hint)||'rule',elapsed);
+   if(!hint&&!prediction){trace?.end('CP_FILTER','empty');return ok}
+   if(hint)trace?.step('CP_GENERATE',undefined,hint.alternatives?.length||1,elapsed);
    // Older editors can display only the primary suffix or a shared prefix.
    // A choices-capable editor can also show a list with no default insertion.
-   const {suffix,alternatives,ranked}=hint;
+   const {suffix,alternatives,ranked}=hint||{suffix:''};
    const fits=x=>letterCompletionPolicy.validSuffix(x)&&x.length<=room;
    const listOnly=choices===true&&suffix===''&&alternatives!==undefined;
-   if(!listOnly&&!fits(suffix))return ok;
+   if(!listOnly&&!fits(suffix)&&!(prediction&&!hint)){trace?.end('CP_FILTER','invalid');return ok}
    const response={session:String(s.id),seq:s.seq,start,suffix};
+   if(prediction)response.prediction=prediction;
    if(alternatives!==undefined){
     if(!Array.isArray(alternatives)||alternatives.length<2||alternatives.length>5||
        !alternatives.every(fits)||new Set(alternatives).size!==alternatives.length||
-       !(ranked===undefined?alternatives.every(x=>x.startsWith(suffix)):ranked===true&&alternatives[0]===suffix))return ok;
+       !(ranked===undefined?alternatives.every(x=>x.startsWith(suffix)):ranked===true&&alternatives[0]===suffix)){trace?.end('CP_FILTER','invalid');return ok}
     if(choices===true){
      response.alternatives=alternatives.slice();
      if(ranked===true)response.ranked=true;
      if(listOnly&&hint.exploratory===true&&form.experimentEnabled?.()===true)response.previewChoices=true;
     }
-   }else if(ranked!==undefined)return ok;
-   if(contextFor(field)!==context||!current(s))return ok;
+   }else if(ranked!==undefined){trace?.end('CP_FILTER','invalid');return ok}
+   if(contextFor(field)!==context||!current(s)){trace?.late();return ok}
+   globalThis.letterCompletionLog?.offered(s,s.seq,trace,response,alternatives?.length||(suffix?1:0));
    return [true,response];
   }finally{resolving=null}
- }catch{return ok}
+ }catch{trace?.end('CP_FAULT','error');return ok}
+}
+// Keep the TextKit session and its undo stack. The caller waits for every
+// delta before requesting the same preflight as a main-window PDF.
+async function preparePDF(id,seq){
+ const s=active,button=$('printPdf');
+ const valid=()=>s&&s.id===id&&s.seq===seq&&!s.applying&&current(s)&&writing(s.kind);
+ if(!valid()||!button||button.disabled||filing.printing||!globalThis.webkit?.messageHandlers?.printDoc)return false;
+ let log;
+ try{
+  const title=await button.onclick(null,true,scope=>{log=scope});
+  if(typeof title!=='string'||!filing.printing)return false;
+  if(!valid()||filing.printChanged){filing.finishPDF(false);return false}
+  log?.ok('requested');log=null;
+  return title;
+ }finally{log?.cancel('changed')}
 }
 function finish(id,seq,start,count){
  const s=active;
@@ -257,8 +300,8 @@ for(const other of [false,true]){
  button.type='button';
  button.className='link';
  button.id=other?'nativeDocBodyOpen':'nativeBodyOpen';
- button.textContent='原生编辑（试用）';
- button.title='在 Mac 原生输入框中编辑纯文本正文（⌥⌘E），预览和草稿随确认的文字更新';
+ button.textContent='独立编辑';
+ button.title='在独立窗口编辑纯文本正文（⌥⌘E），预览和草稿同步更新';
  button.setAttribute('aria-keyshortcuts','Alt+Meta+E');
  button.addEventListener('mousedown',e=>{if(previewSync.imePending)e.preventDefault()});
  button.addEventListener('click',()=>projectUI.active===other&&openCurrent());
@@ -282,5 +325,5 @@ for(const other of [false,true]){
  }else counter.before(button);
  entries.set(other,{field,button,sideButton});
 }
-Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,applyWithOffer,contextFor,finish,detach})});
+Object.defineProperty(globalThis,'letterNativeBody',{value:Object.freeze({openCurrent,apply,applyWithOffer,contextFor,preparePDF,finish,detach,hintReceipt})});
 })();

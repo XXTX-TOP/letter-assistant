@@ -28,6 +28,13 @@ def require(condition, message):
 def production_sources():
     files = ["main", "MacWorkspace", "MacInspector", "Updates", "NativeMedia", "NativeFiles",
              "NativePeer", "VaultStore", "NativeVault", "NativeFilingSQLite"]
+    if (ROOT / "packaging/WorkspaceLabels.swift").is_file():
+        files.append("WorkspaceLabels")
+    # Earlier comparison trees do not contain the center. In newer trees
+    # these three application sources must be linked and fingerprinted together.
+    center = ("DocumentCenter", "DocumentCenterFiles", "MacCenterHost")
+    if any((ROOT / "packaging" / (name + ".swift")).is_file() for name in center):
+        files.extend(center)
     if (ROOT / "packaging/LayoutProof.swift").is_file():
         files.append("LayoutProof")
     if (ROOT / "packaging/NativeHelp.swift").is_file():
@@ -59,6 +66,10 @@ def probe_source():
         begin = source.index(first)
         replace(source[begin:source.index(last, begin)], new)
 
+    # StartupToEditable must enter the same editor as pre-center references.
+    # Only the disposable probe changes route. Older apps already open there.
+    if "startInEditor" in source or (ROOT / "packaging/MacCenterHost.swift").is_file():
+        replace("let startInEditor = hostedStartupProbe", "let startInEditor = true")
     replace("private lazy var transfers = NativeFiles(page)", '''private lazy var transfers = NativeFiles(page,choose:{ name,_ in
         name.hasSuffix(".docx") ? Self.probeURL("docx"):nil
     })''')

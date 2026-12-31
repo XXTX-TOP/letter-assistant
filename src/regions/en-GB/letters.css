@@ -1,0 +1,30 @@
+* {box-sizing:border-box}
+body {margin:0;background:#eef1f4;color:#172c41;font:16px/1.45 system-ui,sans-serif}
+header {display:flex;gap:12px;padding:14px 24px;align-items:center;flex-wrap:wrap;background:white;border-bottom:1px solid #d7dfe7}
+header strong {margin-right:auto;font-size:19px}
+button,input,textarea,select {color:inherit;background:white;font:inherit;padding:7px 10px;border:1px solid #8294a5;border-radius:6px}
+button {cursor:pointer;font-weight:600}
+#word {background:#004f75;color:white;border-color:#004f75}
+button:disabled {opacity:.55;cursor:default}
+:focus-visible {outline:3px solid #3176ad;outline-offset:2px}
+main {display:grid;grid-template-columns:clamp(325px,31%,440px) minmax(0,1fr)}
+aside,section {padding:20px 26px;overflow:auto;max-height:calc(100dvh - 75px)}
+aside {background:white}
+aside :is(button,select,input,textarea) {width:100%;margin:5px 0 12px}
+textarea {resize:vertical}
+label {display:block;font-weight:600}
+#status {color:#784414;margin:0 0 14px}
+#caption {text-align:center;margin:0 0 15px}
+article {width:210mm;min-height:297mm;padding:20mm 22mm;margin:auto;background:white;color:black;box-shadow:0 2px 10px #172c411c;font:12pt/1.2 Arial,sans-serif;text-align:left}
+article>* {white-space:pre-wrap;overflow-wrap:anywhere;orphans:2;widows:2}
+@media screen and (max-width:820px) {
+  main {display:block}
+  aside,section {max-height:none}
+  article {width:100%;padding:6vw;min-height:auto}
+}
+@page {size:A4;margin:20mm 22mm;@bottom-left {content:"Page " counter(page) " of " counter(pages);font:12pt Arial,sans-serif}}
+@media print {
+  body {background:white}
+  header,aside,#caption {display:none}
+  main,section,article {display:block;width:auto;min-height:0;max-height:none;overflow:visible;box-shadow:none;padding:0;margin:0}
+}

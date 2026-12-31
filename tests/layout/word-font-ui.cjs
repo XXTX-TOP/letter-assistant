@@ -13,7 +13,7 @@ const {pathToFileURL}=require('node:url');
   p.on('pageerror',e=>errors.push(e.message));
   p.on('dialog',async d=>{errors.push('unexpected dialog');await d.dismiss()});
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await p.evaluate(async()=>{
    await songReady;await document.fonts.ready;
    restore({subject:'合成检查',body:'内部样稿正文不要复制。',org:'示例单位',to:'示例收文单位',embed:false});

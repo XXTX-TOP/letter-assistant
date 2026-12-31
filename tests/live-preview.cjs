@@ -149,6 +149,21 @@ const sync=vm.runInNewContext('previewSync',sandbox);
  area.value=lengthy+'复';send('compositionend');clock(0);
  assert.equal(values.at(-1),lengthy+'复');frame();clock(65);
  assert.equal(values.length,count+3);
+ // A native short tail confirmation can advance a long letter or template.
+ // A repeated write in the same frame must still wait for that frame.
+ for(const id of ['body','docBody']){
+  const field={id,value:lengthy+'设备'},e={target:field,type:'input'},out=[];
+  sandbox.letterFormFields={confirmedTail:event=>event===e};
+  assert.equal(sync.promptInput({...e}),false);
+  assert.equal(sync.promptInput({...e,isComposing:true}),false);
+  sync.request(()=>out.push(field.value),id,sync.promptInput(e),e);
+  clock(0);assert.deepEqual(out,[lengthy+'设备']);
+  field.value+='台';
+  sync.request(()=>out.push(field.value),id,sync.promptInput(e),e);
+  field.value+='账';clock(0);assert.equal(out.length,1);
+  frame();clock(65);assert.deepEqual(out,[lengthy+'设备',lengthy+'设备台账']);
+  delete sandbox.letterFormFields;
+ }
  // Refocusing before the repair task must not record unpainted text as
  // already seen. No trailing input/change or second keystroke is supplied.
  send('compositionstart');composing('zui');frame();
@@ -214,4 +229,137 @@ structured.value='拼';structured.oninput({isComposing:true});fire('compositione
 assert.deepEqual(committed,['合成园区','拼']);
 fire('compositionstart');structured.isConnected=false;fire('compositionend');
 assert.deepEqual(committed,['合成园区','拼']);
+// Model both ends of the same trusted input dispatch. A posted microtask
+// cannot spend an extra frame or survive a new edit, blur or document swap.
+{
+ sync.reset();
+ const tasks=[],listeners=new Set(),paints=values.length;
+ sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
+ sandbox.document.activeElement=area;
+ sandbox.queueMicrotask=fn=>tasks.push(fn);
+ sandbox.window.addEventListener=(name,fn)=>{assert.equal(name,'input');listeners.add(fn)};
+ sandbox.window.removeEventListener=(name,fn)=>{assert.equal(name,'input');listeners.delete(fn)};
+ const commit=(data,extra={})=>{
+  sandbox.bodyPlan={plainKey:'ok',source:area.value};
+  area.value+=data;
+  const e={type:'input',target:area,isTrusted:true,inputType:'insertText',data,...extra};
+  sandbox.changed(e);
+  return e;
+ };
+ const bubble=e=>[...listeners].forEach(fn=>fn(e));
+ const drain=()=>tasks.splice(0).forEach(fn=>fn());
+ const once=commit('甲');
+ assert.equal(listeners.size,1,'wait for the actual input to finish bubbling');
+ bubble({...once});assert.equal(tasks.length,0,'a different event cannot trigger this ticket');
+ bubble(once);assert.equal(tasks.length,1);assert.equal(values.length,paints);
+ drain();assert.equal(listeners.size,0);assert.equal(values.at(-1),area.value);
+ bubble(commit('乙'));drain();clock(0);
+ assert.equal(values.length,paints+1,'one early update at most');
+ frame();assert.equal(values.length,paints+2);assert.equal(values.at(-1),area.value);
+ const old=commit('丙');bubble(old);sync.reset();
+ assert.equal(listeners.size,0);
+ const fresh=commit('丁');
+ drain();assert.equal(values.length,paints+2,'stale microtask ignored');
+ bubble(fresh);drain();assert.equal(values.length,paints+3);frame();
+ bubble(commit('戊'));commit('己');drain();
+ assert.equal(values.length,paints+3,'no advance for a coalesced change');
+ clock(0);frame();assert.equal(values.at(-1),area.value);
+ const before=values.length;
+ commit('例');clock(0);frame();
+ assert.equal(values.length,before+1,'stopped propagation keeps the original timer');
+ assert.equal(listeners.size,0);
+ bubble(commit('甲'));sandbox.document.activeElement=null;drain();
+ assert.equal(values.length,before+1,'blur before delivery');
+ frame();assert.equal(values.at(-1),area.value);
+ sandbox.document.activeElement=area;
+ bubble(commit('乙'));send('compositionstart');drain();
+ assert.equal(values.length,before+2,'new marked session cannot be advanced');
+ sync.reset();send('compositionend');clock(0);frame();
+ for(const extra of [{isTrusted:false},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
+                     {inputType:'insertCompositionText'},{inputType:'insertReplacementText'},{inputType:''}]){
+  commit('文',extra);assert.equal(listeners.size,0);frame();
+ }
+ for(const text of ['测试用','\r','\n','甲\n']){
+  commit(text);assert.equal(listeners.size,0);frame();
+ }
+ delete sandbox.window.webkit;
+ commit('页');assert.equal(listeners.size,0,'ordinary browser keeps frame coalescing');frame();
+ // With no bubbling, a short browser insertion can use the timer alone.
+ sync.reset();area.value='合成小稿';sandbox.document.activeElement=area;
+ const web=values.length;
+ commit('甲');assert.equal(values.length,web,'no layout in the input listener');
+ assert.equal(listeners.size,0);
+ clock(0);assert.equal(values.length,web+1,'ready in the next task before the first frame');
+ assert.equal(values.at(-1),area.value);
+ commit('乙');clock(0);assert.equal(values.length,web+1,'one early paint at most between frames');
+ frame();assert.equal(values.length,web+2);assert.equal(values.at(-1),area.value);
+ commit('丙');commit('丁');clock(0);
+ assert.equal(values.length,web+2,'a coalesced ticket is no longer a single known insert');
+ clock(63);assert.equal(values.length,web+2);
+ clock(1);assert.equal(values.at(-1),area.value,'the first 64ms deadline still applies');frame();
+ const after=values.length;
+ commit('旧');const lateTasks=[...delays.values()].filter(t=>t.at===now).map(t=>t.fn);
+ assert.equal(lateTasks.length,1);sync.reset();area.value='切稿';
+ lateTasks.forEach(fn=>fn());frame();assert.equal(values.length,after);
+ commit('字');sandbox.document.activeElement=null;clock(0);assert.equal(values.length,after);
+ frame();assert.equal(values.at(-1),area.value);sandbox.document.activeElement=area;
+ commit('字');area.isConnected=false;clock(0);assert.equal(values.length,after+1);
+ area.isConnected=true;frame();
+ commit('先');send('compositionstart');clock(0);
+ assert.equal(values.length,after+2,'no advancement during a new IME session');
+ sync.reset();send('compositionend');clock(0);frame();
+ for(const extra of [{isTrusted:false},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
+                     {inputType:'insertCompositionText'},{inputType:'insertReplacementText'},{inputType:''}]){
+  const n=values.length;commit('文',extra);clock(0);assert.equal(values.length,n);frame();
+ }
+ for(const text of ['三字词','\r','\n','甲\n']){
+  const n=values.length;commit(text);clock(0);assert.equal(values.length,n);frame();
+ }
+ area.value='长'.repeat(2048);const large=values.length;
+ commit('字');clock(0);assert.equal(values.length,large);frame();
+ assert.equal(values.at(-1),area.value);
+ // Real browser commits bubble. Completion must retain its earlier slot;
+ // neither hook may keep an input or its field alive after retirement.
+ {
+  sync.reset();area.value='复查';
+  const document=sandbox.document,tail=new Set();
+  const add=document.addEventListener,remove=document.removeEventListener;
+  document.addEventListener=(name,fn)=>{assert.equal(name,'input');tail.add(fn)};
+  document.removeEventListener=(name,fn)=>{assert.equal(name,'input');tail.delete(fn)};
+  const next=text=>commit(text,{bubbles:true});
+  const through=e=>{for(const fn of [...tail])fn(e)};
+  const first=next('台'),base=values.length;
+  assert.equal(tail.size,1);assert.equal(listeners.size,0);
+  through({...first});assert.equal(tail.size,1);
+  const hint=()=>tasks.push(()=>assert.equal(values.length,base,'hint first'));
+  listeners.add(hint);through(first);bubble(first);listeners.delete(hint);
+  assert.equal(tail.size,0);assert.equal(tasks.length,2);
+  drain();assert.equal(listeners.size,0);assert.equal(values.at(-1),'复查台');
+  const again=next('账');through(again);bubble(again);drain();clock(0);
+  assert.equal(values.length,base+1);frame();assert.equal(values.at(-1),'复查台账');
+  next('。');const stopped=[...tail];clock(0);assert.equal(tail.size,0);
+  for(const fn of stopped)fn(first);
+  assert.equal(listeners.size,0);frame();
+  const stale=next('甲');through(stale);bubble(stale);
+  const before=values.length;sync.reset();area.value='新稿';drain();clock(64);frame();
+  assert.equal(values.length,before);assert.equal(listeners.size+tail.size,0);
+  const merged=next('乙');through(merged);bubble(merged);next('丙');
+  drain();clock(0);assert.equal(values.length,before);assert.equal(listeners.size+tail.size,0);
+  frame();assert.equal(values.at(-1),'新稿乙丙');
+  const ime=next('丁');through(ime);bubble(ime);send('compositionstart');
+  drain();clock(0);assert.equal(values.length,before+1);assert.equal(listeners.size+tail.size,0);
+  sync.reset();send('compositionend');clock(0);frame();
+  document.addEventListener=add;document.removeEventListener=remove;
+ }
+ area.value='短稿';sync.reset();
+ sandbox.window.webkit={messageHandlers:{letterDesktop:{}}};
+ const detached=values.length;
+ bubble(commit('切'));area.isConnected=false;drain();area.isConnected=true;
+ assert.equal(values.length,detached,'removed field cannot advance a paint');
+ frame();assert.equal(values.at(-1),area.value);
+ delete sandbox.queueMicrotask;
+ commit('稿');assert.equal(listeners.size,0);clock(0);frame();
+ assert.equal(values.at(-1),area.value,'missing microtask API keeps the original fallback');
+ delete sandbox.window.webkit;
+}
 console.log('PASS latest value, Chinese commit, stalled frames, coalesced writes, document replacement');

@@ -4,8 +4,12 @@ const macWorkspace=(()=>{
  const host=window.webkit?.messageHandlers?.letterDesktop;
  if(!host)return;
  const controls=['fresh','open','importWord','save','export','printPdf','backDraft','saveWord','filingButton','shelfButton','wordLibrary','peerButton'];
- const rail=$('quickTypes'),selected=()=>rail.querySelector('[aria-pressed=true]')?.textContent||'';
- const names=Array.from(rail.children,b=>[b.tagName==='H3'?'group':'pinned',b.textContent]);
+ const original=node=>node?.dataset?.laOriginal||node?.textContent||'';
+ const rail=$('quickTypes'),selected=()=>original(rail.querySelector('[aria-pressed=true]'));
+ const languageOpen=()=>$('laLocaleDialog')?.open===true;
+ const regional=()=>window.letterRegional?.isOpen?.()===true;
+ const regionFiles=new Map([['open','open'],['save','save'],['export','export'],['printPdf','print']]);
+ const names=Array.from(rail.children,b=>[b.tagName==='H3'?'group':'pinned',original(b)]);
  const catalog=[...projectDocs.catalog.items].map(([name,item])=>[item.group,name,item.guide]);
  let previous='',frame=0,inspecting=false;
  const embed=()=>projectUI.active?document.querySelector('[data-doc="embed"]'):$('embed');
@@ -29,17 +33,19 @@ const macWorkspace=(()=>{
  }
  function publish(){
   frame=0;
-  const reading=document.body.classList.contains('reading');
-  const status=reading?$('wordLabel').textContent:(window.letterPeers?.summary()||$('state').textContent);
-  const state={reading,kind:projectUI.kind,pinned:selected(),status,
+  const region=regional(),reading=!region&&document.body.classList.contains('reading');
+  const status=region?'':reading?$('wordLabel').textContent:(window.letterPeers?.summary()||$('state').textContent);
+  const state={reading,region,ui:window.letterAppLocale?.get?.().ui||'zh-Hans-CN',kind:projectUI.kind,pinned:selected(),status,
    appearance:$('themeMenu').querySelector('[aria-checked=true]').dataset.theme,
-   disabled:letterGuide.active?controls:controls.filter(id=>$(id).disabled)};
-  if(inspecting)state.options=inspectorState(reading);
+   disabled:languageOpen()?controls:region?controls.filter(id=>!regionFiles.has(id)):letterGuide.active?controls:controls.filter(id=>$(id).disabled)};
+  if(inspecting&&!region)state.options=inspectorState(reading);
   const value=JSON.stringify(state);
   if(previous!==value){host.postMessage(state);if(globalThis.letterTrace&&globalThis.letterLog.enabled("性能"))globalThis.letterLog.add("BRIDGE",{bytes:new TextEncoder().encode(value).length});previous=value}
  }
  function update(){if(!frame)frame=requestAnimationFrame(publish)}
+ for(const event of ['la-locale-change','la-region-visibility'])document.addEventListener(event,update);
  const watcher=new MutationObserver(update);
+ if($('laLocaleDialog'))watcher.observe($('laLocaleDialog'),{attributes:true,attributeFilter:['open']});
  for(const id of ['state','wordLabel','quickTypes','peerButton'])watcher.observe($(id),{childList:true,subtree:true,characterData:true});
  watcher.observe(document.body,{attributes:true,attributeFilter:['class']});
  for(const id of controls)watcher.observe($(id),{attributes:true,attributeFilter:['disabled']});
@@ -51,7 +57,7 @@ const macWorkspace=(()=>{
  });
  themeWatcher.observe($('themeMenu'),{attributes:true,subtree:true,attributeFilter:['aria-checked']});
  document.addEventListener('keydown',e=>{
-  if(!e.isComposing&&(e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'){
+  if(!languageOpen()&&!regional()&&!e.isComposing&&(e.metaKey||e.ctrlKey)&&!e.altKey&&e.key.toLowerCase()==='k'){
    e.preventDefault();e.stopImmediatePropagation();host.postMessage({search:true});
   }
  },true);
@@ -66,6 +72,23 @@ const macWorkspace=(()=>{
  if(!document.documentElement.classList.contains('macOffice'))document.documentElement.classList.add('macOffice');
  publish();schedulePreviewView(true);
  return (command,key)=>{
+  if(globalThis.letterDocumentCenter?.state().home)return false;
+  // A regional editor owns its own draft. Never fall through to the covered
+  // editor on a cancelled file chooser, unsupported operation or late event.
+  if(languageOpen()&&command!=='theme')return false;
+  if(regional()&&command!=='theme'){
+   if(command==='file'&&regionFiles.has(key))return window.letterRegional.action(regionFiles.get(key));
+   return false;
+  }
+  if(command==='language'||command==='regional'){
+   if(previewSync.imePending||previewSync.composing(document.activeElement)||filing.printing||
+      dispatchHub.active||letterGuide.active||document.querySelector('dialog[open]')||
+      document.body.classList.contains('reading'))return false;
+   if(command==='language')return window.letterAppLocale?.open?.();
+   const entry=$('laRegionalButton');
+   if(entry&&!entry.disabled){entry.click();return true}
+   return false;
+  }
   if((dispatchHub.active||letterGuide.active||document.querySelector('.tplBox[open]'))&&command!=='theme')return;
   const reading=document.body.classList.contains('reading');
   if(command==='pinned'||command==='template'){
@@ -83,7 +106,7 @@ const macWorkspace=(()=>{
    };
    let name=key;
    if(command==='pinned'){
-    const button=[...rail.querySelectorAll('button')].find(n=>n.textContent===key);
+    const button=[...rail.querySelectorAll('button')].find(n=>original(n)===key);
     if(!button||button.disabled)return false;
     name=button.dataset?.templateKind;
     if(!name){

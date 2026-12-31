@@ -66,7 +66,7 @@ a{color:var(--blue);text-underline-offset:3px}
  <span class="tag">Mac 开发版 · 未发布</span>
 </header>
 <h1>这个文种怎么打开原生正文？</h1>
-<p class="intro">按名称或分类查找。适用于支持原生编辑的 macOS 14 及以上开发版，已发布的 1.6.17 未包含此入口。</p>
+<p class="intro">按名称或分类查找。适用于搭载 Apple 芯片、运行 macOS 26 或更高版本的 Mac 开发版。</p>
 <div class="workspace">
 <aside aria-label="选择文种">
  <input id="search" type="search" aria-label="查找文种或分类" placeholder="查找文种或分类，如“工作日报”" autocomplete="off" spellcheck="false">
@@ -124,7 +124,7 @@ function show(row){
  ]:[
   '在工作台打开“'+row.kind+'”。',
   ...(mode==='fulltext'?['点击“编辑全文”，显示完整正文。']:[]),
-  '点正文下方的“分栏编辑”，左边输入，右边看排版。空间不足时，可点“原生编辑（试用）”打开独立窗口。',
+  '点正文即可在原处输入。点“分栏编辑”可边写边看排版，点“独立编辑”可另开正文窗口。',
   '输入后点“完成”返回原稿，在工作台保存或导出。'
  ];
  for(const text of steps){const li=document.createElement('li');li.textContent=text;el('steps').append(li)}

@@ -21,6 +21,7 @@ function fixture(withInline=false){
  const ctx={document,crypto,letterTools:{levels,dateOK},Event,InputEvent:Event,innerWidth:1024,innerHeight:720,
   webkit:{messageHandlers:{letterFormFields:{postMessage:m=>messages.push(m)}}},
   addEventListener:on,MutationObserver:class{observe(){}},requestAnimationFrame:f=>frames.push(f),
+  removeEventListener(type,fn){listeners[type]=(listeners[type]||[]).filter(f=>f!==fn)},clearTimeout(){},
   setTimeout:f=>later.push(f),queueMicrotask:f=>later.push(f),
   $:id=>nodes[id],previewSync:{read:el=>el.value,composing:el=>!!el?.marked},
   formatUI:{bodyStyled:()=>!!ctx.styles,fieldStyled:()=>false},photoDrafts:{checkWriter(){if(ctx.conflict)throw Error()}},dispatchHub:{},letterGuide:{},filing:{},wordSession:{},
@@ -42,7 +43,8 @@ function fixture(withInline=false){
     if(event.type==='beforeinput')this.before?.();
     if(event.type==='input'){
      if(this.form===entry)ctx.revision++;else ctx.projectUI.stamp++;
-     this.onInput?.();
+     if(this.onInput)Object.defineProperty(event,'target',{value:this,configurable:true});
+     this.onInput?.(event);
     }
     if(event.type==='blur'&&id==='seq')this.value=this.value.padStart(3,'0');
     return true;
@@ -69,6 +71,153 @@ function fixture(withInline=false){
  const send=(m={})=>ctx.letterFormFields.apply({session:messages.findLast(x=>x.op==='open')?.session,
   action:'change',seq:1,value:'甲新乙',start:2,length:0,...m});
  return {ctx,events,element,fire,click,tick(){tick();if(withInline)assert.equal(ctx.modelCalls,0)},messages,send,entry,project};
+}
+// A trip through the native document centre may retain the one original
+// text editor. A matching string is not permission to reuse it elsewhere.
+for(const mode of ['resume','new','identity','revision','field','text','conflict','marked','changedFocus']){
+ const t=fixture(),api=t.ctx.letterFormFields;
+ let home=false;
+ t.ctx.letterDocumentCenter={state:()=>({home,loaded:true,active:true})};
+ const el=t.element('body','设备台',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:3,selectionEnd:3});
+ el.focus();t.click(el);
+ assert(t.send({value:'设备台账',start:4}));
+ const session=t.messages[0].session;
+ assert.equal(api.beginCenter(),el);
+ assert.equal(t.messages.at(-1).op,'pauseCenter');
+ assert.equal(t.messages.at(-1).seq,1);
+ home=true;t.ctx.document.hidden=true;t.fire('scroll',el);t.tick();
+ assert.equal(t.messages.at(-1).op,'pauseCenter');
+ assert.equal(api.contextFor(el),null);
+ assert.equal(t.send({seq:2,value:'拒绝',start:2}),false);
+ assert.equal(el.value,'设备台账');
+ api.endPDF();t.tick();assert.equal(t.messages.at(-1).op,'pauseCenter');
+ home=false;t.ctx.document.hidden=false;
+ if(mode==='identity')t.ctx.letterIdentity=Symbol();
+ if(mode==='revision')t.ctx.revision++;
+ if(mode==='field')el.disabled=true;
+ if(mode==='text')el.value+='变更';
+ if(mode==='conflict')t.ctx.conflict=true;
+ if(mode==='marked')t.ctx.previewSync.imePending=true;
+ if(mode==='changedFocus')t.ctx.document.activeElement=t.element('other');
+ api.endCenter(mode==='new'?null:el);t.tick();
+ const last=t.messages.at(-1);
+ assert.equal(last.session,session,mode);
+ assert.equal(last.op,mode==='resume'?'resumeCenter':'invalidate',mode);
+ if(mode==='resume')assert.equal(last.seq,1);
+ assert.equal(t.send({seq:2,value:'设备台',start:3}),mode==='resume',mode);
+ if(mode==='resume')assert.equal(el.value,'设备台');
+}
+// The first WebKit frame can still have the hidden content size. The old
+// native view may only reattach once focus, geometry and ownership agree.
+for(const mode of ['settle','clipped','covered','moved','rev','intent','inactive','stale','other','expired','blur','untrusted']){
+ const t=fixture(),api=t.ctx.letterFormFields;
+ const el=t.element('body','甲乙',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:2,selectionEnd:2});
+ el.focus();t.click(el);
+ const session=t.messages[0].session;
+ assert.equal(api.beginCenter(),el);
+ t.ctx.document.hasFocus=()=>false;t.ctx.innerHeight=60;
+ assert.equal(api.endCenter(el),true,mode);
+ assert.equal(t.messages.at(-1).op,'pauseCenter',mode);
+ t.ctx.document.hasFocus=()=>mode!=='inactive';
+ if(mode!=='clipped')t.ctx.innerHeight=720;
+ if(mode==='covered')t.ctx.hit=null;
+ if(mode==='moved')el.setSelectionRange(1,1);
+ if(mode==='rev')t.ctx.revision++;
+ if(mode==='intent')t.fire('keydown',el,{key:'Escape'});
+ if(mode==='stale')t.ctx.conflict=true;
+ if(mode==='other')t.element('subject').focus();
+ if(mode==='blur')t.fire('blur',t.ctx);
+ if(mode!=='expired')t.fire('focus',t.ctx,{isTrusted:mode!=='untrusted'});
+ t.tick();
+ t.fire('focus',t.ctx);t.tick();
+ assert.equal(t.messages.at(-1).op,mode==='settle'?'resumeCenter':'invalidate',mode);
+ assert.equal(t.messages.at(-1).session,session);
+ assert.equal(t.messages.filter(x=>x.op==='resumeCenter').length,mode==='settle'?1:0);
+ assert.equal(el.value,'甲乙');
+}
+// A print operation must not turn the next change into a new editing session.
+function printingField(){
+ const t=fixture(), el=t.element('body','设备台',{tagName:'TEXTAREA',type:'textarea',maxLength:50000,selectionStart:3,selectionEnd:3});
+ t.click(el);
+ assert(t.send({value:'设备台账',start:4}));
+ const api=t.ctx.letterFormFields;
+ api.beginPDF();api.beginPDF();
+ t.ctx.filing.printing=true;t.fire('scroll',el);t.tick();
+ assert.deepEqual(t.messages.map(m=>m.op),['open','pausePDF']);
+ assert.equal(t.messages[1].seq,1);
+ assert.equal(api.contextFor(el),null);
+ assert.equal(t.send({seq:2,value:'拒绝',start:2}),false);
+ assert.equal(el.value,'设备台账');
+ return {t,el,api};
+}
+// The post-save status in a short window straddled the bottom right hit
+// point. Keep the notice readable and the edit live; never ignore a hit.
+for(const mode of ['right','above','no-room','covered','subsequent']){
+ const {t,el,api}=printingField();
+ const wide=mode==='right'||mode==='covered'||mode==='subsequent';
+ t.ctx.innerWidth=wide?820:415;t.ctx.innerHeight=460;
+ el.getBoundingClientRect=()=>({x:18,y:mode==='no-room'?2:232,width:370,height:mode==='no-room'?410:180});
+ const base={x:wide?305:103,y:391,width:210,height:44};
+ const flash=t.element('flash','',{style:{},hidden:true,getBoundingClientRect(){
+  const [dx=0,dy=0]=(this.style.translate||'').split(' ').map(x=>parseFloat(x)||0);
+  return {...base,x:base.x+dx,y:base.y+dy};
+ }});
+ const hits=[];
+ t.ctx.document.elementFromPoint=(x,y)=>{
+  const {x:u,y:v,width:w,height:h}=flash.getBoundingClientRect();
+  hits.push([x,y]);
+  if(x>=u&&x<u+w&&y>=v&&y<v+h)return flash;
+  return mode==='covered'&&x>380&&y>400?{}:el;
+ };
+ const preview=fs.readFileSync('src/preview.js','utf8');
+ const timer=t.ctx.setTimeout;
+ t.ctx.setTimeout=(fn,ms)=>ms===4300?1:timer(fn,ms);
+ t.ctx.clearTimeout=()=>{};t.ctx.flashTimeout=0;
+ const from=preview.indexOf('function notify('),end=preview.indexOf('function getDraft()',from);
+ assert(from>=0&&end>from,'preview notification implementation');
+ vm.runInNewContext(preview.slice(from,end),t.ctx);
+ t.ctx.filing.printing=false;api.endPDF();
+ t.ctx.notify('PDF 已保存并归档，可在发文台账中查看。');
+ assert.equal(flash.hidden,false);
+ const box=flash.getBoundingClientRect();
+ assert.ok(box.x>=0&&box.y>=0&&box.x+box.width<=t.ctx.innerWidth&&box.y+box.height<=t.ctx.innerHeight);
+ hits.length=0;t.tick();
+ if(mode==='covered'||mode==='no-room'){
+  assert.equal(t.messages.at(-1).op,'invalidate',mode);
+ }else{
+  assert.equal(t.messages.at(-1).op,'resumePDF',mode);
+  assert.equal(hits.length,9);
+  assert.equal(el.value,'设备台账');
+  assert(t.send({seq:2,value:'设备台',start:3}));
+  if(mode==='subsequent'){
+   api.release(t.messages[0].session);
+   t.ctx.notify('后续提示');
+   assert.equal(flash.style.translate,'');
+  }
+ }
+}
+{
+ const {t,el,api}=printingField();
+ t.ctx.filing.printing=false;api.endPDF();t.tick();
+ const [start,hold,done]=t.messages;
+ assert.equal(done.op,'resumePDF');
+ assert.equal(done.seq,hold.seq);
+ assert.equal(done.session,start.session);
+ assert.equal(t.events.length,2);
+ assert(t.send({seq:2,value:'设备台',start:3}));
+ assert.equal(el.value,'设备台');
+ api.endPDF();t.tick();
+ assert.equal(t.messages.filter(m=>m.op==='resumePDF').length,1);
+}
+for(const stale of [
+ ({t})=>t.ctx.letterIdentity=Symbol(),({t})=>t.ctx.revision++,({t})=>t.ctx.projectUI.stamp++,
+ ({el})=>el.isConnected=false,({el})=>el.value='新正文',({t})=>t.ctx.styles=true,
+ ({t})=>t.ctx.conflict=true,({t})=>t.ctx.modal=true,({t})=>t.ctx.hit=null
+]){
+ const state=printingField(),{t,api}=state;stale(state);
+ t.ctx.filing.printing=false;api.endPDF();t.tick();
+ assert.equal(t.messages.at(-1).op,'invalidate');
+ assert(!t.send({seq:2,value:'设备台',start:3}));
 }
 {
  const t=fixture(),el=t.element('body',undefined,{tagName:'TEXTAREA',type:'textarea',maxLength:50000});
@@ -268,6 +417,37 @@ function native(id='body',attrs={}){
  const edit=(value,extra={})=>t.send({seq:++seq,value,start:value.length,...extra});
  const hints=()=>t.messages.filter(m=>m.op==='suggest');
  return {...t,el,edit,hints};
+}
+// Use the actual preview scheduler with the form bridge, including its synchronous
+// Event dispatch. A confirmation is a scheduling hint for only this event.
+for(const id of ['body','docBody']){
+ const old='一二三四'.repeat(600),t=native(id,{value:old,selectionStart:old.length,selectionEnd:old.length});
+ const {ctx,el}=t,code=fs.readFileSync('src/preview.js','utf8');
+ ctx.webkit.messageHandlers.letterDesktop={};ctx.window.webkit=ctx.webkit;
+ ctx.bodyPlan={plainKey:'test',source:old};
+ const sync=vm.runInNewContext(code.slice(code.indexOf('function createLivePreview('),code.indexOf('const previewSync='))+'\ncreateLivePreview()',ctx);
+ let sent,fast;
+ el.onInput=e=>{
+  sent=e;fast=sync.promptInput(e);
+  assert.equal(sync.promptInput({target:el,type:'input',confirmedTail:true}),false);
+  assert.equal(e.isTrusted,false);
+ };
+ const commit=(suffix,expected,extra={})=>{
+  const value=el.value+suffix;
+  fast=undefined;
+  assert.equal(t.edit(value,{nativeFocused:true,confirmedTail:true,...extra}),true);
+  assert.equal(fast,expected,id+' '+suffix);
+  assert.equal(sync.promptInput(sent),false,'no replay after dispatch');
+  assert.equal(el.value,value);ctx.bodyPlan.source=value;
+ };
+ commit('设备',true);commit('台',true);commit('账',true);
+ commit('甲',false,{nativeFocused:false});commit('乙',false,{confirmedTail:false});
+ commit('\n',false);commit('原样粘贴',false);
+ commit('选',false,{start:el.value.length,length:1});
+ commit('𠮷',true);
+ const replacement='异'+el.value.slice(1)+'字';
+ assert.equal(t.edit(replacement,{nativeFocused:true,confirmedTail:true}),true);
+ assert.equal(fast,false,'bulk update with a small length delta');
 }
 {
  const t=native(),value='𠮷\n消',session=t.messages[0].session;

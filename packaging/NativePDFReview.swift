@@ -52,6 +52,11 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
             guard data.count <= maxBytes - chunk.count else { throw ReviewError.limit }
             data.append(chunk)
         }
+        return try sanitized(data)
+    }
+
+    private static func sanitized(_ data: Data) throws -> PDFDocument {
+        guard data.count > 0, data.count <= maxBytes else { throw ReviewError.limit }
         guard let original = PDFDocument(data: data) else { throw ReviewError.invalid }
         guard !original.isEncrypted, !original.isLocked else { throw ReviewError.protected }
         let count = original.pageCount
@@ -71,6 +76,19 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
         return copy
     }
 
+    var diagnostic: ((StaticString)->Void)?
+    var didOpenLocal: ((URL)->Void)?
+    func presentApproved(_ bytes: Data) throws {
+        diagnostic?("start")
+        do {
+            let document = try Self.sanitized(bytes)
+            show(document)
+            diagnostic?("ok")
+        } catch {
+            diagnostic?("invalid")
+            throw error
+        }
+    }
     @objc func openPDF(_ sender: Any?) {
         let chosen: URL?
         if let selectURL {
@@ -85,11 +103,19 @@ final class NativePDFReview: NSObject, NSWindowDelegate, PDFViewDelegate {
             panel.resolvesAliases = false
             chosen = panel.runModal() == .OK ? panel.url : nil
         }
-        guard let chosen else { return }
+        guard let chosen else { diagnostic?("picker");return }
+        diagnostic?("start")
         do {
             let document = try Self.readOnlyDocument(chosen)
             show(document)
+            diagnostic?("ok")
+            didOpenLocal?(chosen)
         } catch {
+            switch error {
+            case ReviewError.limit: diagnostic?("limit")
+            case ReviewError.protected: diagnostic?("invalid")
+            default: diagnostic?("read")
+            }
             let alert = NSAlert()
             alert.messageText = "无法打开 PDF"
             switch error {

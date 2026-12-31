@@ -113,14 +113,30 @@ async function render(){
  status('已显示第 '+(index+1)+' 页'+(warnings.size?'；存在渲染警告，结果可能不完整，不能作为正式版式核对。':'；本地只读预览。'));
 }
 async function run(work){if(busy)return;busy=true;controls();try{await work()}catch(e){await discard().catch(()=>{});status('无法阅读：'+String(e?.message||e).slice(0,200),true)}finally{busy=false;controls()}}
-$('file').addEventListener('change',()=>{const file=$('file').files[0];$('file').value='';if(!file)return;run(async()=>{
- await discard();warnings.clear();status('正在检查并打开本地文档…');
- fail(/\.ofd$/i.test(file.name)&&file.size<=limits.maxPackageBytes,'请选择不超过 32 MiB 的 OFD 文件。');
- const bytes=new Uint8Array(await file.arrayBuffer());preflight(bytes);
- const font=Uint8Array.from(atob('FONT_BASE64'),c=>c.charCodeAt(0));
- doc=await OFDRWViewer.OFDDocument.open({source:{kind:'arraybuffer',data:bytes},limits,defaultFonts:[{data:font,family:'Letter Fang'}],onWarning(w){warnings.add(w.code)}});
- fail(doc.pageCount>0&&doc.pageCount<=100,'暂只支持 1–100 页 OFD。');await render()
-})});
+// No native script handler. The Mac host observes this single fixed
+// result, never a status string, file name, document object or exception.
+$('file').addEventListener('click',()=>{delete $('file').dataset.readResult});
+$('file').addEventListener('change',()=>{
+ const file=$('file').files[0];$('file').value='';
+ if(!file)return;
+ run(async()=>{
+  let result='read';
+  try{
+   await discard();warnings.clear();status('正在检查并打开本地文档…');
+   result='invalid';
+   fail(/\.ofd$/i.test(file.name)&&file.size<=limits.maxPackageBytes,'请选择不超过 32 MiB 的 OFD 文件。');
+   result='read';
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   result='invalid';preflight(bytes);
+   result='decode';
+   const font=Uint8Array.from(atob('FONT_BASE64'),c=>c.charCodeAt(0));
+   doc=await OFDRWViewer.OFDDocument.open({source:{kind:'arraybuffer',data:bytes},limits,defaultFonts:[{data:font,family:'Letter Fang'}],onWarning(w){warnings.add(w.code)}});
+   fail(doc.pageCount>0&&doc.pageCount<=100,'暂只支持 1–100 页 OFD。');
+   result='render';await render();
+   result=warnings.size?'review':'ok';
+  }finally{$('file').dataset.readResult=result}
+ });
+});
 $('prev').onclick=()=>run(async()=>{if(index>0)index--;await render()});
 $('next').onclick=()=>run(async()=>{if(index+1<doc.pageCount)index++;await render()});
 $('zoom').onchange=()=>run(render);

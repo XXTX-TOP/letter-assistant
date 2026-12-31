@@ -254,7 +254,7 @@ const requests = JSON.parse(require('node:fs').readFileSync(0,'utf8'));
     const page = await browser.newPage({offline:true, viewport:{width:1380,height:900}});
     const issues = [];
     page.on('pageerror', error => issues.push(error.message));
-    await page.goto(pathToFileURL(require('node:path').resolve('dist/LetterAssistant.html')).href);
+    await page.goto(pathToFileURL(require('node:path').resolve('dist/LetterAssistant.html')).href+'#editor');
     await page.waitForSelector('#sheets .paper');
     for (const [id,inputSha256,data] of requests) {
       const pages = await page.evaluate(async draft => {

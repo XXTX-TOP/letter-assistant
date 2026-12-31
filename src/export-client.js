@@ -70,10 +70,26 @@ const exportThread=(()=>{
    if(!blob)return pic;
    active.usedBlobs=true;return {...pic,url:blob};
   };
-  if(!m.project)return m.blocks?.length?{...m,blocks:m.blocks.map(b=>({...b,pics:b.pics.map(asBinary)}))}:m;
-  const line=b=>b.pics?{...b,pics:b.pics.map(p=>({...p,photo:asBinary(p.photo)}))}:b;
-  const page=b=>b.type==='sheetPage'?{...b,rows:b.rows.map(r=>({...r,cells:r.cells.map(c=>({...c,paras:c.paras.map(line)}))}))}:line(b);
-  return {...m,items:m.items.map(page)};
+  // A workbook can contain thousands of cells and only one photo. Walk
+  // the existing shape but path-copy only the ancestors of a changed leaf.
+  // postMessage takes the snapshot. The retry keeps the untouched original.
+  function mapChanged(parent,key,visit){
+   const items=parent[key];
+   let changed;
+   for(let i=0;i<items.length;i++){
+    const item=items[i],next=visit(item);
+    if(next!==item)(changed??=items.slice())[i]=next;
+   }
+   return changed?{...parent,[key]:changed}:parent;
+  }
+  if(!m.project)return m.blocks?.length?mapChanged(m,'blocks',b=>mapChanged(b,'pics',asBinary)):m;
+  const picture=p=>{
+   const photo=asBinary(p.photo);
+   return photo===p.photo?p:{...p,photo};
+  };
+  const line=b=>b.pics?.length?mapChanged(b,'pics',picture):b;
+  const cell=c=>mapChanged(c,'paras',line),row=r=>mapChanged(r,'cells',cell);
+  return mapChanged(m,'items',b=>b.type==='sheetPage'?mapChanged(b,'rows',row):line(b));
  }
  function send(model){
   if(job)return Promise.reject(Error('另一份文稿正在生成，请稍候。'));
@@ -108,15 +124,18 @@ const exportThread=(()=>{
  return {write,cancel,stop:()=>{if(!job)stop()},get running(){return !!thread}};
 })();
 const docx=async m=>{
- const selected=wordOutput.model(m),start=globalThis.letterLog&&performance.now();
+ const log=globalThis.letterLog?.measure?.('WORD','prepare');
+ let selected;
  try{
+  selected=wordOutput.model(m);log?.at('copy');
   const file=await exportThread.write(selected);
+  log?.at('verify');
   wordOutput.record(selected,file);
-  globalThis.letterLog?.add('WORD',{bytes:file.size},performance.now()-start);
+  log?.('WORD',{bytes:file.size});
   return file;
  }catch(e){
-  if(e.name!=='AbortError')globalThis.letterLog?.add('WORD_FAIL');
-  if(selected.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
+  log?.(e.name==='AbortError'?'WORD_CANCEL':'WORD_FAIL');
+  if(selected?.subsetFonts&&e.name!=='AbortError')throw Error('精简嵌字未完成，请在“Word 大小”中选择完整嵌字后重试。');
   throw e;
  }
 };

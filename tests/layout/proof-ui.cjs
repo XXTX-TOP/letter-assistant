@@ -20,7 +20,7 @@ assert.doesNotMatch(native,/pdfLocation\(|wordOutput|WordProof\.noindex/);
   p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected HTTP request')});
   p.on('dialog',d=>d.accept());
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   const snapshot=await p.evaluate(async()=>{
    await songReady;await document.fonts.ready;
    restore({template:'november',subject:'关于服务时间的函',body:'一、现场核实\n请核对现场记录。\n请于当天反馈。',

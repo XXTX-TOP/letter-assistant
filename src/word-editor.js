@@ -40,6 +40,7 @@ const wordSession=(()=>{
  const target=()=>({letter:wordReview.standard,other:sample?.style,saved:favorite,own:active.sample?.style})[$('reference').value];
  const fail=e=>notify(e?.message&&/[\u3400-\u9fff]/.test(e.message)?e.message:'无法读取或生成此文档，请用 Word 或 WPS 另存为普通 .docx 后重试。');
  function guard(){
+  if(document.querySelector('#laLocaleDialog[open],#laRegionalDialog[open]'))return false;
   if(window.letterPeers?.guard())return false;
   if(busy||waiting||photos.busy||comparison.open){notify('正在处理文档，请稍候。');return false}
   return ready();
@@ -74,7 +75,13 @@ const wordSession=(()=>{
  function refreshReview(){
   clearTimeout(timer);
   if(!active)return;
-  const style=target(),info=wordReview.inspect(active,style);
+  const check=globalThis.letterLog?.operation?.('WORD_REVIEW','web','verify');
+  const style=target();
+  let info;
+  try{
+   info=wordReview.inspect(active,style);
+   check?.ok(info.notes.length||info.format.length||info.punct.length?'review':'complete');
+  }catch(e){check?.fail();throw e}
   const summary=[];
   if(info.notes.length)summary.push(info.notes.length+' 项提醒');
   if(info.format.length)summary.push(info.format.length+' 段样式不同');
@@ -160,8 +167,14 @@ const wordSession=(()=>{
   }
  });
  const selected=()=>{
-  const q=$('wordSearch').value.trim().toLowerCase();
-  return active.fields.filter(t=>(q||onlyChanges||section==='all'||t.p.group===section)&&(!onlyChanges||changedParagraph(t.p))&&(!q||t.label.toLowerCase().includes(q)||t.value.toLowerCase().includes(q)));
+  const needle=$('wordSearch').value.trim();
+  // Lowercasing cannot introduce Han characters or ASCII digits. Search
+  // the live fields directly for these queries, including mixed-case text.
+  const literal=/^[0-9\u3400-\u4dbf\u4e00-\u9fff]+$/.test(needle);
+  const q=literal?needle:needle.toLowerCase();
+  const matches=literal?s=>s.includes(q):s=>s.toLowerCase().includes(q);
+  return active.fields.filter(t=>(q||onlyChanges||section==='all'||t.p.group===section)&&
+    (!onlyChanges||changedParagraph(t.p))&&(!q||matches(t.label)||matches(t.value)));
  };
  function fields(){
   if(templates.filling)return;
@@ -346,9 +359,10 @@ const wordSession=(()=>{
  function goForm(d,name=''){
   if(active)close();
   if(d.format===projectDocs.format)return projectUI.openDraft(d,true,name);
-  if(!projectUI.choose('工作联系函'))return;
+  if(!projectUI.choose('工作联系函'))return false;
   restore(d);revision++;remember();$('subject').focus();
   notify('已提取到表单。请核对编号、日期和附件位置，再导出 Word。');
+  return true;
  }
  $('toForm').onclick=async()=>{
   if(!templateGuard())return;
@@ -379,29 +393,45 @@ const wordSession=(()=>{
    return templates.presets.load(file);
   }
   busy=true;$('importWord').disabled=true;
+  const text=files.length===1&&/\.(md|txt)$/i.test(file.name);
+  const log=globalThis.letterLog?.operation?.(text?'TEXT_OPEN':'WORD_OPEN','web','verify');
   try{
    ensure(files.length<=50,'请每次选择不超过 50 份 Word 文档。');
-   if(files.length===1&&/\.(md|txt)$/i.test(file.name)){
+   if(text){
     ensure(file.size<=512*1024,'文本文件过大，请拆分至 5 万字以内。');
+    log?.at('read');
     const s=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());
     ensure(!s.includes('\0'),'请选择 UTF-8 编码的纯文本。');
+    log?.at('parse');
     const d=wordLetter.parseText(s,/\.md$/i.test(file.name));
-    if(mayLeave()&&canReplace())goForm(d);return;
+    if(mayLeave()&&canReplace()){
+     log?.at('paint');
+     if(goForm(d)){log?.ok();globalThis.letterDocumentCenter?.selected(file);return true}
+     log?.cancel('unconfirmed');
+    }
+    return;
    }
    let m;
    const last=files!==queue?files.length:index+1;
    for(;index<last;index++){
     try{
+     log?.at('read');
      m=await wordSource.open(files[index]);
+     log?.at('verify');
      ensure(m.fields.length,'未找到可编辑的正文或表格文字。纯图片、扫描件或受保护内容请用 Word 或 WPS 处理。');
      break;
     }catch(e){if(index+1===last)throw e}
    }
    if(!mayLeave())return;
    const skipped=files!==queue&&index>0;
+   log?.at('paint');
    filing.reset();show(m,files,index);
+   log?.ok(skipped?'partial':'complete');
+   globalThis.letterDocumentCenter?.selected(files[index]);
    if(skipped)notify('已跳过前 '+index+' 份无法编辑的文件。点“批量检查”查看每份结果。');
-  }catch(e){fail(e)}finally{
+   return true;
+  }catch(e){log?.fail();fail(e)}finally{
+   log?.cancel('declined');
    if(active)$('batchFile').value=String(position);
    busy=false;$('importWord').disabled=false;
   }
@@ -413,13 +443,17 @@ const wordSession=(()=>{
   let ok=0,issues=0;
   const seen=new Map(),duplicates=new Set();
   const status=$('batchResults');
+  const log=globalThis.letterLog?.operation?.('WORD_BATCH','web','read');
+  let firstError,stage;
   try{
    for(const [index,f] of queue.entries()){
     status.textContent='检查原件 '+(index+1)+' / '+queue.length;
     const item=$('batchFile').options[index];
     let result;
     try{
+     stage='read';log?.at(stage);
      const m=await wordSource.open(f);
+     stage='verify';log?.at(stage);
      const info=wordReview.inspect(m,wordReview.compatible(m.sample?.style)?m.sample.style:wordReview.standard);
      if(m.publicKind===rectification.kind||m.publicKind===projectRequest.kind){
       const no=m.publicKind===projectRequest.kind?projectRequest.serialKey(m.requestHead?.code||''):rectification.serialKey(m.body.map(p=>p.text()).join('\n'));
@@ -433,7 +467,7 @@ const wordSession=(()=>{
      if(!m.fields.length)result='未找到可编辑文字';
      if(info.format.length||info.punct.length||info.notes.length||!m.fields.length)issues++;
      ok++;
-    }catch(_){result='无法读取，请单独打开核对'}
+    }catch(_){firstError=firstError||stage;result='无法读取，请单独打开核对'}
     item.textContent=(index+1)+' · '+result+' · '+f.name;
     await new Promise(resolve=>setTimeout(resolve,0));
    }
@@ -442,7 +476,8 @@ const wordSession=(()=>{
    }
    status.textContent=ok+' 份已检查，'+issues+' 份待复核，'+(queue.length-ok)+' 份无法读取。'+
     (duplicates.size?'第 '+[...duplicates].map(i=>i+1).join('、')+' 份有相同编号，请核对发文台账。':'')+'展开上方列表查看。';
-  }finally{busy=false;$('batchCheck').disabled=false}
+   if(firstError){log?.at(firstError);log?.fail(ok?'partial':'error')}else log?.ok(issues?'review':'complete');
+  }catch(e){log?.fail();throw e}finally{busy=false;$('batchCheck').disabled=false}
  };
  function saved(id,success,out){
   filing.saved(id,success,out);
@@ -460,32 +495,39 @@ const wordSession=(()=>{
  }
  async function saveDocument(template){
   if(!guard())return;
+  const log=globalThis.letterLog?.operation?.('WORD_COPY','web','verify');
   try{
    const filled=templates.beforeSave();
    if(!template&&!filled&&!photos.edit&&templates.designing&&active.fields.some(t=>wordTemplate.has(t.value))){
-    templates.request('file');return;
+    log?.cancel('changed');templates.request('file');return;
    }
    const id=String(++saveNumber);
    waiting={id,filled,photo:photos.edit?.url,snapshot:active.fields.map(t=>[t,t.value,t.p.override,t.marks,t.allocation])};$('saveWord').disabled=true;
+   log?.at('copy');
    const blob=await wordSource.save(active,{template:!!template,photo:photos.edit});
    const stem=templates.fileTitle(active.file.name);
    const name=template?template.name+'.dotx':filled?stem+'-填报件.docx':stem+'-修订稿.docx';
    if(template){
+    log?.at('verify');
     const parsed=await wordSource.open(new File([blob],name),{snapshot:template.mode==='library'});
     const check=wordTemplate.inspect(parsed);
     ensure(check.count===template.count&&JSON.stringify([...check.names.keys()])===JSON.stringify(template.keys),
      '另存后填写项不一致，未保存模板。');
     if(template.mode==='library'){
+     log?.at('write');
      await templates.store(template.name,parsed.pkg.original,template.keys);
-     saved(id,true);notify('已存入“我的模板”。可随时打开填写，也可以导出 DOTX。');return;
+     log?.ok();saved(id,true);notify('已存入“我的模板”。可随时打开填写，也可以导出 DOTX。');return;
     }
    }
    const entry=template?null:filing.prepare(null,{publicKind:active.publicKind||(active.recognized?'工作联系函':''),sheetKind:active.sheetKind},name,filled?'Word 填报件':'Word 修订稿');
+   log?.at('save');
    download(blob,name,id,entry);
+   // The observer ends at dispatch. FILE/FILE_FAIL own native disk results.
+   log?.ok(filing.nativeSave?'requested':'download');
    if(!filing.nativeSave){
     saved(id,true);notify('已生成'+(template?'模板':filled?'填报件':'修订稿')+'，请在下载位置核对副本。');
    }
-  }catch(e){waiting=null;$('saveWord').disabled=false;fail(e)}
+  }catch(e){log?.fail();waiting=null;$('saveWord').disabled=false;fail(e)}
  }
  $('saveWord').onclick=()=>saveDocument();
  $('backDraft').onclick=()=>{if(guard()&&mayLeave())close()};
@@ -495,16 +537,23 @@ const wordSession=(()=>{
   if(dirty()){e.preventDefault();e.returnValue=''}
  });
  const acceptsFiles=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
+ const covered=()=>!!document.querySelector('#laLocaleDialog[open],#laRegionalDialog[open]');
  document.addEventListener('dragover',e=>{
-  if(!acceptsFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';document.body.classList.add('dragWord');
+  if(!acceptsFiles(e))return;
+  e.preventDefault();
+  if(covered()){e.dataTransfer.dropEffect='none';document.body.classList.remove('dragWord');return}
+  e.dataTransfer.dropEffect='copy';document.body.classList.add('dragWord');
  });
  document.addEventListener('dragleave',e=>{if(!e.relatedTarget)document.body.classList.remove('dragWord')});
  document.addEventListener('drop',e=>{
   document.body.classList.remove('dragWord');
   if(!acceptsFiles(e))return;
-  e.preventDefault();open(Array.from(e.dataTransfer.files));
+  e.preventDefault();
+  if(!covered())open(Array.from(e.dataTransfer.files));
  });
  return {open,saved,presets:templates.presets,slot:templates.propose,replace:replacement.open,
+  get unsaved(){return dirty()},
+  get currentFile(){return active?queue[position]:null},
   get busy(){return !!(busy||waiting||photos.busy)},inputForIndex:i=>inputFor(active?.fields[i])};
 })();
 function importFiles(files){return wordSession.open(files)}

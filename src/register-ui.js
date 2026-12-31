@@ -47,8 +47,7 @@ const dispatchHub=(()=>{
    await archive.flush();const found=await archive.summary();if(!live())return;
    const result=await sqlMeta.run(found,search,live,mode);if(!live()||!result)return;
    const latest=await archive.summary();if(!live())return;
-   const after=filingSQLite.projection(latest,keyFor(mode));
-   const same=filingSQLite.same(result.projection,after);
+   const same=filingSQLite.recheck(found,latest,result.projection,keyFor(mode));
    if(!same){await sqlMeta.clear();if(!live())return}
    const ids=same?result.ids:filingSQLite.fallback(latest,search,keyFor(mode),mode);
    installRows(latest,{ids:new Set(ids),source:same?result.source:'js',mode,search});
@@ -146,18 +145,22 @@ const dispatchHub=(()=>{
    if(!discard())return;
    const input=el('input');input.type='file';input.accept='.json,application/json';
    input.onchange=async()=>{
+    const log=globalThis.letterLog?.operation?.('RELATED_READ','web','read');
     try{
-     const file=input.files?.[0];if(!file)return;
+     const file=input.files?.[0];if(!file){log?.cancel('declined',null);return}
      if(file.size>100000)throw Error('检索结果文件过大。');
-     const hits=semanticHistory.matches(JSON.parse(await file.text()),rows);
-     if(pane.hidden)return;
+     const content=await file.text();log?.at('verify');
+     const hits=semanticHistory.matches(JSON.parse(content),rows);
+     if(pane.hidden){log?.cancel('changed');return}
+     log?.at('paint');
      viewing=null;detail.replaceChildren(el('h3','','本机语义检索结果（实验）'),el('p','','只显示当前台账中摘要一致的函件；相似度不是准确率。'));
      for(const {row,score} of hits){
       const button=control(row.title+' · '+score.toFixed(3),()=>{if(discard())show(row,true)});
       const line=el('div','archiveTime');line.append(button);detail.append(line);
      }
      if(!hits.length)detail.append(el('p','','未匹配当前台账中的函件。请重新生成索引。'));
-    }catch(e){fail(e)}
+     log?.ok(hits.length?'complete':'empty');
+    }catch(e){log?.fail();fail(e)}
    };input.click();
   };
   $('archiveReload').onclick=()=>{if(discard())refresh()};
@@ -168,25 +171,34 @@ const dispatchHub=(()=>{
    if(!filtered.length)return message('当前筛选没有可导出的记录。',true);
    const snapshot=filtered,advanced=advancedResult;
    const follow=section==='today',count=filtered.length;
-   const file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'});
    const button=$('archiveExport');
    if(button.disabled)return;
+   const log=globalThis.letterLog?.operation?.('LEDGER_EXPORT','web','pack');
+   let file;
+   try{file=new Blob([follow?R.followCsv(filtered,viewDay):R.csv(filtered,viewDay)],{type:'text/csv;charset=utf-8'})}
+   catch(e){log?.fail();throw e}
    exporting=true;syncActions();
    try{
     // Older windows do not broadcast commits. Verify the chosen rows against IndexedDB.
     if(advanced){
+     log?.at('verify');
      const latest=await archive.summary();
      if(pane.hidden||advanced!==advancedResult||advancedPending||metadataDirty||!syncScope()||snapshot!==filtered)return;
      const current=new Map(latest.map(r=>[r.id,r]));
      if(snapshot.some(r=>!archivePack.sameRow(r,current.get(r.id)))){
+      log?.cancel('changed');
       metadataDirty=true;syncActions();sqlMeta.clear();
       return message('台账已变动，请刷新并重新核对筛选范围后再导出。',true);
      }
     }
-    if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false)
+    log?.at('save');const beforeSave=log?.elapsed?.();
+    if(await download(file,(follow?'跟进清单-':'发文登记-')+viewDay+'.csv')===false){
+     log?.cancel('unconfirmed',beforeSave);
      return message('未完成保存，请核对保存位置或重新导出。');
+    }
+    log?.ok('requested',beforeSave);
     message('已生成 '+count+' 条'+(follow?'跟进明细，未附标题、':'登记，未附')+'原稿、经办人、接收方及跟进依据。');
-   }catch(e){fail(e)}finally{exporting=false;syncActions()}
+   }catch(e){log?.fail();fail(e)}finally{log?.cancel('changed');exporting=false;syncActions()}
   };
   for(const btn of pane.querySelectorAll('[data-scope]'))btn.onclick=()=>{
    if(!discard())return;
@@ -249,12 +261,15 @@ const dispatchHub=(()=>{
   if(metadataEnabled)metadataDirty=true;
   cancelAdvanced(false);
   const token=++requestToken;recovery();
+  const log=globalThis.letterLog?.operation?.('LEDGER_READ','web','read');
   try{
    await archive.flush();const found=await archive.summary();
    if(token!==requestToken||pane.hidden||editing)return;
+   log?.at('paint');
    installRows(found);
-   render();return true;
-  }catch(e){if(token===requestToken&&!pane.hidden)fail(e)}
+   render();log?.ok();return true;
+  }catch(e){log?.fail();if(token===requestToken&&!pane.hidden)fail(e)}
+  finally{log?.cancel('changed')}
  }
  // Refresh the date at local midnight without discarding a registration in progress.
  function render(top=false,keepAdvanced=false){
@@ -359,16 +374,24 @@ const dispatchHub=(()=>{
  }
  async function restoreDraft(r){
   if(document.body.classList.contains('reading'))return message('请先退出原 Word 编辑，保留需要的修订副本。',true);
+  const log=globalThis.letterLog?.operation?.('RECOVER_DRAFT','web','read');
+  try{await recover(r,log)}
+  catch(e){log?.fail();throw e}
+  finally{log?.cancel('changed')}
+ }
+ async function recover(r,log){
   const rev=revision,at=projectUI.stamp;
   const original=await archive.original(r.id),d=await archive.draft(original);
   if(d.kind==='印发通知'&&d.blocks?.length){
+   log?.at('verify');
    await projectDocs.dispatch.verifyImages(d);
    if(rev!==revision||at!==projectUI.stamp)return;
   }
   if(viewing!==r||pane.hidden||!ready())return;
+  log?.at('restore');
   if(d.format===projectDocs.format){if(!projectUI.openDraft(d))return}
   else{if(!canReplace()||!projectUI.choose('工作联系函'))return;restore(d);revision++;remember()}
-  archive.resume(original);close();notify('已从归档恢复可编辑副本。原成品保持不变。');
+  archive.resume(original);close();log?.ok();notify('已从归档恢复可编辑副本。原成品保持不变。');
  }
  function comparePanel(r,versions){
   const box=el('details','archiveCompare'),title=el('summary','','比较归档版本');
@@ -410,11 +433,15 @@ const dispatchHub=(()=>{
    result.id='archiveCompareResult';result.setAttribute('aria-live','polite');
    const run=control('查看差异',async()=>{
     const [a,b]=pair(),separate=a.family!==b.family;
-    if(separate&&!confirm('这两份成品分属不同稿件。请核对项目、房号、标题和收文方，确认属于同一事项后再比较。继续吗？'))return;
+    if(separate&&!confirm('这两份成品分属不同稿件。请核对项目、房号、标题和收文方，确认属于同一事项后再比较。继续吗？')){
+     globalThis.letterLog?.operation?.('VERSION_DIFF','web','verify')?.cancel('declined',null);return;
+    }
+    const log=globalThis.letterLog?.operation?.('VERSION_DIFF','web','compare');
     pick.disabled=true;result.textContent='正在本机核对成品、快照和图片…';
     try{
      const report=await archive.compareVersions(a.id,b.id,separate);
-     if(!result.isConnected||viewing!==r)return;
+     if(!result.isConnected||viewing!==r){log?.cancel('changed');return}
+     log?.at('paint');
      const {missing,onlyDate,changes,count,groups,sameFile}=report;
      const summary=missing?'缺少快照，无法判断正文、图片或排版变化。':onlyDate?'快照中仅日期字段变化。':
       !count?'归档快照的字段一致。':groups['日期']&&count>groups['日期']?'除日期外，还有 '+(count-groups['日期'])+' 处差异。':'发现 '+count+' 处差异。';
@@ -428,7 +455,9 @@ const dispatchHub=(()=>{
       result.append(row);
      }
      if(count>changes.length)result.append(el('p','','仅展示前 '+changes.length+' 处差异，请取回两份成品进一步核对。'));
+     log?.ok(missing?'partial':count?'review':'unchanged');
     }catch(_){
+     log?.fail();
      result.replaceChildren(warning('无法比较。请核对两份原始登记是否为同一事项，或检查归档成品、快照及图片是否完整。'));
     }finally{pick.disabled=false}
    },'','archiveCompareRun');
@@ -449,15 +478,29 @@ const dispatchHub=(()=>{
   detail.append(tags);
   const tools=el('div','archiveHead');
   if(r.sha)tools.append(control('取回成品',async()=>{
-   const blob=await archive.checked(r.sha);
-   download(blob,archivePack.fileName(r));message('已核对 SHA-256。取回副本不会增加发出记录。');
+   const log=globalThis.letterLog?.operation?.('ORIGINAL_COPY','web','verify');
+   try{
+    const blob=await archive.checked(r.sha);
+    log?.at('save');const beforeSave=log?.elapsed?.();
+    download(blob,archivePack.fileName(r));log?.ok('requested',beforeSave);
+    message('已核对 SHA-256。取回副本不会增加发出记录。');
+   }catch(e){log?.fail();throw e}
   },'','archiveOriginal'));
   if(r.draft&&r.kind==='工作联系函')tools.append(control('导出语义检索材料（实验）',async()=>{
-   if(!confirm('仅导出当前函件的标题、正文和本地记录标识，供可选的离线语义检索工具使用。正文可能包含敏感信息，请仅保存在受保护的本机目录；不上传。继续吗？'))return;
-   const original=await archive.original(r.id),raw=await (await archive.checked(original.draft)).text();
-   if(pane.hidden||viewing!==r)return;
-   const value=semanticHistory.source(original,JSON.parse(raw));
-   if(await download(new Blob([JSON.stringify(value)],{type:'application/json'}),'语义检索材料.json')!==false)message('已请求保存材料。请确认本机位置；无需该材料时请删除文件。');
+   if(!confirm('仅导出当前函件的标题、正文和本地记录标识，供可选的离线语义检索工具使用。正文可能包含敏感信息，请仅保存在受保护的本机目录；不上传。继续吗？')){
+    globalThis.letterLog?.operation?.('RELATED_SOURCE','web','permission')?.cancel('declined',null);return;
+   }
+   const log=globalThis.letterLog?.operation?.('RELATED_SOURCE','web','read');
+   try{
+    const original=await archive.original(r.id),raw=await (await archive.checked(original.draft)).text();
+    if(pane.hidden||viewing!==r){log?.cancel('changed');return}
+    log?.at('verify');
+    const value=semanticHistory.source(original,JSON.parse(raw));
+    log?.at('save');const beforeSave=log?.elapsed?.();
+    if(await download(new Blob([JSON.stringify(value)],{type:'application/json'}),'语义检索材料.json')!==false){
+     log?.ok('requested',beforeSave);message('已请求保存材料。请确认本机位置；无需该材料时请删除文件。');
+    }else log?.cancel('unconfirmed',beforeSave);
+   }catch(e){log?.fail();throw e}
   },'','archiveSemanticSource'));
   if(r.draft)tools.append(control('恢复编辑',()=>restoreDraft(r),'','archiveEdit'));
   else if(r.sha&&R.isWordCopy(r))tools.append(control(r.output==='Word 填报件'?'打开填报件':'打开修订稿',async()=>{

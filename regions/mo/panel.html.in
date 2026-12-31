@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-MO">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>澳門雙語文書 · Minutas bilingues de Macau</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#e9edef;color:#173732;font:14px/1.55 system-ui,sans-serif}
+main{display:grid;grid-template-columns:minmax(385px,36vw) 1fr;height:100vh}
+aside,article{overflow:auto;padding:24px}
+aside{background:white;border-right:1px solid #cedad6}
+h1{font-size:21px;line-height:1.25;margin:6px 0}small{font-size:13px;color:#4d6e67}
+label,legend{font-weight:600}fieldset{padding:0;border:0;margin:14px 0;min-width:0}
+legend{padding:0}
+label,select,input,textarea,button{display:block;width:100%;font:inherit}
+input,select,textarea,button{margin:5px 0;padding:8px;border-radius:6px;border:1px solid #bcc9c9;background:#fbfcfd;color:inherit}
+textarea{resize:vertical;min-height:58px}
+button{background:#116559;color:white;cursor:pointer;border:none;font-weight:600}
+button:disabled{opacity:.55;cursor:default}
+button:hover:enabled{background:#08483e}
+.actions,.pair{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+nav{position:sticky;top:-24px;background:white;z-index:2;padding:10px 0;border-bottom:1px solid #dce5e2}
+#status{color:#99401d}#status.ok{color:#116559}
+.sheet{position:relative;width:210mm;height:297mm;margin:0 auto 22px;background:white;box-shadow:0 3px 14px #1737321c;color:black}
+.cell{position:absolute;white-space:pre;display:flex;flex-direction:column;justify-content:center}
+@media(max-width:760px){main{display:block;height:auto}aside{max-height:70vh}}
+@page{size:A4;margin:0}
+@media print{aside{display:none}main,article{display:block;height:auto;padding:0;overflow:visible}body{background:white}.sheet{margin:0;box-shadow:none;break-after:page}.sheet:last-child{break-after:auto}}
+</style>
+<main>
+<aside>
+<small>澳門 · MACAU　 /　 zh-MO + pt-MO</small>
+<h1>雙語文書草稿</h1><small>Minutas bilingues · Exemplo fictício</small>
+<p>虛構示例，未附政府信箋、徽號或簽章。<br>Exemplo sem papel timbrado, emblema ou assinatura oficial.</p>
+<label>文種 · Tipo<select id="kind"></select></label>
+<div class="pair">
+<label>左欄 · À esquerda<select id="lang"><option>zh-MO</option><option>pt-MO</option></select></label>
+<label>字型 · Fontes<select id="profile"></select></label>
+</div>
+<nav>
+<div class="actions"><button id="word" disabled>匯出 Word · DOCX</button><button id="print" disabled>列印 · PDF</button></div>
+<div id="status" role="status">正在檢查 · A verificar</div>
+</nav>
+<p>每行一段，中葡逐段對應。切換文種在此頁保留填寫，關閉前請匯出。<br>Um parágrafo por linha em cada língua. Exporte antes de fechar.</p>
+<form id="fields"></form>
+</aside>
+<article id="sheets" aria-label="A4 預覽 / Pré-visualização"></article>
+</main>
+<script>
+/* MACAU_BUNDLE */
+</script>
+</html>

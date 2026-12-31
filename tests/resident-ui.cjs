@@ -14,7 +14,7 @@ const n=require('../src/resident.js');
   p.on('request',r=>{if(/^https?:/.test(r.url()))errors.push('unexpected network')});
   p.setDefaultTimeout(9800);
   await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async s=>{window.recorded=s}}}));
-  await p.goto(pathToFileURL(process.argv[2]).href);
+  await p.goto(pathToFileURL(process.argv[2]).href+'#editor');
   await p.evaluate(async()=>{await songReady;await document.fonts.ready;const inp=document.createElement('input');inp.id='qa';inp.hidden=true;inp.type='file';document.body.append(inp)});
   const ready=()=>p.evaluate(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame)});
   const field=k=>p.locator('[data-sheet="'+k+'"]');

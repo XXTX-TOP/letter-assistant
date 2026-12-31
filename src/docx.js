@@ -62,7 +62,18 @@ async function documentDeflate(data){
     catch(_){documentCompression=false;return}
    }
   }else codec=new CompressionStream(documentCompression);
-  const stream=new Blob([data]).stream().pipeThrough(codec);
+  // XML and obfuscated fonts already have private bytes. Feed bounded views
+  // on demand, without a second full Blob or transferring the backing store.
+  let offset=0;
+  const input=typeof ReadableStream==='function'&&data instanceof Uint8Array?new ReadableStream({
+   pull(controller){
+    const chunk=data.subarray(offset,offset+65536);
+    if(chunk.length)controller.enqueue(chunk);
+    offset+=chunk.length;
+    if(offset>=data.length)controller.close();
+   }
+  }):new Blob([data]).stream();
+  const stream=input.pipeThrough(codec);
   const bytes=new Uint8Array(await new Response(stream).arrayBuffer());
   const result=documentCompression==='deflate'?bytes.subarray(2,bytes.length-4):bytes;
   if(result.length>0&&result.length<data.length)return result;

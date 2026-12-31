@@ -1,0 +1,215 @@
+{
+  "surface.draftRestored": [
+    "已恢复本机草稿",
+    "已還原本機草稿",
+    "已還原本機草稿",
+    "Local draft restored",
+    "Rascunho local recuperado"
+  ],
+  "surface.draftImagesRestored": [
+    "已恢复带图草稿",
+    "已還原連圖片的草稿",
+    "已還原含圖片的草稿",
+    "Draft with images restored",
+    "Rascunho com imagens recuperado"
+  ],
+  "surface.draftKept": [
+    "已保留上次草稿",
+    "已保留上次草稿",
+    "已保留上次草稿",
+    "Previous draft kept",
+    "Rascunho anterior mantido"
+  ],
+  "surface.draftPaused": [
+    "自动恢复已关闭 · 已保留上次草稿",
+    "自動還原已關閉 · 已保留上次草稿",
+    "自動還原已關閉 · 已保留上次草稿",
+    "Auto-restore off · Previous draft kept",
+    "Recuperação automática desativada · Rascunho anterior mantido"
+  ],
+  "surface.draftManual": [
+    "自动保存已关闭 · 请手动保存草稿",
+    "自動儲存已關閉 · 請手動儲存草稿",
+    "自動儲存已關閉 · 請手動儲存草稿",
+    "Autosave off · Save your draft manually",
+    "Gravação automática desativada · Guarde o rascunho manualmente"
+  ],
+  "surface.draftSaving": [
+    "正在暂存…",
+    "正在暫存…",
+    "正在暫存…",
+    "Saving draft…",
+    "A guardar o rascunho…"
+  ],
+  "surface.draftSaved": [
+    "草稿已存本机",
+    "草稿已儲存至本機",
+    "草稿已儲存至本機",
+    "Draft saved locally",
+    "Rascunho guardado neste dispositivo"
+  ],
+  "surface.draftConflict": [
+    "草稿冲突，请另存",
+    "草稿有衝突，請另存",
+    "草稿有衝突，請另存",
+    "Draft conflict · Save a copy",
+    "Conflito de versões · Guarde uma cópia"
+  ],
+  "surface.draftVerifyImages": [
+    "正在核对带图草稿…",
+    "正在核對連圖片的草稿…",
+    "正在核對含圖片的草稿…",
+    "Checking draft with images…",
+    "A verificar o rascunho com imagens…"
+  ],
+  "surface.draftImageFailure": [
+    "带图稿未恢复，请核对版本",
+    "未能還原連圖片的草稿，請核對版本",
+    "未還原含圖片的草稿，請核對版本",
+    "Draft with images not restored · Check the version",
+    "Não foi possível recuperar o rascunho com imagens · Verifique a versão"
+  ],
+  "surface.draftImageSaving": [
+    "正在保存带图草稿…",
+    "正在儲存連圖片的草稿…",
+    "正在儲存含圖片的草稿…",
+    "Saving draft with images…",
+    "A guardar o rascunho com imagens…"
+  ],
+  "surface.draftImageSaved": [
+    "带图草稿已存本机",
+    "連圖片的草稿已儲存至本機",
+    "含圖片的草稿已儲存至本機",
+    "Draft with images saved locally",
+    "Rascunho com imagens guardado neste dispositivo"
+  ],
+  "surface.draftOld": [
+    "已保留上次草稿，请另存当前稿",
+    "已保留上次草稿，請另存目前的草稿",
+    "已保留上次草稿，請另存目前的草稿",
+    "Previous draft kept · Save this draft separately",
+    "Rascunho anterior mantido · Guarde este rascunho em separado"
+  ],
+  "surface.draftManualPrompt": [
+    "请手动保存草稿",
+    "請手動儲存草稿",
+    "請手動儲存草稿",
+    "Save your draft manually",
+    "Guarde o rascunho manualmente"
+  ],
+  "surface.draftNoCache": [
+    "未缓存，请保存草稿",
+    "尚未暫存，請儲存草稿",
+    "尚未暫存，請儲存草稿",
+    "No cached copy · Save your draft",
+    "Sem cópia local · Guarde o rascunho"
+  ],
+  "surface.draftNotSaved": [
+    "未暂存，请保存草稿",
+    "未能暫存，請儲存草稿",
+    "未暫存，請儲存草稿",
+    "Draft not cached · Save it manually",
+    "Sem cópia temporária · Guarde o rascunho manualmente"
+  ],
+  "surface.draftManualSaved": [
+    "已手动保存至最近草稿",
+    "已手動儲存至最近草稿",
+    "已手動儲存至最近草稿",
+    "Saved to recent drafts",
+    "Guardado nos rascunhos recentes"
+  ],
+  "surface.draftRemoved": [
+    "已移除暂存，请另存当前草稿",
+    "已移除暫存，請另存目前的草稿",
+    "已移除暫存，請另存目前的草稿",
+    "Local copy removed · Save this draft separately",
+    "Cópia local removida · Guarde este rascunho em separado"
+  ],
+  "surface.draftLocal": [
+    "本机已暂存",
+    "已暫存於本機",
+    "已暫存於本機",
+    "Saved locally",
+    "Guardado neste dispositivo"
+  ],
+  "surface.draftRecovered": [
+    "已恢复",
+    "已還原",
+    "已還原",
+    "Restored",
+    "Recuperado"
+  ],
+  "surface.openedDaily": [
+    "已打开日报，销项率随累计条数自动计算。",
+    "已開啟日報，完成率按累計項目數目自動計算。",
+    "已開啟日報，結案率會依累計筆數自動計算。",
+    "Daily report opened. The completion rate is calculated from the cumulative totals.",
+    "Relatório diário aberto. A taxa de conclusão é calculada com base nos totais acumulados."
+  ],
+  "surface.openedKind": [
+    "已打开{kind}草稿，请核对日期和填写内容。",
+    "已開啟「{kind}」草稿，請核對日期及填寫內容。",
+    "已開啟「{kind}」草稿，請核對日期及填寫內容。",
+    "Draft opened ({kind}). Check the date and entries.",
+    "Rascunho aberto ({kind}). Verifique a data e o conteúdo."
+  ],
+  "surface.learnButton": ["联想设置","聯想設定","聯想設定","Suggestions","Sugestões"],
+  "learn.heading": ["本机词语联想偏好","本機詞語聯想偏好","本機詞語聯想偏好設定","On-device suggestions","Sugestões neste dispositivo"],
+  "learn.off": ["默认关闭。","預設關閉。","預設關閉。","Off by default.","Desativado por predefinição."],
+  "learn.privacy": ["仅记住明确采纳的公开专业词编号和次数，原文不保存、不联网、不读取历史稿。首选和专业语境规则不变。","只記錄明確採納的公開專業詞編號及次數。不儲存原文、不連線、不讀取過往草稿。首選及專業語境規則維持不變。","僅記錄明確採用的公開專業詞彙編號和次數。不儲存原文、不連網、不讀取歷史草稿。第一個建議和專業語境規則維持不變。","Only IDs and counts of public technical terms you accept are stored. No draft text is saved, no previous drafts are read and no connection is made. The first suggestion and context rules stay unchanged.","Só são guardados os identificadores e as contagens dos termos técnicos públicos que aceitar. O texto não é guardado, não se lêem rascunhos anteriores nem se acede à Internet. A primeira sugestão e as regras de contexto mantêm-se."],
+  "learn.toggle": ["启用本机备选词学习（实验）","啟用本機備選詞學習（實驗）","啟用本機候選詞學習（實驗）","Learn from alternative choices on this device (experimental)","Aprender com as alternativas escolhidas neste dispositivo (experimental)"],
+  "learn.total": ["本机已确认采纳次数：{count}。首选不变，仅调整少量专业备选。","本機已確認採納次數：{count}。首選不變，只調整少量專業備選詞。","本機已確認採用 {count} 次。第一個建議維持不變，只調整少數專業候選詞。","Accepted on this device: {count}. Only some alternative terms change order. The first suggestion stays the same.","Aceites neste dispositivo: {count}. Só muda a ordem de algumas alternativas. A primeira sugestão mantém-se."],
+  "learn.invalid": ["原偏好数据格式异常，可明确清空后再开启。","偏好資料格式異常。可先清除記錄，再重新啟用。","偏好設定的資料格式異常。請先清除記錄，再重新啟用。","Saved preferences are invalid. Clear them before re-enabling learning.","Os dados das preferências são inválidos. Apague-os antes de reativar a aprendizagem."],
+  "learn.unavailable": ["本机偏好储存不可用或其他窗口已更改，请刷新后重试。","本機偏好儲存空間無法使用，或設定已在其他視窗更改。請重新載入再試。","無法存取本機偏好設定，或已在其他視窗變更。請重新載入後再試。","Preferences are unavailable or changed in another window. Reload and try again.","As preferências estão indisponíveis ou foram alteradas noutra janela. Recarregue e tente de novo."],
+  "learn.clear": ["清空已学习次数","清除學習記錄","清除學習記錄","Clear learned counts","Apagar contagens aprendidas"],
+  "learn.extend": ["主动续写更多词句（实验）","主動續寫更多詞句（實驗）","主動提供更多續寫詞句（實驗）","Offer more words and phrases (experimental)","Sugerir mais palavras e expressões (experimental)"],
+  "learn.preview": ["此体验版会记住选择。","此體驗版會記住選擇。","此體驗版會記住您的選擇。","This preview remembers your choice.","Esta versão de teste guarda a sua escolha."],
+  "learn.session": ["仅本窗口生效。","只適用於此視窗。","僅適用於此視窗。","Applies to this window only.","Aplica-se apenas a esta janela."],
+  "learn.hint": ["原生标题和正文会在常规候选不足时，从本地词库补充建议。拼音选字时不打扰，确认采纳才会写入。","原生標題和正文在一般候選詞不足時，會從本機詞庫補充建議。拼音選字時不顯示，確認採納後才寫入。","標題和內文的原生欄位會在一般候選詞不足時，從本機詞庫補充建議。拼音選字時不顯示，確認採用後才寫入。","Native title and body fields can show extra suggestions from the local dictionary. These stay hidden during composition and are inserted only when you accept them.","Os campos nativos do título e do corpo podem apresentar sugestões adicionais do dicionário local. Durante a composição ficam ocultas. Só serão inseridas se as aceitar."],
+  "surface.charOne": ["{count} 字","{count} 字","{count} 字","{count} character","{count} carácter"],
+  "surface.chars": ["{count} 字","{count} 字","{count} 字","{count} characters","{count} caracteres"],
+  "surface.rowOne": ["{count} 行","{count} 行","{count} 列","{count} row","{count} linha"],
+  "surface.rows": ["{count} 行","{count} 行","{count} 列","{count} rows","{count} linhas"],
+  "surface.groupOne": ["{count} 组","{count} 組","{count} 組","{count} group","{count} grupo"],
+  "surface.groups": ["{count} 组","{count} 組","{count} 組","{count} groups","{count} grupos"],
+  "surface.itemOne": ["{count} 项","{count} 項","{count} 項","{count} item","{count} item"],
+  "surface.items": ["{count} 项","{count} 項","{count} 項","{count} items","{count} itens"],
+  "surface.pageOne": ["{paper} · 1 页","{paper} · 1 頁","{paper} · 1 頁","{paper} · 1 page","{paper} · 1 página"],
+  "surface.pageIndex": ["{paper} · {page} / {total} 页","{paper} · {page} / {total} 頁","{paper} · {page} / {total} 頁","{paper} · {page} / {total}","{paper} · {page} / {total}"],
+  "surface.sourcePaper": ["原稿","原稿","原稿","Original","Original"],
+  "regional.closeWarning": [
+    "地区文稿尚未保存。请返回地区编辑器，先将草稿保存到文件。",
+    "地區文件尚未儲存。請返回地區編輯器，先將草稿儲存為檔案。",
+    "地區文件尚未儲存。請回到地區編輯器，先將草稿儲存為檔案。",
+    "The regional document has unsaved changes. Return to the regional editor and save the draft to a file first.",
+    "O documento regional tem alterações por guardar. Volte ao editor regional e guarde primeiro o rascunho num ficheiro."
+  ],
+  "surface.scope": [
+    "界面语言立即生效。文稿语言、地区和纸张用于新建地区文书。现有文稿的文字和排版保持不变。",
+    "介面語言即時生效。文件語言、地區及紙張設定適用於新建的地區文件。現有文件的文字及格式維持不變。",
+    "介面語言會立即生效。文件語言、地區及紙張設定適用於新建的地區文件。現有文件的文字及格式維持不變。",
+    "The interface language changes immediately. The other settings apply to new regional documents. Text and layout in open documents stay unchanged.",
+    "O idioma da interface muda de imediato. As outras definições aplicam-se aos novos documentos regionais. O texto e a formatação dos documentos abertos mantêm-se."
+  ],
+  "surface.notices": ["通知与提示","通知與提示","通知與提醒","Notices and reminders","Avisos e lembretes"],
+  "surface.engineering": ["工程与报事","工程及報事","工程與報修","Engineering and requests","Obras e pedidos"],
+  "surface.incident": ["突发事件","突發事件","突發事件","Incident report","Relatório de incidente"],
+  "surface.handover": ["承接查验汇报","接管驗收報告","點交查驗報告","Handover report","Relatório de entrega"],
+  "surface.group": ["集团整改汇报","集團整改報告","集團改善報告","Group rectification report","Relatório de correcção do grupo"],
+  "surface.documentTitle": ["文书标题","文件標題","文件標題","Document title","Título do documento"],
+  "surface.meetingTitle": ["会议名称","會議名稱","會議名稱","Meeting title","Título da reunião"],
+  "surface.meetingBody": ["会议内容","會議內容","會議內容","Meeting details","Conteúdo da reunião"],
+  "surface.recipient": ["主送对象 *","收件人 *","受文者 *","Addressee *","Destinatário *"],
+  "surface.optional": ["称谓 / 主送（选填）","稱謂 / 收件人（選填）","稱謂 / 受文者（選填）","Salutation / addressee (optional)","Saudação / destinatário (opcional)"],
+  "surface.grid": ["明细表与补充说明","明細表及補充說明","明細表及補充說明","Details and notes","Quadro e notas"],
+  "surface.tasks": ["工作事项、责任与时限","工作事項、責任及期限","工作事項、責任與期限","Tasks, owners and deadlines","Tarefas, responsáveis e prazos"],
+  "surface.options": ["版头、附件、页码与字体","頁首、附件、頁碼及字型","頁首、附件、頁碼與字型","Header, attachments, page numbers and fonts","Cabeçalho, anexos, paginação e tipos de letra"],
+  "surface.minutes": ["版头、期号与字体","頁首、期號及字型","頁首、期號與字型","Header, issue number and fonts","Cabeçalho, edição e tipos de letra"],
+  "surface.original": ["原表页眉、页码与字体","原表頁首、頁碼及字型","原表頁首、頁碼與字型","Original header, page numbers and fonts","Cabeçalho original, paginação e tipos de letra"],
+  "surface.pdf": ["导出 PDF","匯出 PDF","匯出 PDF","Export PDF","Exportar PDF"],
+  "surface.return": ["返回填写","返回填寫","返回填寫","Back to form","Voltar ao formulário"],
+  "surface.native": ["独立编辑","獨立編輯","獨立編輯","Separate editor","Editor separado"],
+  "surface.nativeHint": ["在独立窗口编辑纯文本正文（⌥⌘E），预览和草稿同步更新","在獨立視窗編輯純文字正文（⌥⌘E），同步更新預覽及草稿","在獨立視窗編輯純文字本文（⌥⌘E），同步更新預覽和草稿","Edit plain text in a separate window (⌥⌘E). The preview and draft update together.","Edite o texto simples numa janela separada (⌥⌘E). A pré-visualização e o rascunho são actualizados em conjunto."],
+  "surface.columnsHint": ["左侧原生输入，右侧查看排版（⇧⌥⌘E）","左側原生輸入，右側預覽排版（⇧⌥⌘E）","左側原生輸入，右側預覽排版（⇧⌥⌘E）","Type on the left and preview on the right (⇧⌥⌘E)","Edite à esquerda e veja a pré-visualização à direita (⇧⌥⌘E)"],
+  "surface.columns": ["分栏编辑","分欄編輯","分欄編輯","Split editor","Editor dividido"]
+}

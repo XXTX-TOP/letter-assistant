@@ -1,0 +1,170 @@
+name: Reviewed dual VM Mac input comparison
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    if: >-
+      github.event_name == 'pull_request' && github.run_attempt == 1 &&
+      github.repository_id == '1494600358' && github.repository == 'XXTX-TOP/letter-assistant' &&
+      github.repository_owner_id == '69441812' && github.actor_id == '69441812' &&
+      github.actor == 'XXTX-TOP' && github.triggering_actor == 'XXTX-TOP' &&
+      github.event.pull_request.user.id == 69441812 &&
+      github.event.pull_request.head.repo.id == 1494600358 &&
+      github.event.pull_request.base.repo.id == 1494600358 &&
+      github.base_ref == 'main' && github.workflow_sha == github.sha &&
+      (startsWith(github.head_ref, 'codex/mac-perf-') ||
+       startsWith(github.head_ref, 'codex/mac-native-workspace-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require exact internal source and merge event
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_HEAD_REF" =~ ^codex/mac-(perf|native-workspace)-[^/]+$ ]]
+          [[ "$GITHUB_REF" =~ ^refs/pull/[0-9]+/merge$ ]]
+          [[ "$GITHUB_ACTOR:$GITHUB_TRIGGERING_ACTOR" == XXTX-TOP:XXTX-TOP ]]
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check sample oracle, runner policy and synthetic gates
+        run: |
+          set -euo pipefail
+          node tests/mac-perf/pair/appkit-static.cjs
+          python3 -IB .github/ci/test_queue_manager_mac_policy.py
+          for test in test_report test_run test_resources; do
+            python3 -IB "tests/mac-perf/pair/$test.py"
+          done
+
+  vm02:
+    needs: unit
+    if: github.run_attempt == 1 && needs.unit.result == 'success'
+    runs-on: [letter-reviewed-perf-vm02, "letter-perf-run-${{ github.run_id }}-vm02"]
+    timeout-minutes: 45
+    steps: &pair_steps
+      - name: Require the assigned isolated VM and unlocked console before checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          for name in SSH_AUTH_SOCK GH_TOKEN GITHUB_TOKEN PYTHONPATH; do
+            if [[ -n "${!name:-}" ]]; then echo "Runner inherited forbidden variable $name" >&2; exit 1; fi
+          done
+          test "$RUNNER_ENVIRONMENT:$RUNNER_OS:$RUNNER_ARCH" = self-hosted:macOS:ARM64
+          test "$GITHUB_REPOSITORY_ID:$GITHUB_ACTOR_ID:$GITHUB_RUN_ATTEMPT" = 1494600358:69441812:1
+          case "$GITHUB_JOB:$RUNNER_NAME" in
+            vm02:letter-mac-arm64-isolated-perf-2|vm01:letter-mac-arm64-isolated-pr-1) ;;
+            *) exit 1 ;;
+          esac
+          case "$(/usr/sbin/sysctl -n hw.model)" in VirtualMac*) ;; *) exit 1 ;; esac
+          test "$(uname -m)" = arm64
+          echo LETTER_MAC_ISOLATED=1 >> "$GITHUB_ENV"
+          test ! -e "$RUNNER_TEMP/pair-$GITHUB_JOB"
+          test ! -L "$RUNNER_TEMP/pair-$GITHUB_JOB"
+      - &console
+        name: Check foreground console, login, unlock and display
+        shell: bash
+        run: |
+          /usr/bin/swift - <<'SWIFT'
+          import Cocoa
+          func require(_ ok: Bool, _ message: String) {
+              if !ok { print("Console unavailable", message); exit(1) }
+          }
+          guard let session = CGSessionCopyCurrentDictionary() as? [String: Any] else {
+              print("Console unavailable in runner session"); exit(1)
+          }
+          require(session[kCGSessionOnConsoleKey as String] as? Bool == true, "not foreground")
+          require(session[kCGSessionLoginDoneKey as String] as? Bool == true, "login pending")
+          require((session[kCGSessionUserIDKey as String] as? NSNumber)?.uint32Value == getuid(), "other user")
+          require(session["CGSSessionScreenIsLocked"] as? Bool != true, "locked")
+          require(CGDisplayIsAsleep(CGMainDisplayID()) == 0 && CGDisplayIsActive(CGMainDisplayID()) != 0, "display inactive")
+          SWIFT
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          path: base
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+      - *console
+      - name: Compare both revisions on this VM
+        id: measure
+        working-directory: candidate
+        env:
+          LETTER_MAC_ISOLATED: '1'
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          bash tests/mac-ci-runtime.sh
+          /usr/bin/caffeinate -di python3 -IB tests/mac-perf/pair/run.py --base "$GITHUB_WORKSPACE/base" \
+            --role "$GITHUB_JOB" --out "$RUNNER_TEMP/pair-$GITHUB_JOB"
+      - name: Preserve sanitized measurements, including regressions
+        if: "!cancelled() && (steps.measure.outcome == 'success' || steps.measure.outcome == 'failure')"
+        uses: actions/upload-artifact@v4
+        with:
+          name: pair-${{ github.job }}
+          path: |
+            ${{ runner.temp }}/pair-${{ github.job }}/metadata.json
+            ${{ runner.temp }}/pair-${{ github.job }}/base-*.json
+            ${{ runner.temp }}/pair-${{ github.job }}/candidate-*.json
+            ${{ runner.temp }}/pair-${{ github.job }}/summary.json
+            ${{ runner.temp }}/pair-${{ github.job }}/report.md
+          if-no-files-found: error
+          retention-days: 7
+
+  vm01:
+    needs: [unit, vm02]
+    if: >-
+      !cancelled() && github.run_attempt == 1 && needs.unit.result == 'success' &&
+      (needs.vm02.result == 'success' || needs.vm02.result == 'failure')
+    runs-on: [letter-mac-arm64-reviewed-pr, "letter-pr-run-${{ github.run_id }}-vm01"]
+    timeout-minutes: 45
+    steps: *pair_steps
+
+  verify:
+    needs: [unit, vm02, vm01]
+    if: "!cancelled() && github.run_attempt == 1 && needs.unit.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: pair-vm0?
+          path: evidence
+      - name: Bind both manifests to this event and recompute from samples
+        id: verify
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          for vm in vm01 vm02; do
+            jq -e --arg base "$BASE_SHA" --arg sha "$GITHUB_SHA" --arg role "$vm" \
+              '.base == $base and .candidate == $sha and .role == $role' \
+              "evidence/pair-$vm/metadata.json" >/dev/null
+          done
+          mkdir combined
+          cp evidence/pair-vm01/{metadata,base-*,candidate-*}.json combined/
+          python3 -IB tests/mac-perf/pair/report.py combined --verify evidence/pair-vm02
+      - uses: actions/upload-artifact@v4
+        if: "!cancelled() && (steps.verify.outcome == 'success' || steps.verify.outcome == 'failure')"
+        with:
+          name: dual-vm-report
+          path: |
+            combined/summary.json
+            combined/report.md
+          if-no-files-found: error
+          retention-days: 7
+      - name: Require success on both VMs
+        if: "!cancelled()"
+        run: test "${{ needs.vm02.result }}:${{ needs.vm01.result }}" = success:success
