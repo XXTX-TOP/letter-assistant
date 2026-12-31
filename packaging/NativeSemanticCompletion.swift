@@ -479,7 +479,7 @@ enum ContinuationPolicy {
     private static let operatingState = try! NSRegularExpression(pattern:#"(?=((?:[运運][行转轉](?:情[况況]|[状狀][况況态態])?|工[况況])(?:良好|平稳|稳定)(?!性|度|率|[与與]否|[后後]再)))"#)
     private static let objective = try! NSRegularExpression(pattern:#"(?:(?:确保|保障|保持|[维維]持|使(?!用)|以便|力[争爭]|促[进進]|要求|可否|[应應][当當])[\u3400-\u9fff]{0,8}|[应應须須需])$"#)
     private static let conditional = try! NSRegularExpression(pattern:#"(?:如(?!实|期|常|约|今|下|此)|倘若|假设|能否|会否|避免|防止|预防)[\u3400-\u9fff]{0,6}$"#)
-    private static let recordState = try! NSRegularExpression(pattern:#"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))"#)
+    private static let recordState = try! NSRegularExpression(pattern:#"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全套整了]|完[备備整])(?!性|度|率|情[况況]|要求|清[单單]|[与與]否))))"#)
     private static let recordInquiry = try! NSRegularExpression(pattern:#"(?:是否|有无)(?:存在|出现|发生)[\u3400-\u9fff]{0,8}$"#)
     private static let askRecord = try! NSRegularExpression(pattern:#"请问[\u3400-\u9fff]{0,10}$"#)
     private static func addsFinding(_ text:String, boundary:Int)->Bool {

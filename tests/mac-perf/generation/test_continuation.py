@@ -72,6 +72,25 @@ class TokenModel(worker.Model):
         return [{90: 93, 98: 99}.get(incoming[-1], 94)]
 
 
+class RecordModel(TokenModel):
+    """Two real decision points, synthetic logits. No learned or fixed phrase bank."""
+    def __init__(self, following=("，", "。", "情况")):
+        super().__init__()
+        self.top = list(range(100, 108))
+        self.words = dict(enumerate(("备", "套", "，", "整", "、", "\n", "了", "至"), 100))
+        self.words.update(enumerate(following, 110))
+        self.following = list(range(110, 110+len(following)))
+        self.visited = []
+
+    def decode(self, ids):
+        return "".join(self.words.get(k, "。") for k in ids)
+
+    def _probe_noun(self, token):
+        self.visited.append(token)
+        super().step([token], 1)
+        return self.following
+
+
 class PublicStarts(TokenModel):
     """Each public field favors different tokens. No list reaches generate()."""
     def __init__(self):
@@ -883,6 +902,64 @@ class ContinuationTests(unittest.TestCase):
             phases = ("first", "end") if expected else ("end",)
             result = self.run_worker(model, Pipe(job(1, prefix=text)))
             self.assertEqual(result, [(job(1)["id"], phase, expected) for phase in phases])
+
+    def test_neutral_record_word_never_emits_a_partial_claim(self):
+        for left, head, nouns, expected in [
+            ("本批移交附件齐", "备", ("，", "已完成", "情况"), ["备情况"]),
+            ("请检查案卷资料齐", "全", ("性", "，", "情况"), ["全性", "全情况"]),
+            ("验收清单完", "整", ("性", "。"), ["整性"]),
+            ("報送資料齊", "備", ("情況",), ["備情況"]),
+            ("本次附件齐", "套", ("，", "。", "，请", "已验收"), []),
+            ("移交档案齐", "备", ("情况已确认", "情况及账号", "性已验收"), []),
+        ]:
+            with self.subTest(left=left):
+                model = RecordModel(nouns)
+                model.words[100] = head
+                if left.endswith("完"):
+                    model.top = [100]
+                result = self.run_worker(model, Pipe(job(1, prefix=left)))
+                self.assertEqual(result, [(job(1)["id"], phase, expected)
+                                          for phase in (("first", "end") if expected else ("end",))])
+                self.assertEqual(model.visited, [100])
+                self.assertEqual(model.trims, [1])
+
+    def test_neutral_record_word_keeps_existing_nouns_and_explicit_questions(self):
+        for left, expected in [("请核对附件是否齐", "备"), ("如果移交档案齐", "备"),
+                               ("各方齐", "心"), ("核实清单齐", "全性")]:
+            with self.subTest(left=left):
+                model = RecordModel()
+                if expected == "心":
+                    model.words[100] = expected
+                if expected == "全性":
+                    model.words[101] = expected
+                result = self.run_worker(model, Pipe(job(1, prefix=left)))
+                self.assertEqual(result[0][2][0], expected)
+                self.assertEqual(model.visited, [])
+
+    def test_neutral_record_word_aborts_cleanly_on_superseding_typing(self):
+        model = RecordModel()
+        stop = threading.Event()
+        def cancel(token):
+            out = RecordModel._probe_noun(model, token)
+            stop.set()
+            return out
+        model._probe_noun = cancel
+        result, _ = model.generate("本次附件齐", SCOPE, stop, float("inf"),
+                                   lambda *_: self.fail("late reply"))
+        self.assertEqual(result, [])
+        self.assertTrue(stop.is_set())
+        self.assertEqual(model.trims, [1])
+        self.assertTrue(all(layer.tokens == list(model.ids) for layer in model.cache))
+
+    def test_neutral_record_word_cache_matches_fresh_after_backspace(self):
+        model = RecordModel()
+        for prefix in ("附件齐", "附件", "附件齐", "附件齐备", "请提供目录"):
+            args = prefix, SCOPE, threading.Event(), float("inf"), lambda *_: None
+            actual, _ = model.generate(*args)
+            expected, _ = RecordModel().generate(*args)
+            self.assertEqual(actual, expected)
+            self.assertEqual(model.ids, model.encode("工作联系函\n正文："+prefix, add_special_tokens=False))
+            self.assertTrue(all(layer.tokens == list(model.ids) for layer in model.cache))
 
     def test_no_private_label_or_decision_created_at_join(self):
         for left, right in [("请复核验收通", "过"), ("请检查持卡", "人"), ("请核对申报税", "号"),

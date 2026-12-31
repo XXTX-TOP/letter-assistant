@@ -72,7 +72,7 @@ OBSERVATION = re.compile(
 )
 # Evaluate the complete phrase even if the caret falls inside the status.
 # Scope additional question forms to records, never to safety or approval.
-RECORD_STATE = re.compile(r"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))")
+RECORD_STATE = re.compile(r"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全套整了]|完[备備整])(?!性|度|率|情[况況]|要求|清[单單]|[与與]否))))")
 RECORD_INQUIRY = re.compile(r"(?:是否|有无)(?:存在|出现|发生)[\u3400-\u9fff]{0,8}$")
 ASK_RECORD = re.compile(r"请问[\u3400-\u9fff]{0,10}$")
 # No inferred operating condition. Keep questions, objectives and nouns.
@@ -434,6 +434,60 @@ class Model:
                     break
         return choices[:1], self.inside_token(prefix, choices, stale), branch
 
+    def _probe_noun(self, token):
+        """One speculative step. Do not replace the committed score rows."""
+        mx = self.mx
+        row = self._scores([token], 1)[-1]
+        indices = mx.argpartition(-row, kth=15)[:16]
+        weights = mx.take_along_axis(row, indices, axis=-1)
+        mx.eval(indices, weights)
+        return [i for _, i in sorted(zip(weights.tolist(), indices.tolist()),
+                                     key=lambda item: (-item[0], item[1]))]
+
+    def _neutral_record(self, prefix, top, choices, stale):
+        """A blocked finding may be the start of a noun, e.g. 齐备情况.
+
+        Only retain text actually decoded from the current model. An unlikely
+        stand-alone character left after filtering is not a word completion.
+        Never send the intermediate assertion or reuse its KV for a later edit.
+        """
+        if not top or stale():
+            return None
+        head = self._suggested([top[0]])
+        left = "".join(prefix.split())[-16:].translate(CHECK_FORMS)
+        if left[-1] + head not in ("齐备", "齐備", "齐全", "齐套", "完整", "完备", "完備"):
+            return None
+        phrase = left + head
+        if not any(m.end(1) == len(phrase) for m in RECORD_STATE.finditer(phrase)):
+            return None
+        if not new_finding(phrase, len(left)):
+            return None
+        # A direct word (including a token which crosses the caret) is cheaper
+        # and more relevant than looking ahead from a different model branch.
+        words = [choice for choice in choices if len(choice) > 1]
+        if words:
+            return words
+        # Do not attach a noun ending to an already negated assertion.
+        if left.endswith(("不齐", "不完")):
+            return []
+        nouns = []
+        try:
+            following = self._probe_noun(top[0])
+            for token in following:
+                if stale():
+                    return []
+                word = self._suggested([top[0], token])
+                if not word.startswith(head) or word[len(head):] not in (
+                        "情况", "情況", "性", "率", "与否", "與否", "要求"):
+                    continue
+                if word not in nouns and acceptable(prefix, word):
+                    nouns.append(word)
+                    if len(nouns) == MAX_OPTIONS:
+                        break
+        finally:
+            self.reset_to(len(self.ids))
+        return nouns
+
     def generate(self, prefix, scope, cancel, deadline, first):
         """Only committed tokens survive. Never reuse a proposed completion."""
         started = time.monotonic()
@@ -485,6 +539,11 @@ class Model:
         if not saved:
             self.reset_to(len(ids))
         leading, choices, branch = self._options(prefix, top, stale)
+        # A public one-token precomputation is not yet committed to the KV.
+        if not saved and prefix.endswith(("齐", "齊", "完")):
+            neutral = self._neutral_record(prefix, top, choices, stale)
+            if neutral is not None:
+                choices, branch = neutral, None
         def stats():
             return [len(ids), kept, int((initial-started)*1e6), int((time.monotonic()-started)*1e6)]
         if choices and not stale():
