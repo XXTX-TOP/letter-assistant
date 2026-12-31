@@ -35,14 +35,13 @@ if native:
     parts += ('context-completion.js',)
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
-parts += tuple('smart-format/'+name+'.js' for name in ('source','detect','plan','engine','dialog'))
-parts += tuple('batch/'+name+'.js' for name in ('sheet-reader','sheet-writer','catalog','resident','dispatch','reports','records','render','ledger','pipeline','dialog'))
 reading_panels=('spread','outline','styles','profiles','word-batch','tabs','tools')
-parts += tuple('reading/'+name+'.js' for name in ('checks','clean','page-copy',*reading_panels))
+parts += ('reading/launch.js','reading/spread.js','reading/tools.js')
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
     parts += ('mac-native-body.js','mac-form-fields.js')
 html='\n'.join((src/p).read_text(encoding='utf-8') for p in parts)+'\n</script>\n</body>\n</html>\n'
+html=runpy.run_path(str(src/'reading'/'bundle.py'))['embed'](html,src)
 journal=(src/'diagnostics.js').read_text(encoding='utf-8')
 if '</script' in journal.lower():
     raise ValueError('Unexpected script delimiter in diagnostic module')

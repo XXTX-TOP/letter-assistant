@@ -29,6 +29,9 @@
  globalThis.letterFormatHome=()=>{
   const root=by('documentRoot'),box=by('formatDialog');
   if(!root||!box||box.open||!document.body.classList.contains('laHome'))return;
+  // Initialisation attaches the compatibility dialog to body. Do it before
+  // transferring ownership to Home, otherwise the first opening is hidden.
+  const formatter=globalThis.letterFormatDialog;
   const parent=box.parentElement,before=box.nextSibling;
   const suspended=box.hasAttribute('data-la-suspended');
   if(box.inert&&!suspended)return;
@@ -38,7 +41,7 @@
    if(suspended&&document.body.classList.contains('laHome'))box.inert=true;
   };
   box.addEventListener('close',restore,{once:true});
-  try{letterFormatDialog.open()}finally{
+  try{formatter.open()}finally{
    if(!box.open){box.removeEventListener('close',restore);restore()}
   }
  };
@@ -95,6 +98,21 @@
  }
  const plain=v=>v===''?'删除':v===null?'请人工核对':String(v).replace(/ /g,'·').replace(/　/g,'□')
   .replace(/\n/g,'↵').replace(/[\u200b\ufeff]/g,'⟨零宽⟩').replace(/\u00a0/g,'⟨不换行空格⟩');
+ // Review and reformatting must agree on protected ranges. Use offsets in
+ // the original UTF-16 text. Keep only disjoint ranges, not a second draft.
+ function locks(text){
+  const ranges=[];
+  let start=0;
+  for(const b of letterFormatSource.fromText(text).blocks){
+   const end=start+b.text.length+b.eol.length;
+   if(b.locked&&end>start){
+    if(ranges.at(-1)?.[1]===start)ranges.at(-1)[1]=end;
+    else ranges.push([start,end]);
+   }
+   start=end;
+  }
+  return (a,b)=>ranges.some(([from,to])=>b>from&&a<to);
+ }
  function review(){
   const field=current();
   if(!visible(field)||!field.value.trim())return info('请先在当前模板中填写正文。');
@@ -115,11 +133,15 @@
   let s,findings=[],items=[],offset=0;
   function warn(t){status.textContent=t;status.setAttribute('data-warning','true')}
   function scan(){
-   if(current()!==field||!visible(field)||composing(field))return warn('当前文稿已变化，请重新打开。');
+   list.replaceChildren();items=[];findings=[];s=null;
+   prev.disabled=next.disabled=choose.disabled=doIt.disabled=true;
+   count.textContent='';doIt.textContent='修改选中项';
    offset=0;skipped.clear();selected.clear();feedback.clear();
+   if(current()!==field||!visible(field)||composing(field))return warn('当前文稿已变化，请重新打开。');
    try{
     s=context(field);
     if(final.test(s.text))return warn('正文带有定稿标记，请先核实来源与修改权限。');
+    s.locked=locks(s.text);
     findings=pick.value==='clean'?letterClean.scan(s.text,{kind:s.kind}):
      letterChecks.scan(s.text,{kind:s.kind,layout:s.layout,policy:{region:s.region,standard:pick.value}});
     draw();
@@ -127,7 +149,7 @@
   }
   const can=r=>r.safe===true&&typeof r.suggestion==='string'&&r.original!==r.suggestion&&
     Number.isInteger(r.start)&&Number.isInteger(r.end)&&r.start>=0&&r.end>r.start&&r.end<=s.text.length&&
-    r.original===s.text.slice(r.start,r.end)&&changesAllowed(field,s.kind);
+    r.original===s.text.slice(r.start,r.end)&&!s.locked(r.start,r.end)&&changesAllowed(field,s.kind);
   const page=()=>items.slice(offset,offset+limit);
   function refresh(){
    doIt.disabled=!selected.size;
@@ -179,9 +201,10 @@
   }
   function apply(changes){
    const stale='正文、文种或输入位置已变化，未执行替换。请重新检查。';
-   if(!valid(s)||!changes.length||changes.some(r=>!can(r)))return warn(stale);
+   if(!s||!valid(s)||!changes.length||changes.some(r=>!can(r)))return warn(stale);
    changes.sort((a,b)=>a.start-b.start);
    const start=changes[0].start,end=changes.at(-1).end;
+   if(s.locked(start,end))return warn('所选范围包含受保护段落，请分开核对。');
    let at=start,replacement='';
    for(const r of changes){
     if(r.start<at)return warn('选中的修改互相重叠，请分开处理。');

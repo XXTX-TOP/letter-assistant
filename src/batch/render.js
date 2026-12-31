@@ -90,11 +90,12 @@
     need(item.docNo&&copy.requestHead?.code===item.docNo,'项目请示页眉文号与台账不一致，请核对。');
    }else if(item.docNo)need(full.includes(norm(item.docNo)),'实际成品未找到对应文号，请核对模板。');
    // Check the title and authored content, not a separately generated preview.
-   const fields=t.mode==='letter'?[draft.subject.replace(/^主题\s*[:：]\s*/,''),draft.body]:t.mode==='team'?[draft.title,item.values.name]:
+   const specialist=C.verify(t,draft,model,full,item.values);
+   const fields=specialist?[]:t.mode==='letter'?[draft.subject.replace(/^主题\s*[:：]\s*/,''),draft.body]:t.mode==='team'?[draft.title,item.values.name]:
     t.mode==='Resident'?workForms.resident.lines(draft.kind,draft.sheet).map(line=>line.text):
     t.mode==='Reports'&&model?.items?.[0]?.field==='handoverTitle'&&model.items[1]?.field==='handoverTitle'?
       [model.items[0].text,model.items[1].text,draft.body]:
-    t.mode==='form'?[]:[draft.title,draft.body];
+    t.mode==='form'?[]:[draft.title,draft.body,...(draft.rows||[]).flat()];
    for(const text of fields.filter(Boolean)){
     for(const line of text.split(/\r?\n/)){
      const probe=norm(line.trimStart().replace(/^#{1,3}\s+/,''));

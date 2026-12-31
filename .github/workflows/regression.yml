@@ -32,6 +32,7 @@ jobs:
           python3 -B build.py
           node tests/batch/sheet-reader.cjs chrome
           node tests/batch/sheet-writer.cjs
+          node tests/batch/labels.cjs
           node tests/batch/records.cjs
           node tests/batch/records.scale.cjs
       - name: Check atomic rollback, cancellation and 1, 100, 1001 editable outputs through Document Center
@@ -49,6 +50,21 @@ jobs:
       - name: Verify each report and its reusable draft
         if: ${{ !cancelled() }}
         run: node tests/batch/reports.cjs --hosted
+      - name: Check form dependencies, separate examples and signature protection
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/interview.cjs
+          node tests/batch/assessment.cjs --hosted
+          node tests/batch/contract.cjs --hosted
+          node tests/batch/samples-resident.cjs
+          node tests/batch/samples-forms.cjs --hosted
+          node tests/batch/samples-special.cjs
+      - name: Read each template's own blank Excel sheet and regenerate the example as a separate editable draft
+        if: ${{ !cancelled() }}
+        run: node tests/batch/catalog.browser.cjs
+      - name: Verify the real Document Center, paper opt-in, all margins in Word, reopen and edit undo
+        if: ${{ !cancelled() }}
+        run: node tests/reading/workbench.cjs
       - name: Check plain and unstyled Word intake without uploading documents
         if: ${{ !cancelled() }}
         run: |
