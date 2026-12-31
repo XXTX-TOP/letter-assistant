@@ -669,7 +669,6 @@
   else clearTimeout(ticket.id);
  }
  function scheduleBatch(){
-  if(drainTimer!==null)return;
   const ticket=drainTimer={idle:false,id:null};
   const drain=()=>{
    if(drainTimer!==ticket)return;
@@ -690,9 +689,18 @@
   draining=true;
   try{
    const cutoff=now()-lifetime;
+   // Assemble detail only for live rows. Adjacent steps in one request
+   // may share immutable fields, never the event or its two timestamps.
+   let prior,values;
    for(const item of backlog){
     if(item.doc!==doc||item.epoch!==modeEpoch||item.time<cutoff)continue;
-    storeRow(item.code,item.values,item.ms,item.trace,0,item.time,item.mono);
+    const {surface,source,reason,count}=item;
+    if(!prior||!item.trace||prior.trace!==item.trace||prior.surface!==surface||
+       prior.source!==source||prior.reason!==reason||!Object.is(prior.count,count)){
+     values=Object.freeze(count===undefined?{surface,source,reason}:{surface,source,reason,count});
+    }
+    prior=item;
+    storeRow(item.code,values,item.ms,item.trace,0,item.time,item.mono);
     if(item.timed)sample(item.code,item.ms);
    }
   }finally{backlog.length=0;draining=false}
@@ -746,10 +754,11 @@
   // Reserve room for failures in the same burst.
   if(backlog.length>=(fault?128:120)||burst>=(fault?320:300)){discarded=Math.min(1e9,discarded+1);return}
   burst++;
-  const values={surface,source,reason};
-  if(bounded(count,65535))values.count=count;
-  backlog.push({code,values,ms:timed?ms:0,trace,time:stamp,mono,doc,epoch:modeEpoch,timed});
-  scheduleBatch();
+  // Keep only validated scalars in the queue, not the caller's raw count.
+  backlog.push({code,surface,source,reason,count:bounded(count,65535)?count:undefined,
+                ms:timed?ms:0,trace,time:stamp,mono,doc,epoch:modeEpoch,timed});
+  // Skip the callback's captured scope while a drain is already pending.
+  if(drainTimer===null)scheduleBatch();
  }
  // Draw small batches of independent 48-bit IDs. No global generation
  // counter and no WebCrypto round trip on each committed keystroke.
