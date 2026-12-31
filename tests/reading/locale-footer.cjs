@@ -32,6 +32,7 @@
     const original='分离当前稿件？';
     // Allow the real footer writer to inspect an existing header and stop before saving.
     Object.assign(window,{
+     scale:0, // Start in the editor's default fit-to-width mode.
      prepareTemplateDialog(){},download(){throw Error('unexpected save')},
      northLayout:{units:{mm:t=>t*25.4/1440,px:t=>t/15,pt:t=>t/20}},
      wordSource:{open:async()=>({pkg:{headers:new Set(['header']),doc:document.implementation.createDocument(null,'doc')}})},
@@ -49,8 +50,16 @@
      }
     });
    });
-   await page.addScriptTag({content:['word-style.js','word-review.js','word-view.js','reading/styles.js','smart-format/dialog.js'].map(read).join('\n;\n')+'\n;\n'+launch});
+   // This fixture deliberately omits the rest of the editor. Load its real
+   // content-width calculation before word-view installs its ResizeObserver.
+   const widths=read('preview.js').match(/^function previewDeskWidth\(desk\)\{[\s\S]*?^\}/gm);
+   assert.equal(widths?.length,1);
+   await page.addScriptTag({content:[widths[0],...['word-style.js','word-review.js','word-view.js','reading/styles.js','smart-format/dialog.js'].map(read),launch].join('\n;\n')});
    const result=await page.evaluate(async tags=>{
+    // Exercise the pull-based path too. ResizeObserver may run after the UI
+    // assertions on a fast machine, obscuring a missing dependency.
+    wordView.zoom();
+    await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
     const app=letterAppLocale,refresh=letterWorkbenchRefresh,by=id=>document.getElementById(id);
     const ok=(v,why)=>{if(!v)throw Error(app.get().ui+' · '+why)};
     const cold=k=>typeof Object.getOwnPropertyDescriptor(window,k)?.get==='function';
