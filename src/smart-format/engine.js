@@ -111,9 +111,9 @@
    return text(value,input.name);
   }
   if(!/\.docx$/i.test(input.name))throw Error('请选择普通 DOCX 或 UTF-8 文本文件。');
-  const original=await wordSource.open(input);
-  return inspect(letterFormatSource.fromWord(original).blocks,input.name,original);
+  return inspectWord(await wordSource.open(input),input.name);
  }
+ function inspectWord(original,name){return inspect(letterFormatSource.fromWord(original).blocks,name,original)}
  function initial(row){
   const role=row.role==='heading'?row.role+row.level:row.role;
   return Object.hasOwn(roles,role)?role:'';
@@ -188,5 +188,5 @@
    throw Error('副本的正文、图片数或节数不匹配，已停止另存。');
   return {name,blob,count:changes.length};
  }
- globalThis.letterSmartFormat=Object.freeze({kinds,roles,choices,profile,text,file,initial,plan,output});
+ globalThis.letterSmartFormat=Object.freeze({kinds,roles,choices,profile,text,file,inspectWord,initial,plan,output});
 })();

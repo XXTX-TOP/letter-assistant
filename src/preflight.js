@@ -182,7 +182,7 @@ const documentCheck=(()=>{
   if(confirm('发文前请核对（'+required.length+' 处）\n'+text+'\n\n确认按当前内容继续吗？'))return true;
   locate(required[0].control);return false;
  }
- return {inspect,review,record};
+ return {inspect,review,record,recentNumbers:()=>read().map(([number])=>number)};
 })();
 
 // Native local command routing. Nothing provided by the model becomes code,

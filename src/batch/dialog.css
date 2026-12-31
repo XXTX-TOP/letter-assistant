@@ -1,0 +1,81 @@
+#batchDialog{
+ --bx-accent:#205cc5;--bx-text:#192538;--bx-quiet:#546377;--bx-line:#dce3ee;
+ --bx-pane:#fff;--bx-soft:#f4f7fb;--bx-mark:#e8f0ff;--bx-bad:#9b3a20;
+ position:fixed;inset:0;margin:auto;max-width:calc(100vw - 28px);max-height:calc(100dvh - 28px);
+ width:1120px;height:min(830px,94dvh);border:1px solid var(--bx-line);padding:0;
+ border-radius:22px;color:var(--bx-text);background:var(--bx-pane);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;
+ box-shadow:0 22px 82px #0b254e26;overflow:hidden
+}
+#batchDialog[open]{display:flex;flex-direction:column}
+#batchDialog::backdrop{background:#14243d59}
+#batchDialog [hidden]{display:none!important}
+#batchDialog *{box-sizing:border-box}
+#batchDialog .bx-top,#batchDialog .bx-actions,#batchDialog .bx-pager,#batchDialog #bxFilters,#batchDialog .bx-half{
+ display:flex;align-items:center;gap:10px;flex-wrap:wrap;min-width:0
+}
+#batchDialog .bx-top{justify-content:space-between;padding:19px 26px;position:static;background:var(--bx-pane);border-bottom:1px solid var(--bx-line)}
+#batchDialog h2,#batchDialog h3{margin:0;font:inherit;color:var(--bx-text);text-align:left}
+#batchDialog h2{font-size:23px;line-height:1.32;font-weight:670;letter-spacing:.02em}
+#batchDialog small{color:var(--bx-quiet);font-size:12px}
+#batchDialog h3{font-size:15px;font-weight:650}
+#batchDialog h3:not(:first-child){padding-top:16px;margin-top:8px;border-top:1px solid var(--bx-line)}
+#batchDialog .bx-work{display:grid;grid-template-columns:295px minmax(0,1fr);flex:1;min-height:0}
+#batchDialog aside,#batchDialog .bx-main{display:flex;flex-flow:column;position:static;gap:11px;overflow:auto;padding:21px 24px 24px;width:auto;height:auto;min-height:0;min-width:0;background:var(--bx-pane)}
+#batchDialog aside{border-right:1px solid var(--bx-line);background:var(--bx-soft);padding-inline:21px}
+#batchDialog aside>*{flex:none}
+#batchDialog p{margin:0;font:inherit;line-height:1.6;font-size:13px;color:var(--bx-quiet);overflow-wrap:anywhere}
+#batchDialog .bx-pager strong{font-size:17px;font-weight:650}
+#batchDialog .bx-pager>:first-child{margin-right:auto}
+#batchDialog label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:540;text-align:left;color:var(--bx-text);white-space:normal}
+#batchDialog label.bx-check{display:flex;align-items:flex-start;gap:7px;line-height:1.65}
+#batchDialog #bxLocal,#batchDialog #bxSeriesPanel,#batchDialog #bxSeries{display:grid;gap:9px}
+#batchDialog :is(input:not([type=checkbox]),button,select){
+ font:inherit;box-sizing:border-box;margin:0;border:1px solid var(--bx-line);border-radius:9px;min-height:36px;
+ color:var(--bx-text);background:var(--bx-pane);text-align:left;padding:6px 10px;height:auto;line-height:1.45;min-width:0;max-width:100%;white-space:normal
+}
+#batchDialog :is(input:not([type=checkbox]),select){display:block;width:100%;font-size:14px}
+#batchDialog input[type=checkbox]{width:15px;height:15px;min-width:15px;flex:none;margin:3px 0 0;accent-color:var(--bx-accent)}
+#batchDialog input[type=file]{font-size:12px;padding:6px;cursor:pointer}
+#batchDialog ::file-selector-button{color:var(--bx-text);background:var(--bx-soft);border:0;padding:6px 7px;border-radius:5px;margin-right:5px}
+#batchDialog .bx-half>*,#batchDialog #bxFilters>*{flex:1}
+#batchDialog #bxFilters>:first-child{flex:2}
+#batchDialog button{font-weight:550;font-size:13px;cursor:pointer;text-align:center;padding-inline:13px;box-shadow:none}
+#batchDialog button:enabled:hover{color:var(--bx-accent);background:var(--bx-mark)}
+#batchDialog button:disabled{opacity:.54;cursor:default}
+#batchDialog :is(button,input,select,summary):focus-visible{outline:2px solid var(--bx-accent);outline-offset:2px}
+#batchDialog .bx-scroll{flex:1;overflow:auto;border:1px solid var(--bx-line);border-radius:11px;min-height:138px}
+#batchDialog table{display:table;border-spacing:0;border-collapse:separate;table-layout:auto;min-width:100%;width:100%;color:inherit;font:inherit;line-height:1.5}
+#batchDialog :is(td,th){border:0;border-bottom:1px solid var(--bx-line);padding:11px 13px;text-align:left;font-size:13px;white-space:pre-wrap;vertical-align:top;overflow-wrap:anywhere;max-width:320px;background:var(--bx-pane);color:inherit}
+#batchDialog th{vertical-align:middle;position:sticky;z-index:1;top:0;font-weight:590;color:var(--bx-quiet);background:var(--bx-soft);white-space:nowrap}
+#batchDialog tr:last-child td{border-bottom:none}
+#batchDialog tr[data-state=blocked] td:nth-child(3),#batchDialog [data-problem="true"]{color:var(--bx-bad);font-weight:570}
+#batchDialog tr[data-state=create] td:nth-child(3),#batchDialog tr[data-state=update] td:nth-child(3){color:var(--bx-accent)}
+#batchDialog td:has(select){width:36%;min-width:162px}
+#batchDialog td button{padding:5px 9px;min-height:30px;white-space:nowrap}
+#batchDialog #bxDetails{min-height:84px;max-height:34%;padding:12px;overflow:auto;border:1px solid var(--bx-line);border-radius:12px;background:var(--bx-soft)}
+#batchDialog #bxDetails button,#batchDialog #bxDeliver button{margin:6px 5px 0 0}
+#batchDialog #bxDetails pre{font:inherit;line-height:1.65;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
+#batchDialog #bxDeliver{max-height:105px;overflow:auto;flex-shrink:0}
+#batchDialog .bx-actions{justify-content:flex-end}
+#batchDialog button.bx-primary{background:var(--bx-accent);color:var(--bx-pane);border-color:var(--bx-accent);font-size:14px;min-height:40px;padding-inline:22px}
+#batchDialog .bx-disclaimer{font-size:12px}
+#batchDialog summary{cursor:pointer;font-size:13px}
+#batchDialog summary+label{margin-top:10px}
+:root[data-theme=dark] #batchDialog,body.dark #batchDialog{
+ --bx-accent:#a9c8ff;--bx-text:#f0f4fc;--bx-quiet:#b2bfd2;--bx-line:#394558;
+ --bx-pane:#1c2432;--bx-soft:#121a25;--bx-mark:#273d60;--bx-bad:#ffb099;color-scheme:dark
+}
+@media(prefers-color-scheme:dark){
+ :root:not([data-theme=light]) #batchDialog{
+  --bx-accent:#a9c8ff;--bx-text:#f0f4fc;--bx-quiet:#b2bfd2;--bx-line:#394558;
+  --bx-pane:#1c2432;--bx-soft:#121a25;--bx-mark:#273d60;--bx-bad:#ffb099;color-scheme:dark
+ }
+}
+@media(max-width:750px){
+ #batchDialog{width:100%;height:100dvh;max-height:100dvh;max-width:100%;border-radius:0}
+ #batchDialog .bx-work{display:block;overflow:auto}
+ #batchDialog .bx-top{padding:12px 17px}
+ #batchDialog .bx-main,#batchDialog aside{padding:17px;overflow:visible}
+ #batchDialog .bx-scroll{flex:none;max-height:58dvh}
+ #batchDialog #bxDetails{max-height:37dvh}
+}

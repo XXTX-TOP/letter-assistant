@@ -1,0 +1,73 @@
+<template id="batchPanel">
+ <dialog id="batchDialog" aria-labelledby="bxTitle">
+  <header class="bx-top">
+   <div><small>文档中心　/　Excel 与 Word</small>
+    <h2 id="bxTitle">批量出文</h2></div>
+   <button type="button" id="bxClose" aria-label="关闭批量出文">关闭</button>
+  </header>
+  <div class="bx-work">
+   <aside>
+    <h3>01　选择模板</h3>
+    <label>文种或表格<select id="bxKind"></select></label>
+    <div id="bxLocal" hidden>
+     <label>自定义模板名称<input id="bxTag" placeholder="默认沿用文件名" maxlength="72"></label>
+     <label class="bx-file">选择含 {{字段名}} 的 Word 模板<input type="file" id="bxDoc" accept=".docx,.dotx"></label>
+     <button type="button" id="bxReadDoc">读取模板字段</button>
+    </div>
+    <p id="bxHelp"></p>
+    <button type="button" id="bxDownload">下载 Excel 填写表</button>
+    <button type="button" id="bxHistory">查看本机版本</button>
+    <h3>02　导入数据</h3>
+    <label class="bx-file">选择 Excel 文件<input type="file" id="bxBook" accept=".xlsx"></label>
+    <p>仅处理数据表。每行一份 Word，沿用同一记录 ID 更新，换行序不影响对应关系。</p>
+    <label class="bx-check"><input type="checkbox" id="bxComplete">这是完整清单，列出缺少的旧记录</label>
+    <label class="bx-check" id="bxRevisedBox" hidden><input type="checkbox" id="bxRevised">确认替换模板，另存新版</label>
+    <div id="bxSeriesPanel" hidden>
+     <label class="bx-check"><input type="checkbox" id="bxAuto">为新文稿按规则编号</label>
+     <div id="bxSeries" hidden>
+      <label>已核对的文号前缀<input id="bxPrefix" maxlength="52" placeholder="含已核年份、月份和分隔符"></label>
+      <div class="bx-half">
+       <label>起始号<input type="number" min="1" step="1" id="bxStart" placeholder="核定值"></label>
+       <label>流水号位数<input type="number" min="1" max="12" id="bxWidth" value="3"></label>
+      </div>
+      <p>有原号先保留原号。仅扫描本浏览器台账和历史，跨设备或跨年请另行核实。</p>
+     </div>
+    </div>
+    <label>文件名规则<input id="bxMask" value="{序号}-{标题}" maxlength="110"></label>
+    <p>可用 {模板}、{标题}、{文号}、{记录ID}、{序号}。自动附记录标识与版本号。</p>
+    <details><summary>还原自定义填表稿</summary>
+     <label class="bx-file">选择同模板的草稿<input type="file" id="bxDraft" accept=".json"></label>
+    </details>
+   </aside>
+   <main class="bx-main">
+    <div class="bx-pager">
+     <strong id="bxHeading">填写字段</strong>
+     <button type="button" id="bxBack" hidden>修改对应关系</button>
+    </div>
+    <p id="bxNotice" role="status" aria-live="polite"></p>
+    <div id="bxFilters" hidden>
+     <label><span>查找记录</span><input type="search" id="bxFind" placeholder="按记录 ID 或文号"></label>
+     <label><span>筛选</span><select id="bxFilter">
+      <option value="">全部记录</option><option value="create">新增</option><option value="update">有变化</option>
+      <option value="keep">无变化</option><option value="blocked">待核对</option>
+      <option value="skip">已略过</option><option value="failed">生成失败</option>
+     </select></label>
+    </div>
+    <div class="bx-scroll" id="bxScroll" tabindex="0" aria-label="字段与记录"></div>
+    <div class="bx-pager" id="bxPages" hidden><span id="bxPageText"></span>
+     <button type="button" id="bxPrior">上一页</button><button type="button" id="bxNext">下一页</button></div>
+    <section id="bxDetails" hidden></section>
+    <label class="bx-check" id="bxIgnoreBox" hidden><input type="checkbox" id="bxIgnore">我已核对并允许忽略未映射列</label>
+    <label class="bx-check" id="bxConfirmBox" hidden><input type="checkbox" id="bxConfirm">已核对文号和变化。只为可生成的记录另存版本，不覆盖旧稿。</label>
+    <div id="bxDeliver" hidden></div>
+    <div class="bx-actions">
+     <button type="button" id="bxStop" hidden>停止</button>
+     <button type="button" id="bxReport" hidden>下载清单</button>
+     <button type="button" class="bx-primary" id="bxPlan" disabled>比对并预览</button>
+     <button type="button" class="bx-primary" id="bxRun" hidden disabled>确认生成</button>
+    </div>
+    <p class="bx-disclaimer">工作簿和草稿留在当前浏览器。请及时下载文件包，清理浏览数据后本机记录可能丢失。</p>
+   </main>
+  </div>
+ </dialog>
+</template>

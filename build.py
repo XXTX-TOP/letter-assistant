@@ -36,6 +36,7 @@ if native:
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
 parts += tuple('smart-format/'+name+'.js' for name in ('source','detect','plan','engine','dialog'))
+parts += tuple('batch/'+name+'.js' for name in ('sheet-reader','sheet-writer','catalog','records','render','ledger','pipeline','dialog'))
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
     parts += ('mac-native-body.js','mac-form-fields.js')
@@ -86,6 +87,7 @@ for token,name in [('WORKSPACE_CSS','workspace.css'),('REGISTER_CSS','register.c
     html=html.replace('%%'+token+'%%',(src/name).read_text(encoding='utf-8'))
 html=html.replace('%%WORD_CSS%%','\n'.join((src/name).read_text(encoding='utf-8') for name in ('word-panel.css','word-template.css','layout-proof.css','word-size.css','notice-brand.css','issue.css','word-audit.css','smart-format/dialog.css')))
 html=html.replace('%%SMART_FORMAT%%',(src/'smart-format/dialog.html').read_text(encoding='utf-8'))
+html=html.replace('%%BATCH%%','<style>'+ (src/'batch/dialog.css').read_text(encoding='utf-8')+'</style>\n'+(src/'batch/dialog.html').read_text(encoding='utf-8'))
 rules=json.dumps(json.loads((src/'word-fields.json').read_text(encoding='utf-8')),ensure_ascii=False,separators=(',',':'))
 assert '</script' not in rules.lower()
 html=html.replace("'%%WORD_FIELDS%%'",rules)

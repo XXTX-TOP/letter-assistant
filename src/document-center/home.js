@@ -299,6 +299,7 @@ window.letterDocumentCenter.bind(context=>{
   if(name==='language'||name==='theme')return preference(name,id);
   if(name==='settings')return preferences();
   if(name==='pick')return pick(id);
+  if(name==='batch'&&!native){load();return globalThis.letterBatchUI.open()}
   if(name==='shortcut'&&native)return run('CENTER_OPEN',()=>{
    if(!load().shortcut(id))return false;
    activeSave=null;showEditor(false);return true;

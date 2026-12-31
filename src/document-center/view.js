@@ -6,6 +6,7 @@
  const paths = {
   new: 'M12 5v14M5 12h14',
   folder: 'M3 17V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v2M3 19l3-8h16l-3 8H3Z',
+  batch: 'M4 3h16v18H4zM4 9h16M4 15h16M10 9v12',
   resume: 'm10 5-7 7 7 7M3 12h12a6 6 0 0 1 6 6v1',
   recent: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 4v5l3 2',
   history: 'M3 5v5h5M3.4 10a8.7 8.7 0 1 1 1.1 7M12 7v5l-3 2',
@@ -299,6 +300,9 @@
   const create = button(commands,'new','new','newDocument',event => openDialog('templates',event.currentTarget));
   create.setAttribute('aria-haspopup','dialog');
   button(commands,'pick','folder','openFile',() => send('pick'));
+  const batch=button(commands,'batch','batch',null,()=>send('batch'));
+  el('span','label',batch).textContent='批量出文';
+  batch.setAttribute('aria-haspopup','dialog');
   const resume = button(foot,'resume','resume','resume',() => send('resume'));
   button(foot,'settings','settings','settings',() => send('settings'));
   for (const key of ['recent','history','favorites','all']) {
