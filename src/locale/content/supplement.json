@@ -1,4 +1,5 @@
 {
+  "panel.sfFooter": ["副本按规则添加页码", "按規則在副本加入頁碼", "依規則在副本加入頁碼", "Add page numbers to the copy using this rule", "Adicionar números de página à cópia conforme a regra"],
   "menu.pageStyles": ["页面与样式", "頁面及樣式", "頁面與樣式", "Page and styles", "Página e estilos"],
   "panel.sfLayout": ["副本也调整纸张和页边距", "副本一併調整紙張及頁邊距", "一併調整副本的紙張和邊界", "Also apply paper size and margins to the copy", "Aplicar também o formato do papel e as margens à cópia"],
   "panel.meetingNotice": ["会议通知","會議通知","開會通知","Meeting notice","Convocatória para reunião"],

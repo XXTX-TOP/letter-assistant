@@ -344,6 +344,19 @@ final class MacCenterHost {
         return child.page
     }
 
+    // The assistant's main menu does not bind Command-W. Only the secondary
+    // draft owns this shortcut. Use the same composition guard as the red close button.
+    @MainActor private final class DraftPanel:NSWindow {
+        override func performKeyEquivalent(with event:NSEvent)->Bool {
+            if event.type == .keyDown,event.charactersIgnoringModifiers?.lowercased()=="w",
+               event.modifierFlags.intersection([.command,.shift,.control,.option]) == .command {
+                if !event.isARepeat {performClose(nil)}
+                return true
+            }
+            return super.performKeyEquivalent(with:event)
+        }
+    }
+
     @MainActor private final class DraftWindow:NSObject,NSWindowDelegate,WKUIDelegate,WKNavigationDelegate {
         weak var host:MacCenterHost?
         let panel:NSWindow
@@ -355,7 +368,7 @@ final class MacCenterHost {
             let rect=NSRect(x:bounds.midX-425,y:bounds.midY-380,width:min(850,bounds.width),
                             height:min(760,max(200,bounds.height-48)))
             page=WKWebView(frame:NSRect(origin:.zero,size:rect.size),configuration:configuration)
-            panel=NSWindow(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],
+            panel=DraftPanel(contentRect:rect,styleMask:[.titled,.closable,.miniaturizable,.resizable],
                            backing:.buffered,defer:false)
             super.init()
             panel.isReleasedWhenClosed=false

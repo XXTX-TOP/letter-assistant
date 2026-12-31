@@ -57,6 +57,7 @@ jobs:
         run: |
           node tests/batch/record-id-ambiguity.cjs
           node tests/batch/record-id-claim.browser.cjs
+          node tests/batch/legacy-mixed.browser.cjs
           node tests/batch/validation-scope.cjs
           node tests/batch/mapping.cjs
           CHROMIUM_FOR_TEST="$(command -v google-chrome)" node tests/batch/mapping-browser.cjs
@@ -139,6 +140,7 @@ jobs:
           node tests/reading/grid-entry.cjs
           CHECK_PAGE_FIELDS=1 node tests/reading/grid-entry.cjs
           LA_CHROME="$CHROMIUM_FOR_TEST" node tests/reading/locale-optional.cjs
+          LA_CHROME="$CHROMIUM_FOR_TEST" node tests/reading/locale-footer.cjs
           node tests/reading/word-selected.cjs
           node tests/reading/word-options-entry.cjs
       - name: Audit optional style scopes, localised controls and quotation pairs
@@ -156,6 +158,7 @@ jobs:
         run: |
           export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
           node tests/reading/word-batch.cjs --mixed
+          node tests/reading/word-footers.cjs
       - name: Check facing pages, view-only tones and navigation on 30 and 100 pages
         if: ${{ !cancelled() }}
         run: |

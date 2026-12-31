@@ -4,6 +4,8 @@
  // Existing shell labels keep their regional overrides. New rows follow the same
  // CN, HK/MO, TW, GB/US/SG and MO Portuguese column order as the locale layer.
  const shared=new Map(Object.entries({
+  '副本按规则添加页码':'panel.sfFooter',
+  '工作联系函':'template.workLetter','黑体':'term.sfHeiti','楷体':'term.sfKaiti',
   '纸张':'settings.paper','生成失败':'panel.bxFailed','正文':'field.body','成文日期':'term.issueDate',
   '文书工具':'menu.documentTools','文字校验与净化':'menu.textCleanup','大纲导航':'menu.outline',
   '智能套版':'menu.smartFormat','页面与样式':'menu.pageStyles','学校与机构':'menu.schoolsInstitutions',
@@ -81,6 +83,50 @@
   ['文稿或所选段落受保护、含域或复杂对象，未更改西文字体。','文件或所選段落受保護、含欄位或複雜物件，西文字體未更改。','文件或所選段落受保護、含功能變數或複雜物件，西文字型未變更。','The document or selection is protected or contains fields or complex objects. The Latin font was not changed.','O documento ou a seleção tem proteção, campos ou objetos complexos. O tipo de letra latino não foi alterado.'],
   ['无法核实西文字体副本的完整性，已停止另存。','未能核實西文字體副本的完整性，已停止另存。','無法確認西文字型副本的完整性，已停止另存。','Could not verify the copy after the Latin font change. Saving stopped.','Não foi possível verificar a cópia após a alteração do tipo de letra latino. A gravação foi interrompida.'],
   ['请从支持的西文字体列表中选择字体。','請從支援的西文字體清單中選擇。','請從支援的西文字型清單中選取。','Choose a Latin font from the supported list.','Selecione um tipo de letra latino da lista de tipos suportados.'],
+
+  // The option describes the literal Chinese footer, not a translated DOCX field.
+  ['页面、版心、网格与页码','頁面、版心、格線及頁碼','頁面、版心、格線與頁碼','Page, text area, grid and page numbers','Página, área de texto, grelha e numeração'],
+  ['纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。','紙張及邊界隨規則儲存。智能套版預設保留原頁面，另行勾選後可套用至單節純文字副本。','紙張與邊界隨規則儲存。智慧套版預設保留原頁面，另行勾選後可套用至單節純文字副本。','Paper and margins are saved with the rule. Smart formatting keeps the original page setup unless you opt in for a single-section, text-only copy.','O papel e as margens ficam guardados na regra. A formatação mantém a configuração original, salvo se optar por aplicar a regra a uma cópia só de texto com uma secção.'],
+  ['设置页码','設定頁碼','設定頁碼','Set up page numbers','Configurar números de página'],
+  ['页码位置','頁碼位置','頁碼位置','Page number position','Posição do número'],
+  ['页码格式','頁碼格式','頁碼格式','Page number format','Formato do número'],
+  ['页码字体','頁碼字體','頁碼字型','Page number font','Tipo de letra do número'],
+  ['页码字号（磅）','頁碼字體大小（磅）','頁碼字型大小（點）','Page number size (pt)','Tamanho do número (pt)'],
+  ['居中','置中','置中','Centre','Centro'],
+  ['内侧','內側','內側','Inside','Interior'],
+  ['外侧','外側','外側','Outside','Exterior'],
+  ['靠左','靠左','靠左','Left','À esquerda'],
+  ['靠右','靠右','靠右','Right','À direita'],
+  ['奇数页','奇數頁','奇數頁','Odd page','Página ímpar'],
+  ['偶数页','偶數頁','偶數頁','Even page','Página par'],
+  ['宋体','宋體','宋體','SimSun','SimSun'],
+  ['仿宋_GB2312','仿宋_GB2312','仿宋_GB2312','FangSong_GB2312','FangSong_GB2312'],
+  ['第 1 页 共 8 页','第 1 頁，共 8 頁（簡體）','第 1 頁，共 8 頁（簡體）','Page 1 of 8 (Chinese)','Página 1 de 8 (chinês)'],
+  ['页码示意 · 左侧装订','頁碼示意 · 左側裝訂','頁碼示意 · 左側裝訂','Sample page numbers · Left binding','Exemplo de numeração · Encadernação à esquerda'],
+  ['{0} 磅','{0} 磅','{0} 點','{0} pt','{0} pt'],
+  ['页码设置随规则保存。仅当原稿为单节纯文本且没有页眉页脚时，另行勾选后才写入副本。原稿和已有页码保持原样。','頁碼設定隨規則儲存。原稿須為單節純文字且沒有頁首或頁尾，另行勾選後才會在副本加入頁碼。原稿及現有頁碼不變。','頁碼設定隨規則儲存。原稿須為單節純文字且沒有頁首或頁尾，另行勾選後才會在副本加入頁碼。原稿與現有頁碼不變。','Page number settings are saved with the rule. To add numbers to the copy, opt in separately. The original must have one section, text only and no headers or footers. The original and existing page numbers stay unchanged.','A numeração fica guardada na regra. Para a adicionar à cópia, selecione a opção em separado. O original deve ter uma única secção só de texto, sem cabeçalhos nem rodapés. O original e a numeração existente não são alterados.'],
+  ['副本将添加页码。仅支持没有页眉页脚的单节纯文字稿，请在 Word 中核对页码和分页。','將在副本加入頁碼。只支援沒有頁首或頁尾的單節純文字稿。請在 Word 核對頁碼及分頁。','將在副本加入頁碼。僅支援沒有頁首或頁尾的單節純文字稿。請在 Word 核對頁碼與分頁。','Page numbers will be added to the copy. Only single-section text documents without headers or footers are supported. Check page numbers and page breaks in Word.','Serão adicionados números de página à cópia. Só são aceites documentos de texto com uma secção, sem cabeçalhos nem rodapés. Verifique a numeração e as quebras de página no Word.'],
+  ['请完整设置页码位置、字体、字号和格式。','請設定頁碼位置、字體、大小及格式。','請設定頁碼位置、字型、大小與格式。','Set the page number position, font, size and format.','Defina a posição, o tipo de letra, o tamanho e o formato dos números de página.'],
+  ['请选择有效的页码位置和格式。','請選擇有效的頁碼位置及格式。','請選擇有效的頁碼位置與格式。','Choose a valid page number position and format.','Escolha uma posição e um formato válidos para os números de página.'],
+  ['请选择列表中的页码字体。','請從清單選擇頁碼字體。','請從清單選取頁碼字型。','Choose a page number font from the list.','Escolha na lista o tipo de letra dos números de página.'],
+  ['页码字号须为 8 至 24 磅，可按半磅调整。','頁碼字體大小須為 8 至 24 磅，可按半磅調整。','頁碼字型大小須為 8 至 24 點，可每次調整 0.5 點。','Set the page number size to 8–24 pt in 0.5 pt steps.','Escolha um tamanho de 8 a 24 pt para os números de página, em intervalos de 0,5 pt.'],
+  ['请先确认页码设置。','請先確認頁碼設定。','請先確認頁碼設定。','Confirm page number settings first.','Confirme primeiro as definições da numeração.'],
+  ['请核对页码位置、样式、字体和字号（8 至 24 磅，半磅步进）。','請核對頁碼位置、樣式、字體及大小（8 至 24 磅，每次半磅）。','請核對頁碼位置、樣式、字型與大小（8 至 24 點，每次 0.5 點）。','Check the page number position, format, font and size (8–24 pt in 0.5 pt steps).','Verifique a posição, o formato, o tipo de letra e o tamanho dos números de página (8 a 24 pt, em intervalos de 0,5 pt).'],
+  ['原稿已有页眉、页脚或冲突的页面设置，请在 Word 中处理，原件未改动。','原稿已有頁首、頁尾或互相衝突的頁面設定。請在 Word 中處理，原檔未改動。','原稿已有頁首、頁尾或衝突的頁面設定。請在 Word 中處理，原檔未變更。','The original has a header, footer or conflicting page settings. Resolve this in Word. The original is unchanged.','O original tem cabeçalho, rodapé ou definições de página incompatíveis. Resolva o conflito no Word. O original não foi alterado.'],
+  ['仅可为单节、单栏、纵向的普通文字稿新增页码。','只可為單節、單欄、直向的純文字稿加入頁碼。','僅可為單節、單欄、直向的純文字稿加入頁碼。','Page numbers require a text-only document with one section, one column and portrait orientation.','A numeração só está disponível para documentos de texto simples com uma secção, uma coluna e orientação vertical.'],
+  ['文稿含签署、保护、修订、域或锁定内容，未添加页码。','文稿含簽署、保護、修訂、欄位或鎖定內容，未加入頁碼。','文件含簽署、保護、修訂、功能變數或鎖定內容，未加入頁碼。','The document contains signatures, protection, tracked changes, fields or locked content. No page numbers were added.','O documento contém assinaturas, proteção, alterações registadas, campos ou conteúdo bloqueado. Não foram adicionados números de página.'],
+  ['未能核实页码副本的完整性，已停止另存。','未能核實加入頁碼後副本的完整性，已停止另存。','無法確認加入頁碼後副本的完整性，已停止另存。','Could not verify the copy after adding page numbers. Saving stopped.','Não foi possível verificar a integridade da cópia após a numeração. A gravação foi interrompida.'],
+  ['页脚空间不足或纸张方向异常，请先核对页边距。','頁尾空間不足或紙張方向異常，請先核對頁面邊界。','頁尾空間不足或紙張方向異常，請先核對頁面邊界。','Insufficient footer space or invalid page orientation. Check the margins first.','Espaço insuficiente no rodapé ou orientação de página inválida. Verifique primeiro as margens.'],
+  ['请选择已另存的 DOCX 副本。','請選擇已另存的 DOCX 副本。','請選取已另存的 DOCX 副本。','Select a previously saved DOCX copy.','Selecione uma cópia DOCX já guardada.'],
+  ['页眉页脚、装订线或打印设置可能与新版心冲突，请在 Word 中核对。','頁首、頁尾、裝訂邊或列印設定可能與新版心衝突，請在 Word 中核對。','頁首、頁尾、裝訂邊或列印設定可能與新版心衝突，請在 Word 中核對。','Headers, footers, the gutter or print settings may conflict with the new text area. Check in Word.','Os cabeçalhos, os rodapés, a medianiz ou as definições de impressão podem ser incompatíveis com a nova área de texto. Verifique no Word.'],
+  ['副本的正文、图片数或节数不匹配，已停止另存。','副本的正文、圖片數目或節數不符，已停止另存。','副本的內文、圖片數量或節數不符，已停止另存。','The copy differs in body text, image count or section count. Saving stopped.','O texto, o número de imagens ou o número de secções da cópia não coincide com o original. A gravação foi interrompida.'],
+  ['选用规则','選用規則','套用規則','Use rule','Usar regra'],
+  ['保存到本机','儲存到本機','儲存到本機','Save locally','Guardar localmente'],
+  ['请先命名并保存，再点“选用规则”，下次启动即可恢复。未保存的修改仅本次有效。','請先命名及儲存，再按「選用規則」，下次啟動時即可還原。未儲存的修改只在本次有效。','請先命名並儲存，再按「套用規則」，下次啟動時即可還原。未儲存的變更僅在本次有效。','Name and save the rule, then select “Use rule” to restore it next time. Unsaved changes last only for this session.','Dê um nome à regra e guarde-a. Selecione «Usar regra» para a recuperar da próxima vez. As alterações não guardadas só são válidas nesta sessão.'],
+  ['请先在页面与样式中选用有效的规则。','請先在「頁面及樣式」選用有效規則。','請先在「頁面與樣式」選取有效規則。','Choose a valid rule in Page and styles first.','Escolha primeiro uma regra válida em Página e estilos.'],
+  ['原纸张和边距不变，仅套用已选段落样式','原紙張及邊界不變，只套用已選段落樣式','原紙張與邊界不變，僅套用所選段落樣式','Keep the original paper and margins. Apply only the selected paragraph styles.','Manter o papel e as margens originais. Aplicar apenas os estilos de parágrafo selecionados.'],
+  ['副本将使用 {0} 纸张及选定边距，仅套用已选段落样式','副本將使用 {0} 紙張及選定的邊界，只套用已選段落樣式','副本將使用 {0} 紙張與所選邊界，僅套用所選段落樣式','Use {0} paper and the selected margins in the copy. Apply only the selected paragraph styles.','Usar papel {0} e as margens selecionadas na cópia. Aplicar apenas os estilos de parágrafo selecionados.'],
+  ['也可能是','亦可能是','也可能是','Other possible types','Outros tipos possíveis'],
 
   // The target grid is a layout request, never a measured Word page count.
   ['页面、版心与网格','頁面、版心與格線','頁面、版心與格線','Page, text area and grid','Página, área de texto e grelha'],
@@ -308,6 +354,24 @@
   ['分组','分組','群組','Group','Agrupar'],
   ['左移','左移','向左移','Move left','Mover à esquerda'],
   ['右移','右移','向右移','Move right','Mover à direita'],
+  // Single-draft handoff. None of these keys includes a file name or a draft title.
+  ['分离当前稿件？','將目前稿件分拆至獨立視窗？','將目前稿件移至獨立視窗？','Detach this draft?','Separar este rascunho?'],
+  ['分离','分拆','分離','Detach','Separar'],
+  ['编辑权会移至独立窗口，原标签暂停编辑。关闭独立窗口会收回稿件。请保持主窗口打开。','稿件將移至獨立視窗編輯，原分頁暫停編輯。關閉獨立視窗後，稿件會返回原分頁。請保持主視窗開啟。','稿件將改在獨立視窗編輯，原分頁暫停編輯。關閉獨立視窗後，稿件會回到原分頁。請保持主視窗開啟。','Editing moves to a separate window. You cannot edit in the original tab until the draft returns. Closing the separate window returns the draft. Keep the main window open.','A edição passa para uma janela separada e fica suspensa no separador de origem. Ao fechar a janela separada, o rascunho volta ao separador. Mantenha a janela principal aberta.'],
+  ['请先收回独立窗口。','請先將稿件收回主視窗。','請先將稿件收回主視窗。','Return the draft to the main window first.','Reintegre primeiro o rascunho na janela principal.'],
+  ['本稿正在独立窗口中编辑，请先收回再保存。','此稿正在獨立視窗編輯，請先收回主視窗再儲存。','此稿正在獨立視窗編輯，請先收回主視窗再儲存。','This draft is being edited in a separate window. Return it to the main window before saving.','A edição decorre numa janela separada. Volte a colocar o rascunho na janela principal antes de o guardar.'],
+  ['独立窗口正在编辑，主窗口保持打开。','正在獨立視窗編輯，請保持主視窗開啟。','正在獨立視窗編輯，請保持主視窗開啟。','Editing in a separate window. Keep the main window open.','Edição numa janela separada. Mantenha a janela principal aberta.'],
+  ['此环境无法分离窗口，请在当前标签继续编辑。','目前無法分拆視窗，請在此分頁繼續編輯。','目前無法分離視窗，請在此分頁繼續編輯。','A separate window is unavailable. Continue editing in this tab.','Não é possível abrir uma janela separada. Continue a editar neste separador.'],
+  ['稿件已收回主窗口，未确认的输入法组词不会写入。','稿件已收回主視窗。輸入法中未確認的文字不會寫入。','稿件已收回主視窗。輸入法尚未確認的文字不會寫入。','The draft is back in the main window. Text still being composed is not inserted.','O rascunho voltou à janela principal. O texto ainda não confirmado no método de introdução não é inserido.'],
+  ['请先收回独立窗口，再退出工作台。','請先將稿件收回主視窗，再退出工作區。','請先將稿件收回主視窗，再離開工作區。','Return the draft to the main window before leaving the workspace.','Volte a colocar o rascunho na janela principal antes de sair do espaço de trabalho.'],
+  ['稿件已收回，请在主窗口另存草稿。','稿件已收回，請在主視窗另存草稿。','稿件已收回，請在主視窗另存草稿。','The draft is back. Save a copy in the main window.','O rascunho está de volta. Guarde uma cópia na janela principal.'],
+  ['仅在本次工作台保留修改。另存后可从文档中心打开副本，继续排版。','修改只保留於本次工作區。另存後可從文件中心開啟副本繼續排版。','變更僅保留在本次工作區。另存後可從文件中心開啟副本繼續排版。','Changes last only for this session. Save a copy and reopen it from the document centre to continue formatting.','As alterações só ficam nesta sessão. Guarde uma cópia e volte a abri-la no centro de documentos para continuar a formatação.'],
+  ['标题与正文','標題及正文','標題與內文','Title and body','Título e texto'],
+  ['保留 {0} 行表格、附件及落款','保留表格中的 {0} 行、附件及署名','保留表格中的 {0} 列、附件與署名','Table rows retained · {0}. Attachments and sign-off retained.','Linhas de tabela mantidas · {0}. Anexos e assinatura mantidos.'],
+  ['纯文字摘录，不参与恢复，请另存','純文字摘錄不會復原，請另存','純文字摘錄不會復原，請另存','Plain text excerpt. Excluded from recovery. Save a copy.','Excerto de texto simples. Não entra na recuperação. Guarde uma cópia.'],
+  ['另存将保留收发信息和 {0} 组附图或点位','另存時會保留收發資料及 {0} 組附圖或點位','另存時會保留收發資訊與 {0} 組附圖或點位','Saving a copy keeps sender and recipient details and {0} groups of images or locations.','A cópia mantém os dados do remetente e do destinatário e os grupos de imagens ou locais ({0}).'],
+  ['主题含格式，请在原编辑器修改','主旨含格式，請在原編輯器修改','主旨含格式，請在原編輯器修改','Edit the formatted subject in the original editor.','Edite o assunto formatado no editor original.'],
+  ['正文含格式，请在原编辑器修改','正文含格式，請在原編輯器修改','內文含格式，請在原編輯器修改','Edit the formatted body in the original editor.','Edite o texto formatado no editor original.'],
   ['分离窗口','分拆視窗','分離視窗','Detach window','Separar janela'],
   ['收回窗口','收回視窗','收回視窗','Reattach window','Reintegrar janela'],
   ['关闭标签','關閉分頁','關閉分頁','Close tab','Fechar separador'],
@@ -380,17 +444,21 @@
   ['待生成 {0} 份 · {1} 段','待產生 {0} 份 · {1} 段','待產生 {0} 份 · {1} 段','Pending copies · {0}  Paragraphs · {1}','Cópias pendentes · {0}  Parágrafos · {1}']
  ].map(row=>[row[0],row]));
 
- const us=new Map([['文档中心','Document center'],['纸张颜色','Paper color'],['单位常用','Organization preset']]);
+ const us=new Map([['文档中心','Document center'],['纸张颜色','Paper color'],['单位常用','Organization preset'],['居中','Center'],
+  ['仅在本次工作台保留修改。另存后可从文档中心打开副本，继续排版。','Changes last only for this session. Save a copy and reopen it from the document center to continue formatting.']]);
  function text(source,...args){
   if(typeof source!=='string')return source;
   const app=globalThis.letterAppLocale;
   const ui=app?.get?.()?.ui;
   if(source==='‹ 文档中心')return '‹ '+(globalThis.letterCenterStrings?.(ui)?.center||text('文档中心'));
+  if(source==='工作联系函 · 独立编辑')return text('工作联系函')+' · '+text('独立编辑');
   if(source==='＋ 新建')return '＋ '+text('新建');
   if(source==='最近关闭 ({0})')return text('最近关闭')+' ('+(Number.isSafeInteger(args[0])&&args[0]>=0?args[0]:'{0}')+')';
   if(source==='{0} 个字符')return columns.has(ui)?text('{0} 字符',...args):
    (Number.isSafeInteger(args[0])&&args[0]>=0?args[0]+' 个字符':source);
   const key=shared.get(source);
+  // The desktop bundle stores template.* under the stable Chinese catalogue ID.
+  if(key?.startsWith('template.')&&app?.templateName)return app.templateName(source,ui)||source;
   if(key)return app?.text?.(key,source)||source;
   const row=rows.get(source);
   if(!row)return mappingWords.has(source)?(globalThis.letterBatchLabel?.(source)??source):source;
@@ -566,6 +634,7 @@
   if(/[。…]$/.test(raw)&&rows.has(raw))return text(raw);
  }
  const recoveryActions=new Map([
+  ['分离当前稿件？',['分离']],
   ['开启本机恢复？',['同意并开启']],
   ['本机恢复已开启',['立即保存恢复点','关闭并清除']],
   ['本机恢复',['恢复并继续自动保存','删除恢复点']],
@@ -632,7 +701,21 @@
   if(m[2])parts.push(text('已略过 {0} 处图表、域或受保护内容。',+m[2]));
   return parts.concat(text(m[3])).join(start.endsWith('。')?'':' ');
  }
+ // Only makePanel's built-in type IDs and count metadata. Tab captions,
+ // group names, the subject, the body and read-only excerpts are out of scope.
+ function editorHint(raw){
+  const m=/^(工作联系函|公告|通知|对外通知|温馨提示|通报|报告|会议纪要)  \/  标题与正文(?: · (?:保留 (\d{1,3}) 行表格、附件及落款|(纯文字摘录，不参与恢复，请另存)|另存将保留收发信息和 (\d{1,2}) 组附图或点位))?(?: · (主题含格式，请在原编辑器修改))?(?: · (正文含格式，请在原编辑器修改))?$/.exec(raw);
+  if(!m)return;
+  if(!columns.has(globalThis.letterAppLocale?.get?.()?.ui))return raw;
+  const kind=globalThis.letterAppLocale?.templateName?.(m[1])||m[1];
+  return [kind+'  /  '+text('标题与正文'),m[2]&&text('保留 {0} 行表格、附件及落款',+m[2]),
+   m[3]&&text(m[3]),m[4]&&text('另存将保留收发信息和 {0} 组附图或点位',+m[4]),
+   m[5]&&text(m[5]),m[6]&&text(m[6])].filter(Boolean).join(' · ');
+ }
  function tabs(box){
+  const doc=box.ownerDocument;
+  if(box.matches('main.lt-work.lt-child')&&box.parentElement===doc.body&&doc!==globalThis.document&&doc.URL==='about:blank')
+   bind(doc.head,'title:only-of-type','工作联系函 · 独立编辑');
   write(box,'aria-label',['多文档工作台']);
   bind(box,'header.lt-bar > strong','多文档工作台','独立编辑');
   for(const b of box.querySelectorAll(':scope > header.lt-bar > button'))caption(b,tabHeader);
@@ -653,6 +736,7 @@
   bind(box,'.lt-stage > .lt-empty > p','新建工作联系函或打开助手 .草稿.json。表格和附件随稿保留。');
   bind(box,'.lt-stage > .lt-empty > button','新建函件','收回并继续编辑');
   const path=box.classList.contains('lt-child')?'':'.lt-stage > ';
+  for(const hint of box.querySelectorAll(':scope > '+path+'.lt-panel:not(.lt-reader) > .lt-paper > div.lt-kicker'))caption(hint,editorHint);
   for(const field of box.querySelectorAll(':scope > '+path+'.lt-panel > .lt-paper > :is(input.lt-subject,textarea.lt-body)')){
    write(field,'placeholder',['输入文书标题','输入函件主题','从这里开始起草正文…']);
    write(field,'aria-label',['文书主题','函件主题','文书正文','函件正文']);
@@ -681,21 +765,51 @@
   const m=/^已选 (\d+) 类段落。选用后仍需在智能套版中确认段落并另存副本。$/.exec(raw);
   return m?text('已选 {0} 类段落。选用后仍需在智能套版中确认段落并另存副本。',+m[1]):message(raw);
  }
+ const footerFaces={'宋体':'宋体','黑体':'黑体','楷体':'楷体','仿宋_GB2312':'仿宋_GB2312'};
+ function footerHeading(raw){
+  const m=/^页码示意 · 左侧装订 · (\S{2,12}) ([1-9]\d?(?:\.5)?) 磅$/.exec(raw);
+  if(!m||!Object.hasOwn(footerFaces,m[1])||+m[2]<8||+m[2]>24)return;
+  const size=columns.get(globalThis.letterAppLocale?.get?.()?.ui)===4?m[2].replace('.',','):m[2];
+  return text('页码示意 · 左侧装订')+' · '+text(m[1])+' '+text('{0} 磅').replace('{0}',size);
+ }
+ function footerSample(preview){
+  if(!preview)return;
+  caption(one(preview,'strong'),footerHeading);
+  // Only the position legend changes. The last span shows literal DOCX output.
+  for(const label of preview.querySelectorAll(':scope > .ls-footer-line > span:first-child:not(:only-child)')){
+   caption(label,raw=>{
+    const m=/^(奇数页|偶数页) · (居中|靠左|靠右)$/.exec(raw);
+    if(m)return text(m[1])+' · '+text(m[2]);
+   });
+  }
+ }
  function styles(box){
   write(box,'aria-label',['页面与样式']);
   bind(box,'.ls-row > h2','页面与样式');
   bind(box,'.ls-row > button[name=close]','取消');
+  bind(box,'.ls-row > button[name=save]','保存到本机');
+  bind(box,'.ls-row > button[name=select]','选用规则');
+  bind(box,'.ls-grid > .ls-edit > .ls-note:last-child','请先命名并保存，再点“选用规则”，下次启动即可恢复。未保存的修改仅本次有效。');
   const page=one(box,'.ls-grid > .ls-edit > details');
   if(page){
-   bind(page,'summary','页面、版心与网格');
+   bind(page,'summary','页面、版心与网格','页面、版心、网格与页码');
    bind(page,'label.ls-check > span','启用目标网格');
+   bind(page,'label.ls-check > input[name=footer] + span','设置页码');
    bind(page,'.ls-fields > button[name=resetMargins]','恢复 25.4 mm');
    bind(page,'.ls-fields > label > span','纸张','上边距 (mm)','下边距 (mm)','左边距 (mm)','右边距 (mm)','每页行数','每行字数');
+   bind(page,'.ls-fields > label > span','页码位置','页码格式','页码字体','页码字号（磅）');
+   const field=name=>one(page,'.ls-fields > label > select[name='+name+']');
+   options(field('footerPosition'),{center:'居中',inside:'内侧',outside:'外侧',left:'靠左',right:'靠右'});
+   options(field('footerStyle'),{of:'第 1 页 共 8 页'});
+   options(field('footerFont'),footerFaces);
    const columnsField=one(page,'.ls-fields > label > input[name=columns]');
    if(columnsField)write(columnsField,'placeholder',['留空仅设行数']);
    bind(page,'div.ls-note','纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。页码保持原样。',
+    '纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。',
+    '页码设置随规则保存。仅当原稿为单节纯文本且没有页眉页脚时，另行勾选后才写入副本。原稿和已有页码保持原样。',
     '目标行数/每行字数，受字号和实际排版影响，另存需单独确认。');
   }
+  footerSample(one(box,'.ls-grid > .ls-show > .ls-footer-preview'));
   caption(one(box,'.ls-grid > .ls-show > .ls-pitch'),gridPitch);
   const fields=one(box,'.ls-grid > .ls-edit > fieldset > .ls-fields');
   if(fields){
@@ -724,6 +838,17 @@
   if(m)return text('套用 {0} 段 · 待核对 {1} 段',+m[1],+m[2]);
  }
  const presets={office:'单位常用',reference:'公文参考',paper:'论文通用',custom:'自定义'};
+ function ruleScope(raw){
+  const m=/^(?:原纸张和边距不变|副本将使用 (A4|A5|Letter) 纸张及选定边距)，仅套用已选段落样式(?:。也可能是(.+))?$/.exec(raw);
+  if(!m)return;
+  const note=m[1]?text('副本将使用 {0} 纸张及选定边距，仅套用已选段落样式').replace('{0}',m[1]):
+   text('原纸张和边距不变，仅套用已选段落样式');
+  if(!m[2])return note;
+  const kinds=m[2].split('、');
+  if(!kinds.every(k=>['联系函','通知','请示','报告','论文','待确定'].includes(k)))return;
+  const latin=columns.get(globalThis.letterAppLocale?.get?.()?.ui)>=3;
+  return note+(latin?' ':'。')+text('也可能是')+(latin?' · ':'')+kinds.map(k=>text(k)).join(latin?', ':'、');
+ }
  function format(box){
   bind(box,'header.sf-top > div > #sfTitle','智能识别与套版');
   bind(box,'header.sf-top > div > #sfSub','只在本机处理，保留原文和原文件');
@@ -750,6 +875,8 @@
    options(style,presets); // Never touch the saved rule or the implicit font values.
    bind(check,'.sf-config > #sfConfigure','页面与样式');
    caption(one(check,'.sf-config > #sfGridRow > #sfGridLabel'),gridLabel);
+   bind(check,'.sf-config > #sfFooterRow > #sfFooterLabel','副本按规则添加页码');
+   caption(one(check,'.sf-config > #sfScope'),ruleScope);
    bind(check,'#sfCustom > label','正文字体','字号（磅）','固定行距（磅）','首行缩进（字）');
    bind(check,'.sf-tools > button','选中明确段落','全不选','撤销');
    bind(check,'.sf-tools > label','仅待核对');
@@ -929,9 +1056,11 @@
   if(el.matches('dialog.lt-question')&&el.parentElement?.matches('dialog.lt-work'))return question(el);
   if(el.matches('dialog#batchDialog'))return mapping(el);
   if(el.matches('dialog#letterStylesPanel'))return styles(el);
+  if(el.matches('#letterStylesPanel > .ls-grid > .ls-show > .ls-footer-preview'))return footerSample(el);
   if(el.matches('#letterStylesPanel > .ls-grid > .ls-show > .ls-pitch'))return caption(el,gridPitch);
   if(el.matches('#letterStylesPanel > .ls-row > div[role=status]'))return caption(el,stylesStatus);
   if(el.matches('.lt-work > .lt-foot > span[role=status]'))return caption(el,tabStatus);
+  if(el.matches('#formatDialog > #sfReview > .sf-config > #sfFooterRow > #sfFooterLabel'))return caption(el,['副本按规则添加页码']);
   if(el.matches('#sfGridRow > #sfGridLabel'))return caption(el,gridLabel);
   if(el.matches('#formatDialog > footer > #sfStatus[data-error]'))return caption(el,formatStatus);
   if(el.matches('#letterWordBatch > .wb-status[role=status]'))return caption(el,batchStatus);

@@ -17,7 +17,7 @@ class Supplement(unittest.TestCase):
 
     def test_surface(self):
         rows=audit.audit(self.data)
-        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561+79,runtime=4,fixed=4,identifier=6))
+        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561+79+1,runtime=4,fixed=4,identifier=6))
         # Compact formatting buttons keep a translated accessible name when
         # the visible label is hidden. Account for those two attributes only.
         fields={'menu.font':('fontToggle', ['aria-label','text']),
@@ -34,7 +34,16 @@ class Supplement(unittest.TestCase):
                 if kind=='aria-label':
                     added.add((path,line,kind))
         self.assertEqual(len(added),2)
-        workbench={'src/batch/dialog.html':50,'src/smart-format/dialog.html':40}
+        workbench={'src/batch/dialog.html':50,'src/smart-format/dialog.html':40+1}
+        footer,=[r for r in rows if 'panel.sfFooter' in r['keys']]
+        self.assertEqual(footer['role'],'ui')
+        (source,line,kind),=footer['locations']
+        self.assertEqual((source,kind),('src/smart-format/dialog.html','text'))
+        row=(lc.ROOT/source).read_text(encoding='utf-8').splitlines()[line-1]
+        self.assertIn('id="sfFooter"',row)
+        self.assertIn('id="sfFooterLabel">'+self.data['panel.sfFooter'][0]+'</span>',row)
+        with self.assertRaises(ValueError):
+            audit.audit({k:v for k,v in self.data.items() if k!='panel.sfFooter'})
         self.assertEqual(Counter(p for r in rows for p,_,_ in r['locations'] if p in workbench),workbench)
         launches={'menu.smartFormat': {'src/header.html':{'formatLaunch','formatProject'},
                                       'src/word-panel.html':{'formatOriginal'}},

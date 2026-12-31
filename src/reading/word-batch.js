@@ -21,7 +21,32 @@
    profile[role]=Object.freeze(sample.style);
   }
   const latin=Object.freeze({...value.latin});
-  return Object.freeze({name:value.name,profile:Object.freeze(profile),latin});
+  const footer=value.footer?Object.freeze({...value.footer}):null;
+  return Object.freeze({name:value.name,profile:Object.freeze(profile),latin,footer});
+ }
+ // Only gate the obvious conflicts here. The footer writer owns the full
+ // package, section, available space and field checks on the final copy.
+ function footerRow(doc,footer,index){
+  const {original:src,blocks}=doc,{pkg}=src;
+  const row={id:'footer',index,footer:true,label:'仅为本稿副本添加页码'};
+  const skip=reason=>({...row,reason:'页码不可用 · '+reason});
+  if(pkg.headers.size||pkg.footers.size||pkg.paths.some(p=>/^word\/(?:_rels\/)?(?:header|footer)/i.test(p))||
+   ['headerReference','footerReference','titlePg'].some(k=>pkg.doc.getElementsByTagNameNS('*',k).length))
+   return skip('原有页眉、页脚或首页设置保留不变');
+  const section=wordStyle.child(wordStyle.child(pkg.doc.documentElement,'body'),'sectPr');
+  const cols=wordStyle.child(section,'cols');
+  if(src.box.sections!==1||!section||src.box.w>=src.box.h||src.media.length||src.content.some(p=>p.kind!=='p')||
+   cols&&(cols.childElementCount||(wordStyle.attr(cols,'num')||'1')!=='1'))
+   return skip('仅支持单节、单栏、纵向的纯文字稿');
+  if(!blocks.some(b=>b.kind==='paragraph'&&!b.locked&&b.text.trim())||
+   !blocks.every(b=>b.kind==='paragraph'&&!b.locked||letterFormatSource.readonlyByline(src,b)))
+   return skip('含签署、锁定或特殊内容');
+  if(typeof wordSections==='undefined'||typeof globalThis.letterFooterCopy?.apply!=='function')
+   return skip('未载入页码组件');
+  const position={center:'居中',inside:'内侧（奇左偶右）',outside:'外侧（奇右偶左）',left:'靠左',right:'靠右'};
+  const pattern={number:'数字页码',dash:'— 页码 —',of:'第 X 页 共 Y 页'};
+  return {...row,patch:{footer},before:'无页眉页脚',
+   after:[position[footer.position],pattern[footer.style],footer.font,footer.size+' 磅'].join(' · ')};
  }
  function choices(doc,selected){
   // Missing entries would let the engine auto-select other paragraphs.
@@ -91,8 +116,11 @@
      text:origin.text.slice(Math.max(0,q.start-16),q.end+16),patch:{quotes:true},before:q.before,after:q.after});
    }
   }
+  // Append without shifting the original paragraph and quotation slots.
+  if(custom&&item.rule.footer)rows.push(footerRow(doc,item.rule.footer,rows.length));
   return rows;
  }
+ const isParagraph=r=>!r.footer&&!r.quote&&r.table===undefined;
  async function read(item){
   check(/\.docx$/i.test(item.file.name),'仅支持普通 .docx 文件，请先在 Word 中另存。');
   // Snapshot before preflight: replacing a file on disk cannot change a confirmed job.
@@ -154,7 +182,8 @@
   const doc=await read(item),rows=inspect(doc,item).filter(r=>item.selected.has(r.id));
   check(rows.length&&rows.length===item.selected.size&&rows.every(r=>r.patch&&
    JSON.stringify(r)===JSON.stringify(item.rows[r.index])));
-  const paragraphs=rows.filter(r=>r.table===undefined&&!r.latinOnly&&!r.quote);
+  const paragraphs=rows.filter(r=>isParagraph(r)&&!r.latinOnly);
+  const footer=rows.find(r=>r.footer);
   const pairs=rows.filter(r=>r.quote).map(r=>r.quote);
   const tables=rows.filter(r=>r.table!==undefined).map(r=>r.table);
   const western=rows.filter(r=>r.latin).map(r=>({slot:r.index,text:r.text,font:r.latin}));
@@ -175,6 +204,14 @@
   }
   if(tables.length)blob=await letterTableCopy.apply(blob,tables);
   if(pairs.length)blob=await letterQuoteCopy.apply(blob,pairs);
+  // Never let a partial paragraph-only result escape on a footer error.
+  if(footer){
+   try{
+    const copy=await globalThis.letterFooterCopy.apply(blob,footer.patch.footer);
+    check(copy instanceof Blob&&copy.size&&copy!==blob,'未生成页码副本。');
+    blob=copy;
+   }catch(e){throw Error('页码未写入。'+fail(e)+' 请核对页码设置或取消勾选后重试。')}
+  }
   check(blob!==item.source,paragraphs.length?'选中段落已符合规则，未生成重复原件。':'所选内容已符合规则，保留原件。');
   return blob;
  }
@@ -188,6 +225,7 @@
     ...(x.error?{reason:'单份另存未完成',retry:'可从本包取用或重新另存'}:{})};
   }
   if(x.error){
+   if(x.error.startsWith('页码未写入。'))return {...row,status:'失败',reason:'页码写入或核验未通过',retry:'核对或取消本件页码后重试'};
    const reason=/非正文部件发生变化/.test(x.error)?'非正文部件变化':
     /段落已符合规则/.test(x.error)?'段落已符合规则':
     /部件过大/.test(x.error)?'文档部件超过核验上限':
@@ -261,7 +299,7 @@
      active=x;render();files.querySelector('[aria-current=true]')?.focus();
     },busy);
     b.setAttribute('aria-current',String(x===active));
-    b.append(el('small',x.state+' · '+count(x)));
+    b.append(el('small',x.state+' · '+count(x)+(x.selected.has('footer')?' · 含页码':'')));
     if(x.name)b.append(el('small','→ '+x.name));
     files.append(b);
    });
@@ -318,23 +356,24 @@
      const i=items.indexOf(x);items.splice(i,1);active=items[i]||items[i-1];status.textContent='';render();
     }));
    }
-   if(x.profile==='current')detail.append(el('small','沿用打开面板时选定的段落规则，纸张和页边距保留原稿设置。'));
+   if(x.profile==='current')detail.append(el('small','沿用选定的段落规则，保留原稿纸张、页边距和网格。'+(x.rule.footer?'页码需逐稿勾选。':'')));
    if(x.name)detail.append(el('p','副本名 · '+x.name));
    if(x.error)detail.append(el('p',x.error,'wb-error'));
    if(!x.rows.length){if(x.state==='已预检')detail.append(el('p','文档没有可选段落。'));return}
-   const visible=confirming||x.blob?x.rows.filter(r=>x.selected.has(r.id)):x.rows;
+   const visible=confirming||x.blob?x.rows.filter(r=>x.selected.has(r.id)):x.rows.slice();
+   if(visible.at(-1)?.footer)visible.unshift(visible.pop());
    if(!visible.length){detail.append(el('p','本文件未选段，将跳过。'));return}
    if(!x.rows.some(r=>r.patch))detail.append(el('p','没有可安全调整的段落，保留原件。'));
    if(!frozen&&x.rows.some(r=>r.patch)){
-    for(const [label,condition,clear] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用段落',r=>r.table===undefined&&!r.quote],['清空选择',()=>false,true]]){
+    for(const [label,condition,clear] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用段落',isParagraph],['清空选择',()=>false,true]]){
      bar.append(button(label,()=>{
       x.selected=new Set(x.rows.filter(r=>r.patch&&(condition(r)||
-       (!clear&&(r.quote||r.table!==undefined)&&x.selected.has(r.id)))).map(r=>r.id));
+       (!clear&&!isParagraph(r)&&x.selected.has(r.id)))).map(r=>r.id));
       x.reviewPage=0;x.error='';x.state='已预检';render();
      }));
     }
    }
-   detail.append(el('small','原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。'));
+   if(visible.some(isParagraph))detail.append(el('small','原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。'));
    if(visible.some(r=>r.quote))detail.append(el('small','引号修正会改动文字，须在末尾逐对勾选。行政编号、引用和原稿均需复核。'));
    const start=confirming||x.blob?x.reviewPage:x.page;
    if(visible.length>pageSize){
@@ -348,16 +387,16 @@
    for(const r of visible.slice(start,start+pageSize)){
     const line=el('div',null,'wb-row'),label=el('label'),box=el('input');
     box.type='checkbox';box.disabled=frozen||!r.patch;box.checked=x.selected.has(r.id);
-    box.setAttribute('aria-label',r.quote?r.label:r.table!==undefined?'表 '+(r.table+1)+' 转为三线表':'第 '+(r.index+1)+' 段');
+    box.setAttribute('aria-label',r.quote||r.footer?r.label:r.table!==undefined?'表 '+(r.table+1)+' 转为三线表':'第 '+(r.index+1)+' 段');
     box.onchange=()=>{
      if(box.checked)x.selected.add(r.id);else x.selected.delete(r.id);
      x.error='';x.state='已预检';x.reviewPage=0;list();actions();
     };
-    label.append(box,el('strong',String(r.index+1)+' · '+(r.reason||r.label)));
+    label.append(box,el('strong',(r.footer?'':String(r.index+1)+' · ')+(r.reason||r.label)));
     line.append(label);
     if(r.text&&!confirming&&!x.blob)line.append(el('div',r.text,'wb-text'));
     if(r.patch)line.append(el('small','原稿 · '+r.before),el('small','套版 · '+r.after,'wb-after'));
-    if((confirming||x.blob)&&r.patch&&r.table===undefined&&!r.quote){
+    if((confirming||x.blob)&&r.patch&&isParagraph(r)){
      const s=r.patch,sample=el('div',r.text,'wb-text wb-sample');
      // Only use validated profile values, never font names from imported XML.
      sample.style.fontFamily=(r.latin?'"'+r.latin+'",':'')+'"'+s.font+'",serif';

@@ -131,7 +131,11 @@ import WebKit
         let denied=try await check("window.open('about:blank','_blank');return letterTabs.rejoin()===false")
         try require(denied && childCount==1,"single pane and marked text")
         _=try await first.evaluateJavaScript("document.querySelector('.lt-body').dispatchEvent(new CompositionEvent('compositionend',{bubbles:true}))")
-        panel.performClose(nil)
+        let key=NSEvent.keyEvent(with:.keyDown,location:.zero,modifierFlags:.command,
+                                 timestamp:0,windowNumber:panel.windowNumber,context:nil,
+                                 characters:"w",charactersIgnoringModifiers:"w",isARepeat:false,keyCode:13)
+        guard let key,panel.performKeyEquivalent(with:key) else {throw Problem.missing("Command-W")}
+
         try await until("child close"){
             try await self.check("return document.querySelector('.lt-stage .lt-body')?.value==='试写稿B'")
         }

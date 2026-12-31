@@ -73,18 +73,22 @@
  function exact(head,current){
   return head&&current?head.token===current.token:!head&&!current;
  }
- // Older heads have no identity claim. Read only this template's primary
- // keys once per plan, without migrating history or loading any draft.
+ // v1 writers can append heads without claiming their visible ID. They never
+ // delete or re-key heads. Recheck the template in this same write transaction.
  const oldKeys=new WeakMap();
  function legacyOwners(t,stamp,heads,next,use){
-  const cached=oldKeys.get(t);
-  if(cached&&cached.templateId===t.id&&cached.stamp===stamp)return use(cached.index);
-  next(heads.index('template').getAllKeys(t.id),keys=>{
-   const index=new Map();
-   for(const [,id] of keys)letterBatchRecords.indexId(index,id);
-   oldKeys.set(t,{templateId:t.id,stamp,index});
-   use(index);
-  });
+  const cached=oldKeys.get(t),byTemplate=heads.index('template');
+  function load(){
+   next(byTemplate.getAllKeys(t.id),keys=>{
+    const index=new Map();
+    for(const [,id] of keys)letterBatchRecords.indexId(index,id);
+    const snapshot={templateId:t.id,stamp,index,count:keys.length};
+    oldKeys.set(t,snapshot);
+    use(snapshot);
+   });
+  }
+  if(!cached||cached.templateId!==t.id||cached.stamp!==stamp)return load();
+  next(byTemplate.count(t.id),n=>n===cached.count?use(cached):load());
  }
  async function commit(t,item,generated,prior,stamp,before){
   const id=item.id,templateId=t.id,version=(prior?.version||0)+1,docNo=item.docNo||'';
@@ -107,7 +111,8 @@
   const claim=contract?{templateId,id,key,contractNo}:{templateId,id,key,docNo,scope:t.series?.scope||t.id};
   const active=()=>{if(before)check(before(),'已停止。当前记录未写入。')};
   active();
-  return run(['heads','claims','versions'],(s,next,done)=>{
+  let checked;
+  const saved=await run(['heads','claims','versions'],(s,next,done)=>{
    const heads=s('heads'),claims=s('claims');
    const save=existing=>{
     active();if(key){
@@ -121,18 +126,23 @@
     check(exact(prior,current),'另一窗口更新了该记录，请先重新比对。');
     const reserveNumber=()=>{if(key)next(claims.get(key),save);else save(null)};
     next(claims.get(identityKey),owner=>{
-     if(owner){
-      check(prior&&owner.id===id,conflict);
-      return reserveNumber();
-     }
-     legacyOwners(t,stamp,heads,next,index=>{
+     if(owner)check(prior&&owner.id===id,conflict);
+     legacyOwners(t,stamp,heads,next,snapshot=>{
+      checked=snapshot;
+      const index=snapshot.index;
       check(!index.has(alias)||prior&&index.get(alias)===id,conflict);
-      claims.add({key:identityKey,id});
+      if(!owner)claims.add({key:identityKey,id});
       reserveNumber();
      });
     });
    });
   },'readwrite');
+  // Failed/cancelled writes must never account for another window's insertion.
+  if(!prior&&oldKeys.get(t)===checked){
+   checked.count++;
+   letterBatchRecords.indexId(checked.index,id);
+  }
+  return saved;
  }
  function guard(head,state){
   check(['issued','archived','manual'].includes(state),'未知的保护状态。');
