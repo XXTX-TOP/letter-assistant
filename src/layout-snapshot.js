@@ -1,11 +1,15 @@
 // Read line positions only on an explicit proof request. Binary subdivision
 // finds wrapped fragments without one layout call for each character.
 function proofSnapshot(m){
- // Re-enable only while reading all pages. Hidden middle pages in long
- // documents may otherwise return empty rectangles during a proof.
+ return withMeasuredSheets(measureProof,m);
+}
+// Review runs before print mode, when WebKit can still skip middle pages.
+// Leave an outer measurement in control of its own visibility window.
+function withMeasuredSheets(measure,...args){
  const sheets=$('sheets');
+ if(sheets.classList.contains('measuringProof'))return measure(...args);
  sheets.classList.add('measuringProof');
- try{return measureProof(m)}
+ try{return measure(...args)}
  finally{sheets.classList.remove('measuringProof')}
 }
 function measureProof(m){

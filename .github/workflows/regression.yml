@@ -131,7 +131,9 @@ jobs:
         run: node tests/document-center/thumbnails-page.cjs --hosted-chrome
       - name: Verify cold launch, cancellation, file reopening and favorite retention
         if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
-        run: node tests/document-center/launch.cjs dist/LetterAssistant.html chrome
+        run: |
+          node tests/document-center/launch.cjs dist/LetterAssistant.html chrome
+          node tests/layout/resume-paper.cjs
       - name: Measure 100 document center and editor round trips with heap samples
         if: ${{ !cancelled() && steps.center.outcome != 'skipped' }}
         id: switching

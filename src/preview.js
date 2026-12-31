@@ -1198,12 +1198,26 @@ function render(target,m){
 }
 function countPages(){
  if(document.body.classList.contains('reading'))return;
- const desk=$('desk'),frames=$('sheets').children;if(!frames.length)return;
+ const desk=$('desk'),sheets=$('sheets'),frames=sheets.children;if(!frames.length)return;
  const step=frames[0].offsetHeight+22;
+ if(sheets.hasAttribute?.('data-la-resumed')&&step>22)paintResumedPages(desk,sheets,step);
  const current=Math.min(frames.length,1+Math.floor((desk.scrollTop+desk.clientHeight*.5)/step));
  const raw=(document.body.classList.contains('requestPaper')?'原稿 · ':'A4 · ')+(frames.length>1?current+' / ':'')+frames.length+' 页';
  const label=globalThis.letterAppLocale?.meter?.('pages',raw)??raw;
  if($('pages').textContent!==label)$('pages').textContent=label;
+}
+// After the centre hides and reveals the editor, WebKit can leave a visible
+// frame skipped. Pin the viewport plus a row either side, retaining no nodes.
+let paintFirst=0,paintEnd=0;
+function paintResumedPages(desk,sheets,step){
+ const frames=sheets.children;
+ const first=Math.max(2,(Math.floor(desk.scrollTop/step)-1));
+ const end=Math.min(frames.length-2,(Math.floor((desk.scrollTop+desk.clientHeight)/step)+2));
+ for(let i=paintFirst;i<paintEnd&&i<frames.length;i++){
+  if(i<first||i>=end)frames[i].removeAttribute('data-la-paint');
+ }
+ for(let i=first;i<end;i++)frames[i].toggleAttribute('data-la-paint',true);
+ paintFirst=first;paintEnd=end;
 }
 let viewFrame=0,resizePending=false,measuredDeskWidth=0;
 function schedulePreviewView(resize){
@@ -1352,6 +1366,9 @@ $('edit').onclick=()=>window.scrollTo(0,0);
 
 // A full check is reserved for explicit review and export, never the typing path.
 function reviewLayout(m){
+ return withMeasuredSheets(reviewLetterSheets,m);
+}
+function reviewLetterSheets(m){
  const pages=[...document.querySelectorAll('.paper')],issues=[];
  const text=[...$('sheets').querySelectorAll('[data-offset]')].map(n=>n.textContent).join('');
  if(!m.subject||!m.to||!m.body.length)issues.push('请填写主题、收文单位和正文');

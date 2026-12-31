@@ -336,6 +336,9 @@ const projectPreview=(()=>{
   return issues;
  }
  function review(m,issues){
+  return withMeasuredSheets(reviewSheets,m,issues);
+ }
+ function reviewSheets(m,issues){
   const root=$('sheets'),result=issues.slice();
   const visible=Array.from(root.querySelectorAll('.docP')).map(p=>p.textContent).join('');
   if(visible!==m.items.filter(i=>i.type==='p').map(i=>i.text).join(''))result.push('正文不完整，请核对预览');
