@@ -7,6 +7,7 @@ const {pathToFileURL}=require('node:url');
 const {setTimeout:delay}=require('node:timers/promises');
 const {createHash}=require('node:crypto');
 const {openFixture,elapsed,checkDraft,stats,trend,sample,inventory}=require('./performance.cjs');
+const {lastEdit,reference}=require('./edit-history-control.cjs');
 const stride=30, minutes=30, count=minutes*stride;
 const sameLength=(body,index)=>body.slice(0,-1)+(index%2?'甲':'乙');
 const readKiB=(s,key)=>{
@@ -69,10 +70,11 @@ async function run(){
   const cdp=await context.newCDPSession(page),root=await browser.newBrowserCDPSession();
   const {coldMs,openMs,draft,panel}=await openFixture(page,url,events,stride);
   const chars=draft.body.length,raw=[],heap=[];
+  const initial=draft.body,checkpoints=[stride,count/2,count];
   const inspect=async cycle=>{
    const state=await sample(page,cdp,cycle);
    const os=await processes(root);
-   if([stride,count/2,count].includes(cycle))Object.assign(state,await inventory(cdp));
+   if(checkpoints.includes(cycle))Object.assign(state,await inventory(cdp,true));
    heap.push({...state,os});
    console.log(JSON.stringify({cycle,usedBytes:state.usedBytes,nodes:state.nodes,
     listeners:state.jsEventListeners,panels:state.panelAges,os,
@@ -109,14 +111,21 @@ async function run(){
   assert.equal(heap.length,minutes+1);
   assert.ok(durationMs>=minutes*60000);
   const longTasks=await page.evaluate(()=>window.__letterCycleProbe.finish());
+  // Observe the real last action only after all timing and heap samples.
+  const history=await lastEdit(page,sameLength(initial,count-1),draft.body);
   await context.close();
   for(const [k,n] of Object.entries(events))if(k!=='workers')assert.equal(n,0,k);
+  const control=await reference(browser,initial,checkpoints,sameLength,inventory);
+  const edits=heap.filter(row=>row.editCounts).map(({cycle,editCounts})=>({cycle,editCounts}));
+  console.log(JSON.stringify({history,edits,control}));
+  assert.deepEqual(history,{input:true,undo:true,redo:true},'Last edit must survive a return home');
+  assert.deepEqual(history,control.history,'Plain textarea must support the same single undo and redo');
   const summary={schema:'letter-center-endurance/1',commit:process.env.GITHUB_SHA,htmlSHA256,chromium:browser.version(),
    minutes,count,chars,durationMs,events,coldMs,openMs,full:trend(heap),warm:trend(heap.slice(1)),lastHalf:trend(heap.slice(minutes/2)),
    times:timing(raw),firstMinute:timing(raw.slice(0,stride)),lastMinute:timing(raw.slice(-stride)),
    clock:'Browser DOM and requestAnimationFrame callbacks before physical display',
    scope:'Two requested GC passes each minute. Dedicated Chrome group as seen by the browser. RSS can double-count shared pages. PSS unavailable if any read incomplete. CPU covers live processes only.'};
-  fs.writeFileSync(out,JSON.stringify({...summary,heap,raw,longTasks},null,2)+'\n',{flag:'wx'});
+  fs.writeFileSync(out,JSON.stringify({...summary,heap,raw,longTasks,history,control},null,2)+'\n',{flag:'wx'});
   console.log(JSON.stringify(summary));
   if(summary.full.warning||summary.warm.warning||summary.lastHalf.warning)console.warn('::warning::Inspect sustained post-GC growth including code, editing history and retained panels.');
   if(heap.some(s=>s.panelAges.length>1))console.warn('::warning::Multiple detached centers at one sample.');

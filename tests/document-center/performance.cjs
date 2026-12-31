@@ -160,8 +160,10 @@ async function elapsed(page,name) {
 
 // Group post-GC V8 self sizes, not the contents of the synthetic document.
 // Never write a heap snapshot, its string table, or arbitrary class names.
+// Only these fixed Blink class names can cross the snapshot boundary.
+const editingClass=/^blink::(UndoStep|UndoStack|InsertIntoTextNodeCommand|TypingCommand|DeleteSelectionCommand|InsertTextCommand)/;
 function nativeGroup(name) {
-  if (/^blink::(?:UndoStep|UndoStack|InsertIntoTextNodeCommand|TypingCommand|DeleteSelectionCommand|InsertTextCommand)/.test(name)) return 'editing';
+  if (editingClass.test(name)) return 'editing';
   if (/^blink::(?:NetworkResourcesData|Inspector|DevTools|SourceLocation)/.test(name)) return 'inspection';
   if (/^blink::(?:HeapVectorBacking|HeapHashTableBacking|HeapDequeBacking|HeapLinkedHashSet)/.test(name)) return 'containers';
   if (/^blink::(?:ComputedGrid|cssvalue::|FontSelector|RuleSet|Selector|MatchedProperties)/.test(name)) return 'style';
@@ -203,7 +205,7 @@ function codeGroup(name) {
   if (/feedback|deopt/i.test(name)) return 'feedback';
   return 'other';
 }
-function groups(data) {
+function groups(data,editCounts) {
   const {nodes,snapshot:{meta},strings}=data, fields=meta.node_fields;
   const ti=fields.indexOf('type'), ni=fields.indexOf('name'), si=fields.indexOf('self_size');
   assert.ok(ti>=0 && ni>=0 && si>=0 && nodes.length%fields.length===0);
@@ -225,6 +227,10 @@ function groups(data) {
     bucket.bytes+=nodes[i+si];
     if (type==='native'||(shape&&key==='js.Object')||type==='code') {
       const category=type==='native'?nativeGroup(name):type==='code'?codeGroup(name):shape(start,next);
+      if(editCounts&&type==='native'&&category==='editing') {
+        const key=editingClass.exec(name)[1];
+        editCounts[key]=(editCounts[key]||0)+1;
+      }
       const sub=(bucket.groups??=Object.create(null))[category]??={nodes:0,bytes:0};
       sub.nodes++;
       sub.bytes+=nodes[i+si];
@@ -233,14 +239,16 @@ function groups(data) {
   if(shape)assert.equal(next,data.edges.length);
   return buckets;
 }
-async function inventory(cdp) {
+async function inventory(cdp,details=false) {
   const chunks=[];
   const save=({chunk})=>chunks.push(chunk);
   cdp.on('HeapProfiler.addHeapSnapshotChunk',save);
   try {
     await cdp.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});
     const snapshot=JSON.parse(chunks.join(''));
-    return {sizes:groups(snapshot),retention:require('./panel-retention.cjs').tracePanel(snapshot)};
+    const editCounts=details?Object.create(null):undefined;
+    return {sizes:groups(snapshot,editCounts),retention:require('./panel-retention.cjs').tracePanel(snapshot),
+      ...(details?{editCounts}:{})};
   } finally {
     cdp.off('HeapProfiler.addHeapSnapshotChunk',save);
     chunks.length=0;
@@ -428,13 +436,15 @@ function selfTest() {
   assert.deepEqual(sizes.native.groups.style,{nodes:1,bytes:36});
   assert.deepEqual(sizes.native.groups.other,{nodes:1,bytes:12});
   assert.ok(!JSON.stringify(sizes).includes('PrivateLabel'));
+  const editCounts={};
   const classified=groups({
     snapshot:{meta:{node_fields:['type','name','self_size','edge_count'],node_types:[['object','native','code']],
       edge_fields:['type','name_or_index','to_node'],edge_types:[['property','internal']]}},
-    strings:['Object','mono','trace','code','values','PrivateLabel','blink::UndoStep','blink::NetworkResourcesData::ResourceData','(instruction stream)'],
+    strings:['Object','mono','trace','code','values','PrivateLabel','blink::UndoStep PrivateLabel','blink::NetworkResourcesData::ResourceData','(instruction stream)'],
     nodes:[1,6,15,1,0,0,44,5,1,7,18,0,2,8,20,0,0,0,24,1],
     edges:[1,5,4, 0,1,0,0,2,0,0,3,0,0,4,0,1,5,0, 0,5,0]
-  });
+  },editCounts);
+  assert.deepEqual(editCounts,{UndoStep:1});
   assert.deepEqual(classified['js.Object'].groups.logEntry,{nodes:1,bytes:44});
   assert.deepEqual(classified['js.Object'].groups.other,{nodes:1,bytes:24});
   assert.equal(classified.native.groups.editing.bytes,15);
