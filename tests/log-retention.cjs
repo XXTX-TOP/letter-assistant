@@ -165,5 +165,22 @@ async function test(){
  assert.equal(current.size,0,'expired disk session after delayed midnight maintenance');
  assert.equal(standby.log.incident().length,0);
  console.log('PASS suspended/editor open past expiry, cached sessions, daily aggregate still available');
+ // Consecutive success rows can reuse the current numeric counters only
+ // until the batch is swapped. Each read commits another batch on this day.
+ const archive=makeDB(),writer=fixture(archive).log;await tick();
+ const output=writer.beginActivity('form');
+ for(const n of [2,4]){
+  output.step('CP_SHOWN','dictionary',undefined,1,.25);
+  output.step('CP_SHOWN','dictionary',undefined,1,.5);
+  const saved=(await writer.history()).total;
+  assert.equal(saved.counts.find(c=>c.code==='CP_SHOWN').n,n);
+  assert.equal(saved.metrics.find(m=>m.name==='CP_SHOWN').count,n);
+ }
+ const reader=fixture(archive).log;await tick();
+ const after=(await reader.history()).total;
+ assert.equal(after.metrics.find(m=>m.name==='CP_SHOWN').count,4);
+ assert.equal(after.counts.find(c=>c.code==='CP_SHOWN').n,4);
+ assert.equal(reader.report().proof.length,0);
+ console.log('PASS ordinary counts and timings isolated across consecutive writes and a new reader');
 }
 test().catch(error=>{console.error(error);process.exitCode=1});

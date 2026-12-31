@@ -301,6 +301,13 @@
   // Reuse one day already in pending, only until a write swaps the batch
   // or a clear erases it. Check consent and the date for every event.
   let pending=new Map(),lastBucket=null;
+  // One cursor per fixed completion stage in the current calendar bucket.
+  // It only points into the existing numeric counters, never an edit, a
+  // request, or a saved day. Session counts are independent of this cache.
+  const currentStages=[];
+  function selectBucket(bucket){
+   lastBucket=bucket;currentStages.length=0;
+  }
   function today(ms=now()){
    if(ms<begin||ms>=boundary){
     const d=new Date(ms);
@@ -312,9 +319,10 @@
   const blank=date=>({date,counts:new Map(),bins:new Map(),lost:0});
   function count(b,code,surface,source,reason,n,k=countKey(code,surface,source,reason)){
    const old=b.counts.get(k);
-   if(old)old[4]=plus(old[4],n);
-   else if(b.counts.size<maxKeys)b.counts.set(k,[code,surface,source,reason,n]);
-   else b.lost=plus(b.lost,n);
+   if(old){old[4]=plus(old[4],n);return old}
+   if(b.counts.size>=maxKeys){b.lost=plus(b.lost,n);return null}
+   const entry=[code,surface,source,reason,n];
+   b.counts.set(k,entry);return entry;
   }
   function bins(b,code){
    const old=b.bins.get(code);
@@ -327,7 +335,7 @@
    accountPending();
    collectChecked(code,surface,source,reason,validTime(ms)?ms:undefined,key,stamp);
   }
-  function collectChecked(code,surface,source,reason,ms,key,stamp){
+  function collectChecked(code,surface,source,reason,ms,key,stamp,slot){
    if(!recording())return;
    const d=today(stamp);
    let b=lastBucket;
@@ -337,11 +345,18 @@
      if(pending.size>=maxDays)pending.delete(pending.keys().next().value);
      b=blank(d);pending.set(d,b);
     }
-    lastBucket=b;
+    selectBucket(b);
    }
-   count(b,code,surface,source,reason,1,key);
+   // A field, origin or reason change must use its own row. Histograms
+   // share only a fixed code. Keep updates synchronous even during IME.
+   const cursor=slot===undefined?null:(currentStages[slot]??={key:-1,entry:null,list:null});
+   if(cursor&&cursor.key===key)cursor.entry[4]=plus(cursor.entry[4],1);
+   else{
+    const entry=count(b,code,surface,source,reason,1,key);
+    if(cursor&&entry){cursor.entry=entry;cursor.key=key}
+   }
    if(ms!==undefined){
-    const list=bins(b,code);
+    const list=cursor?(cursor.list??=bins(b,code)):bins(b,code);
     if(list){
      // Split the eight shortest bins from the other 31. Keep the same
      // inclusive bounds with at most four comparisons through 8 ms, six overall.
@@ -451,7 +466,7 @@
   async function write(force){
    const token=revision,db=await open();
    if(token!==revision||!db)return false;
-   const batch=pending;pending=new Map();lastBucket=null;
+   const batch=pending;pending=new Map();selectBucket(null);
    try{
     await new Promise((resolve,reject)=>{
      const tx=db.transaction('days','readwrite'),store=tx.objectStore('days');
@@ -523,7 +538,7 @@
    }catch{retention=old;disable();return false}
   }
   async function erase(){
-   revision++;pending.clear();lastBucket=null;prunedOn=-1;
+   revision++;pending.clear();selectBucket(null);prunedOn=-1;
    clearTimeout(saveTimer);saveTimer=null;clearTimeout(pruneTimer);pruneTimer=null;
    if(!('indexedDB' in globalThis))return false;
    unavailable=false;
@@ -744,12 +759,12 @@
    account(row.code,row.surface,row.source,row.reason,row.timed?row.ms:undefined,row.key,row.time);
   }
  }
- function account(code,surface,source,reason,ms,key,stamp){
+ function account(code,surface,source,reason,ms,key,stamp,slot){
   const old=counts.get(key);
   if(old)old.n=Math.min(1e9,old.n+1);
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
-  rollups.collectChecked(code,surface,source,reason,ms,key,stamp);
+  rollups.collectChecked(code,surface,source,reason,ms,key,stamp,slot);
  }
  function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now()){
   const id=ruleNumber(code),operation=id>=staticCount;
@@ -762,7 +777,7 @@
   const fault=operation?isFault(code,true):flags&hasFault;
   if(fault||!record||!trace){
    accountPending();
-   account(code,surface,source,reason,timed?ms:undefined,key,stamp);
+   account(code,surface,source,reason,timed?ms:undefined,key,stamp,operation?undefined:id);
   }
   if(!record||(!trace&&!fault))return;
   const mono=clock();
