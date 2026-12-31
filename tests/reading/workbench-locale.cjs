@@ -182,10 +182,12 @@
      if(lang==='en-US'){
       logs.tabs=workspace.getAttribute('aria-label');
       ok(logs.tabs==='Document workspace'&&workspace.querySelector('.lt-bar button').textContent==='‹ Document center','US workspace');
+      ok(workspace.querySelector('[data-lt-action=word]').textContent==='Open Word'&&
+       workspace.querySelector('[data-lt-action=reopen]').textContent===text('最近关闭 ({0})',0),'translated commands');
       ok(draft.placeholder==='Start writing here…'&&draft.getAttribute('aria-label')==='Letter body','editor labels');
      }
     },[[draft,'value'],[subject,'value'],[tab.firstChild,'data']]);
-    const group=workspace.querySelector('.lt-tools button:nth-child(4)');
+    const group=workspace.querySelector('.lt-tools [data-lt-action=group]');
     group.click();
     const prompt=workspace.querySelector('dialog.lt-question'),field=prompt.querySelector('.lt-name');
     field.value='应用';const groupName=document.createElement('button');
@@ -199,9 +201,14 @@
     const close=workspace.querySelector('dialog.lt-question');
     check(close,()=>{},[[close.querySelector('p').firstChild,'data']]);
     close.querySelector('.lt-options button:nth-child(2)').click();
-    const reopen=workspace.querySelector('.lt-bar > button:nth-of-type(4)');
+    const reopen=workspace.querySelector('.lt-bar > [data-lt-action=reopen]');
+    const openFile=workspace.querySelector('.lt-bar > [data-lt-action=word]');
+    ok(reopen&&openFile&&reopen!==openFile&&!reopen.disabled,'separate Word and recent actions');
+    ok(openFile.textContent===text('打开 Word')&&reopen.textContent===text('最近关闭 ({0})',1),'recent count and Word command');
     apply(reopen);reopen.click();
-    const recent=workspace.querySelector('dialog.lt-question'),entry=recent.querySelector('button:nth-child(2)');
+    const recent=workspace.querySelector('dialog.lt-question[open]');
+    ok(recent,'reopen must display the recently closed list');
+    const entry=recent.querySelector('button:nth-child(2)');
     const heading=recent.querySelector('h2');
     entry.firstChild.data='取消'; // Same text as the real Cancel button, but here a draft name.
     check(recent,lang=>{

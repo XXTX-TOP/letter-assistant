@@ -356,6 +356,9 @@
   const wordButton=button(bar,'打开 Word',()=>{if(!locked())wordPicker.click()});
   wordButton.title='只读普通 DOCX，可多选，最多同时阅读 4 份，每份不超过 8 MiB';
   const reopen=button(bar,'最近关闭',recent);
+  // File picking and reopening are distinct even as new tools are added or labels switch language.
+  wordButton.dataset.ltAction='word';
+  reopen.dataset.ltAction='reopen';
   const pref=element(bar,'label','lt-pref');
   const middle=element(pref,'input');middle.type='checkbox';
   pref.append('中键关闭');
@@ -366,6 +369,7 @@
   const redo=button(tools,'重做',()=>edit()?.history(false));
   const pin=button(tools,'固定',()=>{current.pinned=!current.pinned;organize()});
   const group=button(tools,'分组',grouping);
+  group.dataset.ltAction='group';
   const left=button(tools,'左移',()=>step(-1));
   const right=button(tools,'右移',()=>step(1));
   const split=button(tools,'分离窗口',detach);
