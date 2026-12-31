@@ -18,6 +18,32 @@ on:
 permissions:
   contents: read
 jobs:
+  workbook-roundtrip:
+    if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.pane_only && !inputs.laboratory)
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - name: Build and verify synthetic spreadsheet inputs, metadata and stable IDs
+        run: |
+          python3 -B build.py
+          node tests/batch/sheet-reader.cjs chrome
+          node tests/batch/sheet-writer.cjs
+          node tests/batch/records.cjs
+          node tests/batch/records.scale.cjs
+      - name: Check atomic rollback, cancellation and 1, 100, 1001 editable outputs through Document Center
+        run: node tests/batch/output.cjs
+      - name: Check plain and unstyled Word intake without uploading documents
+        if: ${{ !cancelled() }}
+        run: |
+          for unit in source detect plan; do node "tests/smart-format/$unit.cjs"; done
+          for sample in protect switch word-entry; do
+            mkdir "$RUNNER_TEMP/$sample"
+            node "tests/smart-format/$sample.cjs" "$RUNNER_TEMP/$sample" chrome
+          done
   product-contact:
     runs-on: ubuntu-latest
     timeout-minutes: 8
