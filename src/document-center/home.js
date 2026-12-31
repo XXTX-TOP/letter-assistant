@@ -236,7 +236,27 @@ window.letterDocumentCenter.bind(context=>{
   if(!/\.(docx|dotx|json|txt|md)$/i.test(file.name)){
    notice='unsupported';return false;
   }
-  if(await load().file(file)!==true){notice='openFailed';return false}
+  const session=load();
+  // Preserve the boolean open contract. The reason belongs to this request
+  // only; keep the original File for digest, identity and history.
+  let failure='openFailed';
+  const regional=/\.region\.json$/i.test(file.name);
+  if(regional&&!window.letterRegional?.openDraft){notice='openFailed';return false}
+  const request=regional?{
+   name:file.name,size:file.size,
+   onRegionCancel(reason){
+    if(reason==='declined')failure='';
+    if(reason==='changed')failure='restoreFailed';
+   },
+   async arrayBuffer(){
+    try{return await file.arrayBuffer()}
+    catch(error){
+     if(['NotReadableError','NotFoundError','NotAllowedError','SecurityError'].includes(error?.name))failure='missingFile';
+     throw error;
+    }
+   }
+  }:file;
+  if(await session.file(request)!==true){notice=failure;return false}
   if(!external)pending(remember(file));
   showEditor(false);
   return true;
@@ -317,7 +337,7 @@ window.letterDocumentCenter.bind(context=>{
     if(!result){
      // Declining replacement of an edited regional draft leaves the selected
      // file intact and available to reopen. Keep its existing session handle.
-     if(!/\.region\.json$/i.test(file.name))lost.add(row.id);
+     if(notice==='missingFile'||!/\.region\.json$/i.test(file.name))lost.add(row.id);
      await refresh();return false;
     }
    }else{

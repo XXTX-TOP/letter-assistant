@@ -241,7 +241,11 @@ function mountRegionalEditor(button) {
     const external = !!ticket.valid;
     const stale = () => ticket.id !== readId || busy || (external ?
       isOpen() || marked || revision !== ticket.at || !ticket.valid() : changed(ticket.at));
-    const cancel = reason => { log?.cancel(reason);return false; };
+    const cancel = reason => {
+      log?.cancel(reason);
+      if (external) selected.onRegionCancel?.(reason);
+      return false;
+    };
     const log = globalThis.letterLog?.operation?.('REGION_OPEN','web','read');
     try {
       if (selected.size > catalog.limit) throw Error('error.tooLarge');

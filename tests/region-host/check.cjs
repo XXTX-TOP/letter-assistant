@@ -269,6 +269,89 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert.equal(input('first.title').value,'Keep this active draft');
   assert.equal(primary.value,'Main draft (unsaved)');
   assert.equal(ctx.letterLog.report().events.filter(e=>e.code==='REGION_INIT_OK').length,1);
+  await checkCenterFiles();
   console.log('PASS regional host · synthetic bilingual draft/Word, language and template identity, IME, cancelled and late I/O');
+}
+// Run the real centre, session and file decoder. Only the picker and storage are simulated.
+async function checkCenterFiles(){
+  if(app.isOpen())assert(await app.action('close'));
+  const read=name=>require('node:fs').readFileSync(cwd+'/src/'+name+'.js','utf8');
+  const run=s=>vm.runInContext(s,ctx);
+  let home=true, center, session, snapshot, choices=0, picks=0, touches=0;
+  const records=[];
+  const store={list:async()=>records,status:()=>({issues:[],persistent:true}),
+    rememberFile:async f=>{
+      const row={id:'x-'+f.uuid,source:'external',version:'1',missing:false};
+      records.push(row);return row;
+    },resolve:async()=>({external:true}),touch:async()=>{touches++}};
+  const create=doc.createElement;
+  doc.createElement=tag=>{
+    const el=create(tag);
+    if(tag==='input')el.addEventListener('click',()=>{if(el.type==='file')picks++});
+    return el;
+  };
+  doc.documentElement={dataset:{}};doc.body.classList.contains=()=>false;doc.body.matches=()=>false;
+  Object.assign(ctx,{crypto:require('node:crypto').webcrypto,activeSaves:0,pending:0,filing:{},wordSession:{},
+    proofCenter:{},pdfPosition:null,previewSync:{composing:()=>false},photoDrafts:{},ready:()=>true,
+    projectUI:{stamp:0},letterIdentity:1,revision:0,$:()=>button,matchMedia:()=>({matches:false,addEventListener(){}}),
+    createLetterCenterStore:()=>store,createLetterThumbnails:()=>({}),mountLetterCenter:()=>({update:s=>snapshot=s,destroy(){}})});
+  win.letterDocumentCenter={state:()=>({home}),initialize:s=>session=s,bind:createCenter=>{
+    center=createCenter({native:false,initEditor:()=>session,root:new Element('div'),freeze(){},
+      prefs:{languages:{'zh-Hans-CN':['中文','cn']},aliases:{},counts:[]},
+      showEditor(){home=false;center.hide()}});
+  }};
+  win.confirm=()=>{choices++;return false};
+  const editor=read('editor');
+  run(read('document-center/strings'));
+  run(editor.slice(editor.indexOf('async function openDraftFile('),editor.indexOf('async function openValidatedDraft(')));
+  run(read('document-center/session'));run(read('document-center/home'));
+  session.digest=async f=>f.name;
+  const show=async()=>{home=true;await center.show(true,'',session)};
+  const file=(d,name='sample.REGION.JSON')=>Object.assign(new Blob([JSON.stringify(d)]),{name,lastModified:1});
+  const draft=region=>{
+    const d=win.letterLocaleDocument.create({kind:'通知',document:'en-GB',region,date:'2026-01-01'});
+    d.first.body='prior '+region;return file(d);
+  };
+  await show();
+  const previous=draft('GB');
+  assert.equal(await center.drop([previous]),true);
+  dialog=doc.getElementById('laRegionalDialog');root=dialog.firstElementChild.shadowRoot;
+  assert.equal(input('first.body').value,'prior GB');
+  edit('first.body','new GB');await app.action('close');await show();
+  const id=records[0].id;
+  assert.equal(await center.drop([draft('SG')]),false);
+  assert.equal(choices,1);assert(!app.isOpen()&&home);
+  const declined=snapshot.notice;
+  let resolve;
+  const slow=draft('SG'),data=await slow.arrayBuffer();
+  slow.arrayBuffer=()=>new Promise(done=>{resolve=done});
+  const opening=center.drop([slow]);await tick();ctx.projectUI.stamp++;resolve(data);
+  assert.equal(await opening,false);assert(!app.isOpen()&&home);
+  const changed=snapshot.notice;
+  assert.equal(await center.drop([file({broken:true})]),false);
+  const bad=snapshot.notice;
+  assert.equal(await center.action('open',id),false);
+  assert.equal(choices,2);assert(!snapshot.rows[0].missing);
+  let reads=0;
+  previous.arrayBuffer=async()=>{reads++;throw new DOMException('unavailable','NotReadableError')};
+  assert.equal(await center.action('open',id),false);
+  const missing=snapshot.rows[0].missing, unavailable=snapshot.notice;
+  await center.action('open',id);
+  assert.equal(touches,0);assert.equal(records.length,1);assert.equal(choices,2);
+  assert(app.open());assert.equal(input('first.body').value,'new GB');assert.equal(input('region').value,'GB');
+  await app.action('close');await show();
+  const ordinary=file({},'ordinary.json');
+  ctx.openValidatedDraft=async()=>true;
+  assert.equal(await center.drop([ordinary]),true);await show();
+  ordinary.text=async()=>{throw new DOMException('unavailable','NotReadableError')};
+  ctx.notify=()=>{};
+  assert.equal(await center.action('open',records[1].id),false);
+  assert(snapshot.rows[1].missing);assert.equal(snapshot.notice,snapshot.strings.openFailed);
+  assert.equal(touches,0);assert.equal(records.length,2);
+  assert.equal(primary.value,'Main draft (unsaved)');
+  const w=snapshot.strings;
+  assert.deepEqual({declined,changed,bad,missing,unavailable,reads,picks},
+    {declined:'',changed:w.restoreFailed,bad:w.openFailed,missing:true,unavailable:w.missingFile,reads:1,picks:1});
+  console.log('PASS centre: decline, stale draft, invalid JSON schema, reselect, ordinary JSON and history');
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

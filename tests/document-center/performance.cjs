@@ -39,7 +39,7 @@ function trend(samples) {
 
 // This observer does not drive the product. Playwright transport and click
 // preparation stay outside the measured intervals. Reports omit document text.
-function observe() {
+function observe(panelWindow) {
   if (window !== top || location.protocol !== 'file:') return;
   const get = selector => document.querySelector(selector);
   let phase, frame, expected = '', original, retired;
@@ -57,7 +57,8 @@ function observe() {
   });
   // Track just weak handles. One recently clicked panel retained by the
   // browser is distinguishable from accumulating old mounted generations.
-  const retiredRing = new Array(8);
+  // Every panel since the last GC sample needs a slot, including the oldest.
+  const retiredRing = new Array(panelWindow);
   let returns = 0;
   // A fixed buffer avoids turning the instrumentation itself into a rising heap.
   const tasks = {count:0,totalMs:0,maxMs:0};
@@ -294,7 +295,7 @@ async function checkDraft(page,draft,home) {
 }
 
 async function exercise(page,cdp,url,events) {
-  await page.addInitScript(observe);
+  await page.addInitScript(observe,sampleEvery);
   await page.goto(url);
   assert.equal(page.url(),url);
   const coldMs = await elapsed(page,'cold');
@@ -431,7 +432,34 @@ function selfTest() {
   assert.ok(report([9,1,2,3,4,5]).warning);
   assert.ok(!report([3,2,4,2]).warning);
   assert.ok(!report([3,3,3]).warning);
-  console.log('PASS statistics and warning controls only. No page loaded.');
+  // Use the injected page function in isolation. Keep the two oldest
+  // panels of one sampling interval alive deterministically, without GC.
+  const page={}, handlers={}, alive=new Set([1,2,sampleEvery]);
+  const body={getClientRects:()=>[1],closest:()=>null};
+  let panel={...body,getAttribute:()=>'false'},tick;
+  page.letterDocumentCenter={state:()=>({home:!!panel,loaded:true,active:true})};
+  require('node:vm').runInNewContext('('+observe+')(stride)',{
+    window:page,top:page,location:{protocol:'file:'},stride:sampleEvery,
+    document:{querySelector:key=>key==='#body'?body:panel},performance:{now:()=>0},
+    requestAnimationFrame:fn=>{tick=fn},addEventListener:(type,fn)=>{handlers[type]=fn},
+    MutationObserver:class {},PerformanceObserver:class {observe(){}},
+    WeakRef:class {constructor(p){this.id=p.id} deref(){return alive.has(this.id)?{isConnected:false}:undefined}}
+  });
+  const probe=page.__letterCycleProbe;
+  tick();probe.take('cold');
+  function resume(id) {
+    panel={id};
+    handlers.click({isTrusted:true,target:{closest:()=>({dataset:{lcAction:'resume'}})}});
+    panel=null;tick();probe.take('resume');
+  }
+  for(let i=1;i<=sampleEvery;i++)resume(i);
+  assert.deepEqual([...probe.panelAges()],[0,sampleEvery-2,sampleEvery-1],'first panels lost before GC sample');
+  alive.delete(2);
+  resume(sampleEvery+1);
+  assert.deepEqual([...probe.panelAges()],[1],'do not accumulate old weak handles');
+  alive.clear();
+  assert.deepEqual([...probe.panelAges()],[]);
+  console.log('PASS statistics, warning controls and synthetic panel sampling. No page loaded.');
 }
 if (process.argv.length===3 && process.argv[2]==='--self-test') selfTest();
 else run().catch(error => {console.error(error);process.exitCode=1;});

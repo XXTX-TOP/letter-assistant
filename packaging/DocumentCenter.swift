@@ -375,6 +375,7 @@ final class DocumentCenterState {
     private(set) var focusToken: UInt = 0
     private(set) var revision: UInt = 0
     private(set) var surface: UInt = 0
+    private var clearingCovers = false
     var section = DocumentCenterIndex.Section.recent {
         didSet {
             guard section != oldValue else { return }
@@ -415,6 +416,10 @@ final class DocumentCenterState {
         notice = payload["notice"] as? String ?? ""
         active = payload["active"] as? Bool == true
         busy = payload["busy"] as? Bool == true
+        if clearingCovers && !busy {
+            clearingCovers = false
+            invalidateCovers() // Surviving favourites need a new subscription, even after a failed clear.
+        }
         let preferred = payload["language"] as? String ?? ""
         let appearance = payload["theme"] as? String ?? ""
         language = Self.languages.contains(preferred) ? preferred : "auto"
@@ -436,7 +441,7 @@ final class DocumentCenterState {
 
     func refresh() {
         results = index.documents(section, query)
-        thumbnails.display(shown && !creating ? results : [])
+        thumbnails.display(shown && !creating && !clearingCovers ? results : [])
         if !selection.isEmpty && !results.contains(where: { $0.id == selection }) { selection = "" }
     }
 
@@ -457,6 +462,7 @@ final class DocumentCenterState {
 
     func hide() {
         shown = false
+        clearingCovers = false
         thumbnails.display([])
         thumbnails.clearImages()
         invalidateCovers()
@@ -470,7 +476,7 @@ final class DocumentCenterState {
         if creating != enabled {
             invalidateCovers()
             creating = enabled
-            thumbnails.display(enabled ? [] : results)
+            thumbnails.display(enabled || clearingCovers ? [] : results)
             templateSearch = ""
             group = ""
         }
@@ -504,6 +510,10 @@ final class DocumentCenterState {
 
     func clearConfirmed(_ token: UInt) {
         guard shown, !busy, !creating, index.historyCount > 0, token == revision else { return }
+        // A busy snapshot still contains pre-clear rows. Retire requests now
+        // and keep them suspended until the host settles the action.
+        clearingCovers = true
+        thumbnails.display([])
         thumbnails.clearImages()
         send("clear", "")
     }

@@ -8,6 +8,7 @@ struct NativeCenterInteractionCheck {
 
     static func main() async {
         await cancellation()
+        await clearWhileLoading()
         await cache()
         drag()
     }
@@ -92,6 +93,37 @@ struct NativeCenterInteractionCheck {
         for _ in 0..<4 { await Task.yield() }
         precondition(request(current) == nil && pending.isEmpty && received == [currentKey])
         print("PASS visible only, three actual slots, scrolling, search, selection, version replacement, template and hide")
+    }
+
+    // A favourite survives clearing history with its ID and version intact.
+    private static func clearWhileLoading() async {
+        var item: [String: Any] = ["id": "s-1", "title": "A", "version": "1", "accessed": 100, "favorite": true]
+        var gate: CheckedContinuation<Void, Never>?
+        var completed = false, delivered = false
+        let state = DocumentCenterState(action: { action, _ in precondition(action == "clear") }) { _, _ in
+            await withCheckedContinuation { gate = $0 }
+            completed = true
+            return bitmap()
+        }
+        state.update(["rows": [item]])
+        state.focus()
+        state.section = .favorites
+        let row = state.results[0]
+        _ = state.thumbnails.load(row) { _ in delivered = true }
+        await until { gate != nil }
+        let surface = state.surface
+        state.clearConfirmed(state.revision)
+        state.update(["rows": [item], "busy": true])
+        precondition(state.thumbnails.load(row) { _ in fatalError("Pre-clear reload") } == nil)
+        item["accessed"] = 0
+        state.update(["rows": [item]])
+        gate!.resume()
+        await until { completed }
+        precondition(!delivered && state.surface != surface)
+        precondition(state.results.first?.coverKey == row.coverKey)
+        let fresh = state.thumbnails.load(row) { _ in fatalError("Stale cache hit") }
+        precondition(fresh != nil)
+        state.thumbnails.cancel(fresh)
     }
 
     private static func cache() async {
