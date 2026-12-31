@@ -41,6 +41,13 @@ const filename=n=>String(n+1).padStart(5,'0');
   assert.equal(await page.locator('#bxKind option[value^="catalog/"]').count(),148);
   assert.deepEqual(rows.filter(t=>t.numbered).map(t=>t.id).sort(),['region/carta','region/oficio','region/tw-letter']);
   const successes=[],held=[];
+  const prompts=[];
+  page.on('dialog',d=>{
+   if(d.type()==='confirm'&&d.message()==='切换模板后要重新选择数据文件。继续吗？'){
+    prompts.push(true);return d.accept();
+   }
+   prompts.push(false);return d.dismiss();
+  });
   const all=single?rows.filter(t=>t.id===(process.argv[4]||first)):rows;
   assert.equal(all.length,single?1:20);
   for(const [i,t] of all.entries())try{
@@ -49,15 +56,30 @@ const filename=n=>String(n+1).padStart(5,'0');
    const file=name=>path.join(project,name);
    const py=action=>execFileSync('python3',['-IBS','tests/batch/region-package.py',action,project,record],{stdio:'inherit'});
    await page.selectOption('#bxKind',t.id);
+   assert.equal(await page.inputValue('#bxKind'),t.id);
+   assert.ok(prompts.every(Boolean),'unexpected confirmation');
    assert.ok(!await page.isVisible('#bxAuto'));
    await download('#bxDownload',file('blank.xlsx'));
    py('populate');
+   let currentBook='input.xlsx';
    const plan=async()=>{
-    await page.setInputFiles('#bxBook',file('input.xlsx'));await idle();
+    await page.setInputFiles('#bxBook',file(currentBook));await idle();
     assert.ok(await page.isEnabled('#bxPlan'),t.id+' '+await message());
     await click('#bxPlan');await idle();
     return message();
    };
+   // The Ofício and Carta examples deliberately contain the same EX/007/26.
+   // Exercise the original collision, then provide a separately approved fictional number.
+   if(t.id==='region/carta'&&successes.includes('region/oficio')){
+    assert.ok((await plan()).includes('待核对 1'));
+    assert.match(await page.locator('#bxScroll').innerText(),/文号已被其他记录占用/u);
+    assert.equal(await page.isEnabled('#bxRun'),false);
+    assert.ok(!await page.evaluate(([id,r])=>letterBatchLedger.latest(id,r),[t.id,record]));
+    assert.equal(await page.locator('#bxDeliver button:has-text("ZIP")').count(),0);
+    console.log('BLOCKED duplicate published reference without reserving a new number or version');
+    py('separate-carta');
+    currentBook='independent.xlsx';
+   }
    const state=await plan(),detail=await page.locator('#bxScroll').innerText();
    assert.ok(state.includes('新增 1'),t.id+' '+state+' '+detail.slice(-350));
    assert.ok(detail.includes(record));

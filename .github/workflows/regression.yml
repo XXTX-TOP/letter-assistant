@@ -102,7 +102,9 @@ jobs:
           node tests/batch/samples-special.cjs
       - name: Read each template's own blank Excel sheet and regenerate the example as a separate editable draft
         if: ${{ !cancelled() }}
-        run: node tests/batch/catalog.browser.cjs
+        run: |
+          node tests/batch/catalog.browser.cjs
+          node tests/batch/lookup.browser.cjs
       - name: Verify the real Document Center, paper opt-in, all margins in Word, reopen and edit undo
         if: ${{ !cancelled() }}
         run: |

@@ -8,6 +8,23 @@
   ['zh-HK',1],['zh-MO',1],['zh-TW',2],['zh-Hant',2],['en',3],['pt',4]
  ]);
  const labels=new Map([
+  ['常用模板可用 {0}/{1}。可另查地区与双语文书。示范表和 EXAMPLE- 开头的记录均不生成。',
+   '可用常用範本 {0}/{1}。另可搜尋地區及雙語文書。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。',
+   '常用範本中有 {0}/{1} 可供使用，另可搜尋地區與雙語文書。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。',
+   '{0}/{1} standard templates available. Search also includes regional and bilingual documents. The examples sheet and IDs starting with EXAMPLE- are skipped.',
+   '{0}/{1} modelos comuns disponíveis. Também pode pesquisar documentos regionais e bilingues. A folha de exemplos e os identificadores iniciados por EXAMPLE- são ignorados.'],
+  ['常用 {0} 个，地区与双语 {1} 个。支持批量出文 {2} 个。示范表和 EXAMPLE- 开头的记录均不生成。',
+   '常用範本 {0} 個，地區及雙語範本 {1} 個，支援批量製作共 {2} 個。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。',
+   '常用範本 {0} 個，地區與雙語範本 {1} 個，支援批次製作共 {2} 個。示範表及識別碼以 EXAMPLE- 開頭的記錄不會產生文件。',
+   '{0} standard and {1} regional or bilingual templates. {2} support batch creation. The examples sheet and IDs starting with EXAMPLE- are skipped.',
+   '{0} modelos comuns e {1} regionais ou bilingues. {2} permitem a criação em lote. A folha de exemplos e os identificadores iniciados por EXAMPLE- são ignorados.'],
+  ['查找模板','尋找範本','搜尋範本','Find template','Procurar modelo'],
+  ['收起查找','收起搜尋','收合搜尋','Close search','Fechar pesquisa'],
+  ['文种、模板名或地区','文件類型、範本名稱或地區','文種、範本名稱或地區','Type, name or region','Tipo, nome ou região'],
+  ['找到 {0} 个模板','找到 {0} 個範本','找到 {0} 個範本','Templates found: {0}','Modelos encontrados: {0}'],
+  ['未找到模板，请换个关键词。','找不到範本，請試用其他關鍵字。','找不到範本，請改用其他關鍵字。','No match. Try another term.','Nenhum resultado. Tente outro termo.'],
+  ['我的模板','我的範本','我的範本','My templates','Os meus modelos'],
+  ['切换模板后要重新选择数据文件。继续吗？','切換範本後要重新選擇資料檔案。是否繼續？','切換範本後須重新選取資料檔。是否繼續？','Changing the template will clear this import. Continue?','Ao mudar de modelo terá de escolher novamente o ficheiro de dados. Continuar?'],
   ['地区与双语文书…','地區及雙語文書…','地區與雙語文書…','Regional and bilingual documents…','Documentos regionais e bilingues…'],
   ['地区与双语文书','地區及雙語文書','地區與雙語文書','Regional and bilingual documents','Documentos regionais e bilingues'],
   ['地区文书暂不可用。','地區文書暫不可用。','地區文書暫時無法使用。','Regional documents are unavailable.','Os documentos regionais estão indisponíveis.'],

@@ -23,6 +23,18 @@
 #batchDialog aside,#batchDialog .bx-main{display:flex;flex-flow:column;position:static;gap:11px;overflow:auto;padding:21px 24px 24px;width:auto;height:auto;min-height:0;min-width:0;background:var(--bx-pane)}
 #batchDialog aside{border-right:1px solid var(--bx-line);background:var(--bx-soft);padding-inline:21px}
 #batchDialog aside>*{flex:none}
+#batchDialog .bx-chooser{display:flex;align-items:center;justify-content:space-between;gap:4px;flex-wrap:wrap}
+#batchDialog #bxLookup{display:inline-flex;align-items:center;justify-content:center;gap:7px;border:0;padding:4px 7px;min-height:28px;width:auto;background:none;color:var(--bx-accent);font-size:13px}
+#batchDialog #bxLookup svg{width:15px;height:15px;color:inherit;flex:none}
+#batchDialog #bxLookup[aria-expanded=true]{background:var(--bx-mark)}
+#batchDialog #bxPicker{display:grid;gap:6px}
+#batchDialog #bxCount:empty,#batchDialog #bxMatches:empty{display:none}
+#batchDialog #bxMatches{overflow:auto;overscroll-behavior:contain;max-height:min(310px,38dvh);border:1px solid var(--bx-line);border-radius:10px;background:var(--bx-pane)}
+#batchDialog #bxMatches button{display:block;width:100%;border:0;border-radius:0;text-align:start;overflow-wrap:anywhere;padding:9px 10px}
+#batchDialog #bxMatches button:focus-visible{outline-offset:-3px}
+#batchDialog #bxMatches button[aria-current=true]{color:var(--bx-accent);background:var(--bx-mark)}
+#batchDialog #bxMatches button+button{border-top:1px solid var(--bx-line)}
+#batchDialog #bxMatches small{display:block;line-height:1.45}
 #batchDialog p{margin:0;font:inherit;line-height:1.6;font-size:13px;color:var(--bx-quiet);overflow-wrap:anywhere}
 #batchDialog .bx-pager strong{font-size:17px;font-weight:650}
 #batchDialog .bx-pager>:first-child{margin-right:auto}

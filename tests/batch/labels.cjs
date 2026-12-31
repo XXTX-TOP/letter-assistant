@@ -33,6 +33,10 @@
   assert.deepEqual(label(progress,17,21,15,2).match(/\d+/g),['17','21','15','2']);
   assert.deepEqual(label(summary,11,3).match(/\d+/g),col>=3?['3','11']:['11','3']);
   assert.ok(label(summary,11,3).includes('EXAMPLE-'));
+  assert.equal(label('查找模板'),['查找模板','尋找範本','搜尋範本','Find template','Procurar modelo'][col],ui);
+  const totals=label('常用 {0} 个，地区与双语 {1} 个。支持批量出文 {2} 个。示范表和 EXAMPLE- 开头的记录均不生成。',148,20,168);
+  assert.deepEqual(totals.match(/\d+/g),['148','20','168']);
+  assert.ok(totals.includes('EXAMPLE-'));
   assert.ok(label(sheetReady).includes('数据'));
   const guard=label(protection,label('人工改动'));
   assert.ok(guard.includes(label('人工改动')));

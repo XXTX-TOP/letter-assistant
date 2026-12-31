@@ -11,6 +11,7 @@ function tracePanel({snapshot:{meta},nodes,edges,strings}){
  const count=nodes.length/w,first=new Uint32Array(count+1),edgeTypes=meta.edge_types[et],types=meta.node_types[nt];
  const type=i=>types[nodes[i*w+nt]],name=i=>strings[nodes[i*w+nn]]||'';
  const targets=new Set(),references=new Set(),excluded=new Uint8Array(edges.length/h);
+ const possibleMarks=[],marks=new Map();
  const group=i=>{
   const t=type(i);
   if(t==='native'){
@@ -32,12 +33,27 @@ function tracePanel({snapshot:{meta},nodes,edges,strings}){
   for(let e=first[i];e<end;e+=h){
    const k=edgeTypes[edges[e+et]],key=(k==='hidden'||k==='element')?'':strings[edges[e+en]]||'';
    const j=edges[e+to]/w;
+   if(k==='property'&&key==='_markedElements')possibleMarks.push(e);
    if(k==='context'&&key==='retired'&&group(j)==='weakRef')references.add(j);
    if(k==='weak'||k==='shortcut'&&i!==0||k==='internal'&&/part of key|ephemeron/i.test(key)||
       /target/i.test(key)&&group(i)==='weakRef')excluded[e/h]=1;
   }
  }
  assert.equal(first[count],edges.length);
+ // Playwright's injected locator can retain its last click target. Only
+ // recognise a structured marker in this snapshot, never an arbitrary name.
+ // The walks below exclude an edge in the graph, not in the tested page.
+ for(const edge of possibleMarks){
+  const obj=edges[edge+to]/w;
+  let hasCall=false,set=-1;
+  for(let e=first[obj];e<first[obj+1];e+=h){
+   if(edgeTypes[edges[e+et]]!=='property')continue;
+   const key=strings[edges[e+en]],v=edges[e+to]/w;
+   if(key==='callId')hasCall=true;
+   if(key==='elements'&&type(v)==='object'&&name(v)==='Set')set=v;
+  }
+  if(hasCall&&set>=0)marks.set(edge,set);
+ }
  const wrappers=new Set();
  for(const i of references)for(let e=first[i];e<first[i+1];e+=h){
   const j=edges[e+to]/w;
@@ -46,15 +62,17 @@ function tracePanel({snapshot:{meta},nodes,edges,strings}){
  // A shortest path is a clue only. A second walk asks whether *any* strong
  // route remains in this snapshot without pointer-related browser nodes.
  const seen=new Int32Array(count),queue=new Uint32Array(count);
- function walk(skip){
+ const onPath=new Map();
+ function walk(skip,omitMark=false){
   seen.fill(-1);seen[0]=-2;queue[0]=0;
   let tail=1;
   for(let head=0;head<tail;head++){
    const i=queue[head];
    for(let e=first[i];e<first[i+1];e+=h){
-    if(excluded[e/h])continue;
+    if(excluded[e/h]||(omitMark&&marks.has(e)))continue;
     const j=edges[e+to]/w;
     if(seen[j]!==-1||skip&&group(j)==='pointer')continue;
+    if(!skip&&!omitMark&&marks.has(e))onPath.set(j,marks.get(e));
     seen[j]=i;queue[tail++]=j;
    }
   }
@@ -63,12 +81,28 @@ function tracePanel({snapshot:{meta},nodes,edges,strings}){
  if(!tracked.length)return {centers:0,wrappers:0,paths:[]};
  walk(false);
  const paths=tracked.map(j=>{
-  const groups=[];
-  if(seen[j]!==-1)for(let i=j;i>=0;i=seen[i])groups.push(group(i));
-  return {depth:groups.length,groups:groups.slice(0,24).reverse()};
+  const chain=[];
+  if(seen[j]!==-1)for(let i=j;i>=0;i=seen[i])chain.push(i);
+  chain.reverse();
+  const groups=chain.map(group),mark=chain.findIndex(i=>onPath.has(i));
+  const set=mark>=0&&chain[mark+1]===onPath.get(chain[mark]);
+  const resume=set&&groups.slice(mark+2,mark+5).join('/')==='array/object/resume';
+  let rootKind='other';
+  for(const i of chain){
+   if(type(i)!=='synthetic')break;
+   if(name(i)==='(Global handles)')rootKind='global';
+   if(name(i)==='(Traced handles)')rootKind='traced';
+  }
+  return {depth:groups.length,groups:groups.slice(-24),rootKind,
+   viaPlaywrightMark:marks.size?mark>=0:null,targetSetConfirmed:mark>=0?set:null,
+   resumeInTargetSet:set?resume:null};
  });
  walk(true);
  paths.forEach((p,i)=>{p.withoutPointer=seen[tracked[i]]!==-1});
+ walk(false,true);
+ paths.forEach((p,i)=>{p.withoutPlaywrightMark=seen[tracked[i]]!==-1});
+ walk(true,true);
+ paths.forEach((p,i)=>{p.withoutPointerAndMark=seen[tracked[i]]!==-1});
  return {centers:targets.size,wrappers:wrappers.size,paths};
 }
 function check(){
@@ -87,5 +121,22 @@ function check(){
  assert.ok(!JSON.stringify([fromMouse,alsoJS]).includes('SECRET'));
  data.edges[18]=2;data.edges[9]=2;
  assert.ok(tracePanel(data).paths.every(p=>!p.depth));
+ // Root -> agent -> marker -> Set -> table -> wrapper -> button -> panel.
+ // A second, optional incoming edge must prevent a false attribution.
+ const tagged={snapshot:{meta:{...meta,node_types:[meta.node_types[0].concat('array')]}},
+  strings:['(Global handles)','SECRET','_markedElements','callId','elements','Set',
+   'Detached <button class="lc-resume">','Detached <section class="la-center" title="SECRET">'],
+  nodes:[0,0,2, 2,1,1, 2,1,2, 2,5,1, 4,1,1, 2,1,1, 1,6,1, 1,7,0, 2,1,0],
+  edges:[0,1,3, 2,1,21, 3,2,6, 3,3,24, 3,4,9, 0,1,12, 0,1,15, 0,1,18, 0,1,21]};
+ const markerPath=tracePanel(tagged).paths[0];
+ assert.equal(markerPath.rootKind,'global');
+ assert.ok(markerPath.viaPlaywrightMark&&markerPath.targetSetConfirmed&&markerPath.resumeInTargetSet);
+ assert.ok(markerPath.withoutPointer&&!markerPath.withoutPlaywrightMark&&!markerPath.withoutPointerAndMark);
+ assert.ok(!JSON.stringify(markerPath).includes('SECRET'));
+ tagged.edges[3]=0;
+ assert.ok(tracePanel(tagged).paths[0].withoutPointerAndMark);
+ tagged.edges[3]=2;tagged.edges[10]=1; // Without callId, a coincidental property must not count.
+ const other=tracePanel(tagged).paths[0];
+ assert.ok(other.withoutPlaywrightMark&&other.viaPlaywrightMark===null);
 }
 module.exports={tracePanel,check};

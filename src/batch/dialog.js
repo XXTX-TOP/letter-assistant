@@ -93,7 +93,10 @@
   function stop(){controller?.abort()}
   x('Stop').onclick=stop;
   x('Close').onclick=()=>{if(!locked)box.close()};
-  box.addEventListener('cancel',e=>{if(locked){e.preventDefault();if(!x('Stop').hidden)stop()}});
+  box.addEventListener('cancel',e=>{
+   if(locked){e.preventDefault();if(!x('Stop').hidden)stop()}
+   else if(!x('Picker').hidden){e.preventDefault();closeSearch(true)}
+  });
   box.addEventListener('close',()=>{sequence++;box.remove();if(mounted===box)mounted=null});
   function clearDetails(){
    sequence++;x('Details').replaceChildren();hide('Details');
@@ -137,10 +140,8 @@
     select.onchange=()=>{discardMapping();book.mapping[f.key]=+select.value;x('Ignore').checked=false;checkMap();enabled()};
     line([f.label+(f.required?' *':''),select,detail]);
    }
-   const info=templates.filter(row=>!row.blocked).length;
    if(book)checkMap();
-   else say(t.custom||t.preset?ui('共 {0} 个字段。请先下载填写表。',t.fields.length):
-     ui('共 {0} 个模板，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。',templates.length,info));
+   else say(t.custom||t.preset?ui('共 {0} 个字段。请先下载填写表。',t.fields.length):catalogSummary());
    enabled();
   }
   function config(){
@@ -184,23 +185,150 @@
   function clearPreset(){
    awaitingPreset=null;hide('UsePreset');hide('PresetNote');x('PresetNote').textContent='';
   }
-  x('Kind').onchange=()=>{
-   clearPreset();x('Preset').value='';x('Tag').value='';x('Doc').value='';
-   if(x('Kind').value==='regional'){
-    reset(null);
-    try{
-     const choices=globalThis.letterRegional.batchTemplates();
-     if(!choices?.length)throw Error(ui('地区文书暂不可用。'));
-     const group=el('optgroup');group.label=ui('地区与双语文书');
-     for(const item of choices)option(group,item.title+(item.blocked?' · '+ui('需原表填写'):''),item.id);
-     templates.push(...choices);
-     const old=x('Kind').querySelector('option[value="regional"]');
-     old.replaceWith(group);
-     x('Kind').value=choices[0].id;
-    }catch(e){say(F.readable(e),true);return}
+  // Materialise the same registered templates for browsing and search. Never
+  // infer a selection from a query or read data from the current workbook.
+  const mainCount=templates.length,mainAvailable=templates.filter(t=>!t.blocked).length;
+  let regions;
+  function catalogSummary(){
+   if(regions)return ui('常用 {0} 个，地区与双语 {1} 个。支持批量出文 {2} 个。示范表和 EXAMPLE- 开头的记录均不生成。',
+    mainCount,regions.length,mainAvailable+regions.filter(t=>!t.blocked).length);
+   return globalThis.letterRegional?.batchTemplates?
+    ui('常用模板可用 {0}/{1}。可另查地区与双语文书。示范表和 EXAMPLE- 开头的记录均不生成。',mainAvailable,mainCount):
+    ui('共 {0} 个模板，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。',mainCount,mainAvailable);
+  }
+  function regionalTemplates(){
+   if(regions)return regions;
+   if(!globalThis.letterRegional?.batchTemplates)return [];
+   const update=!book&&t&&!t.custom&&!t.preset&&x('Notice').textContent===catalogSummary();
+   const choices=globalThis.letterRegional.batchTemplates();
+   if(!choices?.length)throw Error(ui('地区文书暂不可用。'));
+   regions=choices;
+   if(update)say(catalogSummary());
+   return regions;
+  }
+  function listRegions(){
+   const old=x('Kind').querySelector('option[value="regional"]');
+   if(!old)return;
+   const choices=regionalTemplates();
+   const group=el('optgroup');group.label=ui('地区与双语文书');
+   for(const item of choices)option(group,item.title+(item.blocked?' · '+ui('需原表填写'):''),item.id);
+   templates.push(...choices);
+   old.replaceWith(group);
+  }
+  const lookup=x('Lookup'),query=x('Query'),matches=x('Matches'),matchCount=x('Count');
+  const fold=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/gu,'').trim().toLowerCase();
+  let index;
+  function indexTemplates(){
+   if(index)return index;
+   const places=new Map(),items=new Map(templates.map(t=>[t.id,t]));
+   for(const item of regionalTemplates())items.set(item.id,item);
+   const locale=globalThis.letterLocale,tags=locale?.supported||[];
+   const currentLanguage=globalThis.letterAppLocale?.get?.()?.ui||'zh-Hans-CN';
+   const rows=[];
+   function add(id,name,group,aliases,blocked=false){
+    rows.push({id,name,group,blocked,caption:fold(name),haystack:fold([name,group,...aliases].join(' '))});
    }
-   reset(templates.find(q=>q.id===x('Kind').value));
+   for(const key of ['custom','preset']){
+    const name=x('Kind').querySelector('option[value="'+key+'"]').textContent;
+    add(key,name,ui('我的模板'),[key,key==='custom'?'docx dotx Word 自定义 自訂':'模板 我的模板 範本']);
+   }
+   for(const item of items.values()){
+    const regional=item.mode==='regional',code=item.group;
+    const name=regional?item.title:catalogName(item.title);
+    const key=regional?item.id.slice(7):item.title;
+    let group=code?catalogName(code):ui('其他'),area=[];
+    if(regional){
+     group=ui('地区与双语文书');
+     if(locale?.regionIds?.includes(code)){
+      const source='region.'+code;
+      if(!places.has(code))places.set(code,tags.map(tag=>locale.text(tag,source)));
+      area=places.get(code);
+      const translated=locale.text(currentLanguage,source);
+      if(translated!==source)group=translated;
+     }
+    }
+    add(item.id,name,group,[code,key,...area,...tags.map(lang=>locale.templateName(key,lang,''))],!!item.blocked);
+   }
+   index=rows;return rows;
+  }
+  function closeSearch(restore){
+   hide('Picker');query.value='';matches.replaceChildren();matchCount.textContent='';
+   lookup.setAttribute('aria-expanded','false');lookup.lastChild.textContent=ui('查找模板');
+   if(restore)lookup.focus();
+  }
+  let selected='catalog/工作联系函';
+  function changeTemplate(id){
+   const kind=x('Kind');
+   if(locked||!box.open){kind.value=selected;return false}
+   if(id===selected){closeSearch(false);return true}
+   if((book||awaitingPreset||t?.custom||t?.preset)&&!confirm(ui('切换模板后要重新选择数据文件。继续吗？'))){
+    kind.value=selected;return false;
+   }
+   // Resolve a lazy region before clearing the current mapping. An unavailable
+   // catalog must not throw away a user's import.
+   if(id==='regional'||id.startsWith('region/')){
+    try{
+     listRegions();
+     if(id==='regional')id=regions[0].id;
+    }catch(e){kind.value=selected;say(F.readable(e),true);return false}
+   }
+   const item=templates.find(q=>q.id===id);
+   if(!item&&id!=='custom'&&id!=='preset'){kind.value=selected;return false}
+   selected=id;kind.value=id;
+   if(!x('Picker').hidden)closeSearch(false);
+   clearPreset();x('Preset').value='';x('Tag').value='';x('Doc').value='';
+   reset(item);return true;
+  }
+  function choose(row){
+   if(locked||!box.open)return;
+   if(changeTemplate(row.id))x('Kind').focus();
+  }
+  function search(){
+   if(locked||x('Picker').hidden)return;
+   matches.replaceChildren();matchCount.textContent='';
+   const q=fold(query.value);
+   if(!q)return;
+   const tokens=q.split(/\s+/u);
+   let hits;
+   try{hits=indexTemplates().filter(row=>tokens.every(token=>row.haystack.includes(token)))}
+   catch(e){matchCount.textContent=ui('地区文书暂不可用。');return}
+   const score=row=>row.caption===q?2:row.caption.startsWith(q)?1:0;
+   hits.sort((a,b)=>score(b)-score(a));
+   matchCount.textContent=hits.length?ui('找到 {0} 个模板',hits.length):ui('未找到模板，请换个关键词。');
+   const fragment=document.createDocumentFragment();
+   for(const row of hits){
+    const b=action(row.name,()=>choose(row));
+    b.dataset.template=row.id;
+    b.append(el('small',row.group+(row.blocked?' · '+ui('需原表填写'):'')));
+    if(x('Kind').value===row.id)b.setAttribute('aria-current','true');
+    fragment.append(b);
+   }
+   matches.append(fragment);matches.scrollTop=0;
+  }
+  const glass=document.createElementNS('http://www.w3.org/2000/svg','svg');
+  glass.setAttribute('viewBox','0 0 24 24');glass.setAttribute('aria-hidden','true');
+  const path=document.createElementNS(glass.namespaceURI,'path');
+  path.setAttribute('d','M17.5 10.2a7.3 7.3 0 1 1-14.6 0 7.3 7.3 0 1 1 14.6 0Zm-2.1 5.2L21 21');
+  path.setAttribute('fill','none');path.setAttribute('stroke','currentColor');
+  path.setAttribute('stroke-width','2');path.setAttribute('stroke-linecap','round');
+  glass.append(path);lookup.append(glass,el('span',ui('查找模板')));
+  query.placeholder=ui('文种、模板名或地区');query.setAttribute('aria-label',query.placeholder);
+  lookup.onclick=()=>{
+   if(!x('Picker').hidden){closeSearch(true);return}
+   hide('Picker',false);lookup.setAttribute('aria-expanded','true');
+   lookup.lastChild.textContent=ui('收起查找');query.focus();
   };
+  query.oninput=e=>{if(!e.isComposing)search()};
+  query.oncompositionend=search;
+  x('Picker').onkeydown=e=>{
+   if(e.isComposing||e.keyCode===229||locked)return;
+   if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch(true);return}
+   if(e.key!=='ArrowDown'&&e.key!=='ArrowUp')return;
+   const target=e.target===query?(e.key==='ArrowDown'?matches.firstElementChild:null):
+    e.key==='ArrowDown'?e.target.nextElementSibling:e.target.previousElementSibling||query;
+   if(target){e.preventDefault();target.focus()}
+  };
+  x('Kind').onchange=()=>changeTemplate(x('Kind').value);
   x('Preset').onchange=()=>task(async()=>{
    clearPreset();reset(null);
    const file=x('Preset').files[0];if(!file||!personal())return;
@@ -493,7 +621,7 @@
    };
    await F.run(p,{signal,progress});present();
   },true);
-  x('Kind').value='catalog/工作联系函';
+  x('Kind').value=selected;
   reset(templates.find(item=>item.id===x('Kind').value));
   box.showModal();
  }

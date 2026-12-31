@@ -30,6 +30,22 @@ def populate(directory, record_id):
                              if part == sheet else book.read(part))
 
 
+def separate_carta(directory, record_id):
+    """Change only the synthetic data row, never the manufacturer's example or a user file."""
+    sheet = 'xl/worksheets/sheet1.xml'
+    with ZipFile(directory / 'input.xlsx') as book:
+        table = ET.fromstring(book.read(sheet))
+        header, data = table.find('{*}sheetData')
+        assert data[0].find('.//{*}t').text == record_id
+        index, = [i for i, cell in enumerate(data) if ''.join(cell.itertext()) == 'EX/007/26']
+        assert 'Nossa referência' in ''.join(header[index].itertext())
+        data[index].find('.//{*}t').text = 'EX/008/26'
+        with ZipFile(directory / 'independent.xlsx', 'x', ZIP_DEFLATED) as out:
+            for part in book.namelist():
+                out.writestr(part, ET.tostring(table, encoding='utf-8', xml_declaration=True)
+                             if part == sheet else book.read(part))
+
+
 def verify(directory, record_id):
     with ZipFile(directory / 'output.zip') as bundle:
         assert bundle.testzip() is None and len(bundle.namelist()) == 3
@@ -48,6 +64,28 @@ def verify(directory, record_id):
             actual = ''.join(n.text or '' for n in document.iter(
                 '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}t'))
             assert actual.strip() and 'EXAMPLE-001' not in actual
+            if d.get('region') == 'MO':
+                values = d['fields']
+                wanted = 'EX/008/26' if (directory / 'independent.xlsx').exists() else 'EX/007/26'
+                assert values['ref'] == wanted and wanted in actual
+                if wanted == 'EX/008/26':
+                    assert d['template'] == 'carta' and 'EX/007/26' not in actual
+                # This writer emits one table row per physical printed line. Rebuild
+                # the two language columns independently, preserving empty cells.
+                w = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+                columns = ['', '']
+                for row in document.iter(w + 'tr'):
+                    pair = [cell for cell in row.findall(w + 'tc')
+                            if any(sz.get(w + 'val') == '22' for sz in cell.iter(w + 'sz'))]
+                    if len(pair) == 2:
+                        for n, cell in enumerate(pair):
+                            columns[n] += ''.join(txt.text or '' for txt in cell.iter(w + 't'))
+                if values['primary'] == 'pt-MO':
+                    columns.reverse()
+                for n, column in enumerate(columns):
+                    for field, content in [('subject', actual), ('body', column)]:
+                        key = f'{field}.{n}'
+                        assert ''.join(values[key].split()) in ''.join(content.split()), key
             if d.get('format') == 'business-locales/v1':
                 sections = ['first', 'second'] if d['secondary'] else ['first']
                 for language in sections:
@@ -63,4 +101,4 @@ def verify(directory, record_id):
 
 if __name__ == '__main__':
     action, path, identifier = sys.argv[1:]
-    {'populate': populate, 'verify': verify}[action](Path(path), identifier)
+    {'populate': populate, 'separate-carta': separate_carta, 'verify': verify}[action](Path(path), identifier)

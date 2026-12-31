@@ -7,7 +7,14 @@
   </header>
   <div class="bx-work">
    <aside>
-    <h3>01　选择模板</h3>
+    <div class="bx-chooser"><h3>01　选择模板</h3>
+     <button type="button" id="bxLookup" aria-expanded="false" aria-controls="bxPicker"></button>
+    </div>
+    <div id="bxPicker" hidden>
+     <input id="bxQuery" type="search" maxlength="80" autocomplete="off" spellcheck="false" aria-controls="bxMatches">
+     <p id="bxCount" role="status" aria-atomic="true"></p>
+     <div id="bxMatches"></div>
+    </div>
     <label>文种或表格<select id="bxKind"></select></label>
     <div id="bxPersonal" hidden>
      <label class="bx-file"><span id="bxPresetPrompt"></span><input type="file" id="bxPreset" accept=".json"></label>
