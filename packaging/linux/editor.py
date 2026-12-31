@@ -106,9 +106,11 @@ def neutral_messages(data):
             variant.get('messages', {}).pop(key, None)
 
 
-def guide(version='1.6.19'):
-    return json.dumps([
-        ['更新日志', version + ' 可从文档中心新建或打开文稿。工作联系函导出 Word 后请核对保存内容和文件名。取消保存不登记文号，保存失败时保留原稿并提示重试。仅供非商业测试，请先阅读随包说明。'],
+def guide(version):
+    # Keep a literal, pinned entry for the Linux pair generator. During an
+    # unbound development build the previous release must not label this one.
+    sections = [
+        ['更新日志', '1.6.18 工作联系函导出 Word 后核对保存内容和实际文件名。取消保存不登记文号，保存失败时保留原稿并提示重试。保留印发通知模板、x86_64、ARM64 和龙芯新旧世界安装包。仅供非商业测试，请先阅读随包说明。'],
         ['Linux 测试版', '请用非涉密副本试用。草稿和台账保存在当前用户的独立目录。卸载应用不会删除文稿。',
          '在文书列表选择模板，填写当前单位、标题和正文。右栏显示 A4 预览。导出前请核对落款、页码和附件。'],
         ['旧稿与图片', '导入 DOCX 后可在原稿模式局部修改并另存。转为表单后文字会重新排版，请保留原文件。',
@@ -119,7 +121,10 @@ def guide(version='1.6.19'):
          '支持 A4 文书。专用纸型请另存 Word，原稿模式请使用原编辑软件。PDF 不包含电子签章。'],
         ['备份与迁移', '卸载、换机或清理配置前，请先另存草稿并核对图片和图注。'],
         ['版权声明', '应用许可和第三方声明随安装包提供。']
-    ], ensure_ascii=False)
+    ]
+    if not sections[0][1].startswith(version + ' '):
+        sections[0][1] = version + ' 可从文档中心新建或打开文稿。工作联系函导出 Word 后请核对保存内容和文件名。取消保存不登记文号，保存失败时保留原稿并提示重试。仅供非商业测试，请先阅读随包说明。'
+    return json.dumps(sections, ensure_ascii=False)
 
 
 def verify(html):
