@@ -6,6 +6,10 @@
   grid-template-columns:repeat(2,var(--paper-width));
   column-gap:var(--la-page-gap);
  }
+ /* The cached document cover represents paper, independent of the reader. */
+ body:not(.reading,.pdfCapture,.preparingPrint) #sheets:is([data-la-tone=warm],[data-la-tone=green],[data-la-tone=dark])>.frame>.paper{
+  --la-cover-paper:#fff
+ }
  body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=warm]>.frame>.paper{background-color:#fcf3df}
  body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=green]>.frame>.paper{background-color:#e1f1e5}
  body:not(.reading,.pdfCapture,.preparingPrint) #sheets[data-la-tone=dark]>.frame>.paper{

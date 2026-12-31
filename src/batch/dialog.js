@@ -474,8 +474,11 @@
    panel.append(el('strong',row.id+'　'+info(row)),action(ui('收起'),clearDetails));
    const head=F.deliverable(row)||row.previous;
    if(head){
-    const file=await L.files(head);
-    panel.append(action(ui('取回 v{0} 文件包',head.version),()=>recover(head)),
+    // Each version is verified independently. A damaged current copy must
+    // neither hide older versions nor grant access to unchecked current data.
+    let file,failure;
+    try{file=await L.files(head)}catch(error){failure=error}
+    if(file)panel.append(action(ui('取回 v{0} 文件包',head.version),()=>recover(head)),
      action(ui('取回 v{0} Word',head.version),()=>task(()=>save(file.docx,head.filename))),
      action(ui('下载草稿'),()=>task(()=>save(file.draft,head.filename.slice(0,-5)+(t.mode==='regional'?'.region.json':'.草稿.json')))));
     if(head.version>1){
@@ -488,6 +491,7 @@
       await save(prior.docx,prior.filename);
      })));
     }
+    if(!file)throw failure;
     panel.append(el('p',ui('每个文件包只含该版本的 Word、草稿和清单，沿用原号。')));
     if(mode==='history'&&head.state==='draft'&&!head.manual){
      const marker=el('select');marker.setAttribute('aria-label',ui('设置只读保护'));

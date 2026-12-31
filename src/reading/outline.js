@@ -157,7 +157,7 @@ function mount(){
  const count=find('output'),sync=find('input'),closeButton=find('.loClose'),list=find('ol'),empty=find('.loEmpty');
  const form=find('.loEdit'),level=find('select'),name=find('.loEdit input'),hint=find('small'),note=find('.loNote');
  let lang=0,field=null,identity=null,kind=null,source=null,rows=[],mapping=null,active=-1,edit=null;
- let opener=null,paint=0,scrollFrame=0,ignoreFollowUntil=0,width=-1;
+ let opener=null,paint=0,scrollFrame=0,revealFrame=0,ignoreFollowUntil=0,width=-1;
  // Only numeric coordinates are cached. At most one temporary ruler and
  // a logarithmic number of ranges are needed to locate a scroll position.
  const offsets=new Map();
@@ -244,7 +244,11 @@ function mount(){
    }
   });
   list.append(fresh);
-  highlight(field?lastAt(rows,field.selectionStart,r=>r.start):-1);
+  // A reopened textarea can retain a selection at the end while the
+  // preview is on the first spread. Never move the caret to match a page.
+  const passive=field&&document.activeElement!==field&&sync.checked&&innerWidth>760&&desk.clientHeight;
+  const offset=passive?(mapping&&atPreview()?.offset):field?.selectionStart;
+  highlight(offset==null?-1:lastAt(rows,offset,r=>r.start));
  }
  function resetEdit(){
   edit=null;form.hidden=true;name.value='';hint.textContent='';
@@ -327,7 +331,8 @@ function mount(){
    scrollFrame=0;
    if(edit||!sync.checked||paint||!mapping?.anchors.length||!valid()||!field.clientWidth)return;
    const box=field.getBoundingClientRect(),bounds=editor.getBoundingClientRect();
-   if(box.bottom<=bounds.top||box.top>=bounds.bottom)return;
+   const visible=box.bottom>bounds.top&&box.top<bounds.bottom;
+   if(el===field&&!visible)return;
    let item;
    if(el===field){
     item=atField();
@@ -336,24 +341,41 @@ function mount(){
    }else if(el===desk){
     item=atPreview();
     if(!item)return;
-    showText(item.offset);
+    if(visible)showText(item.offset);
    }else return;
    highlight(lastAt(rows,item.offset,r=>r.start),true);
   });
+ }
+ function cancelReveal(){
+  if(revealFrame)cancelAnimationFrame(revealFrame);
+  revealFrame=0;
+ }
+ function revealField(){
+  const bar=id('formatBar')?.offsetHeight||0;
+  const box=field.getBoundingClientRect(),area=editor.getBoundingClientRect();
+  if(box.top>=area.top+bar&&box.bottom<=area.bottom)return false;
+  editor.scrollTop+=box.top-area.top-bar-16;
+  return true;
  }
  function jump(i){
   const row=rows[i];
   if(!row||!valid())return;
   const pos=row.start+row.text.length;
+  cancelAnimationFrame(scrollFrame);scrollFrame=0;cancelReveal();
+  // Reveal the outer pane before focus can capture its old scroll position.
+  const clipped=innerWidth>760&&revealField();
   field.focus({preventScroll:true});
   if(!valid()||document.activeElement!==field)return;
   field.setSelectionRange(pos,pos);
-  const bar=id('formatBar')?.offsetHeight||0;
   if(innerWidth<=760)field.scrollIntoView({block:'center'});
-  else{
-   const box=field.getBoundingClientRect(),area=editor.getBoundingClientRect();
-   if(box.top<area.top+bar||box.bottom>area.bottom)editor.scrollTop+=box.top-area.top-bar-16;
-  }
+  // Focus can settle on the next frame. Only recheck the outer geometry,
+  // never refocus, reset the selection or measure the whole draft again.
+  else if(clipped)revealFrame=requestAnimationFrame(()=>{
+   revealFrame=0;
+   if(innerWidth<=760||edit||rows[i]!==row||document.activeElement!==field||
+      field.selectionStart!==pos||field.selectionEnd!==pos||!valid())return;
+   revealField();
+  });
   showText(row.start);
   if(row.anchor){showPage(row.anchor);message()}
   else message('unknown');
@@ -408,7 +430,7 @@ function mount(){
   if(dock.hidden||restore&&blocked())return false;
   dock.hidden=true;
   observer.disconnect();sizeObserver?.disconnect();
-  cancelAnimationFrame(paint);cancelAnimationFrame(scrollFrame);paint=scrollFrame=0;
+  cancelAnimationFrame(paint);cancelAnimationFrame(scrollFrame);paint=scrollFrame=0;cancelReveal();
   resetEdit();list.replaceChildren();message();active=-1;
   rows=[];source=field=mapping=identity=kind=null;offsets.clear();
   for(const el of [body,docBody,desk])expected.delete(el);
@@ -433,7 +455,7 @@ function mount(){
   }
   refresh();
   const selected=list.children[Math.max(0,active)];
-  (edit?name:selected?.firstElementChild||closeButton).focus({preventScroll:true});
+  if(document.activeElement!==field)(edit?name:selected?.firstElementChild||closeButton).focus({preventScroll:true});
   if(selected&&!edit)list.scrollTop=selected.offsetTop;
   if(innerWidth<=760)dock.scrollIntoView({block:'start'});
   return true;
@@ -459,18 +481,21 @@ function mount(){
  });
  for(const el of [body,docBody]){
   for(const type of ['keyup','click','select'])el.addEventListener(type,()=>{
-   if(el===field&&!blocked()&&!edit&&!paint){
+   if(el===field&&document.activeElement===el&&!blocked()&&!edit&&!paint){
     ignoreFollowUntil=performance.now()+160;
     highlight(lastAt(rows,field.selectionStart,r=>r.start),true);
    }
   });
  }
- for(const el of [body,docBody,desk]){
-  el.addEventListener('scroll',onScroll,{passive:true});
+ for(const el of [body,docBody,desk])el.addEventListener('scroll',onScroll,{passive:true});
+ for(const el of [editor,desk]){
   for(const type of ['wheel','pointerdown','touchstart'])
-   el.addEventListener(type,()=>{ignoreFollowUntil=0},{passive:true});
+   el.addEventListener(type,e=>{
+    cancelReveal();
+    if(el===desk||e.target===body||e.target===docBody)ignoreFollowUntil=0;
+   },{capture:true,passive:true});
  }
- sync.addEventListener('change',()=>{cancelAnimationFrame(scrollFrame);scrollFrame=0});
+ sync.addEventListener('change',()=>{cancelReveal();cancelAnimationFrame(scrollFrame);scrollFrame=0});
  level.addEventListener('change',()=>{
   if(!edit||blocked())return;
   const row=headings(name.value)[0]||edit.row;

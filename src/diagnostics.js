@@ -42,16 +42,20 @@
  };
  const faults=new Set(['CP_TIMEOUT','CP_FAULT','CP_FALLBACK']);
  for(const [code,label] of Object.entries(activity))rules[code]=['补全',code,faults.has(code)?'WARN':'DEBUG',label];
- const axes=Object.freeze({
-  surface:Object.freeze(['网页正文','原生表单','独立正文','分栏正文','本机服务','工作台','Mac 工具']),
-  source:Object.freeze(['未确定','规则','常用表达','专业词库','开放术语','上下文规则','原生规则','外部或模拟','本机接口','模型选词','模型续写','模型上下文选词','模型进程','准备','读取','解析','核对','写入','显示结果','等待原生响应','内容还原','组合文件','比较','检索','保存请求','授权','识别','识别后处理','排队','索引更新','文件选择','生成副本','提交更改','服务检测','解码','本机复排','逐字模型']),
-  reason:Object.freeze(['无','输入法提交','继续输入','无候选','前文保护','未授权或不可用','长度限制','上下文已变','与后文重复','输出不合规','主动取消','等待超时','调用失败','启动失败','工作进程退出','协议异常','加载超时','推理超时','队列繁忙','模型复用','首次推理','明确操作','输入写入失败','资源不可用','已完成','会话撤销','筛选后为空','缓存命中','缓存未命中','上屏后撤销','推理失败','宿主未确认','阈值限制','空间不足','用户未确认','仅交付下载','沿用本机查询','部分完成','无变更','冲突','未授权','结果待核对','仅完成请求'])
- });
+ // Counters and stored records use the fixed IDs below. Only readers need labels.
+ let labels;
+ function displayAxes(){
+  return labels??=Object.freeze({
+   surface:Object.freeze(['网页正文','原生表单','独立正文','分栏正文','本机服务','工作台','Mac 工具']),
+   source:Object.freeze(['未确定','规则','常用表达','专业词库','开放术语','上下文规则','原生规则','外部或模拟','本机接口','模型选词','模型续写','模型上下文选词','模型进程','准备','读取','解析','核对','写入','显示结果','等待原生响应','内容还原','组合文件','比较','检索','保存请求','授权','识别','识别后处理','排队','索引更新','文件选择','生成副本','提交更改','服务检测','解码','本机复排','逐字模型']),
+   reason:Object.freeze(['无','输入法提交','继续输入','无候选','前文保护','未授权或不可用','长度限制','上下文已变','与后文重复','输出不合规','主动取消','等待超时','调用失败','启动失败','工作进程退出','协议异常','加载超时','推理超时','队列繁忙','模型复用','首次推理','明确操作','输入写入失败','资源不可用','已完成','会话撤销','筛选后为空','缓存命中','缓存未命中','上屏后撤销','推理失败','宿主未确认','阈值限制','空间不足','用户未确认','仅交付下载','沿用本机查询','部分完成','无变更','冲突','未授权','结果待核对','仅完成请求'])
+  });
+ }
  const metricStages=new Set(['CP_FIRST_READY','CP_PREDICT_END','CP_REQUEST','CP_CONTEXT','CP_ROUTE','CP_WAIT','CP_NATIVE','CP_SCHEDULE','CP_BRIDGE','CP_PREP','CP_INFER','CP_TOKEN','CP_HAN','CP_GENERATE','CP_RANK','CP_SHOWN','CP_START','CP_LOAD','CP_TIMEOUT','CP_FAULT','CP_FALLBACK']);
  const bounded=(x,max)=>Number.isInteger(x)&&x>=0&&x<=max;
  function measuredValues(data){
   const clean={};
-  for(const k of ['surface','source','reason'])if(bounded(data?.[k],axes[k].length-1))clean[k]=data[k];
+  for(const k of ['surface','source','reason'])if(bounded(data?.[k],identifiers[k].length-1))clean[k]=data[k];
   if(bounded(data?.count,65535))clean.count=data.count;
   return clean;
  }
@@ -170,7 +174,7 @@
  // radix integer only inside the maps. Stored records still use the public
  // codes so an update may add or reorder rules without renumbering history.
  function countKey(code,surface,source,reason,id=ruleNumber(code)){
-  return ((id*axes.surface.length+surface)*axes.source.length+source)*axes.reason.length+reason;
+  return ((id*identifiers.surface.length+surface)*identifiers.source.length+source)*identifiers.reason.length+reason;
  }
  const own=(obj,k)=>typeof k==='string'&&Object.prototype.hasOwnProperty.call(obj,k);
  const fields=['page','paragraph','available','need','reserve','pages','prior','reused','hit','miss','bytes',
@@ -183,7 +187,7 @@
  const emptyFields=Object.freeze({}),sourceFields=[];
  const safe=(data,share=false)=>{
   if(!data)return share?emptyFields:{};
-  const raw=data.source,source=bounded(raw,axes.source.length-1)&&raw>=13?raw:0;
+  const raw=data.source,source=bounded(raw,identifiers.source.length-1)&&raw>=13?raw:0;
   let clean;
   for(const k of fields){
    const value=data[k];if(!number(value))continue;
@@ -353,8 +357,8 @@
    if(!value||value.v!==1||!bounded(value.date,999999)||!Array.isArray(value.counts)||!Array.isArray(value.bins))return null;
    const b=blank(value.date);
    for(const a of value.counts.slice(0,maxKeys)){
-    if(!Array.isArray(a)||a.length!==5||ruleNumber(a[0])===undefined||!bounded(a[1],axes.surface.length-1)||
-       !bounded(a[2],axes.source.length-1)||!bounded(a[3],axes.reason.length-1)||!bounded(a[4],1e9))continue;
+    if(!Array.isArray(a)||a.length!==5||ruleNumber(a[0])===undefined||!bounded(a[1],identifiers.surface.length-1)||
+       !bounded(a[2],identifiers.source.length-1)||!bounded(a[3],identifiers.reason.length-1)||!bounded(a[4],1e9))continue;
     count(b,...a);
    }
    for(const a of value.bins.slice(0,maxBins)){
@@ -488,7 +492,7 @@
    for(const d of [...days.keys()].sort((a,b)=>b-a)){
     const b=days.get(d);merge(total,b);rows.push(described(b));
    }
-   return {days:rows,total:described(total),retention,local:!unavailable,expires:boundary,axes};
+   return {days:rows,total:described(total),retention,local:!unavailable,expires:boundary,axes:displayAxes()};
   }
   async function setDays(value){
    if(!limits.includes(value))return false;
@@ -934,7 +938,7 @@
   if(!saved&&backlog.length)consumeBatch();
   const data=saved?decode(saved):{...metadata,date:now(),events:currentEvents(),incident:currentIncident(),activity:summarize(),proof:proof()};
   if(!data)throw Error('unsupported log schema');
-  const issues=new Map(),table=dictionary();
+  const issues=new Map(),table=dictionary(),axes=displayAxes();
   for(const e of [...new Map([...data.incident,...data.events].map(r=>[r.id,r])).values()]){
    const [module,fn,level,label]=table[e.code];
    if(!['WARN','ERROR','FATAL'].includes(level)&&e.code!=='MARK')continue;
@@ -951,7 +955,7 @@
   return {...data,summary,markdown,metrics:saved?null:stats(),dictionary:table,axes,
           capabilities:{physicalDisplay:false,webContentMemory:false,nativeIME:false}};
  }
- globalThis.letterLog=Object.freeze({add,enabled,stats,beginActivity,operation,measure,service,axes,sample:(key,n)=>{if(own(rules,key)&&!own(activity,key))sample(key,n)},
+ globalThis.letterLog=Object.freeze({add,enabled,stats,beginActivity,operation,measure,service,get axes(){return displayAxes()},sample:(key,n)=>{if(own(rules,key)&&!own(activity,key))sample(key,n)},
   report,diagnosticSnapshot,configure,extend,get canExtend(){return mode===1&&now()<until&&until<extendLimit},
   history:rollups.read,retainDays:rollups.setDays,clear,events:currentEvents,archives,releaseArchives,modules:Object.freeze(modules),get rules(){return dictionary()},modes:Object.freeze(modes),flush,
   newDocument(){consumeBatch();doc++},trace(){return ++trace},get mode(){return mode},get scope(){return scope},

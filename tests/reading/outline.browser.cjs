@@ -7,7 +7,8 @@ const path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const root=path.resolve(__dirname,'../..');
 const read=file=>fs.readFileSync(path.join(root,file),'utf8');
-const mode=process.argv[2]||'--smoke';
+const geometryOnly=process.argv[2]==='--geometry';
+const mode=geometryOnly?'--smoke':process.argv[2]||'--smoke';
 assert.ok(['--smoke','--pages=30','--pages=100'].includes(mode));
 if(mode!=='--smoke'){
  assert.equal(process.env.GITHUB_ACTIONS,'true');
@@ -36,6 +37,96 @@ async function mount(page){
  await settle(page);
 }
 
+// One short synthetic draft. Use actual scroll boxes and facing pages.
+// A single post-focus layout change models an editor settling after a jump.
+async function geometry(page){
+ await page.addStyleTag({content:read('src/reading/spread.css')+
+  '#sheets{--paper-width:230px;--la-page-gap:12px}#sheets>.frame{width:230px;height:700px}'+
+  '#entry{padding-block:500px}#formatBar{height:42px}.editor{overflow-anchor:none}'});
+ const source=await page.evaluate(()=>{
+  const f=document.getElementById('body'),s=document.getElementById('sheets');
+  s.setAttribute('data-la-pair','');
+  window.letterIdentity=Symbol();window.edits=0;
+  f.addEventListener('input',()=>edits++);
+  let text='';
+  for(const heading of ['一、设备登记','二、巡查安排','三、资料核对','四、复核归档','']){
+   const frame=document.createElement('div'),paper=document.createElement('article');
+   frame.className='frame';paper.className='paper';frame.append(paper);s.append(frame);
+   for(const line of heading?[heading,...Array(4).fill('核对记录📋。')]:['最后一页。']){
+    const p=document.createElement('div');p.className='para';p.dataset.offset=text.length;
+    p.textContent=line;paper.append(p);text+=line+'\n';
+   }
+  }
+  f.value=text;
+  document.getElementById('desk').scrollTop=s.lastElementChild.offsetTop;
+  return text;
+ });
+ await mount(page);
+ const state=()=>page.evaluate(()=>{
+  const f=document.getElementById('body'),editor=f.closest('.editor'),desk=document.getElementById('desk');
+  const fields=f.getBoundingClientRect(),pane=editor.getBoundingClientRect();
+  const paper=document.querySelector('#sheets .frame:nth-child(3) .para').getBoundingClientRect();
+  return {chapter:document.querySelector('.loJump[aria-current] span')?.textContent,
+   focus:document.activeElement===f,selection:[f.selectionStart,f.selectionEnd,f.selectionDirection],
+   outer:editor.scrollTop,inner:f.scrollTop,preview:desk.scrollTop,
+   visible:fields.top>=document.getElementById('formatBar').getBoundingClientRect().bottom&&fields.bottom<=pane.bottom,
+   page3:Math.round(paper.top-desk.getBoundingClientRect().top),edits};
+ });
+ const end=await state();
+ // Scrolling the preview alone may update the outline while the form
+ // is above the textarea. It must not bring that field into view.
+ await page.evaluate(()=>{
+  const d=document.getElementById('desk'),p=document.querySelector('#sheets .frame:nth-child(3)');
+  d.scrollTop+=p.getBoundingClientRect().top-d.getBoundingClientRect().top;
+ });
+ await settle(page);
+ const scrolled=await state();
+ await page.evaluate(()=>{
+  const f=document.getElementById('body'),s=document.getElementById('sheets');
+  letterIdentity=Symbol();f.setSelectionRange(f.value.length-3,f.value.length,'backward');
+  s.replaceChildren(...s.children);
+  document.getElementById('desk').scrollTop=f.closest('.editor').scrollTop=0;
+  f.addEventListener('focus',()=>requestAnimationFrame(()=>{f.form.style.paddingTop='1000px'}),{once:true});
+ });
+ await settle(page);
+ const reopened=await state();
+ await page.locator(jump).nth(2).click();await settle(page);
+ const first=await state();
+ console.log('geometry',JSON.stringify({end,scrolled,reopened,first}));
+ assert.equal(end.chapter,'四、复核归档');
+ assert.equal(reopened.chapter,'一、设备登记');
+ assert.equal(scrolled.chapter,'三、资料核对');
+ assert.ok(!scrolled.focus&&!scrolled.outer&&scrolled.inner===end.inner);
+ assert.deepEqual(scrolled.selection,end.selection);
+ assert.deepEqual(reopened.selection,[source.length-3,source.length,'backward']);
+ assert.ok(!reopened.focus&&!reopened.outer&&!reopened.preview);
+ const at=source.indexOf('三、资料核对')+'三、资料核对'.length;
+ assert.equal(first.chapter,'三、资料核对');
+ assert.deepEqual(first.selection.slice(0,2),[at,at]);
+ assert.ok(first.focus&&first.visible&&first.inner>0&&Math.abs(first.page3-18)<=1);
+ // Reopening while editing must keep the user's selection. A fresh
+ // gesture in the outer pane must win over a pending focus correction.
+ const kept=await page.evaluate(()=>{
+  const f=document.getElementById('body'),editor=f.closest('.editor');
+  f.setSelectionRange(1,4,'backward');
+  letterOutline.open();
+  const kept=[document.activeElement===f,f.selectionStart,f.selectionEnd,f.selectionDirection];
+  editor.scrollTop=0;
+  document.querySelectorAll('.loJump')[1].click();
+  editor.dispatchEvent(new WheelEvent('wheel',{deltaY:-500}));
+  editor.scrollTop=0;
+  return kept;
+ });
+ await settle(page);
+ assert.deepEqual(kept,[true,1,4,'backward']);
+ const final=await state();
+ assert.equal(final.outer,0);
+ assert.equal(final.edits,0);
+ assert.equal(await page.inputValue('#body'),source);
+ assert.equal(await page.locator('.laOutlineRuler').count(),0);
+ console.log('PASS outline geometry: passive spread, reopen, first jump, selection and manual scroll');
+}
+
 async function smoke(page){
  // Reuse production chrome and detection. Only the small preview below is
  // controlled, so a stale page can be inspected before it is replaced.
@@ -47,6 +138,7 @@ async function smoke(page){
  await page.addStyleTag({content:css+read('src/workspace.css')+read('src/project-panel.css')+
   '#body,#docBody{height:140px;min-height:0}.frame{width:400px;height:430px;margin-bottom:20px}.paper{position:static;transform:none;padding:16px;width:100%}.para,.docP{position:static;font:14px/28px sans-serif}'});
  await page.addScriptTag({content:read('src/smart-format/detect.js')});
+ if(geometryOnly)return geometry(page);
  const source='　 一、巡查计划  \n\n（ 一 ）说明文字\n（一）设备记录\n1. 表计核对\n（1）核对方法\n①留存凭据\n'+
   '读数为 2.8 千瓦。\n2026.12.31\n2.5 元\n1. 已完成核对。\n现场记录📋。\n'+
   '现场逐项核对，材料单独归档。\n'.repeat(8)+'二、移交\n（一）设备记录\n附图说明';

@@ -52,11 +52,11 @@
   const inherited=rootStyle.visibility==='hidden';
   let nodes=0,characters=0,ranges=0,images=0,pixels=0,drawn=0,segmenter;
   const range=doc.createRange();
-  function boxPaint(css,r){
+  function boxPaint(css,r,background=css.backgroundColor){
    const {x,y,w,h}=r;
    if(css.backgroundImage&&css.backgroundImage!=='none')refuse();
-   if(css.backgroundColor&&css.backgroundColor!=='transparent'&&css.backgroundColor!=='rgba(0, 0, 0, 0)'){
-    ctx.fillStyle=css.backgroundColor;
+   if(background&&background!=='transparent'&&background!=='rgba(0, 0, 0, 0)'){
+    ctx.fillStyle=background;
     ctx.fillRect(x,y,w,h);
    }
    for(const side of ['Top','Bottom','Left','Right']){
@@ -161,7 +161,9 @@
    const bounds=node.getBoundingClientRect(),r=visibleBox(bounds)?place(bounds):null;
    ctx.save();ctx.globalAlpha*=alpha;
    if(r&&onPage(r)){
-    boxPaint(css,r);
+    // Apply the screen-only reader override to the paper, never to content.
+    const paper=node===page&&rootStyle.getPropertyValue?.('--la-cover-paper');
+    boxPaint(css,r,paper||css.backgroundColor);
     if(node.tagName==='IMG')picture(node,css,r);
     const n=node.getAttribute('data-seq');
     if(n&&/^\d{1,4}\.$/.test(n)){

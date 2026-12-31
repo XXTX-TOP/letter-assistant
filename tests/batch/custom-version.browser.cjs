@@ -125,6 +125,39 @@ async function scenario(page,root){
   return letterBatchRender.fingerprint(entry.draft);
  },a.tag);
  assert.equal(priorDraft,first.draftSha256);
+ // Simulate corruption in this disposable browser's own synthetic v2 draft.
+ // The UI must report it, keep v1 available and never roll back the head.
+ await page.evaluate(async ({tag,digest})=>{
+  const head=await letterBatchLedger.latest('word/'+tag,'00091');
+  if(head?.version!==2||head.sha!==digest)throw Error('Wrong synthetic head');
+  await new Promise((resolve,reject)=>{
+   const request=indexedDB.open('letter.post1619.batch.v1');
+   request.onerror=()=>reject(request.error);
+   request.onsuccess=()=>{
+    const db=request.result,tx=db.transaction('versions','readwrite'),store=tx.objectStore('versions');
+    tx.oncomplete=()=>{db.close();resolve()};
+    tx.onabort=()=>{db.close();reject(tx.error||Error('Unexpected version'))};
+    const entry=store.get([head.templateId,head.id,head.version]);
+    entry.onsuccess=()=>{
+     if(entry.result?.sha!==digest)return tx.abort();
+     store.put({...entry.result,draft:new Blob(['damaged fixture'])});
+    };
+   };
+  });
+ },{tag:a.tag,digest:second.wordSha256});
+ await open();await load(2);
+ await click('#bxHistory');await row('keep');await click('#bxScroll tbody button');
+ assert.match(await note(),/本机文件与记录不一致/);
+ for(const label of ['取回 v2 文件包','取回 v2 Word','下载草稿'])assert.equal(await button(label).count(),0);
+ assert.deepEqual(await prior.locator('option').allTextContents(),['v1']);
+ await prior.selectOption('1');
+ assert.equal(await download(button('取回所选版本文件包'),'intact.zip'),sha(local('out1.zip')));
+ assert.equal(await download(button('取回历史版本'),'intact.docx'),first.wordSha256);
+ assert.deepEqual(await page.evaluate(async tag=>{
+  const head=await letterBatchLedger.latest('word/'+tag,'00091');
+  return [head.version,head.sha];
+ },a.tag),[2,second.wordSha256]);
+ console.log('PASS damaged v2 in IndexedDB: old ZIP and Word exact, current v2 still protected');
  for(const [n,fixture] of [[1,a],[2,b]])assert.equal(sha(local('template'+n+'.docx')),fixture.version);
  assert.deepEqual(errors,[]);
  console.log('PASS custom Word: text 00091, reordered fields and columns, consent gate, exact diff, retained number, v1/v2 pairs and originals');

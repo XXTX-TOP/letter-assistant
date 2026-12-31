@@ -22,6 +22,7 @@ function part(name,a,b){
    part('preview.js','function countPages()','function reviewLayout(')+
    part('project-editor.js','let pdfPosition,pdfLog;','function finishPDF(')});
   await page.addScriptTag({content:read('reading/spread.js')});
+  await page.addScriptTag({content:read('document-center/thumbnails.js')});
   await page.evaluate(()=>{
    document.documentElement.classList.add('macOffice','nativeBodySide');
    window.framesForTest=Array.from({length:5},(_,i)=>{
@@ -51,9 +52,27 @@ function part(name,a,b){
   assert(!initial.pair);assert.equal(initial.color,'rgb(255, 255, 255)');
   await choose('double');
   const wide=await state();assert(wide.pair);assert.equal(wide.extra,0);assert.match(wide.pages,/1–2 \/ 5/);
+  // One document version has one cover even when its reader changes tone.
+  const cover=()=>page.evaluate(async()=>{
+   const service=createLetterThumbnails(),row={id:'r-'+'a'.repeat(64),version:'b'.repeat(64),source:'recovery'};
+   try{
+    if(!await service.capture(row,framesForTest[0]))throw Error('No cover');
+    const canvas=service.surface(row),ctx=canvas.getContext('2d');
+    const corner=Array.from(ctx.getImageData(3,3,1,1).data);
+    const ink=ctx.getImageData(0,0,canvas.width,canvas.height).data.some((v,i)=>i%4===0&&v<180);
+    const encoded=await service.thumbnail(row);
+    window.firstCover??=encoded;
+    return {corner,ink,same:encoded.length>100&&encoded===window.firstCover};
+   }finally{service.close()}
+  });
+  const white={corner:[255,255,255,255],ink:true,same:true};
+  assert.deepEqual(await cover(),white);
   await choose('warm');assert.equal((await state()).color,'rgb(252, 243, 223)');
+  assert.deepEqual(await cover(),white);
   await choose('green');assert.equal((await state()).color,'rgb(225, 241, 229)');
+  assert.deepEqual(await cover(),white);
   await choose('dark');assert.notEqual((await state()).filter,'none');
+  assert.deepEqual(await cover(),white);
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(()=>document.activeElement.id),'laReadView');
   await page.locator('#plus').click();

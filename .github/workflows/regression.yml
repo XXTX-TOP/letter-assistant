@@ -34,6 +34,7 @@ jobs:
           node tests/batch/sheet-writer.cjs
           node tests/batch/labels.cjs
           node tests/batch/retry-copy.cjs
+          node tests/batch/recovery-entry.cjs
           node tests/batch/records.cjs
           node tests/batch/records.scale.cjs
       - name: Verify the registered field rules for regional and bilingual templates
@@ -184,6 +185,7 @@ jobs:
         run: |
           export CHROMIUM_PATH="$(command -v google-chrome)"
           node tests/reading/spread.cjs "$CHROMIUM_PATH"
+          node tests/reading/outline.browser.cjs --geometry
           node tests/reading/outline.browser.cjs --pages=30
           node tests/reading/outline.browser.cjs --pages=100
   product-contact:
@@ -421,6 +423,7 @@ jobs:
           node tests/log-panel.cjs
           node tests/log-idle.cjs
           node tests/log-codes.cjs
+          node tests/log-axes.cjs
           node tests/log-hotpath.cjs
           node tests/log-retention.cjs --stress
           node tests/log-overhead-ui.cjs --check-plan
