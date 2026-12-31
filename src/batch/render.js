@@ -62,7 +62,7 @@
   const {d,m}=C.prepare(t,values,no);
   // Reuse the same engine, styles and layout, with no implicit font embedding or user-preference writes.
   const blob=await exportThread.write(m);
-  return {blob,draft:d};
+  return {blob,draft:d,model:m};
  }
  function safeName(value){
   let slug=String(value||'').normalize('NFC').replace(/[\\/:*?"<>|\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069]/gu,'_').replace(/[. ]+$/g,'').replace(/^\.+/,'').trim();
@@ -70,7 +70,7 @@
   return Array.from(slug||'文稿').slice(0,38).join('');
  }
  async function filename(t,item,version,mask,part){
-  const values={模板:t.title,记录ID:item.id,标题:item.values.title||item.values.subject||'',文号:item.docNo||'',序号:String(part).padStart(5,'0')};
+  const values={模板:t.title,记录ID:item.id,标题:item.values.title||item.values.subject||item.values.sheet_title||t.title,文号:item.docNo||'',序号:String(part).padStart(5,'0')};
   const title=mask.replace(/\{(模板|记录ID|标题|文号|序号)\}/g,(_,k)=>values[k]);
   const stable=(await fingerprint(new Blob([JSON.stringify([t.id,item.id])]))).slice(0,16);
   const id=Array.from(safeName(item.id)).slice(0,12).join('');
@@ -78,7 +78,7 @@
  }
  function norm(s){return String(s).normalize('NFC').replace(/[\s\u3000\u200b]/gu,'')}
  async function render(t,item,version,mask,part){
-  const {blob,draft,expected}=await prepare(t,item.values,item.docNo);
+  const {blob,draft,expected,model}=await prepare(t,item.values,item.docNo);
   need(blob instanceof Blob&&blob.size>0&&blob.size<120*1024*1024,'未生成可核对的 Word 文件。');
   const copy=await wordSource.open(new File([blob],'核对.docx'),{snapshot:true});
   const paras=copy.paras.map(p=>p.text());
@@ -86,9 +86,14 @@
   else{
    const full=norm(paras.join(''));
    need(full.length>0,'成品正文为空。');
-   if(item.docNo)need(full.includes(norm(item.docNo)),'实际成品未找到对应文号，请核对模板。');
+   if(t.mode==='Dispatch'&&draft.kind==='项目请示'){
+    need(item.docNo&&copy.requestHead?.code===item.docNo,'项目请示页眉文号与台账不一致，请核对。');
+   }else if(item.docNo)need(full.includes(norm(item.docNo)),'实际成品未找到对应文号，请核对模板。');
    // Check the title and authored content, not a separately generated preview.
    const fields=t.mode==='letter'?[draft.subject.replace(/^主题\s*[:：]\s*/,''),draft.body]:t.mode==='team'?[draft.title,item.values.name]:
+    t.mode==='Resident'?workForms.resident.lines(draft.kind,draft.sheet).map(line=>line.text):
+    t.mode==='Reports'&&model?.items?.[0]?.field==='handoverTitle'&&model.items[1]?.field==='handoverTitle'?
+      [model.items[0].text,model.items[1].text,draft.body]:
     t.mode==='form'?[]:[draft.title,draft.body];
    for(const text of fields.filter(Boolean)){
     for(const line of text.split(/\r?\n/)){

@@ -36,7 +36,7 @@ if native:
 # The independent native semantic provider is loaded after the shared completion controller.
 parts += ('semantic-completion.js',)
 parts += tuple('smart-format/'+name+'.js' for name in ('source','detect','plan','engine','dialog'))
-parts += tuple('batch/'+name+'.js' for name in ('sheet-reader','sheet-writer','catalog','records','render','ledger','pipeline','dialog'))
+parts += tuple('batch/'+name+'.js' for name in ('sheet-reader','sheet-writer','catalog','resident','dispatch','reports','records','render','ledger','pipeline','dialog'))
 # Only a capable Mac host advertises the optional plain-text sheet.
 if native:
     parts += ('mac-native-body.js','mac-form-fields.js')

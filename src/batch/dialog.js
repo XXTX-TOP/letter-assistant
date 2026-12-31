@@ -115,7 +115,7 @@
   }
   function config(){
    const values={mask:x('Mask').value,ignore:x('Ignore').checked,revised:x('Revised').checked,complete:x('Complete').checked};
-   if(t?.numbered&&x('Auto').checked)values.series={prefix:x('Prefix').value,start:+x('Start').value,width:+x('Width').value};
+   if(t?.numbered&&!t.manualOnly&&x('Auto').checked)values.series={prefix:x('Prefix').value,start:+x('Start').value,width:+x('Width').value};
    return values;
   }
   function checkMap(){
@@ -132,7 +132,7 @@
    x('Prefix').value=x('Start').value='';x('Width').value='3';x('Width').readOnly=t?.mode==='letter';
    x('Help').textContent=t?.help||'原文件仅供读取。';
    hide('Local',x('Kind').value!=='custom');hide('RevisedBox',!t?.custom);
-   hide('SeriesPanel',!t?.numbered);hide('Series');x('Draft').closest('details').hidden=!t?.custom;
+   hide('SeriesPanel',!t?.numbered||t.manualOnly);hide('Series');x('Draft').closest('details').hidden=!t?.custom;
    mapView();
   }
   const groups=new Map();

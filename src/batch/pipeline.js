@@ -44,6 +44,7 @@
   const series=options.series;
   if(!series)return {...t,series:null};
   ensure(t.numbered,'该文种不使用公文编号。');
+  ensure(!t.manualOnly,'该模板须逐份核对完整文号，不能套用其他流水。');
   const {prefix,start,width}=series;
   ensure(typeof prefix==='string'&&prefix.trim()===prefix&&/^[^\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]{1,52}$/u.test(prefix),'请填写已确认的完整编号前缀，不能含控制字符。');
   ensure(Number.isSafeInteger(start)&&start>=1&&Number.isInteger(width)&&width>0&&width<=12&&String(start).length<=width,'请按台账填写起始序号及 1 至 12 位流水号宽度。');
@@ -74,12 +75,23 @@
   const occupied=[...claims].map(c=>({...c,scope:t.id}));
   for(const docNo of reserved)occupied.push({scope:t.id,docNo});
   const result=await letterBatchRecords.plan({template:t,rows,previous,occupied,complete:!!options.complete});
+  const omitted=t.fields.filter(f=>mapping[f.key]===-1&&f.key!=='docNo');
   const warn=(r,m)=>{r.issues.push(m);r.action='blocked'};
   for(const [i,row] of result.items.entries()){
    if(i&&i%24===0)await pause();
    if(!pending(row))continue;
    if(row.previous&&row.previous.templateVersion!==t.version&&!options.revised){
     warn(row,'模板内容已变化，请在设置中确认新模板后另存版本。');continue;
+   }
+   if(row.previous&&omitted.length){
+    // An absent column does not express intent to clear data in a previous revision.
+    try{
+     const {values}=await L.files(row.previous);
+     const lost=omitted.filter(f=>values?.[f.key]);
+     if(lost.length){
+      warn(row,'原稿中「'+lost.map(f=>f.label).join('、')+'」有内容，请先映射对应列。确需清空请在该列明确留空。');continue;
+     }
+    }catch(error){warn(row,readable(error));continue}
    }
    if(t.mode==='letter'&&!row.docNo){warn(row,'请填入联系函文号，或明确选择自动编号。');continue}
    if(t.mode==='letter'&&t.series&&!row.previous?.docNo&&!rows[i]?.values.docNo&&

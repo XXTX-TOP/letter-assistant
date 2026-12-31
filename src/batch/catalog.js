@@ -10,6 +10,7 @@
  const paragraphs=(label='正文')=>field('body',label,true,'多段内容在同一单元格内换行。','请核对资料清单及原始记录。');
  const issuer=()=>field('issuer','署名单位',true,'按实际单位填写，系统不会代填。','示例服务中心');
  const officialName='工作联系函',revision='2027.01-b1';
+ const adapters=()=>[globalThis.letterBatchResident,globalThis.letterBatchDispatch,globalThis.letterBatchReports];
  function descriptor(id,title,group,fields,mode,help='',blocked=''){
   const labels=new Set();
   for(const f of fields){
@@ -25,6 +26,10 @@
   const id='catalog/'+kind,group=c.group;
   function make(mode,fields,help){return descriptor(id,kind,group,[identity(),...fields],mode,help)}
   function unsupported(reason){return descriptor(id,kind,group,[],'unavailable','',reason)}
+  for(const adapter of adapters()){
+   const spec=adapter?.define(kind);
+   if(spec)return {...descriptor(id,kind,group,spec.fields,spec.mode,spec.help,spec.blocked),manualOnly:!!spec.manualOnly};
+  }
   if(kind===officialName)return make('letter',[
    serial(true),day('发文日期'),field('subject','主题',true,'与联系函编辑器使用同一个主题栏。','关于核对设备台账的函'),
    field('to','收文单位',true,'请填写完整接收方。','示例工程部'),field('org','发文单位',true,'按实际单位填写。','示例服务中心'),
@@ -98,6 +103,13 @@
  }
  function prepare(t,v,number=''){
   need(!t.blocked&&!t.custom,'请选择当前版本支持的内置模板。');
+  for(const adapter of adapters()){
+   if(!adapter)continue;
+   const spec=adapter.define(t.title);
+   if(!spec)continue;
+   need(t.mode===spec.mode&&!spec.blocked,'需要重新选择对应的模板。');
+   return adapter.prepare(t,v,number);
+  }
   const get=k=>v[k]||'';
   if(t.mode==='letter'){
    const match=/^(.+[^-]|[^-])-((?:19|[2-9]\d)\d{2})-(0[1-9]|1[0-2])-(\d{3})$/.exec(number);
