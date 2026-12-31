@@ -8,6 +8,46 @@ function extract(text,start,end){
  assert(a>=0&&b>a);
  return text.slice(a,b);
 }
+// Exercise the live form and primitive layout snapshot without mocking a
+// change event. Restores and radio clicks need not dispatch the same events.
+{
+ const input={body:{value:'正文甲'},closing:{value:'请回复'},date:{value:'2027-01-01'},
+  embed:{checked:true},sync:{checked:false},subject:{value:'样稿'}};
+ const radio={length:3,value:'普通'};
+ input.entry={elements:{namedItem:k=>k==='level'?radio:null},querySelector:()=>({value:'后备'})};
+ let serializations=0;
+ const ctx={JSON:{stringify:x=>{serializations++;return JSON.stringify(x)}},
+  $:k=>input[k],ids:['body','date','subject','closing'],blocks:[],
+  formatUI:{collect:d=>d},previewSync:{read:el=>el.value}};
+ vm.runInNewContext(extract(source,'function getDraft()','const model=')+
+  extract(source,'function plainLetterKey(','const blockFields='),ctx);
+ const {getDraft,plainLetterKey:key}=ctx;
+ const doc=getDraft(),first=key(doc);
+ assert.equal(doc.level,'普通');
+ input.body.value='正文乙';
+ assert.strictEqual(key(getDraft(),first),first);
+ assert.equal(serializations,0);
+ assert(!JSON.stringify(first).includes(doc.body));
+ assert(!JSON.stringify(first).includes('blocks'));
+ for(const [name,value] of Object.entries({level:'紧急',sync:true,embed:false,subject:'另一稿',
+  closing:'另一落款',date:'2027-01-02',extra:'附注',version:2})){
+  assert.notStrictEqual(key({...doc,[name]:value},first),first,name);
+ }
+ const changed={...doc,note:doc.closing};delete changed.closing;
+ assert.notStrictEqual(key(changed,first),first);
+ const shorter={...doc};delete shorter.closing;
+ assert.notStrictEqual(key(shorter,first),first);
+ assert.equal(key({...doc,extra:{content:'mutable'}},first),'');
+ assert.equal(key({...doc,level:undefined},first),'');
+ assert.strictEqual(key({...doc,blocks:[{caption:'new image'}]},first),first);
+ assert.equal(key({...doc,typography:{align:'right'}},first),'');
+ assert.equal(key({...doc,marks:{subject:[[0,1,1,'','font']] }},first),'');
+ const rich={...doc,marks:{subject:[[0,1,1,'']]}},richKey=key(rich,first);
+ rich.marks.subject[0][1]=2;assert.notStrictEqual(key(rich,richKey),richKey);
+ radio.value='特急';assert.equal(getDraft().level,'特急');
+ input.entry.elements=null;assert.equal(getDraft().level,'后备');
+ console.log('PASS live priority, plain metadata reuse, field and nested mark invalidation');
+}
 const text='正文𠮷'.repeat(78)+'，请核实。';
 function preview(kind,input=text,columns=10,reserve=0,used=0){
  const parts=[],reads=[];

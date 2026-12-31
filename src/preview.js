@@ -312,7 +312,9 @@ function notify(s,notice){
 function getDraft(){
  // Read the live radio group on this form. The whole document can contain
  // thousands of preview nodes. Never cache the selection across restores.
- const level=($('entry')?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
+ const form=$('entry'),group=form?.elements?.namedItem?.('level');
+ const level=(group?.length>1&&group.value)||
+  (form?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
  const d={version:1,embed:$('embed').checked,level,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
@@ -844,12 +846,37 @@ function letterHeight(measure,known,prior,s,primed){
  }
  known.set(key,h);return h;
 }
-function plainLetterKey(d){
+function plainLetterKey(d,previous){
  if(!d||!d.date||d.typography)return '';
  // A title or an earlier highlight need not disable a plain paragraph edit.
  // Include all ranges in the key. Font substitutions still use the normal
  // load, eviction and invalidation path.
  if(d.marks&&Object.values(d.marks).some(runs=>runs.some(r=>r[4])))return '';
+ // The ordinary letter has only scalar settings apart from body and blocks.
+ // Reuse the last proof only after reading every current value. Never retain
+ // the draft, body, photos, or a mutable style object as the comparison key.
+ if(!d.marks){
+  const names=Object.keys(d);
+  if(previous?.fields){
+   let matched=0;
+   for(const k of names){
+    if(k==='body'||k==='blocks')continue;
+    if(d[k]===undefined||d[k]!==previous.fields[k]){matched=-1;break}
+    matched++;
+   }
+   if(matched===previous.count)return previous;
+  }
+  const fields=Object.create(null);
+  let count=0;
+  for(const k of names){
+   if(k==='body'||k==='blocks')continue;
+   const v=d[k];
+   if(typeof v!=='string'&&typeof v!=='boolean'&&typeof v!=='number')return '';
+   fields[k]=v;
+   count++;
+  }
+  return {count,fields};
+ }
  // Never serialize photo data on a keystroke. Check the mutable picture and
  // issue fields separately using the renderer's current source references.
  return JSON.stringify({...d,body:undefined,blocks:undefined});
@@ -879,7 +906,7 @@ function sameBlockLayout(snapshot){
 }
 // resumePoint already proved the raw prefix up to point.offset. The
 // caret is a hint only: verify the rest of the prefix and the whole suffix.
-function editPlainLine(plan,point,source){
+function editPlainLine(plan,point,source,caret=$('body').selectionEnd){
  if(document.fonts?.status==='loading')return false;
  const old=plan.source,following=plan.points[point.slot+1];
  const terminal=point.index===plan.lines.length-1;
@@ -888,7 +915,7 @@ function editPlainLine(plan,point,source){
  // go through pagination even if the total change is a single character.
  if(!terminal&&!following)return false;
  const move=source.length-old.length;
- const caret=$('body').selectionEnd,start=source.lastIndexOf('\n',caret-1)+1;
+ const start=source.lastIndexOf('\n',caret-1)+1;
  const end=terminal?source.length:source.indexOf('\n',caret);
  if(start<point.offset||start<plan.markEnd||end<=start||end-start>768)return false;
  const oldEnd=end-move;
@@ -965,7 +992,9 @@ function editPlainLine(plan,point,source){
   }
   heights=known;
   if(follow){followInput('body',node,caret);countPages()}
-  if(globalThis.letterTrace)globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
+  if(globalThis.letterTrace&&globalThis.letterLog.enabled('排版')){
+   globalThis.letterLog.add('PATCH',{page:i+1,paragraph:row+1,reused:plan.pp.length-1});
+  }
   return true;
  }
  return false;
@@ -976,14 +1005,15 @@ function render(target,m){
  // The unchanged prefix has already been split and trimmed. Check the raw
  // string before reuse so identical paragraphs and whitespace keep their offsets.
  const draft=m?null:getDraft(),source=draft?.body??$('body').value;
- const candidate=!m&&target==='body'&&bodyPlan?resumePoint(bodyPlan,source,Infinity,$('body').selectionEnd):null;
- const plainKey=plainLetterKey(draft);
+ const caret=!m&&target==='body'&&bodyPlan?$('body').selectionEnd:undefined;
+ const candidate=caret===undefined?null:resumePoint(bodyPlan,source,Infinity,caret);
+ const plainKey=plainLetterKey(draft,bodyPlan?.plainKey);
  const unchangedBlocks=target==='body'&&plainKey&&bodyPlan?.plainKey===plainKey&&sameBlockLayout(bodyPlan.blockLayout);
  if(unchangedBlocks){
   // The first 32 paragraphs need no prefix checkpoint. All other paragraphs
   // still require the verified prefix, and editPlainLine verifies the suffix.
   const point=candidate||{index:0,slot:-1,page:0,offset:0,searchAt:0};
-  if(editPlainLine(bodyPlan,point,source))return;
+  if(editPlainLine(bodyPlan,point,source,caret))return;
  }
  const suffix=candidate?source.slice(candidate.searchAt):source;
  if(!m){
