@@ -139,7 +139,7 @@
 
  // No user-supplied string is interpolated in formulas. An input has exactly
  // one validation: identity, named choice, typed value, then ordinary text.
- function rule(field,c,list,end,id){
+ function rule(field,c,list,end,id,fields){
   const r=c+'2',key=field.key,format=field.format;
   const custom=(formula,tip,error)=>['custom',formula,tip,error];
   const empty='COUNTA($A2:$'+end+'2)=0';
@@ -164,6 +164,19 @@
   if(format==='text'&&['when','sheet_start','sheet_end','sheet_time'].includes(key)&&/HH:MM/.test(field.help)){
    return custom(check('IFERROR(AND(LEN('+r+')=5,TEXT(TIME(LEFT('+r+',2),RIGHT('+r+',2),0),"hh:mm")='+r+'),FALSE)'),
     '24 小时制','请填写 00:00 至 23:59 的时间。');
+  }
+  if(id==='catalog/户内整改日报'&&format==='number'&&(key==='month'||key==='day')){
+   // Match dailyReport's yearless calendar. Check both edit orders, allow
+   // leading zeroes and defer the pair check until the other cell is filled.
+   const month=col(fields.findIndex(f=>f.key==='month')),day=col(fields.findIndex(f=>f.key==='day'));
+   if(month&&day){
+    const m='$'+month+'2',d='$'+day+'2';
+    const pair='IF(OR('+m+'="",'+d+'=""),TRUE,--'+d+'<=CHOOSE(--'+m+',31,29,31,30,31,30,31,31,30,31,30,31))';
+    const digits='OR(EXACT('+r+',TEXT(--'+r+',"0")),EXACT('+r+',TEXT(--'+r+',"00")))';
+    const limit=key==='month'?12:31;
+    const valid='IFERROR(AND(--'+r+'>=1,--'+r+'<='+limit+','+digits+','+pair+'),FALSE)';
+    return custom(check(valid),'1 至 '+limit+' 的整数','请核对汇报月、日，2 月最多 29 日，小月最多 30 日。');
+   }
   }
   if(format==='number'||format==='decimal'){
    // Only these models require nonnegative values. Never round the value or
@@ -192,8 +205,9 @@
   if(field.required)return custom(check(filled(r)),formats.text,'本行已有内容，请补填必填项，不能只填空格。');
   return ['textLength','32767',formats.text,'文本过长，请拆分内容。'];
  }
- function validation(field,i,list,end,id){
-  const c=col(i),[type,formula,description,error]=rule(field,c,list,end,id);
+ function validation(fields,i,list,end,id){
+  const field=fields[i];
+  const c=col(i),[type,formula,description,error]=rule(field,c,list,end,id,fields);
   if(formula.length>255)throw Error('表内校验规则过长。');
   const tip=[field.required?'必填':'选填',description,field.help].filter(Boolean).join(' · ');
   const short=(s,n)=>s.slice(0,n).replace(/[\ud800-\udbff]$/,'');
@@ -262,7 +276,7 @@
     for(const option of options)lists.push(row(next++,[col(i),option]));
     names.push('<definedName name="'+list+'">\'填写说明\'!$B$'+first+':$B$'+(next-1)+'</definedName>');
    }
-   validations.push(validation(f,i,list,end,id));
+   validations.push(validation(specs,i,list,end,id));
   });
   if(lists.length)notes.push(row(specs.length+4,['数据列','可选值'],2));
   const checks='<dataValidations count="'+specs.length+'">'+validations.join('')+'</dataValidations>';

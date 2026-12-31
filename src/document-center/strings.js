@@ -5,6 +5,7 @@
 (() => {
  'use strict';
  const rows = {
+  documentTools: ['文书工具','文件工具','文件工具','Document tools','Ferramentas de documentos'],
   smartFormat: ['智能套版','智能套用格式','智慧套版','Smart formatting','Formatação inteligente'],
   batchGenerate: ['批量出文','批量製作文件','批次產生文件','Generate in bulk','Gerar em lote'],
   multiDocument: ['多文档','多份文件','多文件','Multiple documents','Vários documentos'],

@@ -13,10 +13,14 @@
  // even with a title containing a verb, still starts a read-only region.
  const delivery=/^附件\s*[一二三四五六七八九十百\d０-９]+\s+已(?:经)?(?:另行|单独|一并)?(?:发出|送达|寄出|移交|提交|收到)[。.]?$/u;
  const compact=s=>s.replace(/[\s\u200b\ufeff]/gu,'');
+ const lineBreak=/[\r\n\u2028\u2029]/u;
  function signed(line){
   const status=line.replace(/[【】\[\]（）()]/gu,'');
   const tag=/^[【\[（(]([^】\]）)]{1,20})[】\]）)]|[【\[（(]([^】\]）)]{1,20})[】\]）)]$/u.exec(line);
   if(final.test(status)||tag&&final.test(tag[1]||tag[2]))return true;
+  return filledSignature(line);
+ }
+ function filledSignature(line){
   const value=signature.exec(line)?.[1].split(/[，,；;](?=签发日期|签署日期|日期|时间)/u)[0];
   return !!value&&!/^(?:[-_＿—.·…□]+|无|空|待填|请填写|签发日期|待签(?:字|署|发)?|未签(?:字|署|发)?|未填写)$/u.test(value)&&
    !/[，,。；;！？_＿]/u.test(value);
@@ -26,7 +30,7 @@
   return {
    inspect(text){
     let local=false;
-    for(const raw of text.split(/[\r\n\u2028\u2029]/u)){
+    for(const raw of text.split(lineBreak)){
      const line=compact(raw);
      if(!delivery.test(raw.trim())&&(annex.test(raw.trim())||annex.test(line)))attachment=true;
      if(signed(line))issued=true;
@@ -98,6 +102,9 @@
     const value=(cell.ps||[]).map(plainMark).join('\n');
     const line=compact(value);
     if(signed(line)||label&&signed(label+'：'+line))return true;
+    // A cell heading can hide a filled field when the lines are joined.
+    // Check fields only here: a single word on a form can be a column label.
+    if(lineBreak.test(value)&&value.split(lineBreak).some(raw=>filledSignature(compact(raw))))return true;
     label=/^(?:签发|签字|签名|签署|签章)(?:人)?[:：]?$/u.test(line)?line.replace(/[:：]$/u,''):'';
    }
   }

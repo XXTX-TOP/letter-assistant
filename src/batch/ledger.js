@@ -44,10 +44,13 @@
    });
   });
  }
+ // IndexedDB sorts string document numbers and ['contract', ...] before
+ // ['record-id', ...]. Internal identity claims must stay out of numbering.
+ const identity='record-id';
  async function snapshot(t){
   const [previous,claims,reserved]=await Promise.all([
    run(['heads'],(s,next)=>next(s('heads').index('template').getAll(t.id))),
-   (t.numbered||t.mode==='Contract')?run(['claims'],(s,next)=>next(s('claims').getAll())):[],t.numbered?archiveCodes():new Set()
+   (t.numbered||t.mode==='Contract')?run(['claims'],(s,next)=>next(s('claims').getAll(IDBKeyRange.upperBound([identity],true)))):[],t.numbered?archiveCodes():new Set()
   ]);
   return {previous,claims,reserved};
  }
@@ -70,6 +73,19 @@
  function exact(head,current){
   return head&&current?head.token===current.token:!head&&!current;
  }
+ // Older heads have no identity claim. Read only this template's primary
+ // keys once per plan, without migrating history or loading any draft.
+ const oldKeys=new WeakMap();
+ function legacyOwners(t,stamp,heads,next,use){
+  const cached=oldKeys.get(t);
+  if(cached&&cached.templateId===t.id&&cached.stamp===stamp)return use(cached.index);
+  next(heads.index('template').getAllKeys(t.id),keys=>{
+   const index=new Map();
+   for(const [,id] of keys)letterBatchRecords.indexId(index,id);
+   oldKeys.set(t,{templateId:t.id,stamp,index});
+   use(index);
+  });
+ }
  async function commit(t,item,generated,prior,stamp,before){
   const id=item.id,templateId=t.id,version=(prior?.version||0)+1,docNo=item.docNo||'';
   const contract=t.mode==='Contract',contractNo=contract?item.values.contractNo||'':'';
@@ -79,6 +95,9 @@
   check(!contractNo||!!key[2],'请填写可识别的合同编号。');
   check(id&&item.hash&&['create','update'].includes(item.action),'非生成记录。');
   check(!prior||prior.id===id&&prior.templateId===templateId&&(!prior.docNo||prior.docNo===docNo)&&prior.state==='draft'&&!prior.manual,'该记录的原号、状态或人工修改需要重新核实。');
+  const alias=letterBatchRecords.visibleId(id),identityKey=[identity,templateId,alias];
+  const conflict='记录 ID 仅含不可见字符或与已有记录存在不可见字符歧义，请重新比对。';
+  check(alias,conflict);
   const draftSha=await letterBatchRender.fingerprint(generated.draft);
   const meta={id,templateId,version,templateVersion:t.version,hash:item.hash,docNo,state:'draft',manual:false,
    filename:generated.root+'.docx',sha:generated.sha,bytes:generated.bytes,draftBytes:generated.draft.size,stamp,at:Date.now(),token:crypto.randomUUID()};
@@ -100,7 +119,18 @@
    };
    next(heads.get([templateId,id]),current=>{
     check(exact(prior,current),'另一窗口更新了该记录，请先重新比对。');
-    if(key)next(claims.get(key),save);else save(null);
+    const reserveNumber=()=>{if(key)next(claims.get(key),save);else save(null)};
+    next(claims.get(identityKey),owner=>{
+     if(owner){
+      check(prior&&owner.id===id,conflict);
+      return reserveNumber();
+     }
+     legacyOwners(t,stamp,heads,next,index=>{
+      check(!index.has(alias)||prior&&index.get(alias)===id,conflict);
+      claims.add({key:identityKey,id});
+      reserveNumber();
+     });
+    });
    });
   },'readwrite');
  }

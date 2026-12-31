@@ -234,6 +234,7 @@ final class NativeDocumentCenter {
     func focus() { model.focus() }
     func focusSearch() { model.focus() }
     func showTemplates() { model.chooseTemplate(true) }
+    func openTool(_ id: String) { model.tool(id) }
     func hide() { model.hide() }
 }
 
@@ -519,6 +520,9 @@ final class DocumentCenterState {
     }
 
     func pick() { if shown && !busy { send("pick", "") } }
+    func tool(_ id: String) {
+        if shown && !creating && !busy && ["smart","batch","tabs"].contains(id) { send("tool",id) }
+    }
     func resume() { if shown && !busy && active { send("resume", "") } }
     func selectLanguage(_ value: String) {
         if shown && !busy && Self.languages.contains(value) && value != language { send("language", value) }
@@ -657,6 +661,17 @@ private struct CenterSidebar: View {
             } else {
                 create.buttonStyle(.borderedProminent)
                 open.buttonStyle(.bordered)
+            }
+            if !state.t("documentTools").isEmpty {
+                Menu {
+                    Button { state.tool("smart") } label: { Label(state.t("smartFormat"), systemImage: "textformat") }
+                    Button { state.tool("batch") } label: { Label(state.t("batchGenerate"), systemImage: "tablecells") }
+                    Button { state.tool("tabs") } label: { Label(state.t("multiDocument"), systemImage: "rectangle.on.rectangle") }
+                } label: {
+                    Label(state.t("documentTools"), systemImage: "doc.text").frame(maxWidth: .infinity)
+                }
+                .accessibilityIdentifier("letter.center.tools")
+                .disabled(state.busy || state.creating)
             }
             if state.active {
                 Button(action: state.resume) {

@@ -817,6 +817,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         nativeBody?.attachment(for: sheet, in: window, proposed: rect) ?? rect
     }
     func windowShouldClose(_ sender:NSWindow) -> Bool {
+        if sender === window, let browser, browser.presentingTools {
+            browser.requestToolClose()
+            return false
+        }
         if sender === window { reviewCenter.invalidate() }
         if nativeBody?.presented == true || nativeForm?.blocksClose == true { return false }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return false}
@@ -829,6 +833,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         return false
     }
     func applicationShouldTerminate(_ sender:NSApplication) -> NSApplication.TerminateReply {
+        if let browser, browser.presentingTools {
+            browser.requestToolClose()
+            return .terminateCancel
+        }
         reviewCenter.invalidate()
         if nativeBody?.presented == true || nativeForm?.blocksClose == true { return .terminateCancel }
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit();return .terminateCancel}
@@ -887,7 +895,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             prompt.addButton(withTitle:"仍然退出")
             allowed=prompt.runModal() == .alertSecondButtonReturn
         }
-        approvedClose=allowed && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
+        approvedClose=allowed && browser?.presentingTools != true && !transfers.proofInProgress && !officeLinks.blocksQuit && confirmClose()
         if officeLinks.blocksQuit {officeLinks.bringScanForQuit()}
         NSApp.reply(toApplicationShouldTerminate:approvedClose)
     }

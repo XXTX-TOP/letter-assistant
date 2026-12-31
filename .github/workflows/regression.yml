@@ -56,6 +56,8 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           node tests/batch/record-id-ambiguity.cjs
+          node tests/batch/record-id-claim.browser.cjs
+          node tests/batch/validation-scope.cjs
           node tests/batch/mapping.cjs
           CHROMIUM_FOR_TEST="$(command -v google-chrome)" node tests/batch/mapping-browser.cjs
       - name: Export a notice using a saved private layout and compare local Word copies
@@ -95,6 +97,7 @@ jobs:
           for unit in source source-guard detect detect-edge plan; do node "tests/smart-format/$unit.cjs"; done
           node tests/smart-format/detect-mixed.cjs --evidence
           node tests/smart-format/detect-intake.cjs
+          node tests/smart-format/source-preserve.cjs
           for sample in protect switch word-entry; do
             mkdir "$RUNNER_TEMP/$sample"
             node "tests/smart-format/$sample.cjs" "$RUNNER_TEMP/$sample" chrome

@@ -10,7 +10,7 @@ final class MacCenterHost {
     private weak var window: NSWindow?
     private weak var web: WKWebView?
     private let transfers: NativeFiles
-    private let library = CenterLocalFiles()
+    private let library: CenterLocalFiles
     private let pdf: NativePDFReview
     private let ofd: OfflineOFDReader
     private let title: String
@@ -34,6 +34,8 @@ final class MacCenterHost {
     private(set) var visible = false
     private(set) var loaded = false
     private(set) var opening = false
+    private var toolSurface: ToolSurface?
+    var presentingTools: Bool { toolSurface != nil }
 
     private lazy var center = NativeDocumentCenter(action: { [weak self] action, value in
         self?.command(action, value)
@@ -42,10 +44,12 @@ final class MacCenterHost {
     })
 
     init(_ owner: NSWindow, web: WKWebView, transfers: NativeFiles, pdf: NativePDFReview,
-         ofd: OfflineOFDReader, changed: @escaping @MainActor (Bool,[String:String]) -> Void) {
+         ofd: OfflineOFDReader, library: CenterLocalFiles? = nil,
+         changed: @escaping @MainActor (Bool,[String:String]) -> Void) {
         self.window = owner
         self.web = web
         self.transfers = transfers
+        self.library = library ?? CenterLocalFiles()
         self.pdf = pdf
         self.ofd = ofd
         self.changed = changed
@@ -108,6 +112,7 @@ final class MacCenterHost {
                 dispatchPending()
             }
         case "edit":
+            guard !presentingTools else { return }
             loaded = true
             readyForFiles = true
             revealEditor()
@@ -143,7 +148,7 @@ final class MacCenterHost {
         let mode = snapshot["theme"] as? String
         window.appearance = mode == "light" ? NSAppearance(named:.aqua) :
             (mode == "dark" ? NSAppearance(named:.darkAqua) : nil)
-        window.title = strings["center"] ?? title
+        if !presentingTools { window.title = strings["center"] ?? title }
         changed(true, strings)
         render()
         if entering { center.focus() }
@@ -203,6 +208,7 @@ final class MacCenterHost {
     }
 
     func navigation() {
+        restoreCenter()
         if readyForFiles || returning { pendingURL = nil }
         editorChoice = nil
         returning = false
@@ -256,12 +262,102 @@ final class MacCenterHost {
         case "fresh": center.showTemplates()
         case "open", "importWord": pick()
         case "search": center.focusSearch()
+        case "smart", "batch", "tabs": center.openTool(key)
         default: break
+        }
+    }
+
+    // The home screen normally detaches the WKWebView. Reuse it without
+    // showing the editor sidebar or assigning any URL to a second WebView.
+    // While attached, fileStream still has its original trust and panel checks.
+    @MainActor
+    private final class ToolSurface {
+        let controller = NSViewController()
+        let parent: NSView
+        let constraints: [NSLayoutConstraint]
+        let web: WKWebView
+        let above: NSView?
+        init?(_ web: WKWebView, _ window: NSWindow) {
+            guard let parent=web.superview, web.window == nil,
+                  let index=parent.subviews.firstIndex(of:web) else { return nil }
+            self.web=web
+            self.parent=parent
+            above=parent.subviews.dropFirst(index+1).first
+            constraints=parent.constraints.filter { ($0.firstItem === web) || ($0.secondItem === web) }
+            // Reparent only the standard four-edge MacWorkspace layout.
+            guard constraints.count==4,!web.translatesAutoresizingMaskIntoConstraints else { return nil }
+            let view=NSView(frame:window.contentLayoutRect)
+            controller.view=view
+            NSLayoutConstraint.deactivate(constraints)
+            web.removeFromSuperview()
+            view.addSubview(web)
+            let guide=view.safeAreaLayoutGuide
+            NSLayoutConstraint.activate([
+                web.leadingAnchor.constraint(equalTo:guide.leadingAnchor),
+                web.trailingAnchor.constraint(equalTo:guide.trailingAnchor),
+                web.topAnchor.constraint(equalTo:guide.topAnchor),
+                web.bottomAnchor.constraint(equalTo:guide.bottomAnchor)
+            ])
+        }
+        func restore() {
+            web.removeFromSuperview()
+            if let above, above.superview === parent {
+                parent.addSubview(web,positioned:.below,relativeTo:above)
+            } else {
+                parent.addSubview(web)
+            }
+            NSLayoutConstraint.activate(constraints)
+        }
+    }
+
+    func requestToolClose() {
+        guard presentingTools,valid,window?.attachedSheet == nil else { return }
+        Task { [weak self] in
+            guard let self,self.presentingTools else { return }
+            let ok = await self.call("return window.letterDocumentCenter.action('closeTool')===true",[:])
+            if !ok && self.presentingTools { NSSound.beep() }
+        }
+    }
+
+    private func restoreCenter() {
+        guard let current=toolSurface else { return }
+        current.restore()
+        toolSurface=nil
+        opening=false
+        guard let window,visible,window.contentViewController === current.controller else { return }
+        let frame=window.frame
+        window.contentViewController=center.viewController
+        window.setFrame(frame,display:true)
+        window.title=strings["center"] ?? title
+        render()
+        center.focus()
+    }
+
+    private func presentTool(_ id: String) {
+        let labels=["smart":"smartFormat","batch":"batchGenerate","tabs":"multiDocument"]
+        guard let label=labels[id],let window,let web,firstSnapshot,!returning,!presentingTools,
+              window.attachedSheet == nil,window.contentViewController === center.viewController else { return }
+        guard let pane=ToolSurface(web,window) else { warn("editorFailed");return }
+        let epoch=generation,frame=window.frame
+        opening=true
+        toolSurface=pane
+        window.contentViewController=pane.controller
+        window.setFrame(frame,display:true)
+        window.title=strings[label] ?? title
+        window.makeFirstResponder(web)
+        Task { [weak self] in
+            guard let self,epoch == self.generation,self.toolSurface === pane else { return }
+            let ok=await self.call("return (await window.letterDocumentCenter.action('tool',id))===true",["id":id])
+            guard epoch == self.generation,self.toolSurface === pane else { return }
+            self.restoreCenter()
+            if !ok { self.warn("editorFailed") }
+            self.dispatchPending()
         }
     }
 
     private func command(_ action: String, _ value: String) {
         guard visible, !busy, valid else { return }
+        if action == "tool" { presentTool(value);return }
         if action == "pick" { pick();return }
         if action == "open", value.hasPrefix("x-") {
             let id = String(value.dropFirst(2))

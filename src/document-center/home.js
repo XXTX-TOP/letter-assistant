@@ -294,8 +294,36 @@ window.letterDocumentCenter.bind(context=>{
   });
   return false;
  }
+ // While a native tool owns the WebView, keep the editor suspended and
+ // don't let an unrelated home action take over its draft or save target.
+ let nativeTool;
+ async function presentTool(name){
+  const selectors={batch:'#batchDialog',smart:'#formatDialog',tabs:'dialog.lt-work'};
+  if(!native||!Object.hasOwn(selectors,name)||nativeTool||d.querySelector('dialog[open]'))return false;
+  busy=true;
+  try{
+   load();
+   if(name==='batch')globalThis.letterBatchUI.open();
+   if(name==='smart')globalThis.letterFormatHome();
+   if(name==='tabs')globalThis.letterTabs.open();
+   const box=root.querySelector(selectors[name]);
+   if(!box?.open||box.inert)return false;
+   nativeTool=box;
+   await new Promise(resolve=>box.addEventListener('close',()=>resolve(),{once:true}));
+   return true;
+  }finally{
+   nativeTool=null;
+   settled();
+  }
+ }
  function action(name,id=''){
+  if(name==='closeTool'&&nativeTool?.open){
+   if(d.querySelectorAll('dialog[open]').length!==1)return false;
+   nativeTool.requestClose();
+   return true;
+  }
   if(!visible||busy||typeof id!=='string'||dialog?.open)return;
+  if(name==='tool')return presentTool(id);
   if(name==='language'||name==='theme')return preference(name,id);
   if(name==='settings')return preferences();
   if(name==='pick')return pick(id);
