@@ -28,7 +28,7 @@ final class MacCenterHost {
     private var availabilityTask: Task<Void, Never>?
     private var missing = Set<String>()
     private var allowed = Set<String>()
-    private var changed: @MainActor (Bool,[String:String]) -> Void
+    private var changed: @MainActor (Bool,[String:String],String?) -> Void
     private var readyForFiles = false
     private var returning = false
     private(set) var visible = false
@@ -46,7 +46,7 @@ final class MacCenterHost {
 
     init(_ owner: NSWindow, web: WKWebView, transfers: NativeFiles, pdf: NativePDFReview,
          ofd: OfflineOFDReader, library: CenterLocalFiles? = nil,
-         changed: @escaping @MainActor (Bool,[String:String]) -> Void) {
+         changed: @escaping @MainActor (Bool,[String:String],String?) -> Void) {
         self.window = owner
         self.web = web
         self.transfers = transfers
@@ -150,7 +150,9 @@ final class MacCenterHost {
         window.appearance = mode == "light" ? NSAppearance(named:.aqua) :
             (mode == "dark" ? NSAppearance(named:.darkAqua) : nil)
         if !presentingTools { window.title = strings["center"] ?? title }
-        changed(true, strings)
+        // "language" can be the user's "auto" preference. The resolved UI
+        // locale is available before an editor or its event bridge exists.
+        changed(true, strings, snapshot["ui"] as? String)
         render()
         if entering { center.focus() }
     }
@@ -202,7 +204,7 @@ final class MacCenterHost {
             original = nil; toolbar = nil
             window.makeFirstResponder(web)
         }
-        changed(false,strings)
+        changed(false,strings,nil)
         snapshot.removeAll()
         allowed.removeAll()
         userClearing = false

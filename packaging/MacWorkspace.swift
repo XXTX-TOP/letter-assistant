@@ -26,9 +26,14 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
     private weak var centerSearch: NSMenuItem?
     var centerCommand: ((String)->Void)?
     var requestBodyPDF: (() -> Bool)?
-    func setCenter(_ visible:Bool,_ words:[String:String]) {
-        if inCenter == visible && (words.isEmpty || words == centerLabels) { return }
+    func setCenter(_ visible:Bool,_ words:[String:String],ui:String?) {
+        // Languages can share identical home strings and still have distinct
+        // application menu text. Only reviewed workspace labels may be used.
+        let requested = visible ? ui.flatMap { WorkspaceLabels.supported.contains($0) ? $0 : nil } : nil
+        let next = requested ?? labels.tag
+        if inCenter == visible && next == labels.tag && (words.isEmpty || words == centerLabels) { return }
         inCenter = visible
+        if next != labels.tag { selectLanguage(next) }
         if !visible { updateEditorTitle() }
         if !words.isEmpty { centerLabels = words }
         updateCommands()
@@ -497,7 +502,9 @@ final class MacWorkspace: NSObject, NSToolbarDelegate, NSMenuItemValidation {
         guard let mode=info["reading"] as? Bool,let active=info["kind"] as? String,
               let pin=info["pinned"] as? String,let theme=info["appearance"] as? String,
               let actions=info["disabled"] as? [String] else {return}
-        let tag = info["ui"] as? String ?? "zh-Hans-CN"
+        // An editor update already in flight cannot take the menu language
+        // back from the visible document centre.
+        let tag = inCenter ? labels.tag : (info["ui"] as? String ?? "zh-Hans-CN")
         let entering = info["region"] as? Bool == true
         let changed = mode != reading || entering != regional || Set(actions) != disabled || labels.tag != tag
         selectLanguage(tag)

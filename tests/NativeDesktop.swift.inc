@@ -161,6 +161,23 @@
                       let collaboration=items.first(where:{$0.identifier?.rawValue=="peerButton"})
                 else {throw NSError(domain:"Missing template, guide or collaboration menu",code:2)}
                 try await waitFor("我的模板 menu ready"){templatesItem.isEnabled}
+                // Exercise a language-only home refresh without rebuilding a
+                // document or waiting for an editor message to update menus.
+                guard let chrome=desktop as? MacWorkspace,
+                      let originalFile=rootMenu.items.first(where:{$0.submenu?.title=="文件"}),
+                      let file=originalFile.submenu else {throw NSError(domain:"Missing workspace menu",code:2)}
+                chrome.setCenter(true,[:],ui:"zh-Hans-CN")
+                chrome.setCenter(true,[:],ui:"en-GB")
+                let homeMenus=rootMenu.items.dropFirst().compactMap { $0.submenu }
+                    .filter { $0 !== NSApp.servicesMenu }.map { $0.title }
+                require(file.title=="File" && homeMenus==["File","Edit","View","Tools","Help"],
+                        "centre applies English to the full menu bar")
+                chrome.setCenter(true,[:],ui:"unsupported")
+                require(file.title=="File","invalid UI tag does not replace centre language")
+                chrome.setCenter(true,[:],ui:"zh-Hans-CN")
+                chrome.setCenter(false,[:],ui:nil)
+                require(file.title=="文件" && originalFile.submenu===file && rootMenu.items.contains(where:{$0===originalFile}),
+                        "centre restores original File menu in place")
                 checkFileKeys(rootMenu,reading:false)
                 require(collaboration.keyEquivalentModifierMask == .command &&
                         templatesItem.keyEquivalentModifierMask == .command &&

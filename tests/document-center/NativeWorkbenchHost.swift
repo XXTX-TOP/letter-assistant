@@ -58,7 +58,7 @@ import WebKit
             web.bottomAnchor.constraint(equalTo:guide.bottomAnchor)])
         window.contentViewController=original
         host=MacCenterHost(window,web:web,transfers:files,pdf:NativePDFReview(),
-            ofd:OfflineOFDReader(),library:CenterLocalFiles(testDirectory:dir.appendingPathComponent("local"))){_,_ in}
+            ofd:OfflineOFDReader(),library:CenterLocalFiles(testDirectory:dir.appendingPathComponent("local"))){_,_,_ in}
         web.loadFileURL(page,allowingReadAccessTo:page)
     }
     func userContentController(_ controller:WKUserContentController,didReceive message:WKScriptMessage) {
