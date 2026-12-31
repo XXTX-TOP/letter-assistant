@@ -491,7 +491,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   build-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.19-linux.1')
     needs: common
     runs-on: windows-2022
     timeout-minutes: 12
@@ -522,7 +522,7 @@ jobs:
           if-no-files-found: error
           retention-days: 5
   windows-arm:
-    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.18-linux.1')
+    if: inputs.linux_only != true && !(github.event_name == 'release' && github.event.release.prerelease && github.event.release.tag_name == 'v1.6.19-linux.1')
     needs: [build-arm, common]
     runs-on: windows-11-arm
     timeout-minutes: 14
