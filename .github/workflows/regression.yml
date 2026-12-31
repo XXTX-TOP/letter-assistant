@@ -36,14 +36,54 @@ jobs:
           node tests/batch/records.scale.cjs
       - name: Check atomic rollback, cancellation and 1, 100, 1001 editable outputs through Document Center
         run: node tests/batch/output.cjs
+      - name: Check dispatch headers, registration and refusal of missing numbers
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/dispatch.cjs
+          node tests/batch/dispatch-browser.cjs
+      - name: Read all resident notices through the original Word writer
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/resident.cjs
+          node tests/batch/resident-browser.cjs
+      - name: Verify each report and its reusable draft
+        if: ${{ !cancelled() }}
+        run: node tests/batch/reports.cjs --hosted
       - name: Check plain and unstyled Word intake without uploading documents
         if: ${{ !cancelled() }}
         run: |
-          for unit in source detect plan; do node "tests/smart-format/$unit.cjs"; done
+          for unit in source source-guard detect detect-edge plan; do node "tests/smart-format/$unit.cjs"; done
           for sample in protect switch word-entry; do
             mkdir "$RUNNER_TEMP/$sample"
             node "tests/smart-format/$sample.cjs" "$RUNNER_TEMP/$sample" chrome
           done
+      - name: Check protected text and paper profiles
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
+          LA_CHROME="$CHROMIUM_FOR_TEST" node tests/reading/locale-entry.cjs
+          node tests/reading/clean.cjs
+          node tests/reading/checks.cjs
+          node tests/reading/styles.cjs
+          node tests/reading/profiles.cjs
+          node tests/reading/page-copy.cjs "$CHROMIUM_FOR_TEST"
+      - name: Verify split, rejoin, per-document undo and opt-in recovery
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/reading/tabs.cjs "$(command -v google-chrome)"
+          node tests/reading/tabs-recovery.cjs "$(command -v google-chrome)"
+      - name: Verify mixed read-only documents and ZIP recovery
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
+          node tests/reading/word-batch.cjs --mixed
+      - name: Check facing pages, view-only tones and navigation on 30 and 100 pages
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_PATH="$(command -v google-chrome)"
+          node tests/reading/spread.cjs "$CHROMIUM_PATH"
+          node tests/reading/outline.browser.cjs --pages=30
+          node tests/reading/outline.browser.cjs --pages=100
   product-contact:
     runs-on: ubuntu-latest
     timeout-minutes: 8

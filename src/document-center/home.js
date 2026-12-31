@@ -300,6 +300,8 @@ window.letterDocumentCenter.bind(context=>{
   if(name==='settings')return preferences();
   if(name==='pick')return pick(id);
   if(name==='batch'&&!native){load();return globalThis.letterBatchUI.open()}
+  if(name==='tabs'&&!native){load();return globalThis.letterTabs.open()}
+  if(name==='smart'&&!native){load();return globalThis.letterFormatHome()}
   if(name==='shortcut'&&native)return run('CENTER_OPEN',()=>{
    if(!load().shortcut(id))return false;
    activeSave=null;showEditor(false);return true;

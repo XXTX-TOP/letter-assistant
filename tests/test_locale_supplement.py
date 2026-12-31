@@ -17,7 +17,7 @@ class Supplement(unittest.TestCase):
 
     def test_surface(self):
         rows=audit.audit(self.data)
-        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561,runtime=4,fixed=4,identifier=6))
+        self.assertEqual(Counter(r['role'] for r in rows),dict(ui=561+79,runtime=4,fixed=4,identifier=6))
         # Compact formatting buttons keep a translated accessible name when
         # the visible label is hidden. Account for those two attributes only.
         fields={'menu.font':('fontToggle', ['aria-label','text']),
@@ -34,7 +34,28 @@ class Supplement(unittest.TestCase):
                 if kind=='aria-label':
                     added.add((path,line,kind))
         self.assertEqual(len(added),2)
-        self.assertEqual(sum(len(r['locations']) for r in rows),665+len(added))
+        workbench={'src/batch/dialog.html':50,'src/smart-format/dialog.html':40}
+        self.assertEqual(Counter(p for r in rows for p,_,_ in r['locations'] if p in workbench),workbench)
+        launches={'menu.smartFormat': {'src/header.html':{'formatLaunch','formatProject'},
+                                      'src/word-panel.html':{'formatOriginal'}},
+                  'menu.batchGenerate': {'src/header.html':{'batchLaunch'}}}
+        buttons=set()
+        for key,paths in launches.items():
+            entry,=[r for r in rows if key in r['keys']]
+            self.assertEqual(entry['role'],'ui')
+            for path,required in paths.items():
+                source=(lc.ROOT/path).read_text(encoding='utf-8').splitlines()
+                found=set()
+                for p,line,kind in entry['locations']:
+                    if p!=path:
+                        continue
+                    self.assertEqual(kind,'text')
+                    found.update(i for i in required if 'id="'+i+'"' in source[line-1])
+                    buttons.add((p,line,kind))
+                self.assertEqual(found,required)
+        self.assertEqual(len(buttons),4)
+        self.assertEqual(sum(len(r['locations']) for r in rows),
+                         665+len(added)+len(buttons)+sum(workbench.values()))
         back=[r for r in rows if 'center.back' in r['keys']]
         self.assertEqual(len(back),1)
         self.assertEqual(sorted((f,k) for f,_,k in back[0]['locations']),
@@ -43,7 +64,9 @@ class Supplement(unittest.TestCase):
         # Keep the original static inventory and require each new visible entry.
         examples={'src/hk-correspondence/shell.html','src/regions/en-GB/index.html',
                   'src/app-locale/actions.html','src/app-locale/settings.html'}
-        original=[[s for s in r['locations'] if s[0] not in examples and tuple(s) not in added] for r in rows]
+        original=[[s for s in r['locations'] if s[0] not in examples and s[0] not in workbench
+                   and tuple(s) not in added and not (tuple(s) in buttons and launches.keys() & set(r['keys']))]
+                  for r in rows]
         self.assertEqual(sum(map(len,original)),641)
         self.assertEqual(sum(bool(x) for x in original),555)
         for entry in rows:

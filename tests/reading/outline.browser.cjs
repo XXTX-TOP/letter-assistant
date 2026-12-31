@@ -22,9 +22,16 @@ const last=dock+' li:last-child .loJump';
 const summary=page=>page.locator(jump).evaluateAll(items=>items.map(b=>[b.parentElement.dataset.level,b.firstChild.textContent,b.lastChild.textContent]));
 const undo=process.platform==='darwin'?'Meta+z':'Control+z';
 async function mount(page){
- await page.addStyleTag({content:read('src/reading/outline.css')});
- await page.addScriptTag({content:read('src/reading/outline.js')});
- assert.equal(await page.evaluate(()=>letterOutline.mount()&&letterOutline.mount()&&letterOutline.open()),true);
+ if(mode==='--smoke'){
+  await page.addStyleTag({content:read('src/reading/outline.css')});
+  await page.addScriptTag({content:read('src/reading/outline.js')});
+  assert.equal(await page.evaluate(()=>letterOutline.mount()&&letterOutline.mount()&&letterOutline.open()),true);
+ }else{
+  await page.locator('.lt-trigger:visible').first().click();
+  await page.locator('[data-tool=outline]').click();
+  await page.waitForSelector('#laReadingOutline:not([hidden])');
+  assert.equal(await page.evaluate(()=>letterOutline.mount()&&letterOutline.mount()),true);
+ }
  assert.equal(await page.locator(dock).count(),1);
  await settle(page);
 }

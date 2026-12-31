@@ -1,16 +1,33 @@
 // One local snapshot per source. Never use the active editor's session or save target.
 ;(()=>{
  'use strict';
- const profiles=['office','reference','paper'],pageSize=36;
+ const profiles=['office','reference','paper'],pageSize=36,byteLimit=48*1024*1024;
  const check=(ok,message='原稿和预演无法逐段对应，已停止生成。')=>{if(!ok)throw Error(message)};
  const fail=e=>e?.message||'处理失败，请重试。';
  const key=name=>name.normalize('NFC').toLowerCase();
  const api=()=>globalThis.letterSmartFormat;
+ // Freeze the editor's accepted roles once, never its page geometry. A missing
+ // role is intentionally unavailable, not an invitation to use a preset.
+ function currentStyle(){
+  const value=globalThis.letterStyles?.current?.();
+  if(!value)return null;
+  check(value.format==='letter-styles/1'&&typeof value.name==='string'&&
+   value.profile&&Object.keys(value.profile).length,'请重新选用有效的段落规则。');
+  const profile={};
+  for(const [role,style] of Object.entries(value.profile)){
+   const sample=wordReview.styleSample(style);
+   check(Object.hasOwn(api().roles,role)&&sample&&Object.keys(style).length===Object.keys(sample.style).length,
+    '当前段落规则不兼容，请重新选用。');
+   profile[role]=Object.freeze(sample.style);
+  }
+  return Object.freeze({name:value.name,profile:Object.freeze(profile)});
+ }
  function choices(doc,selected){
   // Missing entries would let the engine auto-select other paragraphs.
   return new Map(doc.blocks.map(b=>[b.id,{use:selected.has(b.id)}]));
  }
- function inspect(doc,profile){
+ function inspect(doc,item){
+  const custom=item.profile==='current'?item.rule.profile:null;
   const src=doc.original,eligible=new Set();
   check(!doc.guarded,'已签发、受保护或无法确认保护状态，仅可保留原件。');
   check(!src.unsupported&&[0,1].includes(src.box.sections)&&!src.locked,
@@ -29,11 +46,13 @@
    }else{
     check(b.id==='w:'+i&&p?.kind==='p'&&p.editable&&!p.cell&&p.text()===b.text&&spans.has(p.node));
     if(b.numbering||p.style.listLayout||p.style.prefix)item.reason='保留编号与列表缩进';
+    else if(custom&&!Object.hasOwn(custom,api().initial(row)))item.reason='当前规则未选用此类段落';
     else eligible.add(b.id);
    }
    return item;
   });
-  const plan=api().plan(doc,profile,null,choices(doc,eligible));
+  const plan=custom?letterFormatPlan.plan(doc.blocks,doc.prediction.rows,custom,eligible):
+   api().plan(doc,item.profile,null,choices(doc,eligible));
   const planned=new Map(plan.changes.map(c=>[c.id,c.after]));
   for(const item of rows){
    if(item.reason)continue;
@@ -54,8 +73,12 @@
   return api().file(item.source);
  }
  async function verify(source,rows,result){
-  check(result.count===rows.length);
+  check(result.count===rows.length&&result.blob instanceof Blob,
+   '副本与原件相同或段数有误，已拦截。');
   const copy=await wordSource.open(new File([result.blob],result.name));
+  check(copy.paras.length===source.paras.length&&copy.paras.every((p,i)=>p.text()===source.paras[i].text())&&
+   copy.media.length===source.media.length&&copy.box.sections===source.box.sections,
+   '副本的正文、图片数或节数不匹配，已拦截。');
   check(JSON.stringify(source.pkg.paths)===JSON.stringify(copy.pkg.paths),'副本部件清单变化，已拦截。');
   // Reconstruct the only permitted XML changes from the confirmed plan. This
   // also protects tables and unselected XML that have no text representation.
@@ -71,14 +94,71 @@
   }
   parts.push(xml.slice(last));
   check(parts.join('')===copy.pkg.source,'副本与勾选的格式或原稿不符，已拦截。');
+  check(copy.pkg.source!==xml,'选中段落已符合规则，未生成重复原件。');
+  // Matching paths alone cannot prove headers, numbering or images are intact.
+  // Compare one pair at a time with the queue byte budget per unpacked member.
+  for(const path of source.pkg.paths){
+   if(path==='word/document.xml')continue;
+   const before=await source.pkg.resource(path,byteLimit);
+   const after=await copy.pkg.resource(path,byteLimit);
+   const message='非正文部件发生变化，已拦截。';
+   check(before.length===after.length,message);
+   for(let i=0;i<before.length;i++)if(before[i]!==after[i])throw Error(message);
+  }
+ }
+ // The smart-format "custom" preset is body-only and derives other roles.
+ // For sparse, individually approved role styles pass only their exact overrides.
+ async function writeSelected(source,rows,name){
+  const overrides=new Map(rows.map(r=>[source.content[r.index],r.patch]));
+  let count=0;
+  const paras=source.paras.map(p=>{
+   if(!overrides.has(p))return p;
+   count++;
+   return {...p,override:overrides.get(p)};
+  });
+  check(count===rows.length);
+  return {name,count,blob:await wordSource.save({...source,paras})};
  }
  async function generate(item){
-  const doc=await read(item),rows=inspect(doc,item.profile).filter(r=>item.selected.has(r.id));
+  const doc=await read(item),rows=inspect(doc,item).filter(r=>item.selected.has(r.id));
   check(rows.length&&rows.length===item.selected.size&&rows.every(r=>r.patch&&
    JSON.stringify(r)===JSON.stringify(item.rows[r.index])));
-  const result=await api().output(doc,item.profile,null,choices(doc,item.selected),item.id);
+  const result=item.profile==='current'?await writeSelected(doc.original,rows,item.name):
+   await api().output(doc,item.profile,null,choices(doc,item.selected),item.id);
   await verify(doc.original,rows,result);
   return result.blob;
+ }
+
+ // Allowlisted diagnostics only: exceptions can include source text or paths.
+ // The on-screen number links an anonymous package entry to the local original.
+ function reportRow(x){
+  const row={id:x.id,selected:x.selected.size};
+  if(x.blob){
+   return {...row,status:'已回读',file:'套版副本-'+x.id+'.docx',
+    ...(x.error?{reason:'单份另存未完成',retry:'可从本包取用或重新另存'}:{})};
+  }
+  if(x.error){
+   const reason=/非正文部件发生变化/.test(x.error)?'非正文部件变化':
+    /段落已符合规则/.test(x.error)?'段落已符合规则':
+    /部件过大/.test(x.error)?'文档部件超过核验上限':
+    x.rows.length?'生成或副本校验未通过':
+    !/\.docx$/i.test(x.file.name)?'文件类型不支持':
+    /保护|签发|签名|加密/.test(x.error)?'文档受保护或保护状态不明':
+    /多节|不支持|结构/.test(x.error)?'结构不支持':'原稿读取或预检失败';
+   return {...row,status:'失败',reason,retry:x.rows.length?'核对选段后仅重试本件':'核对普通 DOCX 原稿后重试预检'};
+  }
+  const eligible=x.rows.some(r=>r.patch);
+  return {...row,status:'未收录',reason:x.selected.size?'待确认生成':eligible?'未选段':'没有可安全调整的段落',
+   retry:eligible?'勾选并核对生成后重新打包':'核对文档结构或更换段落规则'};
+ }
+ async function bundle(items){
+  const rows=items.map(reportRow),files=[];
+  rows.forEach((row,i)=>{
+   if(row.file)files.push({name:row.file,data:items[i].blob});
+  });
+  check(files.length,'请先核对并生成副本。');
+  files.push({name:'套版清单.json',data:JSON.stringify({format:'word-batch/1',included:files.length,rows},null,2)});
+  return globalThis.letterBatchWorkbook.zip(files);
  }
 
  function el(tag,text,cls){
@@ -95,6 +175,7 @@
   if(panel?.open)return;
   check(api()&&typeof wordSource!=='undefined'&&typeof wordStyle!=='undefined'&&typeof download==='function',
    '请先载入 Word 导入、智能排版和另存模块。');
+  const rule=currentStyle();
   const dlg=panel=el('dialog'),items=[];
   dlg.id='letterWordBatch';dlg.setAttribute('aria-labelledby','wbTitle');
   let active,serial=0,busy=false,confirming=null;
@@ -107,7 +188,7 @@
   const add=button('添加 Word',()=>input.click()),close=button('关闭',()=>dlg.close());
   head.append(title,add,close,input);
   split.append(files,detail);
-  dlg.append(head,el('p','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存。'),split,status,foot);
+  dlg.append(head,el('p','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存或导出 ZIP。包内以序号对应原稿，含全部项目的处理清单。'),split,status,foot);
   // A document-level drop handler would otherwise open a new active draft.
   const blockDrop=e=>{if(dlg.open){e.preventDefault();e.stopPropagation()}};
   for(const name of ['dragover','drop'])window.addEventListener(name,blockDrop,true);
@@ -143,6 +224,14 @@
     foot.append(button('返回选段',()=>{confirming=null;render()},busy),
      button('确认生成 '+jobs.length+' 份副本',()=>run(jobs,produce),busy||!n));
    }else{
+    const ready=items.filter(x=>x.blob).length;
+    if(ready){
+     if(typeof globalThis.letterBatchWorkbook?.zip==='function'){
+      const zip=button('导出 ZIP（'+ready+' 份）',exportZip,busy);
+      zip.title='只打包已核对的副本和逐项清单，按本面板序号命名';
+      zip.className='wb-zip';foot.append(zip);
+     }else foot.append(el('small','未加载打包组件，请逐份另存。'));
+    }
     foot.append(el('span','待生成 '+jobs.length+' 份 · '+n+' 段'),
      button('核对所选',()=>{confirming=jobs;active=jobs[0];render()},busy||!n));
    }
@@ -160,6 +249,7 @@
    if(x.rows.length){
     const profile=el('select');
     profile.setAttribute('aria-label','本文件套版样式');
+    if(rule)profile.add(new Option('已选规则 · '+rule.name,'current'));
     profiles.forEach(id=>profile.add(new Option(api().choices[id],id)));
     profile.value=x.profile;profile.disabled=frozen;
     profile.onchange=()=>{x.profile=profile.value;x.selected.clear();run([x],scan)};
@@ -174,6 +264,7 @@
      const i=items.indexOf(x);items.splice(i,1);active=items[i]||items[i-1];status.textContent='';render();
     }));
    }
+   if(x.profile==='current')detail.append(el('small','沿用打开面板时选定的段落规则，纸张和页边距保留原稿设置。'));
    if(x.name)detail.append(el('p','副本名 · '+x.name));
    if(x.error)detail.append(el('p',x.error,'wb-error'));
    if(!x.rows.length){if(x.state==='已预检')detail.append(el('p','文档没有可选段落。'));return}
@@ -216,7 +307,8 @@
      sample.style.fontFamily='"'+s.font+'",serif';
      sample.style.fontSize=s.size+'pt';
      if(s.line)sample.style.lineHeight=s.rule==='auto'?String(s.line/240):s.line/20+'pt';
-     sample.style.textAlign=s.align==='both'?'justify':s.align;
+     if(s.align)sample.style.textAlign=['both','distribute'].includes(s.align)?'justify':s.align;
+     if(s.align==='distribute')sample.style.textAlignLast='justify';
      sample.style.textIndent=s.chars?s.chars/100+'em':s.indent/20+'pt';
      line.append(sample);
     }
@@ -226,11 +318,26 @@
   async function scan(x){
    x.state='预检中';x.rows=[];x.page=x.reviewPage=0;
    const doc=await read(x);
-   x.rows=inspect(doc,x.profile);x.state='已预检';
+   x.rows=inspect(doc,x);x.state='已预检';
   }
   async function produce(x){
    x.state='生成并回读中';
    x.blob=await generate(x);x.state='已回读，待另存';
+  }
+  async function exportZip(){
+   if(busy||confirming)return;
+   busy=true;render();
+   status.textContent='正在整理已回读的副本和逐项清单…';
+   try{
+    const archive=await bundle(items);
+    check(archive instanceof Blob&&archive.size>0,'未生成有效的 ZIP 文件。');
+    const saved=await download(archive,'Word套版副本.zip');
+    check(saved!==false,'已取消或未能保存 ZIP。');
+    status.textContent=(saved===true?'已收到 ZIP 保存回执。':'已请求另存 ZIP，请核对文件。')+
+     '副本按面板序号命名，未收录原因见套版清单。';
+   }catch(e){
+    status.textContent=fail(e)+' 已保留核对结果，可重试打包或逐份另存。';
+   }finally{busy=false;render()}
   }
   async function save(x){
    x.state='请求另存中';
@@ -255,14 +362,14 @@
    }
    busy=false;active=firstError||jobs[0];
    status.textContent=(operation===scan?'预检':operation===save?'另存请求':'生成并回读')+'结束 · '+jobs.length+' 份，失败 '+failed+' 份。'+
-    (operation===produce?'请在左侧逐份选择成品并另存。':operation===save?active.state:'');
+    (operation===produce?'请另存已回读的副本。':operation===save?active.state:'');
    render();
   }
   input.onchange=()=>{
    const picked=Array.from(input.files);input.value='';
    if(!picked.length||busy||confirming)return;
    const total=items.concat(picked.map(file=>({file}))).reduce((n,x)=>n+x.file.size,0);
-   if(items.length+picked.length>20||total>48*1024*1024){
+   if(items.length+picked.length>20||total>byteLimit){
     status.textContent='未添加。为限制内存占用，每次最多 20 份、合计 48 MB，请分批添加。';return;
    }
    const names=new Set(items.flatMap(x=>[key(x.file.name),key(x.name)]));
@@ -275,7 +382,7 @@
     let n=0,name;
     do{name=stem+'-套版副本-'+id+(n?'-'+n:'')+'.docx';n++}while(names.has(key(name)));
     names.add(key(name));
-    return {id,file,name,profile:'office',state:'等待预检',rows:[],selected:new Set()};
+    return {id,file,name,rule,profile:rule?'current':'office',state:'等待预检',rows:[],selected:new Set()};
    });
    items.push(...jobs);run(jobs,scan);
   };

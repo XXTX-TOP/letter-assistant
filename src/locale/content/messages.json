@@ -195,6 +195,8 @@
   "menu.selectAll": ["全选", "全選", "全選", "Select all", "Seleccionar tudo"],
   "menu.writing": ["写作辅助", "寫作輔助", "寫作輔助", "Writing tools", "Ferramentas de escrita"],
   "menu.tools": ["工具", "工具", "工具", "Tools", "Ferramentas"],
+  "menu.smartFormat": ["智能套版", "智能套用格式", "智慧套版", "Smart formatting", "Formatação inteligente"],
+  "menu.batchGenerate": ["批量出文", "批量製作文件", "批次產生文件", "Generate in bulk", "Gerar em lote"],
   "menu.help": ["帮助", "說明", "說明", "Help", "Ajuda"],
   "menu.ofd": ["打开 OFD 阅读器（实验版）…", "開啟 OFD 閱讀器（實驗版）…", "開啟 OFD 閱讀器（實驗版）…", "Open OFD reader (experimental)…", "Abrir leitor de OFD (experimental)…"],
   "menu.ocr": ["图片文字识别…", "辨識圖片文字…", "辨識圖片文字…", "Recognise text in images…", "Reconhecer texto em imagens…"],

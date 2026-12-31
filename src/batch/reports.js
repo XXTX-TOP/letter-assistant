@@ -2,7 +2,9 @@
 ;(()=>{
  'use strict';
  const daily='户内整改日报',handover='承接查验及整改进度汇报',job='工程维改工作报告',group='工程整改进度汇报（集团版）';
- const groupReason='集团版使用主标题和统计日期副标题，当前批量回读无法逐项核实双行标题。请在原编辑器核对 13 个专项及五方通话记录。';
+ const point={location:'楼栋或点位',result:'测试情况'};
+ const topicKey=i=>'system'+String(i+1).padStart(2,'0')+'_';
+ const filled=s=>/[^\s_＿—\-.\u200b-\u200f\u2060]/u.test(s);
  const need=(ok,message)=>{if(!ok)throw Error(message)};
  const core=['homes','total','closed','full'];
  const prose={focus:'工作重点',review:'复查说明',follow:'协调安排',indoor:'户内专项整改重点',rush:'加急跟进',
@@ -15,7 +17,6 @@
   if(![daily,handover,job,group].includes(kind))return null;
   const C=globalThis.letterBatchCatalog,fields=[C.identity()];
   const spec={mode:'Reports',fields,help:''};
-  if(kind===group)return {...spec,blocked:groupReason};
   const add=(key,label,required=false,help='',format='text',choices=[])=>fields.push(C.field(key,label,required,help,'',format,choices));
   const count=(key,label,required=false)=>add(key,label,required,
    required?'请填已核实的非负整数，不能以 0 代替未知。':'非负整数。未知留空，确认是零才填 0。','number');
@@ -41,6 +42,27 @@
   }
   const R=dailyReport,H=R.handover;
   const labels=Object.assign({},...R.sections.map(s=>s[1]),{urgentClosed:'加急累计正式销项'});
+  if(kind===group){
+   const G=H.group;
+   for(const key of G.numbers)count(key,labels[key],true);
+   for(const key of H.groups)add(key,H.profiles[key][0]+'未销项分布',key==='priority',
+    '每行“名称｜条数”。施工单位和楼栋至少填一组，加急单列，不能与总体相加。');
+   for(const [key,label] of Object.entries(G.rowLabels))add(key,label,['follow','safety','support','actions'].includes(key),
+    '按本次资料填写。核对说明须有对应分布，办理和移交情况需人工确认。');
+   G.topics.flat().forEach((name,i)=>{
+    const prefix=String(i+1).padStart(2,'0')+' '+name+'·';
+    add(topicKey(i)+'status',prefix+'标题补充',false,'只写已核实的简短补充，留空不显示。');
+    if(i===3)columns('point','五方通话',point,['location','result']);
+    for(const [key,label] of Object.entries(G.labels)){
+     add(topicKey(i)+key,prefix+(i===9&&key==='next'?'整改建议':label),key==='next'||(key==='detail'&&i!==3),
+      '按原记录填写，可在格内换行。需核算的金额进度请填最后一列，勿重复。');
+    }
+   });
+   add('amountProgress','专项金额与进度核对',false,
+    '每行“专项序号｜统计口径｜金额（元）”，或“专项序号｜统计口径｜基准金额（元）｜累计金额（元）｜进度”。进度填 0 至 100，不带 %，按所填小数位四舍五入。数值最多两位小数。');
+   spec.help='每行一份集团版，13 个专项依原顺序填写。五方通话点位和测试情况逐行对应。金额进度只核对同口径的数字，不推断付款、验收或移交结论。';
+   return spec;
+  }
   const numbers=kind===daily?Object.keys(labels).filter(k=>!R.ratios.some(([r])=>k===r)&&!R.balances.some(([b])=>k===b)):H.numeric;
   for(const k of numbers)count(k,labels[k],core.includes(k));
   if(kind===daily){
@@ -108,11 +130,65 @@
   // An empty list alone prints “今日无须地产协调”. Omit instead of asserting that fact.
   q.omitCoordination=!q.firms.length;
  }
+ // Compare integer cents at the precision actually supplied. A single amount
+ // carries no progress claim. Only the original metrics/progress text is saved.
+ function fillAmounts(q,raw,limit){
+  if(!raw)return;
+  const lines=raw.split('\n'),seen=new Set();
+  need(lines.length<=limit,'专项金额最多填写 '+limit+' 行。');
+  lines.forEach((line,i)=>{
+   const hint='专项金额第 '+(i+1)+' 行';
+   const cells=line.split(/[|｜\t]/).map(s=>s.trim());
+   need((cells.length===3||cells.length===5)&&cells.every(Boolean),hint+'请按说明填写三项或五项，口径、金额和进度不可缺项。');
+   const [id,basis,base,done,rate]=cells,n=dailyReport.digits(id);
+   need(/^\d{1,2}$/.test(n)&&+n>=1&&+n<=q.systems.length,hint+'请填原专项序号 01 至 13。');
+   need(filled(basis)&&!/[万亿]元|[%％]/.test(basis),hint+'请注明按元统计的金额口径。');
+   const key=+n+'|'+basis.normalize('NFKC').replace(/\s/g,'').toLowerCase();
+   need(!seen.has(key),hint+'同一专项的金额口径重复，请先核对。');seen.add(key);
+   const row=q.systems[+n-1];
+   const money=s=>{
+    const text=dailyReport.digits(s);
+    need(/^\d{1,12}(?:\.\d{1,2})?$/.test(text),hint+'金额请填非负元数，最多两位小数。');
+    const [whole,fraction='']=text.split('.');
+    return BigInt(whole)*100n+BigInt(fraction.padEnd(2,'0'));
+   };
+   const total=money(base);
+   if(cells.length===3){
+    row.metrics=[row.metrics,basis+'：'+base+'元'].filter(Boolean).join('\n');
+    return;
+   }
+   const current=money(done),percent=dailyReport.digits(rate);
+   need(total>0n&&current<=total,hint+'基准金额须大于零，累计金额不能超过基准金额。');
+   need(/^\d{1,3}(?:\.\d{1,2})?$/.test(percent),hint+'进度请填 0 至 100 的数值，最多两位小数。');
+   const scale=10n**BigInt((percent.split('.')[1]||'').length);
+   need((current*100n*scale+total/2n)/total===BigInt(percent.replace('.','')),hint+'进度与累计金额占基准金额的比例不符。');
+   row.metrics=[row.metrics,basis+'：基准金额'+base+'元，累计金额'+done+'元'].filter(Boolean).join('\n');
+   row.progress=[row.progress,basis+'金额进度：'+rate+'%'].filter(Boolean).join('\n');
+  });
+ }
+ function fillGroup(q,v,H){
+  const G=H.group;
+  for(const key of Object.keys(G.rowLabels))q[key]=v[key];
+  need(q.companies.length||q.buildings.length,'请至少填写施工单位或楼栋未销项分布，无法列明时请在原编辑器核实。');
+  for(const key of H.groups){
+   need(!q[key+'Note']||q[key].length,H.profiles[key][0]+'核对说明缺少对应分布。');
+   need(q[key].every(r=>filled(r.name)),H.profiles[key][0]+'分布缺少名称。');
+  }
+  q.systems=G.topics.flat().map((name,i)=>{
+   const row=G.topic(name);
+   for(const key of ['status',...Object.keys(G.labels)])row[key]=v[topicKey(i)+key];
+   return row;
+  });
+  q.points=aligned(v,'point',point,['location','result'],H.cap);
+  need(q.points.length&&q.points.every(r=>filled(r.location)&&filled(r.result)),'五方通话请逐行填写点位和实际测试情况。');
+  fillAmounts(q,v.amountProgress,H.cap);
+ }
  function fillHandover(q,v){
   const H=dailyReport.handover;
   Object.assign(q,H.dateFields(v.date));
-  for(const key of H.prose)q[key]=v[key];
   for(const key of H.groups)q[key]=v[key]?v[key].split('\n').map(line=>pair(line,H.profiles[key][0])):[];
+  if(H.group.is(q))return fillGroup(q,v,H);
+  for(const key of H.prose)q[key]=v[key];
   q.systems=aligned(v,'system',system,['name','detail'],H.cap).map(r=>({
    ...H.system(r.name,r.basis),count:r.count,detail:r.detail,next:r.next
   }));
@@ -126,9 +202,9 @@
    const raw=values[f.key]??'';
    need(typeof raw==='string'||Number.isFinite(raw),'请核对“'+f.label+'”的单元格格式。');
    const s=String(raw).replace(/\r\n?/g,'\n');
-   need(!f.required||s.trim(),'请填写“'+f.label+'”。');
+   need(!f.required||(t.title===group?filled(s):s.trim()),'请填写“'+f.label+'”。');
    // Do not trim a multi-row cell as a whole before aligning sibling columns.
-   v[f.key]=/^(area|firm|system)_/.test(f.key)?s:s.trim();
+   v[f.key]=/^(area|firm|system|point)_/.test(f.key)?s:s.trim();
   }
   need(!v.recordId.startsWith('EXAMPLE-'),'示例行不能生成专报。');
   const d=projectDocs.blank(t.title);
@@ -153,6 +229,11 @@
   // Zero is a valid explicit observation. In this case the original engine displays a dash.
   const issue=review.notes.find(s=>s!=='累计问题为 0，销项率显示为“—”。');
   if(issue)throw Error(issue);
+  if(t.title===group){
+   const [title,subtitle]=ready.m.items;
+   need(title?.field==='handoverTitle'&&subtitle?.field==='handoverTitle'&&dailyReport.handover.group.isTitle(title.text,subtitle.text),
+    '集团版主标题和统计日期副标题未能同时生成，请核对。');
+  }
   return ready;
  }
  globalThis.letterBatchReports=Object.freeze({define,prepare});

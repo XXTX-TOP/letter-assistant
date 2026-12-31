@@ -60,3 +60,5 @@
  .lt-work{color-scheme:dark;--lt-bg:#171c24;--lt-card:#232a35;--lt-line:#404959;--lt-ink:#eef3fa;--lt-dim:#bac6d7;--lt-soft:#263f65;--lt-accent:#87bafa}
  .lt-work button.lt-primary{background:#215dc2}
 }
+.lt-work button.lt-resume{font-size:13px;border-color:var(--lt-line);border-radius:18px}
+.lt-work button.lt-resume[aria-pressed=true]{background:var(--lt-soft);color:var(--lt-accent)}

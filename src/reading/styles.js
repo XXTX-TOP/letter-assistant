@@ -32,10 +32,49 @@
    '请检查字体、字号、缩进和行距。固定或最小行距不能小于字号。');
   return sample.style;
  }
+ // profiles.output supplies derived styles, plus registration details that
+ // must never be copied to a saved rule. Check the projection against rows
+ // as exported JSON may have been edited outside the profile library.
+ function fromLibrary(value,api){
+  keys(value,['format','verification','origin','scope','source','rows','styles','review']);
+  const {styles,rows,verification,origin}=value;
+  const example=verification==='example',school=value.scope?.type==='school';
+  check(example||verification==='pending'&&(school||value.scope?.type==='office'),'无法识别规范类型。');
+  keys(styles,Object.keys(api.roles));
+  const base=Object.keys(bases).find(k=>api.choices[k]===origin)||(school?'paper':'office');
+  const name=example?bases[base]+'示例':school?'学校样式':'机构样式';
+  const conflict='规范参数与登记值不一致，请从学校与机构规范面板重新导入。';
+  for(const k of Object.keys(api.roles)){
+   const row=rows?.[k];
+   if(!own(styles,k)){
+    check(!['font','size','rule','line','align','indentUnit','indent'].every(key=>
+     typeof row?.[key]==='string'&&row[key].trim()),conflict);
+    continue;
+   }
+   const s=checkedStyle(styles[k]);
+   check(row&&typeof row==='object',conflict);
+   const text=key=>typeof row[key]==='string'?row[key].trim():'';
+   function same(key,n,scale){
+    const raw=text(key);
+    return !raw?n===undefined:/^\d+(?:\.\d{1,6})?$/.test(raw)&&Math.abs(Number(raw)*scale-n)<1e-7;
+   }
+   check(text('font')===s.font&&text('align')===s.align&&text('rule')===s.rule&&
+    same('size',s.size,1)&&s.line>0&&same('line',s.line,s.rule==='auto'?240:20)&&
+    same('before',s.before,20)&&same('after',s.after,20),conflict);
+   const chars=s.chars!=='';
+   check(text('indentUnit')===(chars?'char':'pt')&&same('indent',chars?+s.chars:s.indent,chars?100:20)&&
+    (!chars||s.indent===Math.round(+s.chars*s.size/5)),conflict);
+   for(const flag of ['keepNext','keepLines','widow'])
+    check(text(flag)===(s[flag]===undefined?'':s[flag]?'yes':'no'),conflict);
+  }
+  return {name,base,profile:styles};
+ }
  function normalize(value){
   const api=globalThis.letterSmartFormat;
   check(api,'请先载入智能套版组件。');
   check(value&&typeof value==='object','请选择有效的样式规则。');
+  if(Object.getOwnPropertyDescriptor(value,'format')?.value==='letter-reading-profile/1')
+   value=fromLibrary(value,api);
   keys(value,[...Object.keys(api.roles),...slots,'format','style','name','base','profile','layout']);
   if(own(value,'format')&&value.format==='letter-body-style/1'){
    keys(value,['format','style']);value={profile:{body:value.style}};
@@ -48,7 +87,7 @@
   keys(profile,Object.keys(api.roles));
   check(Object.keys(profile).length,'请至少选择一项段落样式。');
   const selected={};
-  for(const [role,style] of Object.entries(profile))selected[role]=checkedStyle(style);
+  for(const role of Object.keys(api.roles))if(own(profile,role))selected[role]=checkedStyle(profile[role]);
   return {format,name:name.trim(),base,profile:selected,layout:pageBox(layout)};
  }
  function preset(base){
@@ -68,10 +107,48 @@
    const o=node('option',text);o.value=value;el.append(o);
   }
  }
- let selected=null,dialog=null;
+ // Store only a pointer to an explicitly saved rule. Never cache an
+ // imported payload, an in-progress edit, or a document in the pointer.
+ const selectedKey='letter.style.selected.v1';
+ function stored(id){
+  check(id?.startsWith(store)&&id.length<=store.length+48,'规则名称无效。');
+  const raw=localStorage.getItem(id);
+  check(raw&&raw.length<=limit,'未找到已保存的规则。');
+  const value=JSON.parse(raw);
+  check(value?.format===format&&store+value.name===id,'本机规则不匹配。');
+  return normalize(value);
+ }
+ function savedId(rule){
+  const id=store+rule.name;
+  try{
+   if(localStorage.getItem(id)!==null&&JSON.stringify(stored(id))===JSON.stringify(rule))return id;
+  }catch{}
+  return '';
+ }
+ function remember(rule){
+  try{
+   const id=savedId(rule);
+   if(id){
+    localStorage.setItem(selectedKey,id);
+    return;
+   }
+  }catch{} // Selection still works in a session with unavailable storage.
+  try{localStorage.removeItem(selectedKey)}catch{}
+ }
+ function current(){
+  if(selected===undefined){
+   selected=null;
+   try{
+    const id=localStorage.getItem(selectedKey);
+    if(id)selected=stored(id);
+   }catch{} // Invalid or missing records never select a replacement.
+  }
+  return selected?clone(selected):null;
+ }
+ let selected,dialog=null;
  function open(profile){
   // Reject an invalid suggestion before touching a panel already in progress.
-  const initial=profile===undefined?(selected?clone(selected):preset('office')):normalize(profile);
+  const initial=profile===undefined?(current()||preset('office')):normalize(profile);
   if(dialog?.open){dialog.focus();return false}
   const api=letterSmartFormat,roles=api.roles;
   const box=node('dialog');dialog=box;box.id='letterStylesPanel';
@@ -120,12 +197,12 @@
   const grid=row(box,'ls-grid'),left=row(grid,'ls-edit'),right=row(grid,'ls-show');
   left.append(scope);
   const details=node('details');left.append(details);
-  details.append(node('summary','页面与版心 · 仅预览'));
+  details.append(node('summary','页面与版心'));
   const page=row(details,'ls-fields');
   field(page,'paper','纸张','select',{A4:'A4',A5:'A5',Letter:'Letter'});
   button(page,'resetMargins','恢复 25.4 mm',()=>{setPage({...neutral(),paper:c.paper.value});refresh()});
   for(const [k,text] of Object.entries(margins))field(page,k,text+'边距 (mm)','number',{min:0,step:'any'});
-  details.append(node('div','纸张与边距随规则保存，仅用于试排。当前套版保留原稿页面、网格与页码，纯文本新稿使用 A4。','ls-note'));
+  details.append(node('div','纸张与边距随规则保存。智能套版默认保留原页面，另勾选后可在单节纯文字副本中应用。网格与页码保持原样。','ls-note'));
   const choose=row(left);
   field(choose,'role','段落类型','select',roles);
   field(choose,'use','参与套版','checkbox');
@@ -154,11 +231,12 @@
   right.append(dimensions);
   const stage=row(right,'ls-stage'),sheet=row(stage,'ls-sheet');
   right.append(caption,node('div','示例文字实时试排，字体以本机可用字体为准。分页与跨页控制请在 Word 中复核。','ls-note'));
+  left.append(node('div','请先命名并保存，再点“选用规则”，下次启动即可恢复。未保存的修改仅本次有效。','ls-note'));
   const foot=row(box);foot.append(status);
   button(foot,'save','保存到本机',save);
   button(foot,'select','选用规则',()=>{
    const rule=read();if(!rule)return;
-   selected=rule;box.close('selected');
+   selected=rule;remember(rule);box.close('selected');
   }).className='ls-primary';
   let base,role,styles,enabled,generation=0,lastRule;
   function message(text,bad=false){status.textContent=text;status.className=bad?'ls-error':'ls-note'}
@@ -174,7 +252,7 @@
   }
   function save(){
    const rule=read();if(!rule)return;
-   const k=store+rule.name;
+   const k=store+rule.name;c.name.value=rule.name;
    try{
     if(localStorage.getItem(k)!==null)return message('本机已有同名规则。请更名后另存，原规则已保留。',true);
     localStorage.setItem(k,JSON.stringify(rule));
@@ -182,32 +260,34 @@
    }catch{message('本机保存失败。请导出 JSON 保留规则。',true)}
   }
   function parse(raw){
-   check(typeof raw==='string'&&raw.length<=limit,'请选择 64 KB 以内的规则文件。');
-   return normalize(JSON.parse(raw));
+   const value=JSON.parse(raw);
+   check(value?.format==='letter-reading-profile/1'||raw.length<=limit,'规则文件过大。');
+   return {rule:normalize(value),library:value?.format==='letter-reading-profile/1'};
   }
   file.onchange=async()=>{
    const f=file.files?.[0];file.value='';if(!f)return;
    const token=++generation;
    try{
-    check(f.size<=limit,'规则过大');
+    check(f.size<=512*1024,'规则过大');
     const next=parse(await f.text());
-    if(token===generation&&box.open)load(next,'');
-   }catch{if(token===generation)message('无法载入。请选择 64 KB 内的有效规则 JSON，当前设置已保留。',true)}
+    check(f.size<=limit||next.library,'规则过大');
+    if(token===generation&&box.open)load(next.rule,'',next.library);
+   }catch{if(token===generation)message('无法载入，已保留当前设置。样式 JSON 限 64 KB，学校与机构规范限 512 KB，请核对登记值。',true)}
   };
   c.source.onchange=()=>{
    const id=c.source.value;if(!id)return;
-   try{load(own(bases,id)?preset(id):parse(localStorage.getItem(id)),id)}
+   try{load(own(bases,id)?preset(id):stored(id),id)}
    catch{c.source.value='';message('规则无法读取，当前设置已保留。',true)}
   };
   function setPage(p){
    c.paper.value=p.paper;
    for(const k of Object.keys(margins))c[k].value=mm(p[k]);
   }
-  function load(rule,id){
+  function load(rule,id,library=false){
    generation++;base=rule.base;styles={...clone(api.profile(base)),...rule.profile};
    enabled=new Set(Object.keys(rule.profile));role=enabled.has('body')?'body':enabled.values().next().value;
    c.name.value=rule.name;c.source.value=id;setPage(rule.layout);
-   scope.textContent='基于「'+bases[base]+'」 · '+({office:'产品设置，按单位要求复核。',reference:'公文版式示意，不作合规认定。',paper:'论文示意，按院校要求复核。'})[base];
+   scope.textContent=library?'仅载入可套版的段落样式。学校或机构规范待核，来源和适用范围不随规则保存。':'基于「'+bases[base]+'」 · '+({office:'产品设置，按单位要求复核。',reference:'公文版式示意，不作合规认定。',paper:'论文示意，按院校要求复核。'})[base];
    showRole();
   }
   function syncRoles(){
@@ -242,7 +322,10 @@
    const raw={font:c.font.value.trim(),size:num('size'),rule:rule==='inherit'?styles[role].rule:rule,
     line:rule==='inherit'?0:Math.round(num('line',rule==='auto'?240:20)),
     indent:unit==='pt'?Math.round(indent*20):0,chars:unit==='pt'?'':String(Math.round(indent*100))};
-   if(unit==='chars'&&raw.chars===styles[role].chars)raw.indent=styles[role].indent;
+   if(unit==='chars'){
+    const old=styles[role];
+    raw.indent=raw.chars===old.chars&&raw.size===old.size?old.indent:Math.round(+raw.chars*raw.size/5);
+   }
    if(c.align.value)raw.align=c.align.value;
    for(const k of ['before','after']){
     check(!c[k].validity.badInput,'请检查段落间距。');
@@ -337,9 +420,11 @@
   box.onclose=()=>{generation++;observer?.disconnect();box.remove();if(dialog===box)dialog=null};
   sources();document.body.append(box);
   try{
-   box.showModal();load(initial,profile===undefined&&!selected?'office':'');
+   box.showModal();
+   const source=profile!==undefined?'':selected?savedId(initial):'office';
+   load(initial,source,profile?.format==='letter-reading-profile/1');
    observer?.observe(stage);return true;
   }catch(e){box.remove();dialog=null;throw e}
  }
- globalThis.letterStyles=Object.freeze({open,current:()=>selected?clone(selected):null});
+ globalThis.letterStyles=Object.freeze({open,current});
 })();

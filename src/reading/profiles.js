@@ -32,7 +32,7 @@
    for(const k of flags)if(s[k]!=null)row[k]=s[k]?'yes':'no';
    rows[key]=row;
   }
-  return {example:true,origin:engine.choices[id],scope:{},source:{kind:'example',title:engine.choices[id],locator:'智能套版 / '+id},rows};
+  return {example:true,base:id,origin:engine.choices[id],scope:{},source:{kind:'example',title:engine.choices[id],locator:'智能套版 / '+id},rows};
  }
  function scopeError(s){
   if(!Object.hasOwn(types,s.type)||!s.name||!s.stage)return '请填写学校或机构及适用阶段。';
@@ -258,13 +258,23 @@
    else message('已添加个人规则，可在列表中选择。');
   }catch(e){message(e instanceof SyntaxError?'规则文件无法解析。':e.message)}
  }
+ // The panel only understands letter-styles/1. Keep provenance, exemptions and
+ // non-executable rows in the profile archive, never turn them into paragraph keys.
+ function panelRule(entry,styles){
+  const s=entry.scope;
+  const base=entry.example?entry.base:s.type==='school'?'paper':'office';
+  const label=entry.example?labelOf(entry):['待核',s.year,s.stage,s.name,s.degree,s.major].filter(Boolean).join(' · ');
+  const name=label.replace(/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/g,' ').slice(0,48).replace(/[\ud800-\udbff]$/,'').trim();
+  return {format:'letter-styles/1',name,base,profile:styles};
+ }
  async function deliver(send){
   const entry=current;
   try{
    const payload=output(entry);
    if(send){
-    const opened=await globalThis.letterStyles.open(payload);
-    if(opened!==false&&entry===current&&get('new').hidden)dialog.close();
+    const opened=await globalThis.letterStyles.open(panelRule(entry,payload.styles));
+    if(opened===false)return message('样式面板已有编辑中的规则。请先完成或取消该规则。');
+    if(entry===current&&get('new').hidden)dialog.close();
    }else{
     const {name,degree,major,stage,year}=entry.scope;
     const filename=[name,degree,major,stage,year].filter(Boolean).map(v=>Array.from(v).slice(0,10).join(''))
@@ -296,11 +306,17 @@
     <strong data-ui="scope"></strong>
     <details><summary>来源登记与核对</summary><div class="rp-grid" data-ui="sources"></div></details>
     <p data-ui="sourceCheck"></p>
+    <details data-ui="pending"><summary>院校来源待核 · 仅涉及提交材料</summary>
+     <p>以下通知未核明专业适用范围和论文排版参数，不作为模板，不随所选规则传递。</p>
+     <p>新疆大学物理科学与技术学院 · 2026 年 3 月 6 日 · 研究生图书馆提交<br>https://phy.xju.edu.cn/info/1027/1475.htm</p>
+     <p>云南大学软件学院、人工智能学院 · 2026 年春季 · 硕士送审与定稿<br>https://www.sei.ynu.edu.cn/info/1057/2555.htm</p>
+     <p>云南大学信息学院 · 2026 年上半年 · 博士、硕士送审与定稿<br>https://www.ise.ynu.edu.cn/page/133/?news_list_id=3</p>
+    </details>
     <div class="rp-main">
      <div data-ui="nav" role="group" aria-label="文稿结构"></div>
      <div><h3 data-ui="name"></h3><div class="rp-grid" data-ui="fields"></div>
       <p data-ui="check" aria-live="polite"></p>
-      <p>字号以半磅递增。空白保留原值。西文字体与适用范围仅作记录，套用前请手动核对所选段落。</p>
+      <p>字号以半磅递增。空白保留原值。样式面板只接收完整段落样式。来源、西文字体与适用范围仅随个人规则导出。</p>
      </div>
     </div>
     <div class="rp-bar"><p data-ui="summary"></p><button data-ui="export">导出个人规则</button>

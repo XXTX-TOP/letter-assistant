@@ -1,5 +1,5 @@
 'use strict';
-// One synthetic daily report and its conflicting edit. Extra templates are hosted only.
+// One synthetic report per local run. Use --group-only for the group edition.
 const assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {inflateRawSync}=require('node:zlib');
@@ -65,7 +65,8 @@ async function roundTrip(t,values){
 async function check(){
  assert.ok(Object.isFrozen(R));assert.equal(R.define('工作联系函'),null);
  const group=descriptor(dailyReport.handover.group.kind);
- assert.match(group.blocked,/双行标题/);
+ assert.ok(!group.blocked);
+ assert.throws(()=>R.prepare({...group,blocked:'双行标题待核对'},{},''),/双行标题/);
  const t=descriptor(dailyReport.kind);
  const values={recordId:'001',project:'合成街区',month:'2',day:'28',homes:'6',total:'10',closed:'6',full:'4',
   added:'1',returnedFirms:'1',returned:'3',checked:'2',passed:'1',failed:'1',unassigned:'1',assigned:'1',waiting:'1',rework:'1',
@@ -110,7 +111,93 @@ async function extra(){
  assert.throws(()=>R.prepare(daily,{...zero,firm_reason:'缺单位'},''),/施工单位/);
  assert.throws(()=>R.prepare(daily,{...zero,project:''},''),/项目名称/);
  assert.throws(()=>R.prepare(daily,{...zero,day:'30'},''),/月、日/);
- assert.throws(()=>R.prepare(descriptor(dailyReport.handover.group.kind),basis,''),/双行标题/);
+ const group=descriptor(dailyReport.handover.group.kind);
+ assert.throws(()=>R.prepare({...group,blocked:'双行标题待核对'},basis,''),/双行标题/);
+ assert.throws(()=>R.prepare(group,basis,''),/累计涉及户数/);
+ await groupCheck();
  console.log('PASS hosted: handover and maintenance round trips, zero vs blank, coordination and guard failures');
 }
-check().catch(e=>{console.error(e);process.exitCode=1});
+async function groupCheck(){
+ const H=dailyReport.handover,G=H.group,spec=descriptor(G.kind);
+ // Exercise the catalog and rendering route for just this document type.
+ env.documentCatalog={items:new Map([[G.kind,require('../../src/catalog.js').items.get(G.kind)]])};
+ const [t]=env.letterBatchCatalog.list();
+ assert.ok(t.mode==='Reports'&&!t.blocked&&!t.numbered);
+ assert.equal(JSON.stringify(t.fields),JSON.stringify(spec.fields));
+ const sheet=await xml(await env.letterBatchWorkbook.create(t),'xl/worksheets/sheet1.xml');
+ const header=sheet.match(/<sheetData>([\s\S]+)<\/sheetData>/)[1];
+ assert.equal((header.match(/<row /g)||[]).length,1);
+ assert.ok(t.fields.length<=256&&t.fields.every(f=>header.includes('>'+f.label+'<')));
+ const values={recordId:'0007',project:'合成街区',date:'2024-02-29',department:'合成组',
+  homes:'10',full:'2',total:'1234',closed:'1000',added:'0',returnedFirms:'2',returned:'5',passed:'4',failed:'1',
+  urgentToday:'1',affected:'1',urgentTotal:'13',urgentClosed:'8',urgentHomes:'3',urgentFull:'1',plan:'5',
+  companies:'单位甲｜117',buildings:'8｜52',priority:'单位甲｜2',buildingsNote:'按楼栋核对',
+  follow:'逐项跟进',safety:'安全情况待核',support:'核对配套资料',actions:'跟进复测',
+  point_location:'西区\n东区',point_result:'待复测\n尚未测试',
+  system01_metrics:'登记三处',system01_progress:'待核进度',system01_contact:'合成小组',
+  system10_status:'复查范围待核',system13_impact:'需核移交目录',
+  amountProgress:'01｜修复费用｜1200.00｜400.00｜33.33\n13｜补充预算｜0.00'};
+ const names=G.topics.flat();
+ assert.equal(names.length,13);
+ names.forEach((name,i)=>{
+  const key='system'+String(i+1).padStart(2,'0');
+  if(i!==3)values[key+'_detail']=name+'待核查';
+  values[key+'_next']='复核第'+(i+1)+'项';
+ });
+ const reject=(change,message)=>assert.throws(()=>R.prepare(t,{...values,...change},''),message);
+ reject({urgentToday:''},/今日销项/);
+ reject({urgentToday:'5'},/今日加急/);
+ reject({system13_detail:'____'},/资料移交/);
+ reject({system04_next:''},/五方通话/);
+ reject({point_result:'待复测'},/对齐/);
+ reject({point_result:'\n尚未测试'},/测试情况/);
+ reject({buildings:''},/核对说明/);
+ reject({companies:'',buildings:'',buildingsNote:''},/未销项分布/);
+ reject({amountProgress:'01｜修复费用｜1200.00｜400.00｜33.34'},/比例不符/);
+ reject({amountProgress:'01｜修复费用｜1.001'},/两位小数/);
+ reject({amountProgress:'01｜修复费用｜0｜0｜0'},/基准金额/);
+ reject({amountProgress:'01｜｜30'},/口径/);
+ reject({amountProgress:'01｜预算｜10\n1｜预算｜12'},/口径重复/);
+ const {items:[item]}=await env.letterBatchRecords.plan({template:t,rows:[{line:2,values,issues:[]}]});
+ assert.equal(item.action,'create');assert.equal(item.docNo,'');assert.equal(item.id,'0007');
+ let model;
+ env.File=require('node:buffer').File;
+ env.exportThread={write:m=>{model=m;return write(m)}};
+ // Node has no browser XML DOM. Read only the paragraphs of this controlled
+ // fixture from the actual DOCX bytes, never from the input model.
+ env.wordSource={open:async file=>{
+  const doc=await xml(file,'word/document.xml');
+  const paras=Array.from(doc.matchAll(/<w:p(?:\s[^>]*)?>([\s\S]*?)<\/w:p>/g),
+   match=>({text:()=>match[1].replace(/<[^>]+>/g,'')}));
+  return {paras};
+ }};
+ vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../../src/batch/render.js'),'utf8'),env,{filename:'render.js'});
+ const output=await env.letterBatchRender.render(t,item,1,'{模板}-{记录ID}',1);
+ const saved=await output.draft.text(),{d,m}=projectDocs.prepare(JSON.parse(saved)),q=d.handover;
+ assert.equal(JSON.stringify(d),saved);
+ assert.equal(JSON.stringify(m.items),JSON.stringify(model.items));
+ assert.equal(H.isoDate(q),values.date);assert.equal(d.number,'');assert.equal(q.intro,'');
+ assert.ok(!d.date&&!d.issuer&&!d.dept&&!d.branding&&!m.embed);
+ const titles=['合成街区承接查验及整改进度汇报','截至2月29日  |  集团领导汇报及施工单位跟进版'];
+ assert.deepEqual(m.items.filter(r=>r.field==='handoverTitle').map(r=>r.text),titles);
+ const compact=s=>s.replace(/\s+/g,'');
+ const printed=output.preview.split('\n').map(compact).filter(Boolean);
+ assert.deepEqual(printed.slice(0,2),titles.map(compact));
+ const body=printed.join('');
+ assert.deepEqual(q.systems.map(r=>r.name),names);
+ assert.deepEqual(q.points,[{location:'西区',result:'待复测'},{location:'东区',result:'尚未测试'}]);
+ assert.equal(q.systems[0].metrics,'登记三处\n修复费用：基准金额1200.00元，累计金额400.00元');
+ assert.equal(q.systems[0].progress,'待核进度\n修复费用金额进度：33.33%');
+ assert.equal(q.systems[12].metrics,'补充预算：0.00元');assert.equal(q.systems[12].progress,'');
+ for(const [i,row] of q.systems.entries()){
+  assert.ok(body.includes(String(i+1).padStart(2,'0')+row.name));
+  for(const value of Object.values(row))if(value)assert.ok(body.includes(compact(value)),value);
+ }
+ for(const text of ['1,234条','234条','81.0%','20.0%','61.5%','33.3%','西区待复测东区尚未测试','按楼栋核对','整改建议：复核第10项'])
+  assert.ok(body.includes(text),text);
+ assert.doesNotMatch(body,/____|已审批|已付款|验收通过|公区登记数量与户内整改分开统计/);
+ assert.ok((await xml(output.docx,'word/footer1.xml')).includes(values.department));
+ assert.ok(compact(await xml(output.docx,'word/header1.xml')).includes('合成街区/2月29日整改进度'));
+ console.log('PASS group: '+t.fields.length+' XLSX columns, 13 topics, paired intercom, amount ratio, DOCX titles/header/footer, draft reopen, invalid edits blocked');
+}
+(process.argv.includes('--group-only')?groupCheck():check()).catch(e=>{console.error(e);process.exitCode=1});

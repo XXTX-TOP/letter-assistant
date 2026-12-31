@@ -1,9 +1,145 @@
-// Home-only draft workspace. No editor instance, shared autosave, storage or messaging.
+// Home-only draft workspace. No editor instance, shared autosave or cross-window messaging.
 ;(()=>{
  'use strict';
  const maxOpen=12, maxRecent=6, maxBytes=4*1024*1024;
  const keys=['subject','body'];
  const limits={subject:180,body:50000};
+ // A project draft keeps its original shape. Only its two text fields are
+ // projected into the panel; derived titles and generated marks are not safe.
+ const layouts=new Map([['公告','plain'],['通知','plain'],['对外通知','plain'],['温馨提示','plain'],
+  ['通报','plain'],['报告','report'],['会议纪要','minutes']]);
+ const project=d=>d.format==='project-document/v1';
+ const field=(d,k)=>k==='subject'&&project(d)?'title':k;
+ const subject=d=>d[field(d,'subject')];
+ const protectedField=(d,k)=>!!d.marks?.[field(d,k)]?.length;
+ function requireDraft(condition){if(!condition)throw Error('draft')}
+ function projectDraft(d){
+  requireDraft(layouts.has(d.kind)&&layouts.get(d.kind)===d.layout&&!Object.hasOwn(d,'generated'));
+  // The centre starts before the editor. Only permit the portable v1 subset
+  // on cold start. When loaded, the editor's own normalizer is authoritative.
+  const text={title:180,to:150,number:68,date:10,issuer:95,dept:80,contact:240,body:50000,closing:300,attachments:3000,
+   venue:90,clock:80,host:90,recorder:90,attendees:1400,excused:1000,theme:400,recordCode:30,effective:25,
+   tableTitle:100,afterTable:10000,confirmation:900,scope:500,period:250,masthead:100};
+  const enums={standard:['company','official','custom'],box:['normal','large','none'],pageStyle:['none','total','dash','single'],
+   family:['仿宋_GB2312','宋体'],grid:['tasks','handover','action','approval','custom']};
+  const ranges={size:[10.5,18],leading:[14,42],indent:[0,4],top:[16,45],bottom:[16,45],left:[16,42],right:[16,42]};
+  const flags=['embed','weekday','branding','showDate'];
+  const allowed=new Set(['format','kind','layout','rows','headers','marks','typography',...flags,
+   ...Object.keys(text),...Object.keys(enums),...Object.keys(ranges)]);
+  if(['公告','通知','对外通知','温馨提示'].includes(d.kind)){
+   allowed.add('noticeLogos');
+   requireDraft(d.noticeLogos&&Object.keys(d.noticeLogos).length===2);
+   requireDraft([d.noticeLogos.left,d.noticeLogos.right].every(x=>['none','north','key'].includes(x)));
+  }
+  requireDraft(Object.keys(d).every(k=>allowed.has(k))&&flags.every(k=>typeof d[k]==='boolean'));
+  for(const [k,max] of Object.entries(text)){
+   requireDraft(typeof d[k]==='string'&&d[k].length<=max&&!/[\x00-\x08\x0b-\x1f\ufffe\uffff]/.test(d[k]));
+   if(!['body','attachments','afterTable','confirmation','attendees','excused'].includes(k))requireDraft(!d[k].includes('\n'));
+  }
+  for(const [k,list] of Object.entries(enums))requireDraft(list.includes(d[k]));
+  for(const [k,[lo,hi]] of Object.entries(ranges))requireDraft(d[k]>=lo&&d[k]<=hi&&Number.isFinite(d[k])&&Number.isInteger(d[k]*2));
+  requireDraft(d.standard!=='custom'||d.leading>=d.size+2);
+  requireDraft(!d.date||/^(?:19|[2-9]\d)\d\d-\d\d-\d\d$/.test(d.date)&&new Date(d.date).toISOString().startsWith(d.date));
+  const row=(r,n)=>Array.isArray(r)&&r.length===3&&r.every(v=>typeof v==='string'&&v.length<=n&&!/[\r\n]/.test(v));
+  requireDraft(row(d.headers,28)&&d.headers.every(v=>v.trim())&&Array.isArray(d.rows)&&d.rows.length<=200&&d.rows.every(r=>row(r,200)));
+  if(typeof projectDocs!=='undefined')projectDocs.normalize(structuredClone(d));
+  // No guessing font IDs, special ranges or custom image metadata.
+  requireDraft(d.typography===undefined&&(d.marks===undefined||d.marks&&typeof d.marks==='object'&&!Array.isArray(d.marks)));
+  let count=0;
+  for(const [key,list] of Object.entries(d.marks||{})){
+   requireDraft(Object.hasOwn(text,key)&&Array.isArray(list)&&list.length>0&&list.length<=10000);
+   let end=0;
+   for(const range of list){
+    requireDraft(Array.isArray(range)&&range.length===4&&++count<=10000);
+    const [a,b,f,c]=range;
+    requireDraft(Number.isInteger(a)&&Number.isInteger(b)&&a>=end&&a<b&&b<=d[key].length&&
+     !/[\udc00-\udfff]/.test(d[key].charAt(a)+d[key].charAt(b))&&Number.isInteger(f)&&f>=0&&f<=15&&
+     (f&5)!==5&&(f&10)!==10&&typeof c==='string'&&/^(?:[0-9A-F]{6})?$/.test(c)&&(f||c));
+    end=b;
+   }
+  }
+  return d;
+ }
+ // One dedicated local checkpoint. A fresh revision on every write prevents
+ // another tab (including a stale session after deletion) from overwriting it.
+ const maxPack=8*1024*1024;
+ function conflict(){return Error('conflict')}
+ function checkpoint(expected,write){
+  return new Promise((resolve,reject)=>{
+   const req=indexedDB.open('letter.tabs.recovery.v1',1);
+   let blocked=false;
+   req.onblocked=()=>{blocked=true;reject(Error('blocked'))};
+   req.onerror=()=>reject(req.error);
+   req.onupgradeneeded=()=>req.result.createObjectStore('session');
+   req.onsuccess=()=>{
+    const db=req.result;
+    if(blocked){db.close();return}
+    try{
+     const tx=db.transaction('session',write===undefined?'readonly':'readwrite');
+     const store=tx.objectStore('session'),get=store.get('workspace');
+     let result,failure;
+     tx.oncomplete=()=>resolve(result);
+     tx.onabort=()=>reject(failure||tx.error||Error('abort'));
+     get.onsuccess=()=>{
+      result=get.result;
+      if(write===undefined)return;
+      if((expected===null?result!==undefined:!expected||result?.revision!==expected)){
+       failure=conflict();tx.abort();return;
+      }
+      if(write===null){store.delete('workspace');return}
+      if(result?.text===write)return;
+      try{
+       result={revision:crypto.randomUUID(),text:write};
+       store.put(result,'workspace');
+      }catch(err){failure=err;tx.abort()}
+     };
+    }catch(err){reject(err)}
+    finally{db.close()}
+   };
+  });
+ }
+ function pack(tabs,closed,current){
+  let budget=maxPack;
+  function encode(t){
+   const {id,data,imported,field,start,end,scroll,group,pinned,saved,undo,redo}=t;
+   // Only these two fields can change after a validated import. Never
+   // replace a usable checkpoint with text the reader would later reject.
+   if(project(data))requireDraft(!/[\x00-\x08\x0b-\x1f\ufffe\uffff]/.test(data.title+data.body));
+   requireDraft(!/[\r\n]/.test(subject(data))&&!data.body.includes('\r')&&subject(data).length<=180&&data.body.length<=50000);
+   const source=JSON.stringify(data);
+   requireDraft(new Blob([source]).size<=maxBytes);
+   const item=JSON.stringify({id,source,imported,field,start,end,scroll,group,pinned,saved,undo,redo});
+   budget-=item.length;
+   requireDraft(budget>=0);
+   return item;
+  }
+  const text=JSON.stringify({v:1,active:current?.id??null,tabs:tabs.map(encode),closed:closed.map(encode)});
+  requireDraft(new Blob([text]).size<=maxPack);
+  return text;
+ }
+ function unpack(text){
+  requireDraft(typeof text==='string'&&text.length<=maxPack&&new Blob([text]).size<=maxPack);
+  const doc=JSON.parse(text),seen=new Set();
+  requireDraft(doc?.v===1&&Array.isArray(doc.tabs)&&doc.tabs.length<=maxOpen&&Array.isArray(doc.closed)&&doc.closed.length<=maxRecent);
+  function decode(encoded){
+   const {id,source,imported,field,start,end,scroll,group,pinned,saved,undo,redo}=JSON.parse(encoded);
+   requireDraft(Number.isSafeInteger(id)&&id>0&&id<1e9&&!seen.has(id)&&typeof group==='string'&&group.length<=20&&
+    typeof imported==='boolean'&&typeof pinned==='boolean'&&typeof source==='string'&&new Blob([source]).size<=maxBytes&&
+    Array.isArray(undo)&&Array.isArray(redo)&&undo.length+redo.length<=60);
+   seen.add(id);
+   const data=parse(source);
+   const equal={subject:subject(data),body:data.body};
+   for(const v of [saved,...undo,...redo,{...equal,field,start,end,scroll}]){
+    requireDraft(v&&keys.includes(v.field)&&typeof v.subject==='string'&&!/[\r\n]/.test(v.subject)&&typeof v.body==='string'&&
+     !v.body.includes('\r')&&keys.every(k=>v[k].length<=limits[k]&&(!protectedField(data,k)||equal[k]===v[k]))&&
+     Number.isInteger(v.start)&&Number.isInteger(v.end)&&v.start>=0&&v.end>=v.start&&v.end<=v[v.field].length&&Number.isFinite(v.scroll));
+   }
+   return {id,data,imported,field,start,end,scroll,group,pinned,saved,undo,redo};
+  }
+  const tabs=doc.tabs.map(decode),closed=doc.closed.map(decode);
+  requireDraft(tabs.length?tabs.some(t=>t.id===doc.active):doc.active===null);
+  return {tabs,closed,active:doc.active,serial:Math.max(0,...seen)};
+ }
  function blank(){
   const now=new Date();
   const date=[now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-');
@@ -15,10 +151,12 @@
  // complete editor v1 shape. Preserve opaque fields, never render HTML or images.
  function parse(text){
   const data=JSON.parse(text.replace(/^\uFEFF/,''));
-  if(!data||data.version!==1||data.format!==undefined||!Array.isArray(data.blocks)||
+  if(data&&project(data))return projectDraft(data);
+  const schema=blank();
+  if(!data||Object.keys(data).some(k=>!Object.hasOwn(schema,k)&&!['marks','typography'].includes(k))||data.version!==1||data.format!==undefined||!Array.isArray(data.blocks)||
      data.blocks.length>80||!['普通','加急','紧急'].includes(data.level)||
      !['both','one'].includes(data.mode)||!['auto','colon','zhi'].includes(data.salute)||
-     Object.entries(blank()).some(([k,v])=>typeof data[k]!==typeof v)||
+     Object.entries(schema).some(([k,v])=>typeof data[k]!==typeof v)||
      keys.some(k=>data[k].length>limits[k])||/[\n\r]/.test(data.subject)||/\r/.test(data.body))
    throw Error('draft');
   if(typeof letterTools!=='undefined')letterTools.validateDraft(structuredClone(data));
@@ -42,17 +180,18 @@
   e.stopPropagation();
  }
  function snapshot(t){
-  return {subject:t.data.subject,body:t.data.body,field:t.field,start:t.start,end:t.end,scroll:t.scroll};
+  return {subject:subject(t.data),body:t.data.body,field:t.field,start:t.start,end:t.end,scroll:t.scroll};
  }
- const dirty=t=>t.data.subject!==t.saved.subject||t.data.body!==t.saved.body;
- const name=t=>t.data.subject.trim()||'未命名函件 '+t.id;
+ const dirty=t=>subject(t.data)!==t.saved.subject||t.data.body!==t.saved.body;
+ const name=t=>subject(t.data).trim()||'未命名'+(t.data.kind||'函件')+' '+t.id;
  function makePanel(parent,t,changed){
   const pane=element(parent,'section','lt-panel');
   const page=element(pane,'div','lt-paper');
   const fields={};
   const lifetime=new AbortController();
-  const note=element(page,'div','lt-kicker','工作联系函  /  标题与正文');
-  if(t.imported)note.textContent+=' · 另存将保留收发信息和 '+t.data.blocks.length+' 组附图或点位';
+  const note=element(page,'div','lt-kicker',(t.data.kind||'工作联系函')+'  /  标题与正文');
+  if(project(t.data))note.textContent+=' · 保留 '+t.data.rows.length+' 行表格、附件及落款';
+  else if(t.imported)note.textContent+=' · 另存将保留收发信息和 '+t.data.blocks.length+' 组附图或点位';
   let lastInput=null, composing=false;
   function remember(){
    const el=fields[t.field];
@@ -68,7 +207,7 @@
   }
   function record(key,initial,type){
    const el=fields[key];
-   if(el.value===t.data[key])return;
+   if(el.value===t.data[field(t.data,key)])return;
    const stamp=Date.now();
    if(type!=='insertText'||lastInput?.key!==key||lastInput.end!==initial.start||
       initial.start!==initial.end||stamp-lastInput.stamp>750){
@@ -76,7 +215,7 @@
     if(t.undo.length>60)t.undo.shift();
    }
    t.redo.length=0;
-   t.data[key]=el.value;
+   t.data[field(t.data,key)]=el.value;
    remember();
    lastInput=type==='insertText'?{key,end:t.end,stamp}:null;
    changed();
@@ -88,7 +227,7 @@
    remember();
    (back?t.redo:t.undo).push(snapshot(t));
    const state=from.pop();
-   for(const k of keys)fields[k].value=t.data[k]=state[k];
+   for(const k of keys)fields[k].value=t.data[field(t.data,k)]=state[k];
    t.field=state.field;t.start=state.start;t.end=state.end;t.scroll=state.scroll;
    lastInput=null;
    restore();changed();
@@ -96,10 +235,10 @@
   for(const key of keys){
    const title=key==='subject';
    const el=fields[key]=element(page,title?'input':'textarea','lt-'+key);
-   el.placeholder=title?'输入函件主题':'从这里开始起草正文…';
-   el.setAttribute('aria-label',title?'函件主题':'函件正文');
-   el.autocomplete='off';el.spellcheck=false;el.maxLength=limits[key];el.value=t.data[key];
-   el.readOnly=!!t.data.marks?.[key]?.length;
+   el.placeholder=title?(project(t.data)?'输入文书标题':'输入函件主题'):'从这里开始起草正文…';
+   el.setAttribute('aria-label',(project(t.data)?'文书':'函件')+(title?'主题':'正文'));
+   el.autocomplete='off';el.spellcheck=false;el.maxLength=limits[key];el.value=t.data[field(t.data,key)];
+   el.readOnly=protectedField(t.data,key);
    if(el.readOnly)note.textContent+=' · '+(title?'主题':'正文')+'含格式，请在原编辑器修改';
    let prior;
    el.onfocus=()=>{t.field=key;remember()};
@@ -150,6 +289,7 @@
   element(bar,'strong','','多文档工作台');
   const newButton=button(bar,'＋ 新建',()=>add(blank()));
   const importButton=button(bar,'打开草稿',()=>choose(false));
+  importButton.title='工作联系函、通知、对外通知、公告、温馨提示、通报、报告、会议纪要 · 仅限助手 JSON 草稿';
   const reopen=button(bar,'最近关闭',recent);
   const pref=element(bar,'label','lt-pref');
   const middle=element(pref,'input');middle.type='checkbox';
@@ -170,7 +310,7 @@
   const stage=element(dialog,'div','lt-stage');
   const empty=element(stage,'div','lt-empty');
   element(empty,'h2','','继续写一份工作联系函');
-  element(empty,'p','','新建或打开 .草稿.json，分别编辑主题和正文。');
+  element(empty,'p','','新建工作联系函或打开助手 .草稿.json。表格和附件随稿保留。');
   button(empty,'新建函件',()=>add(blank()),'lt-primary');
   const foot=element(dialog,'footer','lt-foot');
   const status=element(foot,'span');
@@ -183,6 +323,108 @@
   const edit=()=>current&&current!==popup?.tab?current.view:null;
   const locked=()=>reading||ask||edit()?.composing||popup?.view.composing;
   const announce=message=>{status.textContent=message};
+  let revision=null, timer, queued=Promise.resolve(), syncing=false, problem='';
+  const toggle=button(bar,'本机恢复 · 关',settings,'lt-resume');
+  toggle.title='开启、恢复或清除本浏览器的工作台恢复点';
+  toggle.setAttribute('aria-pressed','false');
+  function indicator(){
+   toggle.setAttribute('aria-pressed',String(!!revision));
+   toggle.textContent='本机恢复 · '+(problem?'异常':!revision?'关':syncing?'写入中':'开');
+  }
+  function schedule(){
+   if(!revision||problem||reading||workspace!==dialog)return;
+   clearTimeout(timer);
+   timer=setTimeout(()=>savePoint(),900);
+  }
+  function warn(err){
+   problem=err?.message==='conflict'?'其他窗口已更新或清除恢复点，本窗口不会覆盖。请另存当前稿。':
+    '恢复点不可用，请检查本机存储、稿件内容或 8 MiB 上限。旧恢复点可能仍在本机。';
+   announce(problem);indicator();
+  }
+  function savePoint(){
+   clearTimeout(timer);
+   queued=queued.then(async()=>{
+    if(!revision||problem||workspace!==dialog)return;
+    if(edit()?.composing||popup?.view.composing){schedule();return}
+    syncing=true;indicator();
+    try{
+     edit()?.remember();popup?.view.remember();
+     const text=pack(tabs,closed,current);
+     const result=await checkpoint(revision,text);
+     revision=result.revision;
+    }catch(err){warn(err)}
+    finally{syncing=false;indicator()}
+   });
+   return queued;
+  }
+  async function busyRecovery(task){
+   clearTimeout(timer);
+   reading=true;stage.inert=true;sync();
+   try{await queued;await task()}
+   catch(err){warn(err)}
+   finally{
+    reading=false;stage.inert=false;
+    if(workspace===dialog){indicator();sync()}
+   }
+  }
+  function clearLocal(token){
+   busyRecovery(async()=>{
+    await checkpoint(token||revision,null);
+    problem='';revision=null;
+    announce('本机恢复点已删除，后续修改仅留在当前工作台。');
+   });
+  }
+  function settings(){
+   if(locked())return;
+   if(popup){announce('请先收回独立窗口。');return}
+   if(revision){
+    promptBox('本机恢复已开启',problem||'本浏览器仅保留一个工作台恢复点，包括最近关闭和撤销记录。关闭会删除本机恢复点，当前编辑内容保留。',[
+     ['立即保存恢复点',async()=>{
+      await queued;
+      problem='';await savePoint();
+      if(!problem&&revision)announce('本机恢复点已更新，正式稿仍需另存。');
+     }],
+     ['关闭并清除',()=>clearLocal()]
+    ]);
+    return;
+   }
+   let stored;
+   busyRecovery(async()=>{stored=await checkpoint();problem=''}).then(()=>{
+    if(problem||workspace!==dialog)return;
+    if(stored===undefined){
+     promptBox('开启本机恢复？','此后打开及最近关闭的稿件、附件、撤销内容会以明文自动保存在本浏览器，退出后保留。共用设备请勿开启。随时可关闭并清除。',[
+      ['同意并开启',()=>busyRecovery(async()=>{
+       edit()?.remember();
+       revision=(await checkpoint(null,pack(tabs,closed,current))).revision;
+       announce('已开启本机恢复。下次进入工作台请点击本机恢复，选择恢复。');
+      })]
+     ]);
+     return;
+    }
+    if(typeof stored?.revision!=='string'||!stored.revision){announce('恢复记录标识损坏，未覆盖。请检查浏览器站点存储。');return}
+    const token=stored.revision;
+    const options=[['删除恢复点',()=>promptBox('确认删除本机恢复点？','包括其中的草稿、最近关闭和撤销记录。已另存的文件不受影响。',[
+     ['确认删除',()=>clearLocal(token)]
+    ])]];
+    let restored;
+    try{restored=unpack(stored.text)}catch{}
+    if(restored)options.unshift(['恢复并继续自动保存',()=>{
+     if(tabs.length>1||closed.length||current&&(current.imported||current.pinned||current.group||current.undo.length||current.redo.length||dirty(current))){
+      announce('当前已有稿件，请先另存并退出，再从空工作台恢复。');return;
+     }
+     if(current){current.view.retire();current.head.remove();current=null;tabs.length=0}
+     serial=restored.serial;
+     for(const t of restored.tabs)add(null,t);
+     closed.push(...restored.closed);
+     revision=token;indicator();
+     if(current)select(tabs.find(t=>t.id===restored.active));else organize();
+     clearTimeout(timer);
+     announce('已从本机恢复，修改会自动更新本机恢复点。');
+    }]);
+    promptBox('本机恢复',restored?'找到 '+restored.tabs.length+' 个标签和 '+restored.closed.length+' 份最近关闭。恢复后将继续在本浏览器明文保存稿件、附件及撤销内容，直到关闭并清除。':
+     '恢复点损坏或包含当前无法安全打开的稿件。已保留原记录，未加载任何文稿。',options);
+   });
+  }
   function promptBox(title,message,options){
    if(locked())return;
    const box=ask=element(dialog,'dialog','lt-question');
@@ -200,6 +442,7 @@
   function sync(){
    const t=current;
    if(!workspace)return;
+   schedule();
    const frozen=!!(reading||edit()?.composing||popup?.view.composing);
    for(const item of tabs){
     const text=(item.pinned?'◆ ':'')+(item===popup?.tab?'↗ ':'')+name(item)+(dirty(item)?' •':'');
@@ -207,7 +450,7 @@
     item.label.setAttribute('aria-pressed',String(item===t));
     item.label.disabled=frozen;item.close.disabled=frozen||item===popup?.tab;
    }
-   for(const b of [back,newButton,importButton,reopen])b.disabled=frozen;
+   for(const b of [back,newButton,importButton,reopen,toggle])b.disabled=frozen;
    reopen.disabled=frozen||!closed.length;
    reopen.textContent='最近关闭 ('+closed.length+')';
    for(const b of tools.children)b.disabled=frozen||!edit();
@@ -233,7 +476,7 @@
    sync();
    t.label.scrollIntoView({block:'nearest',inline:'nearest'});
    if(edit()){
-    announce('仅在本次工作台保留修改。另存后可从文档中心打开副本，继续排版。');
+    announce(problem||(revision?'已开启本机恢复，正式文件仍需另存。':'仅在本次工作台保留修改。另存后可从文档中心打开副本，继续排版。'));
     t.view.restore();
    }else announce('本稿正在独立窗口中编辑，请先收回再保存。');
   }
@@ -272,7 +515,7 @@
    if(!t){
     t={id:++serial,data,imported,field:'subject',start:0,end:0,scroll:0,group:'',pinned:false,undo:[],redo:[]};
     t.saved=snapshot(t);
-   }else closed.splice(closed.indexOf(t),1);
+   }else if(closed.includes(t))closed.splice(closed.indexOf(t),1);
    const head=t.head=element(strip,'div','lt-head');
    t.label=button(head,'',()=>select(t),'lt-tab');
    t.close=button(head,'×',()=>closeTab(t),'lt-close');
@@ -306,7 +549,7 @@
    field.focus();field.select();
   }
   function recent(){
-   promptBox('最近关闭','只在本次工作台中保留，• 表示未保存。',closed.map(t=>[
+   promptBox('最近关闭',revision?'已开启本机恢复，• 表示未另存。':'只在本次工作台中保留，• 表示未保存。',closed.map(t=>[
     name(t)+(dirty(t)?' •':''),()=>add(null,t)
    ]));
   }
@@ -323,7 +566,7 @@
     delete t.view;delete t.head;delete t.label;delete t.close;
     if(current===t)current=tabs[at]||tabs.at(-1)||null;
     organize();
-    announce(full?'已关闭。':'已移至最近关闭，退出工作台后不再保留。');
+    announce(full?'已关闭。':revision?'已移至最近关闭。':'已移至最近关闭，退出工作台后不再保留。');
    }
    if(full){
     if(dirty(t))announce('最近关闭中已有六份未保存稿，请先另存当前稿。');
@@ -342,6 +585,7 @@
     const file=picker.files[0];
     if(!file||locked()||workspace!==dialog||target&&current!==target)return;
     picker.value='';
+    if(!/\.json$/i.test(file.name)){announce('仅支持助手 JSON 草稿，不能直接编辑 Office 文件。');return}
     if(file.size>maxBytes){announce('单份草稿上限 4 MiB，请用原编辑器打开大文件。');return}
     reading=true;stage.inert=true;sync();
     let data;
@@ -353,7 +597,7 @@
       announce('已核对所选副本，内容与当前稿一致。');
      }else data=parse(text);
     }catch{
-     announce(target?'副本不一致或无法读取，未变更保存状态。':'无法读取，请选择完整的工作联系函 v1 草稿。其他文种请回首页打开。');
+     announce(target?'副本不一致或无法读取，未变更保存状态。':'仅支持完整的联系函、通知、对外通知、公告、温馨提示、通报、报告及会议纪要草稿。特殊格式、已签发归档或损坏文件请回首页核对。');
     }finally{reading=false;stage.inert=false;sync()}
     if(data)add(data,null,true);
    };
@@ -363,9 +607,10 @@
    if(locked()||!edit())return;
    const t=current;
    const text=JSON.stringify(t.data);
+   try{parse(text)}catch{announce('内容未通过草稿检查，已停止另存。');return}
    const blob=new Blob([text],{type:'application/json'});
    if(blob.size>maxBytes){announce('草稿超过 4 MiB，请缩短新增内容后再保存。');return}
-   const filename='工作联系函-'+t.id+'-'+Date.now()+'.草稿.json';
+   const filename=(t.data.kind||'工作联系函')+'-'+t.id+'-'+Date.now()+'.草稿.json';
    if(typeof window.showSaveFilePicker!=='function'){
     const a=element(dialog,'a');
     a.download=filename;
@@ -378,7 +623,7 @@
    (async()=>{
     try{
      const handle=await window.showSaveFilePicker({suggestedName:filename,types:[
-      {description:'工作联系函草稿',accept:{'application/json':['.json']}}
+      {description:'文书草稿',accept:{'application/json':['.json']}}
      ]});
      if((await handle.getFile()).size){announce('已停止写入，请另选新文件，避免覆盖原件。');return}
      const writer=await handle.createWritable();
@@ -470,12 +715,24 @@
    if(popup){select(popup.tab);announce('请先收回独立窗口，再退出工作台。');return}
    const pending=unsaved();
    function finish(){
+    clearTimeout(timer);
     window.removeEventListener('beforeunload',beforeLeave);
     window.removeEventListener('pagehide',pageHide);
     for(const tab of tabs)tab.view.retire();
     dialog.close();dialog.remove();
     tabs.length=closed.length=0;current=drag=workspace=null;
     origin?.focus?.();
+   }
+   if(revision){
+    promptBox('退出工作台',problem||'保留恢复点可在下次手动恢复全部标签、最近关闭及撤销记录。清除并退出会丢弃未另存的修改。',[
+     ['保留并退出',()=>busyRecovery(async()=>{
+      problem='';await savePoint();
+      if(!problem)finish();
+     })],
+     ['清除并退出',()=>busyRecovery(async()=>{await checkpoint(revision,null);revision=null;finish()})],
+     ...(problem?[['放弃本窗口修改并退出',finish]]:[])
+    ]);
+    return;
    }
    if(!pending.length){finish();return}
    promptBox('退出并放弃未保存的修改？','共 '+pending.length+' 份未保存或未核对（含最近关闭）。退出后无法恢复。',[

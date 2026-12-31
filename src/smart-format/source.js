@@ -4,18 +4,52 @@
 ;(()=>{
  'use strict';
  const seal=/(?:签字|签名|盖章|签章|签署|签发|签收|公章|印章)(?:人|处|栏|单位|盖章)?(?:[：:）)\s_]|$)/u;
+ // Match only status lines and filled signature fields, not instructions
+ // about signing or archiving. Normalisation is for comparison only.
+ const final=/^(?:(?:文件|文稿|公文|签发|签署|归档)?状态[:：]?)?(?:(?:本文|本件|本文件|本文稿)?已(?:签发|签署|签字|签名|签章|盖章|归档|定稿)|归档定稿|定稿|归档|归档稿|正式签发稿|签发稿|盖章件|签章件|签发定稿)[。.]?$/u;
+ const signature=/^(?:甲方|乙方|丙方|负责人|经办人|法定代表人|单位负责人|审核人)?[（(]?(?:签发|签署|签字|签名|签章|盖章)(?:人|人签字|单位)?[）)]?[:：](.+)$/u;
+ const annex=/^(?:附件|附表|附图|附录)\s*(?:[一二三四五六七八九十百\d０-９]+(?=[\s：:、.．《（(]|$)|[:：、]|$)/u;
+ const compact=s=>s.replace(/[\s\u200b\ufeff]/gu,'');
+ function signed(line){
+  const status=line.replace(/[【】\[\]（）()]/gu,'');
+  const tag=/^[【\[（(]([^】\]）)]{1,20})[】\]）)]|[【\[（(]([^】\]）)]{1,20})[】\]）)]$/u.exec(line);
+  if(final.test(status)||tag&&final.test(tag[1]||tag[2]))return true;
+  const value=signature.exec(line)?.[1].split(/[，,；;](?=签发日期|签署日期|日期|时间)/u)[0];
+  return !!value&&!/^(?:[-_＿—.·…□]+|无|空|待填|请填写|签发日期|待签(?:字|署|发)?|未签(?:字|署|发)?|未填写)$/u.test(value)&&
+   !/[，,。；;！？_＿]/u.test(value);
+ }
+ function guard(){
+  let issued=false,attachment=false;
+  return {
+   inspect(text){
+    let local=false;
+    for(const raw of text.split(/[\r\n\u2028\u2029]/u)){
+     const line=compact(raw);
+     if(annex.test(raw.trim())||annex.test(line))attachment=true; // No reliable end marker in plain text.
+     if(signed(line))issued=true;
+     if(!/^(?:尚未|未|待)签发[。.]?$/u.test(line)&&(seal.test(raw)||seal.test(line)))local=true;
+    }
+    return local;
+   },
+   get attachment(){return attachment},
+   finish(blocks){
+    if(issued)for(const block of blocks)block.locked=true;
+    return {blocks};
+   }
+  };
+ }
  function fromText(text){
   if(typeof text!=='string')throw new TypeError('需要纯文本');
-  const blocks=[];
+  const blocks=[],check=guard();
   let start=0;
   function add(end,eol){
    const line=text.slice(start,end);
-   blocks.push({id:'t:'+blocks.length,kind:'paragraph',text:line,eol,locked:seal.test(line)});
+   blocks.push({id:'t:'+blocks.length,kind:'paragraph',text:line,eol,locked:check.inspect(line)||check.attachment});
    start=end+eol.length;
   }
   for(const match of text.matchAll(/\r\n|[\r\n\u2028\u2029]/g))add(match.index,match[0]);
   add(text.length,'');
-  return {blocks}; // Exact source = blocks.map(b=>b.text+b.eol).join('')
+  return check.finish(blocks); // Exact source = blocks.map(b=>b.text+b.eol).join('')
  }
  function child(node,name){
   return node&&Array.from(node.children).find(n=>n.namespaceURI===node.namespaceURI&&n.localName===name);
@@ -43,7 +77,27 @@
   }
   return false;
  }
- function project(p,id,locked){
+ // Inspect only visible, editable text parts already in the model. Do not
+ // call text() on opaque rows, read field caches or expose names to detect().
+ function plainMark(p){
+  if(!p||p.locked||p.omitted||p.editable!==true||!Array.isArray(p.parts)||
+     typeof p.node?.getElementsByTagName!=='function'||
+     !p.parts.every(t=>t?.kind==='text'&&t.editable===true||t?.kind==='control')||unsafe(p.node))return '';
+  return p.parts.map(t=>t.value).join('');
+ }
+ function signedTable(table){
+  for(const row of table.rows||[]){
+   let label='';
+   for(const cell of row){
+    const value=(cell.ps||[]).map(plainMark).join('\n');
+    const line=compact(value);
+    if(signed(line)||label&&signed(label+'：'+line))return true;
+    label=/^(?:签发|签字|签名|签署|签章)(?:人)?[:：]?$/u.test(line)?line.replace(/[:：]$/u,''):'';
+   }
+  }
+  return false;
+ }
+ function project(p,id,locked,check){
   const opaque=kind=>({id,kind,text:'',locked:true});
   if(p?.kind==='table'||p?.kind==='image')return opaque(p.kind);
   if(p?.kind!=='p'||p.cell||p.header||p.role==='signature'||p.omitted||p.locked||p.editable!==true||
@@ -52,8 +106,8 @@
   if(!p.style||p.parts.some(x=>x?.kind==='text'?x.editable!==true:x?.kind!=='control')||
      p.node?.localName!=='p'||typeof p.node.getElementsByTagName!=='function'||unsafe(p.node))return opaque('protected');
   const text=p.text();
-  if(typeof text!=='string'||seal.test(text))return opaque('protected');
-  const block={id,kind:'paragraph',text,locked};
+  if(typeof text!=='string'||check.inspect(text))return opaque('protected');
+  const block={id,kind:'paragraph',text,locked:locked||check.attachment};
   const heading=level(p),prefix=p.style?.prefix;
   if(heading!==undefined)block.level=heading;
   if(typeof prefix==='string'&&prefix)block.numbering=prefix;
@@ -66,9 +120,15 @@
   // cannot be established (e.g. a field can span multiple paragraphs).
   const sections=model.box?.sections;
   let locked=!body||!!model.locked||model.unsupported!==0||!(sections===0||sections===1);
-  const blocks=[];
+  // A native signature line may be inside a drawing opaque to the text model.
+  if(!locked&&['signatureLine','signatureline'].some(k=>body.getElementsByTagNameNS?.('*',k).length))locked=true;
+  const blocks=[],check=guard();
   let index=0,fieldDepth=0;
-  const add=p=>blocks.push(project(p,'w:'+index++,locked));
+  const add=p=>{
+   if(!locked&&p?.kind==='table'&&signedTable(p))locked=true;
+   if(!locked&&p?.role==='signature')check.inspect(plainMark(p));
+   blocks.push(project(p,'w:'+index++,locked,check));
+  };
   if(body){
    for(const n of body.children){
     const word=n.namespaceURI===body.namespaceURI;
@@ -95,7 +155,7 @@
    if(index!==content.length)throw new TypeError('Word 段落顺序与原稿不符');
   }else for(const p of content)add(p);
   if(locked)for(const b of blocks)b.locked=true;
-  return {blocks};
+  return check.finish(blocks);
  }
  // wordSource calls an ordinary single-line date or a right-aligned
  // department a "signature" too. Only show its plain, visible text in

@@ -99,10 +99,14 @@ function bindLocaleChrome(doc, resources, api) {
    slots.push(el,n,raw,raw);
   }
  }
- for(const root of doc.querySelectorAll('.top,#catalog,.editor,.view>.tool,#draftFooter .footerTools,#sourceNotice,.byline,#draftShelf,#wordBuilding')){
+ for(const root of doc.querySelectorAll('.top,#catalog,.editor,.view>.tool,#draftFooter .footerTools,#sourceNotice,.byline,#draftShelf,#wordBuilding,#formatDialog')){
   capture(root);
   for(const el of root.querySelectorAll('label,button,span,h1,h2,h3,strong,b,small,summary,p,.label,.hint,.status,option[value],[aria-label],[title],[placeholder]'))capture(el);
  }
+ // Translate the empty template before cloning. Never walk an imported
+ // workbook, a real file name, or a dialog holding user-entered values.
+ const blank=byID('batchPanel')?.content;
+ if(blank)for(const el of blank.querySelectorAll('*'))capture(el);
  // Do not change the original application title's organisation suffix.
  // Lazy editor startup can run while the centre owns document.title.
  let title,previousTitle;

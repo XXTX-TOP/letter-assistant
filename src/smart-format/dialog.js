@@ -17,6 +17,15 @@ const letterFormatDialog=(()=>{
  }
  options($('sfKind'),api.kinds);
  options($('sfProfile'),api.choices);
+ const saved=new Option('已选规则','saved');
+ $('sfProfile').add(saved);
+ const choice=()=>state.profile==='saved'?{...state.rule,applyLayout:!!state.applyLayout}:state.custom;
+ function showRule(){
+  saved.hidden=saved.disabled=!state.rule;
+  saved.textContent=state.rule?'已选 · '+state.rule.name:'已选规则';
+  $('sfLayoutRow').hidden=state.profile!=='saved'||!globalThis.letterPageCopy?.apply;
+  $('sfLayout').checked=!!state.applyLayout;
+ }
  const setStatus=(msg='',error=false)=>{status.textContent=msg;status.dataset.error=String(error)};
  const failure=e=>setStatus(e?.message&&/[\u3400-\u9fff]/u.test(e.message)?e.message:'无法完整读取或还原原稿，请检查文件。',true);
  function reset(){
@@ -74,6 +83,7 @@ const letterFormatDialog=(()=>{
    rule:'exact',indent:0,chars:String(Math.round(100*Number($('sfIndent').value)))};
  }
  function sync(){
+  showRule();
   $('sfKind').value=state.kind;
   $('sfProfile').value=state.profile;
   const s=state.custom;
@@ -96,7 +106,7 @@ const letterFormatDialog=(()=>{
    const current=item.file?await api.file(item.file):api.text(item.source);
    if(token!==generation||!dlg.open)return;
    doc=current;
-   state=item.state??={kind:doc.prediction.kind,profile:doc.profileId,
+   state=item.state??={kind:doc.prediction.kind,profile:doc.profileId,rule:globalThis.letterStyles?.current?.()||null,applyLayout:false,
     custom:{font:'宋体',size:14,line:520,rule:'exact',indent:0,chars:'200'},edits:new Map(),history:[]};
    for(const el of controls)el.hidden=false;
    refreshDetection();sync();render(true);
@@ -116,7 +126,7 @@ const letterFormatDialog=(()=>{
  function snapshot(){
   if(!state)return;
   const {kind,profile,custom,edits,history}=state;
-  history.push({kind,profile,custom,edits:new Map(edits)});
+  history.push({kind,profile,custom,rule:state.rule,applyLayout:state.applyLayout,edits:new Map(edits)});
   while(history.length>40||history.length>1&&history.reduce((sum,h)=>sum+h.edits.size,0)>24000)history.shift();
  }
  function change(fn,resetPage=false){
@@ -132,11 +142,22 @@ const letterFormatDialog=(()=>{
   const was=state.kind;
   state.kind=$('sfKind').value;
   refreshDetection();
-  if(state.profile!=='custom'&&(state.kind==='academic'||was==='academic')){
+  if(!['custom','saved'].includes(state.profile)&&(state.kind==='academic'||was==='academic')){
    state.profile=state.kind==='academic'?'paper':'office';$('sfProfile').value=state.profile;
   }
  });
- $('sfProfile').onchange=()=>change(()=>{state.profile=$('sfProfile').value});
+ $('sfProfile').onchange=()=>change(()=>{state.profile=$('sfProfile').value;state.applyLayout=false});
+ $('sfLayout').onchange=()=>change(()=>{state.applyLayout=$('sfLayout').checked});
+ $('sfConfigure').onclick=()=>{
+  const token=generation;
+  if(!doc||saving||!globalThis.letterStyles?.open())return;
+  const box=$('letterStylesPanel');
+  box?.addEventListener('close',()=>{
+   if(!dlg.open||box.returnValue!=='selected'||token!==generation)return;
+   const rule=letterStyles.current();
+   if(rule)change(()=>{state.rule=rule;state.profile='saved';state.applyLayout=false;sync()});
+  },{once:true});
+ };
  for(const el of $('sfCustom').querySelectorAll('input,select')){
   el.onchange=()=>change(()=>{state.custom=fields()});
   el.oninput=()=>{$('sfSave').disabled=true;setStatus('修改完成后，请按回车或移出输入框以更新预览。')};
@@ -215,14 +236,17 @@ const letterFormatDialog=(()=>{
   const y=rows.scrollTop;
   $('sfSave').disabled=true;$('sfUndo').disabled=!state.history.length;
   $('sfCustom').hidden=state.profile!=='custom';
+  showRule();
   const labels={office:'参考当前联系函正文样式',reference:'通用公文示意，需按单位要求复核',paper:'通用论文示意，请核对院校规范',custom:'正文采用自定样式，标题按层级适配'};
   const alternatives=doc.prediction.alternatives.map(a=>api.kinds[a.id]).filter(Boolean);
-  $('sfScope').textContent=labels[state.profile]+(alternatives.length?'。也可能是'+alternatives.join('、'):'');
+  $('sfScope').textContent=(state.profile==='saved'?
+   (state.applyLayout?'副本将使用 '+state.rule.layout.paper+' 纸张及选定边距':'原纸张和边距不变')+'，仅套用已选段落样式':
+   labels[state.profile])+(alternatives.length?'。也可能是'+alternatives.join('、'):'');
   let plan,err='';
   try{
    if(state.profile==='custom'&&Array.from($('sfCustom').querySelectorAll('input')).some(el=>!el.value||!el.validity.valid))
     throw Error('请核对自定义数值和步长。');
-   plan=api.plan(doc,state.profile,state.custom,state.edits);
+   plan=api.plan(doc,state.profile,choice(),state.edits);
   }catch(e){plan={changes:[],skipped:[]};err=e.message}
   const changes=new Map(plan.changes.map(c=>[c.id,c]));
   const skipped=new Map(plan.skipped.map(s=>[s.id,s.reason]));
@@ -252,7 +276,8 @@ const letterFormatDialog=(()=>{
   else if(doc.guarded)setStatus('原稿有签发、归档或只读标记，或无法确认其保护状态，仅供查看。',true);
   else if(doc.blocks.every(b=>b.locked))setStatus('文稿含受保护内容或复杂结构，请在原应用中核对。',true);
   else if(!changes.size)setStatus('请选择段落。无法确定的内容默认保留原样。');
-  else setStatus('只调整所选段落的样式。编号、文字、版心和图片保持原样。');
+  else setStatus(state.profile==='saved'&&state.applyLayout?'副本将使用所选纸张及边距。请核对换行和页数，文字及编号不变。':
+   '只调整所选段落的样式。编号、文字、版心和图片保持原样。');
  }
  $('sfSave').onclick=async()=>{
   if(!doc||saving||$('sfSave').disabled)return;
@@ -263,7 +288,7 @@ const letterFormatDialog=(()=>{
   setStatus('正在生成并回读 Word 副本…');
   try{
    const copy=(item.exported||0)+1;
-   const result=await api.output(doc,state.profile,state.custom,state.edits,queue.length>1?position+1:0,copy);
+   const result=await api.output(doc,state.profile,choice(),state.edits,queue.length>1?position+1:0,copy);
    if(!dlg.open||ticket!==generation)return;
    await download(result.blob,result.name);
    item.exported=copy;

@@ -8,6 +8,11 @@
   attachment:'附件说明',tableCaption:'表题',figureCaption:'图题',abstract:'摘要',keywords:'关键词',references:'参考文献'};
  const choices={office:'单位常用',reference:'公文参考',paper:'论文通用',custom:'自定义'};
  function profile(id,custom){
+  if(id==='saved'){
+   if(custom?.format!=='letter-styles/1'||!custom.profile||!Object.keys(custom.profile).length)
+    throw Error('请先在页面与样式中选用有效的规则。');
+   return custom.profile;
+  }
   // Reference profiles are illustrative. They do not assert compliance.
   const paper=id==='paper', official=id==='reference';
   const size=paper?12:official?16:14;
@@ -119,7 +124,7 @@
   return Object.hasOwn(roles,role)?role:'';
  }
  function plan(doc,id,custom,edits){
-  if(!Object.hasOwn(choices,id))throw Error('请选择排版样式。');
+  if(id!=='saved'&&!Object.hasOwn(choices,id))throw Error('请选择排版样式。');
   const selected=new Set(),rows=doc.prediction.rows.map((row,i)=>{
    const pick=edits.get(row.id),block=doc.blocks[i];
    if(!block||block.locked||!block.text.trim())return row;
@@ -180,7 +185,11 @@
   }
   if(overrides.size!==changes.length)throw Error('原文段落无法逐一匹配，请重新核对。');
   const paras=original.paras.map(p=>overrides.has(p)?{...p,override:overrides.get(p)}:p);
-  const blob=await wordSource.save({...original,paras});
+  let blob=await wordSource.save({...original,paras});
+  if(id==='saved'&&custom?.applyLayout){
+   if(!globalThis.letterPageCopy?.apply)throw Error('当前版本尚未提供页面写入，请保留原页面。');
+   blob=await globalThis.letterPageCopy.apply(blob,custom.layout);
+  }
   const name=filename(doc.name,index,copy);
   const result=await wordSource.open(new File([blob],name));
   if(result.paras.length!==original.paras.length||result.paras.some((p,i)=>p.text()!==original.paras[i].text())||

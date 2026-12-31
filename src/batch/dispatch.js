@@ -69,7 +69,11 @@
   if(kind===notice){
    need(d.title.trim().endsWith('通知'),'请填写完整通知标题。');
   }else{
-   need(!projectDocs.dispatch.parseNumber(d.number),'不能套用印发通知文号。');
+   // The notice importer also accepts ASCII brackets. Preserve the request
+   // template's own branch + project + [year] + three-digit serial first.
+   const prefix=kind===request?d.dept.trim()+d.request.project.trim():'';
+   const ownRequest=prefix&&d.number.startsWith(prefix)&&/^\[[1-9]\d{3}\]\d{3}号$/.test(d.number.slice(prefix.length));
+   need(ownRequest||!projectDocs.dispatch.parseNumber(d.number),'不能套用印发通知文号。');
    if(kind===rect){
     need(!/\[\d{4}\]\d{1,3}号$/.test(d.number.normalize('NFKC')),'不能套用项目请示文号。');
    }else{

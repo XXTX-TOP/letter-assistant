@@ -7,6 +7,8 @@
   new: 'M12 5v14M5 12h14',
   folder: 'M3 17V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v2M3 19l3-8h16l-3 8H3Z',
   batch: 'M4 3h16v18H4zM4 9h16M4 15h16M10 9v12',
+  tabs: 'M3 7h14v13H3zM7 7V3h14v13h-4M3 11h14M8 7v4',
+  smart: 'M4 4h10M4 9h7M4 14h5M4 19h8M17 7l1.6 5 4.4 1.5-4.4 1.5-1.6 5-1.6-5-4.4-1.5 4.4-1.5z',
   resume: 'm10 5-7 7 7 7M3 12h12a6 6 0 0 1 6 6v1',
   recent: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18Zm0 4v5l3 2',
   history: 'M3 5v5h5M3.4 10a8.7 8.7 0 1 1 1.1 7M12 7v5l-3 2',
@@ -300,9 +302,12 @@
   const create = button(commands,'new','new','newDocument',event => openDialog('templates',event.currentTarget));
   create.setAttribute('aria-haspopup','dialog');
   button(commands,'pick','folder','openFile',() => send('pick'));
-  const batch=button(commands,'batch','batch',null,()=>send('batch'));
-  el('span','label',batch).textContent='批量出文';
+  const smart=button(commands,'smart','smart','smartFormat',()=>send('smart'));
+  smart.setAttribute('aria-haspopup','dialog');
+  const batch=button(commands,'batch','batch','batchGenerate',()=>send('batch'));
   batch.setAttribute('aria-haspopup','dialog');
+  const tabWorkspace=button(commands,'tabs','tabs','multiDocument',()=>send('tabs'));
+  tabWorkspace.setAttribute('aria-haspopup','dialog');
   const resume = button(foot,'resume','resume','resume',() => send('resume'));
   button(foot,'settings','settings','settings',() => send('settings'));
   for (const key of ['recent','history','favorites','all']) {

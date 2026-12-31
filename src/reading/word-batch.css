@@ -48,3 +48,4 @@
  #letterWordBatch :is(header,footer){padding:9px 12px}
 }
 #letterWordBatch .wb-sample{border:1px solid var(--wb-line);background:#fff;color:#181818;padding:14px;border-radius:6px}
+#letterWordBatch footer .wb-zip{margin-right:auto;border-color:var(--wb-brand);font-weight:600}
