@@ -73,10 +73,12 @@
    if(read(row,'uncertain')!==false){skip('uncertain');continue}
    const level=read(block,'level'),detected=read(row,'level');
    if(level!=null && detected!=null && level!==detected){skip('level-conflict');continue}
-   const rule=read(profile,role);
+   const headingLevel=role==='heading' && Number.isInteger(detected) && detected>=1 && detected<=5;
+   const key=headingLevel && read(profile,'heading'+detected)!==undefined?'heading'+detected:role;
+   const rule=read(profile,key);
    if(rule===undefined){skip('no-style');continue}
-   if(!styles.has(role))styles.set(role,snapshot(rule));
-   const patch=styles.get(role);
+   if(!styles.has(key))styles.set(key,snapshot(rule));
+   const patch=styles.get(key);
    if(!patch){skip('unsafe-style');continue}
    const original=own(block,'style');
    const before=original?snapshot(original.value):null;

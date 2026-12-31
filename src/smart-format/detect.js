@@ -80,7 +80,7 @@ function address(s){
  return /^(?:各位|各有关|各相关|各部门|各单位|尊敬的|致)|(?:业主|住户|同事|领导|单位|部门|先生|女士|朋友们)$/u.test(name)||institution.test(name);
 }
 const attachment=/^附件\s*(?:[一二三四五六七八九十\d０-９]+\s*)?(?:[:：、]|$)/u;
-function detect(blocks){
+function detect(blocks,chosen){
  const entries=[],rows=blocks.map((b,index)=>{
   if(b.locked||b.kind!=='paragraph')return row(b.id,'protected','锁定或非文本块，保留原状');
   const s=b.text.trim();
@@ -99,13 +99,16 @@ function detect(blocks){
   ?match(titles,text.replace(/\s/g,'').replace(/[：:]$/u,'')):undefined;
  const labels=new Set(entries.slice(0,12).map(x=>x.label));
  const paper=labels.has('abstract')&&(labels.has('keywords')||entries.some(x=>x.label==='references'));
- const kind=explicit||(paper?'academic':'unknown');
+ const detected=explicit||(paper?'academic':'unknown');
+ const manual=['letter','notice','request','report','academic','unknown'].includes(chosen)&&chosen!==detected;
+ const kind=manual?chosen:detected;
  const shortName=s=>/^[\u3400-\u9fff]{2,4}$/u.test(s);
- const possibleAuthor=paper&&!explicit&&(shortName(text)||institution.test(text)||/^(?:作者|单位)[：:]/u.test(text));
- const title=possibleTitle&&(!!explicit||paper&&!possibleAuthor);
+ const possibleAuthor=(kind==='academic'||paper)&&!explicit&&(shortName(text)||institution.test(text)||/^(?:作者|单位)[：:]/u.test(text));
+ const title=possibleTitle&&(!!explicit||paper&&!possibleAuthor||manual&&kind!=='unknown'&&!possibleAuthor);
  const other=(id,reason)=>{
   if(id&&id!==kind&&!alternatives.some(a=>a.id===id))alternatives.push({id,reason});
  };
+ if(manual&&explicit)other(explicit,'文首标明另一文种，请核对');
  if(paper)other('academic','存在摘要与关键词或参考文献');
  for(const {s} of entries.slice(-6))other(match(closings,s),'结语提示另一种行文用途，需核对');
  if(!paper&&(labels.has('abstract')||labels.has('keywords')))other('academic','仅有局部论文标记');
@@ -124,11 +127,12 @@ function detect(blocks){
  let refs=false,recipient=false;
  entries.forEach(({s,index,b,label,date},i)=>{
   const set=(role,why,uncertain)=>{rows[index]=row(b.id,role,why,uncertain)};
-  if(i===first&&title)return set('title',explicit?'文首文种标题':'摘要前的篇名',alternatives.length>0);
+  if(i===first&&title)return set('title',explicit?'文首文种标题':paper?'摘要前的篇名':'文首独立行，需确认标题',
+   alternatives.length>0||!explicit&&!paper);
   if(i===first&&possibleAuthor&&possibleTitle)return set('body','篇首短行或作者信息，需核对',true);
   if(label){
-   if(label==='references')refs=true;
-   return set(label,'独立的论文结构标记',!paper);
+   if(label==='references'&&(!manual||kind==='academic'))refs=true;
+   return set(label,'独立的论文结构标记',!paper||manual&&kind!=='academic');
   }
   if(refs)return set('body','参考文献条目，保留原编号');
   if(metadata.test(s))return set('body','文号、主题或发文信息');

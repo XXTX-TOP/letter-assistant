@@ -1,0 +1,46 @@
+<dialog id="formatDialog" aria-labelledby="sfTitle">
+ <header class="sf-top">
+  <div><h2 id="sfTitle">智能识别与套版</h2><p id="sfSub">只在本机处理，保留原文和原文件</p></div>
+  <button id="sfClose" type="button" class="link">关闭</button>
+ </header>
+ <section id="sfImport" aria-label="导入文稿">
+  <div class="sf-start"><button id="sfChoose" type="button">选择本机文件</button>
+   <input type="file" hidden multiple id="sfFile" accept=".docx,.txt">
+   <span>普通 DOCX 或 UTF-8 文本，最多 50 份，逐份确认</span>
+  </div>
+  <label for="sfText">或粘贴无格式文稿</label>
+  <textarea id="sfText" rows="10" spellcheck="false" placeholder="将标题、正文、附件和落款一起粘贴到这里。空段和手工编号会保留。"></textarea>
+  <div class="sf-bar"><span id="sfCount">输入后可预览段落结构</span><button type="button" id="sfRead" disabled>开始识别</button></div>
+ </section>
+ <section id="sfReview" hidden aria-label="按段核对">
+  <div class="sf-bar sf-file"><strong id="sfName"></strong><div id="sfBatch"><button id="sfPrev" type="button" class="link">上一份</button><span id="sfIndex"></span><button type="button" id="sfNext" class="link">下一份</button></div></div>
+  <div class="sf-bar sf-config">
+   <label>文种建议<select id="sfKind" aria-label="文种建议"></select></label>
+   <label>样式<select id="sfProfile" aria-label="样式"></select></label>
+   <span id="sfScope"></span>
+  </div>
+  <div id="sfCustom" class="sf-bar" hidden>
+   <label>正文字体<select id="sfFace"><option>宋体</option><option>黑体</option><option>仿宋_GB2312</option><option>楷体</option></select></label>
+   <label>字号（磅）<input type="number" min="5" max="48" step="0.5" id="sfSize" value="14"></label>
+   <label>固定行距（磅）<input type="number" min="5" max="100" step="0.5" id="sfLine" value="26"></label>
+   <label>首行缩进（字）<input type="number" min="0" max="6" step="0.5" id="sfIndent" value="2"></label>
+  </div>
+  <div class="sf-bar sf-tools">
+   <button type="button" id="sfSelect" class="link">选中明确段落</button>
+   <button type="button" id="sfClear" class="link">全不选</button>
+   <button type="button" id="sfUndo" class="link">撤销</button>
+   <label><input type="checkbox" id="sfOnly">仅待核对</label>
+   <span id="sfTotal" aria-live="polite"></span>
+  </div>
+  <div class="sf-grid sf-head" aria-hidden="true"><span>采用</span><span>原文与识别依据</span><span>段落角色</span><span>套版示意</span></div>
+  <ol id="sfRows" aria-label="原文与套版逐段对照"></ol>
+  <div class="sf-bar sf-pages"><span id="sfRange"></span>
+   <button type="button" id="sfBack" class="link">上一组</button><button type="button" id="sfMore" class="link">下一组</button>
+  </div>
+ </section>
+ <footer class="sf-bar">
+  <button type="button" id="sfReset" class="link" hidden>返回导入</button>
+  <span id="sfStatus" role="status" aria-live="polite"></span>
+  <button type="button" id="sfSave" disabled hidden>确认并另存 Word 副本</button>
+ </footer>
+</dialog>

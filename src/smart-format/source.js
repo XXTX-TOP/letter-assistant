@@ -97,7 +97,23 @@
   if(locked)for(const b of blocks)b.locked=true;
   return {blocks};
  }
- const api=Object.freeze({fromText,fromWord});
+ // wordSource calls an ordinary single-line date or a right-aligned
+ // department a "signature" too. Only show its plain, visible text in
+ // the local comparison. It must never enter the recognition/edit stream.
+ function readonlyByline(model,b){
+  if(!model||model.released||model.locked||model.unsupported!==0||![0,1].includes(model.box?.sections)||
+     !b?.locked||b.kind!=='protected'||!/^w:\d+$/.test(b.id))return null;
+  const p=model.content[Number(b.id.slice(2))];
+  if(!p||p.role!=='signature'||p.kind!=='p'||p.header||p.cell||p.omitted||p.locked||p.editable!==true||
+     !p.parts?.length||p.parts.some(t=>t.kind!=='text'||t.editable!==true)||!p.node||unsafe(p.node))return null;
+  const value=p.text();
+  if(!value||value.length>60||/[\n\r]|签|印章|盖章|印鉴|签名|署名栏|公章/.test(value))return null;
+  if(wordSource.dateLine(value))return {value,label:'成文日期'};
+  if(/(?:公司|委员会|办公室|管理处|项目部|服务中心|工作组|管理局|管理部|指挥部|研究院|学校|工程部|后勤部)\s*$/.test(value))
+   return {value,label:'落款'};
+  return null;
+ }
+ const api=Object.freeze({fromText,fromWord,readonlyByline});
  globalThis.letterFormatSource=api;
  if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })();

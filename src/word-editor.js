@@ -532,12 +532,26 @@ const wordSession=(()=>{
  $('saveWord').onclick=()=>saveDocument();
  $('backDraft').onclick=()=>{if(guard()&&mayLeave())close()};
  $('importWord').onclick=()=>{if(guard())$('pickWord').click()};
+ for(const id of ['formatLaunch','formatProject','formatOriginal']){
+  const trigger=$(id);
+  if(!trigger)continue;
+  trigger.onclick=()=>{
+   if(!guard())return;
+   if(id==='formatOriginal'){
+    if(!active||dirty()||edits.size||photos.edit||templates.filling)
+     return notify('请先另存当前的修改，再打开副本进行套版。');
+    if(!/\.docx$/i.test(active.file.name))return notify('请先将模板另存为普通 DOCX。');
+    return letterFormatDialog.open([active.file]);
+   }
+   letterFormatDialog.open();
+  };
+ }
  $('pickWord').onchange=e=>{const files=Array.from(e.target.files);e.target.value='';open(files)};
  window.addEventListener('beforeunload',e=>{
   if(dirty()){e.preventDefault();e.returnValue=''}
  });
  const acceptsFiles=e=>Array.from(e.dataTransfer?.types||[]).includes('Files');
- const covered=()=>!!document.querySelector('#laLocaleDialog[open],#laRegionalDialog[open]');
+ const covered=()=>!!document.querySelector('#laLocaleDialog[open],#laRegionalDialog[open],#formatDialog[open]');
  document.addEventListener('dragover',e=>{
   if(!acceptsFiles(e))return;
   e.preventDefault();
