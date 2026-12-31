@@ -297,7 +297,9 @@
   const plus=(a,b)=>Math.min(1e9,a+b);
   let day=-1,boundary=0,begin=0,retention=30,revision=0,unavailable=false,prunedOn=-1;
   let historyDB=null,opening=null,saveTimer=null,pruneTimer=null,writing=null;
-  let pending=new Map();
+  // Reuse one day already in pending, only until a write swaps the batch
+  // or a clear erases it. Check consent and the date for every event.
+  let pending=new Map(),lastBucket=null;
   function today(ms=now()){
    if(ms<begin||ms>=boundary){
     const d=new Date(ms);
@@ -326,10 +328,14 @@
    const timed=Number.isFinite(ms)&&ms>=0&&ms<=600000;
    if(!recording())return timed;
    const d=today(stamp);
-   let b=pending.get(d);
-   if(!b){
-    if(pending.size>=maxDays)pending.delete(pending.keys().next().value);
-    b=blank(d);pending.set(d,b);
+   let b=lastBucket;
+   if(b?.date!==d){
+    b=pending.get(d);
+    if(!b){
+     if(pending.size>=maxDays)pending.delete(pending.keys().next().value);
+     b=blank(d);pending.set(d,b);
+    }
+    lastBucket=b;
    }
    count(b,code,surface,source,reason,1,key);
    if(timed){
@@ -440,7 +446,7 @@
   async function write(force){
    const token=revision,db=await open();
    if(token!==revision||!db)return false;
-   const batch=pending;pending=new Map();
+   const batch=pending;pending=new Map();lastBucket=null;
    try{
     await new Promise((resolve,reject)=>{
      const tx=db.transaction('days','readwrite'),store=tx.objectStore('days');
@@ -508,7 +514,7 @@
    }catch{retention=old;disable();return false}
   }
   async function erase(){
-   revision++;pending.clear();prunedOn=-1;
+   revision++;pending.clear();lastBucket=null;prunedOn=-1;
    clearTimeout(saveTimer);saveTimer=null;clearTimeout(pruneTimer);pruneTimer=null;
    if(!('indexedDB' in globalThis))return false;
    unavailable=false;
