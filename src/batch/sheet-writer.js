@@ -117,34 +117,91 @@
    fill('FF264761')+fill('FF096962')+'</fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'+
    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'+
    '<cellXfs count="4"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'+
-   xf(0,0,49)+xf(1,2,0)+xf(1,3,0)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+   xf(0,0,49)+xf(1,2,0)+xf(1,3,0)+'</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'+
+   '<dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFFFE7B3"/></patternFill></fill></dxf></dxfs></styleSheet>';
  }
 
- // Validate the lexical value instead of coercing a text column to a serial
- // date or a floating-point amount. References are relative to the first input.
- function rule(format,ref,list){
-  if(list)return ['list',list];
+ // Existing sqref metadata stays compatible. Only a bounded input window is
+ // scanned for duplicates or painted for missing fields. Import checks all rows.
+ const last=2001;
+ const filled=r=>'LEN(TRIM(CLEAN(SUBSTITUTE(SUBSTITUTE('+r+',"　"," "),CHAR(160)," "))))>0';
+ function missing(specs,end){
+  const cells=[];
+  specs.forEach((f,i)=>{if(f.required)cells.push(col(i)+'2:'+col(i)+last)});
+  if(!cells.length)return '';
+  // One relative rule for all required cells, including untouched dropdowns.
+  // A blank row must never acquire a warning simply by opening the workbook.
+  const first=cells[0].split(':')[0];
+  const formula='AND(COUNTA($A2:$'+end+'2)>0,NOT('+filled(first)+'))';
+  return '<conditionalFormatting sqref="'+cells.join(' ')+'"><cfRule type="expression" dxfId="0" priority="1">'+
+   '<formula>'+escape(formula)+'</formula></cfRule></conditionalFormatting>';
+ }
+
+ // No user-supplied string is interpolated in formulas. An input has exactly
+ // one validation: identity, named choice, typed value, then ordinary text.
+ function rule(field,c,list,end,id){
+  const r=c+'2',key=field.key,format=field.format;
+  const custom=(formula,tip,error)=>['custom',formula,tip,error];
+  const empty='COUNTA($A2:$'+end+'2)=0';
+  const check=expr=>'OR('+(field.required?empty:'ISBLANK('+r+')')+','+expr+')';
+  if(key==='recordId'){
+   // COUNTIF would treat "001" and "1" as equal and interpret * and ?.
+   const range='$'+c+'$2:$'+c+'$'+last;
+   const unique='SUMPRODUCT(--EXACT('+r+','+range+'),--(ROW('+range+')<>ROW()))=0';
+   return custom(check('AND(ISTEXT('+r+'),'+filled(r)+','+unique+')'),
+    '文本，保留前导零。前 '+(last-1)+' 行查重，导入时全表复核','记录 ID 需为非空文本，同一张表内不能重复。');
+  }
+  if(list)return ['list',list,'请从下拉列表选择','请选择列表中的值。'];
+  if(['docNo','contractNo','sheet_employeeId'].includes(key)){
+   return custom(check('AND(ISTEXT('+r+'),'+filled(r)+')'),'按文本填写，保留前导零','请按原件输入文本，保留前导零。');
+  }
   if(format==='date'){
-   const d='DATE(LEFT('+ref+',4),MID('+ref+',6,2),RIGHT('+ref+',2))';
-   return ['custom','IFERROR(AND(LEN('+ref+')=10,TEXT('+d+',"yyyy-mm-dd")='+ref+','+ref+'<>"1900-02-29"),FALSE)'];
+   const d='DATE(LEFT('+r+',4),MID('+r+',6,2),RIGHT('+r+',2))';
+   return custom(check('IFERROR(AND(LEN('+r+')=10,TEXT('+d+',"yyyy-mm-dd")='+r+','+r+'<>"1900-02-29"),FALSE)'),
+    formats.date,'请填写实际存在的日期，格式为 YYYY-MM-DD。');
+  }
+  // Free-form meeting times and service windows remain plain text.
+  if(format==='text'&&['when','sheet_start','sheet_end','sheet_time'].includes(key)&&/HH:MM/.test(field.help)){
+   return custom(check('IFERROR(AND(LEN('+r+')=5,TEXT(TIME(LEFT('+r+',2),RIGHT('+r+',2),0),"hh:mm")='+r+'),FALSE)'),
+    '24 小时制','请填写 00:00 至 23:59 的时间。');
   }
   if(format==='number'||format==='decimal'){
-   // Strip digits and only the allowed separators. Numeric coercion alone
-   // would also accept e.g. "1/2" or "5%". Keep the formula under 255 chars.
-   let rest='MID('+ref+',1+(LEFT('+ref+')="-"),32767)';
-   for(let d=0;d<10;d++)rest='SUBSTITUTE('+rest+','+d+',"")';
+   // Only these models require nonnegative values. Never round the value or
+   // apply currency precision to an unrelated decimal field.
+   const contract=id==='catalog/项目合同';
+   const money=format==='decimal'&&(contract||key==='sheet_paid'||key==='sheet_due');
+   if(money){
+    const rate=contract&&['tax','firstRate','paidTo'].includes(key);
+    // With no separator the appended dot follows the last integer digit.
+    const point='FIND(".",'+r+'&".")';
+    const digits='MID(SUBSTITUTE('+r+',".","",1),ROW($A$1:$A$15),1)';
+    const valid='AND('+r+'<>"",SUMPRODUCT(--ISNUMBER(FIND('+digits+',"0123456789")))=15,'+
+     point+'<=13,LEFT('+r+')<>".",RIGHT('+r+')<>".",LEN('+r+')-'+point+'<=2'+(rate?',--'+r+'<=100':'')+')';
+    const hint=(rate?'0 至 100':'非负数')+'，整数部分最多 12 位，小数部分最多 2 位';
+    return custom(check(valid),hint,'请用半角数字填写'+hint+'。');
+   }
+   const unsigned=format==='number'&&(contract||/^catalog\/(户内整改日报|承接查验及整改进度汇报|工程整改进度汇报（集团版）)$/.test(id));
+   let rest=unsigned?r:'MID('+r+',1+(LEFT('+r+')="-"),32767)';
+   for(let n=0;n<10;n++)rest='SUBSTITUTE('+rest+','+n+',"")';
    if(format==='decimal')rest='SUBSTITUTE('+rest+',".","",1)';
-   return ['custom','AND(ISNUMBER(--'+ref+'),'+rest+'="")'];
+   const name=unsigned?(contract?'正整数':'非负整数'):formats[format];
+   const test=unsigned&&contract?'IFERROR(--'+r+'>0,FALSE)':'ISNUMBER(--'+r+')';
+   const valid='AND('+test+','+rest+'="")';
+   return custom(unsigned?check('AND('+r+'<>"",'+valid+')'):valid,name,'请按填写说明输入'+name+'。');
   }
-  return ['textLength','32767'];
+  if(field.required)return custom(check(filled(r)),formats.text,'本行已有内容，请补填必填项，不能只填空格。');
+  return ['textLength','32767',formats.text,'文本过长，请拆分内容。'];
  }
- function validation(field,i,list){
-  const c=col(i),[type,formula]=rule(field.format,c+'2',list);
-  const tip=[field.required?'必填':'选填',list?'请从下拉列表选择':formats[field.format],field.help].filter(Boolean).join(' · ');
+ function validation(field,i,list,end,id){
+  const c=col(i),[type,formula,description,error]=rule(field,c,list,end,id);
+  if(formula.length>255)throw Error('表内校验规则过长。');
+  const tip=[field.required?'必填':'选填',description,field.help].filter(Boolean).join(' · ');
   const short=(s,n)=>s.slice(0,n).replace(/[\ud800-\udbff]$/,'');
-  const error=list?'请选择列表中的值。':'请按填写说明输入'+formats[field.format]+'。';
+  // Keep the dropdown even when required. Highlight a missing selection
+  // on a started row without rejecting a completely empty row.
+  const allowBlank=!field.required||type==='list';
   return '<dataValidation type="'+type+'"'+(type==='textLength'?' operator="lessThanOrEqual"':'')+
-   ' allowBlank="'+(field.required?'0':'1')+'" showInputMessage="1" showErrorMessage="1" errorStyle="stop"'+
+   ' allowBlank="'+(allowBlank?'1':'0')+'" showInputMessage="1" showErrorMessage="1" errorStyle="stop"'+
    ' promptTitle="'+escape(short(field.label,32))+'" prompt="'+escape(short(tip,255))+'" error="'+escape(error)+
    '" sqref="'+c+'2:'+c+'1048576"><formula1>'+escape(formula)+'</formula1></dataValidation>';
  }
@@ -187,10 +244,10 @@
   const header=row(1,labels,i=>specs[i].required?3:2,36);
   const notes=[
    row(1,['文书模板',title,'模板标识',id,'版本 '+version],2,38),
-   row(2,['填写方法','只填「数据」表，从第 2 行开始。','绿色表头为必填','一行一条记录','保留原列名和顺序。粘贴时只粘贴值，编号、日期和金额按原文填写。'],1,50),
+   row(2,['填写方法','只填「数据」表，从第 2 行开始。','绿色表头为必填，浅黄提示缺项','一行一条记录','前 '+(last-1)+' 行提示缺项并核对记录 ID。仅粘贴值，导入时复核全部记录。'],1,50),
    row(3,['数据列','字段名称','是否必填','输入格式','填写提示'],2)
   ];
-  const lists=[],names=[],validations=[];
+  const lists=[],names=[],validations=[],end=col(specs.length-1);
   let next=specs.length+5;
   specs.forEach((f,i)=>{
    const options=f.choices||[];
@@ -205,12 +262,12 @@
     for(const option of options)lists.push(row(next++,[col(i),option]));
     names.push('<definedName name="'+list+'">\'填写说明\'!$B$'+first+':$B$'+(next-1)+'</definedName>');
    }
-   validations.push(validation(f,i,list));
+   validations.push(validation(f,i,list,end,id));
   });
   if(lists.length)notes.push(row(specs.length+4,['数据列','可选值'],2));
   const checks='<dataValidations count="'+specs.length+'">'+validations.join('')+'</dataValidations>';
   const sheets=[
-   sheet(widths,header,1,checks),
+   sheet(widths,header,1,missing(specs,end)+checks),
    sheet([16,36,20,26,56],notes.join('')+lists.join(''),3),
    sheet(widths,header+row(2,specs.map(f=>f.example??''),1,54),1)
   ];

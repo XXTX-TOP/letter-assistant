@@ -20,7 +20,8 @@
     '当前段落规则不兼容，请重新选用。');
    profile[role]=Object.freeze(sample.style);
   }
-  return Object.freeze({name:value.name,profile:Object.freeze(profile)});
+  const latin=Object.freeze({...value.latin});
+  return Object.freeze({name:value.name,profile:Object.freeze(profile),latin});
  }
  function choices(doc,selected){
   // Missing entries would let the engine auto-select other paragraphs.
@@ -33,12 +34,25 @@
   check(!src.unsupported&&[0,1].includes(src.box.sections)&&!src.locked,
    '存在不支持的结构、跨段域或多节版式，无法确认完整性。请用 Word 处理。');
   check(doc.blocks.length===doc.prediction.rows.length);
-  const spans=src.spans();
+  const spans=src.spans(),tables=src.tables?.length&&globalThis.letterTableCopy?
+   new Map(letterTableCopy.inspect(src).map(info=>[src.tables[info.index],info])):null;
   const rows=doc.blocks.map((b,i)=>{
    const row=doc.prediction.rows[i],p=src.content[i];
    const item={id:b.id,index:i,text:b.text,label:api().roles[api().initial(row)]};
    check(row.id===b.id);
-   if(b.locked||b.kind!=='paragraph'||!b.text.trim()){
+   if(p?.kind==='table'&&tables?.has(p)&&b.kind==='table'){
+    const table=tables.get(p);
+    check(b.id==='w:'+i);
+    item.label=table.summary;
+    item.table=table.index;
+    item.text=table.summary;
+    if(!table.eligible)item.reason=table.reason;
+    else{
+     item.patch={table:table.index};
+     item.before='保留原表内容、列宽及行列顺序';
+     item.after='改为三线表 · 表顶、首行下方与表底三条横线';
+    }
+   }else if(b.locked||b.kind!=='paragraph'||!b.text.trim()){
     item.reason=({image:'图片',table:'表格',protected:'受保护内容或落款'})[b.kind]||
      (b.text.trim()?'文档结构无法安全定位':'空段');
    }else if(row.uncertain!==false||!item.label){
@@ -51,16 +65,20 @@
    }
    return item;
   });
-  const plan=custom?letterFormatPlan.plan(doc.blocks,doc.prediction.rows,custom,eligible):
+  const plan=custom?letterFormatPlan.plan(doc.blocks,doc.prediction.rows,custom,eligible,item.rule.latin):
    api().plan(doc,item.profile,null,choices(doc,eligible));
-  const planned=new Map(plan.changes.map(c=>[c.id,c.after]));
+  const planned=new Map(plan.changes.map(c=>[c.id,c]));
   for(const item of rows){
-   if(item.reason)continue;
-   const style=src.content[item.index].style,after=planned.get(item.id);
+   if(item.reason||item.table!==undefined)continue;
+   const style=src.content[item.index].style,change=planned.get(item.id),after=change?.after;
    if(!after||!wordReview.compatible(after)){item.reason='无需调整或样式冲突';continue}
    item.patch=wordReview.applicable(after,style);
    item.before=wordStyle.description(style);
    item.after=wordStyle.description(item.patch);
+   if(change.latin){
+    item.latin=change.latin;item.latinOnly=change.latinOnly;
+    item.after+=' · 西文 '+item.latin;
+   }
   }
   return rows;
  }
@@ -123,10 +141,22 @@
   const doc=await read(item),rows=inspect(doc,item).filter(r=>item.selected.has(r.id));
   check(rows.length&&rows.length===item.selected.size&&rows.every(r=>r.patch&&
    JSON.stringify(r)===JSON.stringify(item.rows[r.index])));
-  const result=item.profile==='current'?await writeSelected(doc.original,rows,item.name):
-   await api().output(doc,item.profile,null,choices(doc,item.selected),item.id);
-  await verify(doc.original,rows,result);
-  return result.blob;
+  const paragraphs=rows.filter(r=>r.table===undefined&&!r.latinOnly);
+  const tables=rows.filter(r=>r.table!==undefined).map(r=>r.table);
+  const western=rows.filter(r=>r.latin).map(r=>({slot:r.index,text:r.text,font:r.latin}));
+  let blob=item.source;
+  if(paragraphs.length){
+   const result=item.profile==='current'?await writeSelected(doc.original,paragraphs,item.name):
+    await api().output(doc,item.profile,null,choices(doc,new Set(paragraphs.map(r=>r.id))),item.id);
+   await verify(doc.original,paragraphs,result);
+   blob=result.blob;
+  }
+  // Each optional stage takes the last verified output and checks its exact
+  // allowed XML changes, all unchanged package parts and a fresh readback.
+  if(western.length)blob=await letterLatinCopy.apply(blob,western);
+  if(tables.length)blob=await letterTableCopy.apply(blob,tables);
+  check(blob!==item.source,'所选内容已符合规则，保留原件。');
+  return blob;
  }
 
  // Allowlisted diagnostics only: exceptions can include source text or paths.
@@ -188,7 +218,7 @@
   const add=button('添加 Word',()=>input.click()),close=button('关闭',()=>dlg.close());
   head.append(title,add,close,input);
   split.append(files,detail);
-  dlg.append(head,el('p','只调整勾选段落的格式。表格、自动编号、图片和无法确认的内容保留原样。副本仅在本次窗口中保留，请在关闭前逐份另存或导出 ZIP。包内以序号对应原稿，含全部项目的处理清单。'),split,status,foot);
+  dlg.append(head,el('p','只处理勾选项。简单表格须单独勾选才会改成三线表。自动编号、图片及复杂结构保留原样。关闭前请逐份另存或导出 ZIP，包内按面板序号列出处理结果。'),split,status,foot);
   // A document-level drop handler would otherwise open a new active draft.
   const blockDrop=e=>{if(dlg.open){e.preventDefault();e.stopPropagation()}};
   for(const name of ['dragover','drop'])window.addEventListener(name,blockDrop,true);
@@ -202,7 +232,7 @@
    items.length=0;active=confirming=null;dlg.remove();if(panel===dlg)panel=null;
   };
   const pending=()=>items.filter(x=>x.selected.size&&!x.blob);
-  const count=x=>x.selected.size+' / '+x.rows.length+' 段';
+  const count=x=>x.selected.size+' / '+x.rows.length+' 项';
   function list(){
    files.replaceChildren();
    const shown=confirming||items;
@@ -232,12 +262,16 @@
       zip.className='wb-zip';foot.append(zip);
      }else foot.append(el('small','未加载打包组件，请逐份另存。'));
     }
-    foot.append(el('span','待生成 '+jobs.length+' 份 · '+n+' 段'),
+    foot.append(el('span','待生成 '+jobs.length+' 份 · '+n+' 项'),
      button('核对所选',()=>{confirming=jobs;active=jobs[0];render()},busy||!n));
    }
    foot.lastChild.className='wb-primary';
+   globalThis.letterWorkbenchRefresh?.(dlg);
   }
   function render(){
+   try{display()}finally{globalThis.letterWorkbenchRefresh?.(dlg)}
+  }
+  function display(){
    list();actions();detail.replaceChildren();detail.scrollTop=0;
    if(!active){
     detail.append(el('h3','添加一份或多份普通 .docx 文档'),el('p','先逐份预检，再勾选标题或正文。默认不选中任何段落。'));
@@ -272,7 +306,7 @@
    if(!visible.length){detail.append(el('p','本文件未选段，将跳过。'));return}
    if(!x.rows.some(r=>r.patch))detail.append(el('p','没有可安全调整的段落，保留原件。'));
    if(!frozen&&x.rows.some(r=>r.patch)){
-    for(const [label,condition] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用',()=>true],['清空选择',()=>false]]){
+    for(const [label,condition] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用段落',r=>r.table===undefined],['清空选择',()=>false]]){
      bar.append(button(label,()=>{
       x.selected=new Set(x.rows.filter(r=>r.patch&&condition(r)).map(r=>r.id));
       x.reviewPage=0;x.error='';x.state='已预检';render();
@@ -292,7 +326,7 @@
    for(const r of visible.slice(start,start+pageSize)){
     const line=el('div',null,'wb-row'),label=el('label'),box=el('input');
     box.type='checkbox';box.disabled=frozen||!r.patch;box.checked=x.selected.has(r.id);
-    box.setAttribute('aria-label','第 '+(r.index+1)+' 段');
+    box.setAttribute('aria-label',r.table!==undefined?'表 '+(r.table+1)+' 转为三线表':'第 '+(r.index+1)+' 段');
     box.onchange=()=>{
      if(box.checked)x.selected.add(r.id);else x.selected.delete(r.id);
      x.error='';x.state='已预检';x.reviewPage=0;list();actions();
@@ -301,10 +335,10 @@
     line.append(label);
     if(r.text&&!confirming&&!x.blob)line.append(el('div',r.text,'wb-text'));
     if(r.patch)line.append(el('small','原稿 · '+r.before),el('small','套版 · '+r.after,'wb-after'));
-    if((confirming||x.blob)&&r.patch){
+    if((confirming||x.blob)&&r.patch&&r.table===undefined){
      const s=r.patch,sample=el('div',r.text,'wb-text wb-sample');
      // Only use validated profile values, never font names from imported XML.
-     sample.style.fontFamily='"'+s.font+'",serif';
+     sample.style.fontFamily=(r.latin?'"'+r.latin+'",':'')+'"'+s.font+'",serif';
      sample.style.fontSize=s.size+'pt';
      if(s.line)sample.style.lineHeight=s.rule==='auto'?String(s.line/240):s.line/20+'pt';
      if(s.align)sample.style.textAlign=['both','distribute'].includes(s.align)?'justify':s.align;

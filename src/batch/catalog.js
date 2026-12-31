@@ -146,6 +146,10 @@
   d.sheet=q;
  }
  function prepare(t,v,number=''){
+  const ready=baseDocument(t,v,number);
+  return t.preset?letterBatchPreset.prepare(t,ready):ready;
+ }
+ function baseDocument(t,v,number=''){
   need(!t.blocked&&!t.custom,'请选择当前版本支持的内置模板。');
   for(const adapter of adapters()){
    if(!adapter)continue;

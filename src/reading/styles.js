@@ -6,6 +6,8 @@
  const pages={A4:[11906,16838],A5:[8391,11906],Letter:[12240,15840]};
  const margins={t:'上',b:'下',l:'左',r:'右'};
  const slots=['font','size','rule','line','indent','chars','align','before','after','keepNext','keepLines','widow'];
+ // Names only, never font URLs or an installation claim.
+ const latinFaces=['Times New Roman','Arial','Calibri','Cambria','Georgia','Helvetica','Courier New','Aptos'];
  const clone=value=>JSON.parse(JSON.stringify(value));
  const check=(ok,message)=>{if(!ok)throw Error(message)};
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
@@ -69,18 +71,42 @@
   }
   return {name,base,profile:styles};
  }
- function normalize(value){
+ // Registration rows can contain arbitrary notes. Only carry named local
+ // faces for executable roles. An explicit map (including {}) takes priority.
+ function latinMap(value,roles,rows){
+  const explicit=own(value,'latin'),out={};
+  if(explicit)keys(value.latin,roles);
+  for(const k of roles){
+   if(explicit){
+    if(!own(value.latin,k))continue;
+    const face=value.latin[k];
+    if(face==='')continue;
+    check(latinFaces.includes(face),'请选择列表中的西文字体，或清除设置以沿用原稿。');
+    if(own(value.profile,k))out[k]=face;
+   }else if(rows&&own(value.profile,k)){
+    const row=Object.getOwnPropertyDescriptor(rows,k)?.value;
+    const name=row&&Object.getOwnPropertyDescriptor(row,'latin')?.value;
+    if(typeof name!=='string')continue;
+    const face=latinFaces.find(x=>x.toLowerCase()===name.trim().toLowerCase());
+    if(face)out[k]=face;
+   }
+  }
+  return out;
+ }
+ function normalize(value,rows){
   const api=globalThis.letterSmartFormat;
   check(api,'请先载入智能套版组件。');
   check(value&&typeof value==='object','请选择有效的样式规则。');
-  if(Object.getOwnPropertyDescriptor(value,'format')?.value==='letter-reading-profile/1')
-   value=fromLibrary(value,api);
-  keys(value,[...Object.keys(api.roles),...slots,'format','style','name','base','profile','layout']);
+  if(Object.getOwnPropertyDescriptor(value,'format')?.value==='letter-reading-profile/1'){
+   const source=value;
+   value=fromLibrary(source,api);rows=source.rows;
+  }
+  keys(value,[...Object.keys(api.roles),...slots,'format','style','name','base','profile','layout','latin']);
   if(own(value,'format')&&value.format==='letter-body-style/1'){
    keys(value,['format','style']);value={profile:{body:value.style}};
   }else if(own(value,'font'))value={profile:{body:value}};
   else if(!own(value,'profile'))value={profile:value};
-  keys(value,['format','name','base','profile','layout']);
+  keys(value,['format','name','base','profile','layout','latin']);
   const {name='建议方案',base='office',profile,layout=neutral()}=value;
   check((!own(value,'format')||value.format===format)&&typeof base==='string'&&own(bases,base),'规则版本或预设不受支持。');
   check(typeof name==='string'&&name.trim()&&name.length<=48&&!/[\x00-\x1f\u202a-\u202e\u2066-\u2069]/u.test(name),'请填写不超过 48 字的规则名称。');
@@ -88,7 +114,10 @@
   check(Object.keys(profile).length,'请至少选择一项段落样式。');
   const selected={};
   for(const role of Object.keys(api.roles))if(own(profile,role))selected[role]=checkedStyle(profile[role]);
-  return {format,name:name.trim(),base,profile:selected,layout:pageBox(layout)};
+  const rule={format,name:name.trim(),base,profile:selected,layout:pageBox(layout)};
+  const latin=latinMap(value,Object.keys(api.roles),rows);
+  if(Object.keys(latin).length)rule.latin=latin;
+  return rule;
  }
  function preset(base){
   return normalize({base,name:bases[base],profile:letterSmartFormat.profile(base)});
@@ -146,9 +175,11 @@
   return selected?clone(selected):null;
  }
  let selected,dialog=null;
- function open(profile){
+ // profiles.panelRule may pass its original rows separately, before they
+ // are discarded. They never enter a selected or persisted snapshot.
+ function open(profile,rows=undefined){
   // Reject an invalid suggestion before touching a panel already in progress.
-  const initial=profile===undefined?(current()||preset('office')):normalize(profile);
+  const initial=profile===undefined?(current()||preset('office')):normalize(profile,rows);
   if(dialog?.open){dialog.focus();return false}
   const api=letterSmartFormat,roles=api.roles;
   const box=node('dialog');dialog=box;box.id='letterStylesPanel';
@@ -217,6 +248,10 @@
   }
   edit.append(faces);
   field(params,'size','字号 (磅)','number',{min:5,max:48,step:0.5});
+  field(params,'latin','西文字体','select',{'':'沿用原稿',...Object.fromEntries(latinFaces.map(x=>[x,x]))});
+  button(params,'clearLatin','清除西文字体',()=>{
+   c.latin.value='';c.source.value='';c.latin.onchange();
+  });
   field(params,'rule','行距方式','select',{exact:'固定值',atLeast:'最小值',auto:'多倍',inherit:'保留原行距'});
   const line=field(params,'line','行距 (磅)','number',{step:'any'});
   field(params,'unit','首行缩进单位','select',{chars:'字符',pt:'磅'});
@@ -230,7 +265,7 @@
   const dimensions=node('strong'),caption=node('div','','ls-note');
   right.append(dimensions);
   const stage=row(right,'ls-stage'),sheet=row(stage,'ls-sheet');
-  right.append(caption,node('div','示例文字实时试排，字体以本机可用字体为准。分页与跨页控制请在 Word 中复核。','ls-note'));
+  right.append(caption,node('div','西文字体仅按名称试排，未检测安装状态。缺字可能替换，不下载或嵌入字体。请在 Word 中复核。','ls-note'));
   left.append(node('div','请先命名并保存，再点“选用规则”，下次启动即可恢复。未保存的修改仅本次有效。','ls-note'));
   const foot=row(box);foot.append(status);
   button(foot,'save','保存到本机',save);
@@ -238,7 +273,7 @@
    const rule=read();if(!rule)return;
    selected=rule;remember(rule);box.close('selected');
   }).className='ls-primary';
-  let base,role,styles,enabled,generation=0,lastRule;
+  let base,role,styles,latin,enabled,generation=0,lastRule;
   function message(text,bad=false){status.textContent=text;status.className=bad?'ls-error':'ls-note'}
   function sources(){
    const choices={'':'当前编辑',...bases};
@@ -285,9 +320,10 @@
   }
   function load(rule,id,library=false){
    generation++;base=rule.base;styles={...clone(api.profile(base)),...rule.profile};
+   latin={...rule.latin};
    enabled=new Set(Object.keys(rule.profile));role=enabled.has('body')?'body':enabled.values().next().value;
    c.name.value=rule.name;c.source.value=id;setPage(rule.layout);
-   scope.textContent=library?'仅载入可套版的段落样式。学校或机构规范待核，来源和适用范围不随规则保存。':'基于「'+bases[base]+'」 · '+({office:'产品设置，按单位要求复核。',reference:'公文版式示意，不作合规认定。',paper:'论文示意，按院校要求复核。'})[base];
+   scope.textContent=library?'仅载入可套版样式，清单外的西文字体沿用原稿。规范待核，来源和适用范围不随规则保存。':'基于「'+bases[base]+'」 · '+({office:'产品设置，按单位要求复核。',reference:'公文版式示意，不作合规认定。',paper:'论文示意，按院校要求复核。'})[base];
    showRole();
   }
   function syncRoles(){
@@ -303,6 +339,7 @@
   function showRole(){
    syncRoles();
    const s=styles[role];
+   c.latin.value=latin[role]||'';c.clearLatin.disabled=!c.latin.value;
    c.font.value=s.font;c.size.value=s.size;c.rule.value=s.line?s.rule:'inherit';
    line.value=s.line?+(s.line/(s.rule==='auto'?240:20)).toFixed(5):'';syncLine();
    c.unit.value=s.chars===''?'pt':'chars';c.indent.value=s.chars===''?s.indent/20:+s.chars/100;
@@ -340,7 +377,7 @@
     const paper=c.paper.value,[w,h]=pages[paper],layout={paper,w,h};
     for(const k of Object.keys(margins))layout[k]=twips(num(k));
     const profile=Object.fromEntries([...enabled].map(k=>[k,styles[k]]));
-    return normalize({name:c.name.value,base,profile,layout});
+    return normalize({name:c.name.value,base,profile,layout,latin});
    }catch(e){message(e.message,true);return null}
   }
   // Use the same twip conversions and line layout as the Word reader.
@@ -349,6 +386,20 @@
    const {w,h}=lastRule.layout,px=northLayout.units.px;
    const scale=Math.min(1,stage.clientWidth/px(w));
    sheet.style.transform='scale('+scale+')';stage.style.height=px(h)*scale+'px';
+  }
+  function latinPreview(p,text,face){
+   const fallback=face==='Courier New'?'monospace':['Times New Roman','Cambria','Georgia'].includes(face)?'serif':'sans-serif';
+   // Style Latin runs and digits separately, without changing the Chinese family.
+   p.textContent='';
+   const sample=/[A-Za-z0-9]/.test(text)?text:text+'  Plan A-12';
+   for(const part of sample.split(/([A-Za-z0-9]+(?:[-. ][A-Za-z0-9]+)*)/)){
+    if(!part)continue;
+    const run=node('span',part);
+    if(/^[A-Za-z0-9]/.test(part)){
+     run.lang='en';run.style.fontFamily='"'+face+'",'+fallback;
+    }
+    p.append(run);
+   }
   }
   function preview(rule){
    const {layout:g,profile}=rule,{px,pt}=northLayout.units;
@@ -369,12 +420,15 @@
     if(k===role)p.className='ls-active';
     wordView.styleParagraph({el:p,style:s});
     p.style.fontFamily='"'+s.font+'",serif';
+    const face=rule.latin?.[k];
+    if(face)latinPreview(p,sample[k],face);
     if(s.align==='distribute')p.style.textAlignLast='justify';
     for(const x of ['before','after'])if(s[x]>1600)p.style[x==='before'?'paddingTop':'paddingBottom']=pt(s[x])+'pt';
     area.append(p);
    }
    sheet.replaceChildren(area);
    caption.textContent=profile[role]?roles[role]+' · '+wordStyle.description(profile[role]):roles[role]+' 未勾选，不改变该类段落。';
+   if(rule.latin?.[role])caption.textContent+=' · 西文 '+rule.latin[role];
    if(area.scrollHeight>area.clientHeight+1)caption.textContent+=' 示例超出版心，请检查间距。';
    fit();
   }
@@ -398,6 +452,12 @@
    if(c.use.checked)enabled.add(role);else enabled.delete(role);
    showRole();
   };
+  c.latin.onchange=()=>{
+   if(!enabled.has(role))return;
+   if(c.latin.value)latin[role]=c.latin.value;else delete latin[role];
+   c.clearLatin.disabled=!c.latin.value;
+   refresh();
+  };
   c.unit.onchange=()=>{
    const chars=c.unit.value==='chars',size=+c.size.value;
    if(size&&c.indent.value!=='')c.indent.value=chars?+(+c.indent.value/size).toFixed(2):+(+c.indent.value*size).toFixed(2);
@@ -411,7 +471,7 @@
    syncLine();refresh();
   };
   for(const [k,el] of Object.entries(c)){
-   if(['source','role','use','unit','rule'].includes(k))continue;
+   if(['source','role','use','unit','rule','latin'].includes(k))continue;
    if(el.tagName==='INPUT')el.oninput=refresh;
    if(el.tagName==='SELECT')el.onchange=refresh;
   }
@@ -422,7 +482,7 @@
   try{
    box.showModal();
    const source=profile!==undefined?'':selected?savedId(initial):'office';
-   load(initial,source,profile?.format==='letter-reading-profile/1');
+   load(initial,source,!!rows||profile?.format==='letter-reading-profile/1');
    observer?.observe(stage);return true;
   }catch(e){box.remove();dialog=null;throw e}
  }

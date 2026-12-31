@@ -25,5 +25,22 @@
   }
  }
  /*LETTER_TOOL_GROUPS*/
+ let translated=false;
+ function translate(...targets){
+  if(!translated){
+   const locale=globalThis.letterAppLocale?.get?.()?.ui;
+   if(!locale||locale==='zh-Hans-CN')return;
+   translated=true;
+  }
+  for(const el of targets)if(el)globalThis.letterWorkbenchLabels.apply(el);
+ }
+ // Explicit view lifetimes only. Do not observe or scan editor text.
+ globalThis.letterWorkbenchRefresh=translate;
+ const refresh=()=>translate(...document.querySelectorAll(
+  '#laWriting,#laWritingProject,#formatLaunch,#formatProject,#formatOriginal,#batchLaunch,.lc-commands,.tool.laReadTool,'+
+  '#laToolbox[open],#laTextReview[open],#formatDialog[open],#letterWordBatch[open],dialog.lt-work[open],dialog.lt-question[open]'));
+ document.addEventListener('la-locale-change',refresh);
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',refresh,{once:true});
+ else refresh();
  document.getElementById('batchLaunch')?.addEventListener('click',()=>letterBatchUI.open());
 })();

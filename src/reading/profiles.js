@@ -12,13 +12,13 @@
  const kinds={personal:'个人约定',official:'官方文件线索（待核）',example:'通用示例'};
  const types={school:'学校',office:'机构'};
  const switches={yes:'是',no:'否'},flags=['keepNext','keepLines','widow'];
- const fields={font:'中文字体',latin:'西文字体 · 仅登记',size:'字号（磅）',align:'对齐方式',rule:'行距方式',
+ const fields={font:'中文字体',latin:'西文字体',size:'字号（磅）',align:'对齐方式',rule:'行距方式',
   line:'行距值',indentUnit:'首行缩进单位',indent:'缩进量',before:'段前（磅）',after:'段后（磅）',
   keepNext:'与下段同页',keepLines:'段中不分页',widow:'孤行控制',scope:'适用范围或例外'};
  const options={align:{left:'左对齐',right:'右对齐',center:'居中',both:'两端对齐',distribute:'分散对齐'},
   rule:{exact:'固定值（磅）',atLeast:'最小值（磅）',auto:'多倍行距（倍）'},
   indentUnit:{pt:'磅',char:'字符'},keepNext:switches,keepLines:switches,widow:switches};
- const entries=[],keys=Object.keys;
+ const entries=[],keys=Object.keys,historical=new WeakMap();
  let dialog,current,role='body';
  const clone=value=>JSON.parse(JSON.stringify(value));
  function sample(id){
@@ -154,7 +154,15 @@
   list.replaceChildren();
   entries.forEach((item,i)=>list.add(new Option((i+1)+' · '+labelOf(item),String(i))));
   list.value=String(entries.indexOf(entry));
-  get('scope').textContent=entry.example?'通用示例 · 不对应特定学校或机构':labelOf(entry)+' · 个人待核 · 起点为'+entry.origin;
+  const archived=historical.get(entry),archive=get('archive');
+  archive.hidden=!archived;
+  if(archived){
+   const p=archived.page;
+   archive.textContent=archived.applicability+' '+p.paper+'，页边距上、下、左、右分别为 '+
+    [p.top,p.bottom,p.left,p.right].join('、')+' mm，装订线 '+p.gutter+' mm，页眉 '+p.header+' mm，页脚 '+p.footer+
+    ' mm。保留原页设置。需另核时请先复制为个人规则。';
+  }
+  get('scope').textContent=archived?labelOf(entry)+' · 只读历史参考':entry.example?'通用示例 · 不对应特定学校或机构':labelOf(entry)+' · 个人待核 · 起点为'+entry.origin;
   get('new').hidden=true;
   get('library').hidden=false;
   const sources=get('sources');
@@ -162,7 +170,7 @@
   sources.replaceChildren();
   for(const [key,label] of Object.entries(sourceFields)){
    const choices=key==='kind'?(entry.example?kinds:{personal:kinds.personal,official:kinds.official}):null;
-   control(sources,key,label,entry.source[key],choices,entry.example?null:value=>{
+   control(sources,key,label,entry.source[key],choices,entry.example||archived?null:value=>{
     entry.source[key]=value;
     message('');
     refresh();
@@ -186,7 +194,7 @@
   editor.replaceChildren();
   get('name').textContent=roles[role]+(recordOnly.has(role)?' · 仅登记':'');
   for(const [k,name] of Object.entries(fields)){
-   const field=control(editor,k,name,row[k],options[k],current.example?null:value=>{
+   const field=control(editor,k,name,row[k],options[k],current.example||historical.has(current)?null:value=>{
     current.rows[role]=row;
     row[k]=value;
     message('');
@@ -213,7 +221,7 @@
   const count=keys(styles).length,available=typeof globalThis.letterStyles?.open==='function';
   get('summary').textContent=(errors.length?errors[0]+'。 ':'')+count+' / '+(keys(roles).length-recordOnly.size)+
    ' 项可传递，另有 '+recordOnly.size+' 项仅登记。'+(available?'':'样式面板未接入。');
-  get('send').disabled=!available||!count||errors.length>0;
+  get('send').disabled=historical.has(current)||!available||!count||errors.length>0;
  }
  function create(blank){
   const draft={type:'school'},box=get('identity');
@@ -272,7 +280,8 @@
   try{
    const payload=output(entry);
    if(send){
-    const opened=await globalThis.letterStyles.open(panelRule(entry,payload.styles));
+    if(historical.has(entry))return message('请复制为个人规则，核对当前专业要求并补齐字段。');
+    const opened=await globalThis.letterStyles.open(panelRule(entry,payload.styles),payload.rows);
     if(opened===false)return message('样式面板已有编辑中的规则。请先完成或取消该规则。');
     if(entry===current&&get('new').hidden)dialog.close();
    }else{
@@ -305,7 +314,7 @@
      <button data-ui="load">导入个人规则</button><input type="file" hidden accept=".json" data-ui="file"></div>
     <strong data-ui="scope"></strong>
     <details><summary>来源登记与核对</summary><div class="rp-grid" data-ui="sources"></div></details>
-    <p data-ui="sourceCheck"></p>
+    <p data-ui="sourceCheck"></p><p hidden data-ui="archive"></p>
     <details data-ui="pending"><summary>院校来源待核 · 仅涉及提交材料</summary>
      <p>以下通知未核明专业适用范围和论文排版参数，不作为模板，不随所选规则传递。</p>
      <p>新疆大学物理科学与技术学院 · 2026 年 3 月 6 日 · 研究生图书馆提交<br>https://phy.xju.edu.cn/info/1027/1475.htm</p>
@@ -316,7 +325,7 @@
      <div data-ui="nav" role="group" aria-label="文稿结构"></div>
      <div><h3 data-ui="name"></h3><div class="rp-grid" data-ui="fields"></div>
       <p data-ui="check" aria-live="polite"></p>
-      <p>字号以半磅递增。空白保留原值。样式面板只接收完整段落样式。来源、西文字体与适用范围仅随个人规则导出。</p>
+      <p>字号以半磅递增。空白保留原值。样式面板只接收完整段落样式。西文字体需在支持列表中。来源与适用范围随个人规则导出。</p>
      </div>
     </div>
     <div class="rp-bar"><p data-ui="summary"></p><button data-ui="export">导出个人规则</button>
@@ -341,6 +350,11 @@
   if(globalThis.letterSmartFormat?.profile&&typeof wordReview!=='undefined')
    entries.push(...['paper','office','reference'].map(sample));
   else entries.push({example:true,origin:'空白 · 通用样式未加载',source:{kind:'example'},scope:{},rows:{}});
+  const archive=globalThis.letterAcademicLibrary;
+  if(archive)for(const reference of archive.list()){
+   const entry=readPersonal(archive.get(reference.id));
+   historical.set(entry,reference);entries.push(entry);
+  }
   selectEntry(entries[0]);
  }
  function open(){

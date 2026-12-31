@@ -34,6 +34,8 @@
 }
 #letterStylesPanel input[type=checkbox]{width:16px;height:16px;min-height:0;accent-color:var(--primary,#1968c5)}
 #letterStylesPanel button{width:auto;cursor:pointer;white-space:normal}
+#letterStylesPanel button[name=clearLatin]{align-self:end}
+#letterStylesPanel button[name=clearLatin]:disabled{opacity:.55;cursor:default}
 #letterStylesPanel button.ls-primary{background:var(--primary,#1968c5);color:white;border-color:transparent}
 #letterStylesPanel button:hover{border-color:var(--primary,#1968c5)}
 #letterStylesPanel :focus-visible{outline:2px solid var(--accent,#1874db);outline-offset:2px}

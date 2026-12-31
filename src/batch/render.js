@@ -44,8 +44,11 @@
   const info=customKeys(checkOriginal(model,file.name));
   const tag=(stableName.trim()||file.name.replace(/\.do[ct]x$/i,'')).normalize('NFC');
   need(Array.from(tag).length<=72&&/^[^\\/:*?"<>|\u0000-\u001f]{1,144}$/u.test(tag),'请提供 1 至 72 字的稳定模板名称，不含路径符号。');
-  return {id:'word/'+tag,version:await fingerprint(original),title:tag,group:'自定义 Word',custom:true,original,
+  const template={id:'word/'+tag,version:await fingerprint(original),title:tag,group:'自定义 Word',custom:true,original,
    help:'每个填写项均必填。签章区及复杂域保持原样。以后更新同一批次时沿用这个模板名称。',...info};
+  // Validate the version map before offering an XLSX, never halfway through a batch.
+  letterBatchCustomDiff.capture(template);
+  return template;
  }
  async function customWord(t,v,no){
   const model=await wordSource.open(t.original,{snapshot:true}),plan=checkOriginal(model,t.original.name);

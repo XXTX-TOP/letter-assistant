@@ -147,15 +147,23 @@
    const id=natural(n.getAttribute('numFmtId')??'0');
    const code=custom.get(id);
    if(code===undefined)return {date:id>=14&&id<=22||id>=27&&id<=36||id>=45&&id<=47||id>=50&&id<=58,
-    time:id>=18&&id<=21||id>=45&&id<=47,elapsed:id===46,percent:id===9||id===10,unknown:id>=164};
-   const fmt=code.replace(/"[^"]*"|\\.|_.|\*./g,'').split(';')[0];
-   const tokens=fmt.replace(/\[[^\]]*\]/g,'');
-   return {zeros:/^0{2,64}$/.test(code)?code.length:0,date:/[ymdhs]/i.test(tokens),
-    time:/[hs]/i.test(tokens)&&!/[yd]/i.test(tokens),elapsed:/\[[hms]+\]/i.test(fmt),percent:tokens.includes('%')};
+    time:id>=18&&id<=21||id>=45&&id<=47,elapsed:id===46,percent:id===9||id===10,
+    scientific:id===11||id===48,unknown:id>=164};
+   // A semicolon inside a literal is not a section break. Do not guess conditional formats.
+   const cleaned=code.replace(/"[^"]*"|\\.|_.|\*./g,'');
+   if(/\[[<>=]/.test(cleaned))return {unknown:true};
+   if(!cleaned.includes(';'))return section(cleaned,/^0{2,64}$/.test(code)?code.length:0);
+   const sections=cleaned.split(';',5);
+   return sections.length>4?{unknown:true}:{sections:sections.slice(0,3).map(s=>section(s))};
   });
  }
- function dateValue(raw,style,date1904,issue){
-  const serial=Number(raw),day=Math.floor(serial);
+ function section(fmt,zeros=0){
+  const tokens=fmt.replace(/\[[^\]]*\]/g,'');
+  return {zeros,date:/[ymdhs]/i.test(tokens),time:/[hs]/i.test(tokens)&&!/[yd]/i.test(tokens),
+   elapsed:/\[[hms]+\]/i.test(fmt),percent:tokens.includes('%'),scientific:/[0#?]e[+-]?[0#?]/i.test(tokens)};
+ }
+ function dateValue(raw,serial,style,date1904,issue){
+  const day=Math.floor(serial);
   if(serial<0||serial>=3000000||!date1904&&day===60||style.elapsed||style.time&&day>0){
    issue('日期或累计时间需核对，保留原值');return raw;
   }
@@ -163,6 +171,7 @@
   const date=new Date(Date.UTC(date1904?1904:1899,date1904?0:11,date1904?1:31)+
    (day-(!date1904&&day>60?1:0))*86400000+millis);
   if(millis===86400000||date.getUTCFullYear()>9999){issue('日期精度或范围异常，保留原值');return raw}
+  if(!style.time&&serial!==day)issue('日期含非零时间，请核对时分秒');
   const iso=date.toISOString(),time=iso.slice(11,23).replace(/\.000$/,'');
   return style.time?time:iso.slice(0,10)+(millis?' '+time:'');
  }
@@ -176,37 +185,78 @@
   }
   return text.replace(/_x([a-f\d]{4})_/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
  }
- function cellValue(c,ctx,issue){
-  if(one(c,'f')){issue('公式未导入，缓存值未使用');return ''}
+ // Count digits in the stored decimal, never a rounded JS representation.
+ // Keep the original integer-width check too: long ID suffixes may already be zeroed.
+ function precisionRisk(raw,scientific,number){
+  if(/^[+-]?\d{16}/.test(raw)||scientific&&Math.abs(number)>=1e15)return true;
+  if(!scientific&&raw.length<=15)return false;
+  const end=scientific?raw.search(/e/i):raw.length;
+  let digits=0,started=false;
+  for(let i=0;i<end;i++){
+   const c=raw[i];
+   if(c==='.'||c==='-'||c==='+')continue;
+   if(c!=='0')started=true;
+   if(started&&++digits>15)return true;
+  }
+  return false;
+ }
+ // Parallel string tags share one array per row. Metadata reads discard the tag.
+ function cellValue(c,ctx,issue,kinds=[]){
+  const at=kinds.length;
+  kinds.push('empty');
+  if(one(c,'f')){kinds[at]='formula';issue('公式未导入，缓存值未使用');return ''}
   const type=c.getAttribute('t')||'n',value=one(c,'v')?.textContent??'';
-  if(type==='e'){issue('Excel 错误值未导入');return ''}
-  if(type==='inlineStr')return rich(one(c,'is'));
-  if(type==='str')return value;
+  if(type==='e'){kinds[at]='error';issue('Excel 错误值未导入');return ''}
+  if(type==='inlineStr'||type==='str'){
+   kinds[at]='text';
+   return type==='str'?value:rich(one(c,'is'));
+  }
   if(value==='')return '';
   if(type==='s'){
+   kinds[at]='text';
    const text=ctx.strings[natural(value)];
    check(text!==undefined,'共享字符串索引无效。');return text;
   }
   if(type==='b'){
+   kinds[at]='boolean';
    if(['1','0','true','false'].includes(value))return yes(value)?'TRUE':'FALSE';
-   issue('布尔值无效');return '';
+   kinds[at]='error';issue('布尔值无效');return '';
   }
   if(type==='d'){
+   kinds[at]='date';
    const day=value.slice(0,10),stamp=Date.parse(day);
    if(!/^\d{4}-\d\d-\d\d(?:T.*)?$/.test(value)||!Number.isFinite(Date.parse(value))||
       !Number.isFinite(stamp)||new Date(stamp).toISOString().slice(0,10)!==day)issue('日期格式需核对');
+   else if(value.length>10&&!/^T00:00(?::00(?:\.0+)?)?Z?$/.test(value.slice(10)))issue('日期含时间或时区，请核对原值');
    return value;
   }
+  kinds[at]='error';
   if(type!=='n'){issue('不支持的单元格类型');return ''}
-  if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)||!Number.isFinite(Number(value))){
+  const number=Number(value);
+  if(!/^[+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)||!Number.isFinite(number)){
    issue('数值无效');return '';
   }
-  const style=ctx.styles[natural(c.getAttribute('s')??'0')];
+  const format=ctx.styles[natural(c.getAttribute('s')??'0')];
+  const sections=format?.sections;
+  const style=sections?sections[number<0?1:number===0?2:0]||sections[0]:format;
+  const exponent=/e/i.test(value),scientific=exponent||style?.scientific;
+  kinds[at]=scientific?'scientific':'number';
+  if(scientific)issue('科学计数法，编号请按原始文本核对');
+  if(precisionRisk(value,exponent,number))issue('长数字可能已损失精度（超过 15 位），请核对原表');
   if(!style||style.unknown){issue('数字格式未知，保留原值');return value}
-  if(style.date||style.elapsed)return dateValue(value,style,ctx.date1904,issue);
-  if(style.percent)ctx.warnings.add('百分比使用原数值，例如 25% 导入为 0.25。');
-  if(/^[-+]?\d{16,}/.test(value))issue('长数字可能已损失精度，请核对原表');
-  if(style.zeros&&/^-?\d+(?:\.0+)?$/.test(value)){
+  if(style.percent){
+   kinds[at]='percent';
+   ctx.warnings.add('百分比使用原数值，例如 25% 导入为 0.25。');
+   issue('百分比保留原数值，请核对比例与单位');
+   return value;
+  }
+  if(style.date||style.elapsed){
+   kinds[at]=style.time||style.elapsed?'time':'date';
+   return dateValue(value,number,style,ctx.date1904,issue);
+  }
+  if(style.zeros){
+   if(!/^-?\d+(?:\.0+)?$/.test(value)){issue('补零格式无法确认，保留原值');return value}
+   kinds[at]='padded';
    return (value[0]==='-'?'-':'')+value.split('.')[0].replace(/^-/,'').padStart(style.zeros,'0');
   }
   return value; // Never round money through a JS number.
@@ -251,16 +301,19 @@
    const line=row.hasAttribute('r')?natural(row.getAttribute('r')):previous+1;
    check(line>previous&&line<=1048576,'工作表行号重复或无效。');
    previous=line;
-   const cells=[],issues=[];
+   const cells=[],kinds=[],issues=[];
+   let position;
+   const issue=msg=>issues.push((position||'第'+(cells.length+1)+'列')+'：'+msg);
    if(yes(row.getAttribute('hidden')))issues.push('隐藏行，请确认是否导入');
    for(const c of kids(row,'c')){
     const ref=c.getAttribute('r'),at=ref?address(ref):{line,column:cells.length+1};
     check(at.line===line&&at.column>cells.length&&at.column<=columns,'单元格位置重复、错行或越界。');
     check(++cellsRead<=300000,'单元格数量过多。');
-    while(cells.length<at.column-1)cells.push('');
+    while(cells.length<at.column-1){cells.push('');kinds.push('empty')}
     const f=one(c,'f');
     if(f?.hasAttribute('ref'))cover(f.getAttribute('ref'),formula);
-    const value=cellValue(c,ctx,msg=>issues.push((ref||'第'+at.column+'列')+'：'+msg));
+    position=ref;
+    const value=cellValue(c,ctx,issue,kinds);
     check(value.length<=65536&&(chars+=value.length)<=8000000,'单元格文本总量过大。');
     cells.push(value);
    }
@@ -268,7 +321,7 @@
    if(line!==1&&!issues.length&&!cells.some(v=>v!==''))continue;
    width=Math.max(width,cells.length);
    check(rows.length<=maxRows&&width*(rows.length+1)<=500000,'数据行数或展开后的表格过大，请拆分。');
-   rows.push({line,cells,issues});
+   rows.push({line,cells,issues,kinds});
   }
   const first=rows.shift();
   check(first?.line===1&&!first.issues.length&&first.cells.some(s=>s.trim()),'第一行须为可见的普通文本表头，不能含公式或错误。');
@@ -278,14 +331,17 @@
   if(names.includes(''))ctx.warnings.add('有空列名，请核对列对应关系。');
   if(new Set(names).size<width)ctx.warnings.add('有重复列名，请先区分。');
   for(const row of rows){
+   if(row.cells.length>originalWidth)row.issues.push('数据超出原表头宽度');
+   while(row.cells.length<width){row.cells.push('');row.kinds.push('empty')}
    // Only the anchor of an array/shared formula may carry <f>. Discard
    // every cached result in its declared range, even on earlier rows.
    if(formula.has(row.line)){
-    for(const [start,end] of formula.get(row.line))row.cells.fill('',start,end);
+    for(const [start,end] of formula.get(row.line)){
+     row.cells.fill('',start,end);
+     row.kinds.fill('formula',start,end);
+    }
     row.issues.push('公式范围内的值已留空，请核对本行');
    }
-   if(row.cells.length>originalWidth)row.issues.push('数据超出原表头宽度');
-   while(row.cells.length<width)row.cells.push('');
   }
   return {name:ctx.name,headers,rows};
  }

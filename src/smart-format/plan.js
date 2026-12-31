@@ -52,7 +52,8 @@
   }
   return index;
  }
- function plan(blocks,rows,profile,selectedIds){
+ const westernFaces=new Set(['Times New Roman','Arial','Calibri','Cambria','Georgia','Helvetica','Courier New','Aptos']);
+ function plan(blocks,rows,profile,selectedIds,western){
   const changes=[],skipped=[];
   if(!Array.isArray(blocks))return {changes,skipped};
   const selected=new Set(Array.isArray(selectedIds)||selectedIds instanceof Set?selectedIds:[]);
@@ -90,8 +91,14 @@
    // Check the merged values: enlarging text alone can invalidate an exact line.
    if(after.line && (!after.rule || (after.rule==='auto'?after.line<120:
       !after.size || after.line<after.size*20))){skip('invalid-line');continue}
-   if(!Object.keys(patch).some(k=>before?.[k]!==patch[k])){skip('unchanged');continue}
-   changes.push({id,role,before,after});
+   const latin=read(western,key);
+   if(latin!==undefined&&!westernFaces.has(latin)){skip('unsafe-style');continue}
+   const same=!Object.keys(patch).some(k=>before?.[k]!==patch[k]);
+   const mixed=latin&&/[\p{Script=Latin}0-9]/u.test(text);
+   if(same&&!mixed){skip('unchanged');continue}
+   const change={id,role,before,after};
+   if(mixed){change.latin=latin;change.latinOnly=same}
+   changes.push(change);
   }
   return {changes,skipped};
  }

@@ -60,6 +60,7 @@
   }
   return d;
  }
+ const temporary=t=>t.reader||t.excerpt;
  // One dedicated local checkpoint. A fresh revision on every write prevents
  // another tab (including a stale session after deletion) from overwriting it.
  const maxPack=8*1024*1024;
@@ -113,7 +114,9 @@
    requireDraft(budget>=0);
    return item;
   }
-  const text=JSON.stringify({v:1,active:current?.id??null,tabs:tabs.map(encode),closed:closed.map(encode)});
+  const drafts=tabs.filter(t=>!temporary(t));
+  const active=drafts.includes(current)?current:drafts[0];
+  const text=JSON.stringify({v:1,active:active?.id??null,tabs:drafts.map(encode),closed:closed.map(encode)});
   requireDraft(new Blob([text]).size<=maxPack);
   return text;
  }
@@ -182,8 +185,8 @@
  function snapshot(t){
   return {subject:subject(t.data),body:t.data.body,field:t.field,start:t.start,end:t.end,scroll:t.scroll};
  }
- const dirty=t=>subject(t.data)!==t.saved.subject||t.data.body!==t.saved.body;
- const name=t=>subject(t.data).trim()||'未命名'+(t.data.kind||'函件')+' '+t.id;
+ const dirty=t=>!t.reader&&(subject(t.data)!==t.saved.subject||t.data.body!==t.saved.body);
+ const name=t=>t.reader?'只读 · '+t.reader.name:subject(t.data).trim()||'未命名'+(t.data.kind||'函件')+' '+t.id;
  function makePanel(parent,t,changed){
   const pane=element(parent,'section','lt-panel');
   const page=element(pane,'div','lt-paper');
@@ -191,6 +194,7 @@
   const lifetime=new AbortController();
   const note=element(page,'div','lt-kicker',(t.data.kind||'工作联系函')+'  /  标题与正文');
   if(project(t.data))note.textContent+=' · 保留 '+t.data.rows.length+' 行表格、附件及落款';
+  else if(t.excerpt)note.textContent+=' · 纯文字摘录，不参与恢复，请另存';
   else if(t.imported)note.textContent+=' · 另存将保留收发信息和 '+t.data.blocks.length+' 组附图或点位';
   let lastInput=null, composing=false;
   function remember(){
@@ -274,6 +278,65 @@
   }
   return {pane,restore,remember,history,retire,get composing(){return composing}};
  }
+ // Only retain plain text. The parser, archive, media and original File are
+ // local to this call. Reuse the same protection rules as the format preview.
+ const wordLimit=4;
+ async function readWord(file){
+  const {guarded,blocks}=await globalThis.letterSmartFormat.file(file);
+  if(guarded!==false)throw Error('protected');
+  const sections=[];
+  let length=0,omitted=0,section=null;
+  for(const b of blocks){
+   if(b.kind!=='paragraph'||b.locked!==false){
+    omitted++;section=null;continue;
+   }
+   const text=b.text.replace(/\r\n?/g,'\n');
+   if(!text.trim())continue;
+   length+=text.length;
+   if(length>200000)throw Error('long');
+   // Never let a selection silently bridge a table, field or protected run.
+   if(!section||b.level||section.length===12||section.size+text.length>4000){
+    section={size:0,length:0,text:''};
+    sections.push(section);
+   }
+   section.text+=(section.length?'\n':'')+text;
+   section.size+=text.length;
+   section.length++;
+  }
+  if(!sections.length)throw Error('protected');
+  return {name:file.name.slice(0,255),sections,length,omitted};
+ }
+ function makeReader(parent,doc,excerpt){
+  const pane=element(parent,'section','lt-panel lt-reader');
+  const paper=element(pane,'div','lt-paper');
+  element(paper,'strong','lt-word-title','Word 只读 · '+doc.name);
+  element(paper,'div','lt-kicker','仅分段显示普通正文，不还原分页、自动编号及页眉页脚。'+
+   (doc.omitted?'已略过 '+doc.omitted+' 处图表、域或受保护内容。':'')+'关闭即移除，不参与恢复。');
+  const nav=element(paper,'div','lt-word-nav');
+  const prev=button(nav,'上一节',()=>show(index-1));
+  const select=element(nav,'select');
+  select.setAttribute('aria-label','跳转阅读小节');
+  doc.sections.forEach(({text},i)=>element(select,'option','',
+   (i+1)+' / '+doc.sections.length+'　'+text.trimStart().slice(0,28).replace(/\s+/g,' ')));
+  const next=button(nav,'下一节',()=>show(index+1));
+  const area=element(paper,'textarea','lt-word-text');
+  area.setAttribute('aria-label','Word 只读正文');
+  area.readOnly=true;area.spellcheck=false;area.ondragstart=stop;area.ondrop=stop;
+  let index=0;
+  button(paper,'选中文字另起草稿',()=>{
+   if(area.value===doc.sections[index].text)excerpt(area.value.slice(area.selectionStart,area.selectionEnd));
+  },'lt-extract');
+  function show(i){
+   if(!doc.sections[i])return;
+   index=select.selectedIndex=i;
+   area.value=doc.sections[i].text;
+   area.setSelectionRange(0,0);area.scrollTop=0;
+   prev.disabled=i===0;next.disabled=i===doc.sections.length-1;
+  }
+  select.onchange=()=>show(select.selectedIndex);
+  show(0);
+  return {pane,restore(){area.focus({preventScroll:true})},retire(){area.value='';pane.remove()}};
+ }
  let workspace=null;
  function open(){
   if(workspace)return true;
@@ -290,6 +353,8 @@
   const newButton=button(bar,'＋ 新建',()=>add(blank()));
   const importButton=button(bar,'打开草稿',()=>choose(false));
   importButton.title='工作联系函、通知、对外通知、公告、温馨提示、通报、报告、会议纪要 · 仅限助手 JSON 草稿';
+  const wordButton=button(bar,'打开 Word',()=>{if(!locked())wordPicker.click()});
+  wordButton.title='只读普通 DOCX，可多选，最多同时阅读 4 份，每份不超过 8 MiB';
   const reopen=button(bar,'最近关闭',recent);
   const pref=element(bar,'label','lt-pref');
   const middle=element(pref,'input');middle.type='checkbox';
@@ -318,9 +383,12 @@
   const count=element(foot,'span');
   const picker=element(dialog,'input');
   picker.type='file';picker.hidden=true;picker.accept='.json';
+  const wordPicker=element(dialog,'input');
+  wordPicker.type='file';wordPicker.hidden=true;wordPicker.multiple=true;wordPicker.accept='.docx';
+  wordPicker.onchange=openWords;
   const tabs=[],closed=[];
   let current=null,serial=0,popup=null,ask=null,reading=false,drag=null;
-  const edit=()=>current&&current!==popup?.tab?current.view:null;
+  const edit=()=>current&&!current.reader&&current!==popup?.tab?current.view:null;
   const locked=()=>reading||ask||edit()?.composing||popup?.view.composing;
   const announce=message=>{status.textContent=message};
   let revision=null, timer, queued=Promise.resolve(), syncing=false, problem='';
@@ -392,7 +460,7 @@
    busyRecovery(async()=>{stored=await checkpoint();problem=''}).then(()=>{
     if(problem||workspace!==dialog)return;
     if(stored===undefined){
-     promptBox('开启本机恢复？','此后打开及最近关闭的稿件、附件、撤销内容会以明文自动保存在本浏览器，退出后保留。共用设备请勿开启。随时可关闭并清除。',[
+     promptBox('开启本机恢复？','仅助手草稿（含最近关闭）、附件、撤销内容会以明文自动保存在本浏览器，退出后保留。Word 只读标签及摘录不参与恢复。共用设备请勿开启。随时可关闭并清除。',[
       ['同意并开启',()=>busyRecovery(async()=>{
        edit()?.remember();
        revision=(await checkpoint(null,pack(tabs,closed,current))).revision;
@@ -437,6 +505,7 @@
    button(input,'取消',cancel);
    for(const [label,fn] of options)button(input,label,()=>{cancel();fn()});
    box.showModal();
+   globalThis.letterWorkbenchRefresh?.(box);
    return box;
   }
   function sync(){
@@ -450,16 +519,22 @@
     item.label.setAttribute('aria-pressed',String(item===t));
     item.label.disabled=frozen;item.close.disabled=frozen||item===popup?.tab;
    }
-   for(const b of [back,newButton,importButton,reopen,toggle])b.disabled=frozen;
+   for(const b of [back,newButton,importButton,wordButton,reopen,toggle])b.disabled=frozen;
    reopen.disabled=frozen||!closed.length;
    reopen.textContent='最近关闭 ('+closed.length+')';
    for(const b of tools.children)b.disabled=frozen||!edit();
-   split.disabled=frozen||!t||!!popup&&popup.tab!==t;
+   split.disabled=frozen||!t||!!t.reader||!!popup&&popup.tab!==t;
    split.textContent=t&&t===popup?.tab?'收回窗口':'分离窗口';
    empty.hidden=!!t;
-   count.textContent=t?(dirty(t)?'未保存 · ':'')+t.data.body.length+' 字符':'';
+   count.textContent=t?.reader?t.reader.length+' 字符 · 只读':t?(dirty(t)?'未保存 · ':'')+t.data.body.length+' 字符':'';
+   globalThis.letterWorkbenchRefresh?.(count,reopen,split);
    if(!t)return;
    pin.textContent=t.pinned?'取消固定':'固定';
+   globalThis.letterWorkbenchRefresh?.(pin);
+   if(t.reader&&!frozen){
+    pin.disabled=group.disabled=close.disabled=false;
+    left.disabled=!neighbor(-1);right.disabled=!neighbor(1);
+   }
    if(!frozen&&edit()){
     undo.disabled=!t.undo.length;redo.disabled=!t.redo.length;
     left.disabled=!neighbor(-1);right.disabled=!neighbor(1);
@@ -475,7 +550,14 @@
    t.view.pane.hidden=false;
    sync();
    t.label.scrollIntoView({block:'nearest',inline:'nearest'});
-   if(edit()){
+   if(t.reader){
+    globalThis.letterWorkbenchRefresh?.(dialog);
+    announce(problem||'只读文稿 · 原件保持不变。关闭后请重新选择文件。');
+    t.view.restore();
+   }else if(t.excerpt&&edit()){
+    announce(problem||'临时纯文字稿 · 退出前请另存助手草稿。');
+    t.view.restore();
+   }else if(edit()){
     announce(problem||(revision?'已开启本机恢复，正式文件仍需另存。':'仅在本次工作台保留修改。另存后可从文档中心打开副本，继续排版。'));
     t.view.restore();
    }else announce('本稿正在独立窗口中编辑，请先收回再保存。');
@@ -509,12 +591,13 @@
    }
    if(current)select(current);else sync();
   }
-  function add(data,t,imported=false){
+  function add(data,t,imported=false,excerpt=false){
    if(locked())return;
    if(tabs.length>=maxOpen){announce('最多同时打开 12 份，请先关闭一份。');return}
    if(!t){
     t={id:++serial,data,imported,field:'subject',start:0,end:0,scroll:0,group:'',pinned:false,undo:[],redo:[]};
     t.saved=snapshot(t);
+    if(excerpt){t.excerpt=true;t.field='body';t.saved.body=''}
    }else if(closed.includes(t))closed.splice(closed.indexOf(t),1);
    const head=t.head=element(strip,'div','lt-head');
    t.label=button(head,'',()=>select(t),'lt-tab');
@@ -531,7 +614,7 @@
    head.ondragend=()=>{drag=null};
    head.ondragover=e=>{if(drag)stop(e)};
    head.ondrop=e=>{stop(e);if(drag)move(drag,t);drag=null};
-   t.view=makePanel(stage,t,sync);
+   t.view=t.reader?makeReader(stage,t.reader,text=>extract(t,text)):makePanel(stage,t,sync);
    t.view.pane.hidden=true;
    tabs.push(t);select(t);organize();
   }
@@ -558,23 +641,65 @@
    const victim=closed.length===maxRecent?closed.findLast(item=>!dirty(item)):null;
    const full=closed.length===maxRecent&&!victim;
    function remove(){
-    if(victim)closed.splice(closed.indexOf(victim),1);
-    if(current===t)t.view.remember();
+    if(!temporary(t)&&victim)closed.splice(closed.indexOf(victim),1);
+    if(current===t&&!t.reader)t.view.remember();
     const at=tabs.indexOf(t);
-    tabs.splice(at,1);if(!full)closed.unshift(t);
+    tabs.splice(at,1);if(!full&&!temporary(t))closed.unshift(t);
     t.view.retire();t.head.remove();
     delete t.view;delete t.head;delete t.label;delete t.close;
     if(current===t)current=tabs[at]||tabs.at(-1)||null;
     organize();
+    if(temporary(t)){announce('已关闭，不保留临时副本。');return}
     announce(full?'已关闭。':revision?'已移至最近关闭。':'已移至最近关闭，退出工作台后不再保留。');
    }
-   if(full){
+   if(temporary(t)){
+    if(dirty(t)||t.pinned)promptBox('关闭临时标签？','关闭后无法恢复。'+(dirty(t)?'尚未另存或核对，修改可能丢失。':''),[
+     ['关闭此稿',remove],...(dirty(t)?[['先另存',()=>{select(t);saveCopy()}]]:[])
+    ]);
+    else remove();
+   }else if(full){
     if(dirty(t))announce('最近关闭中已有六份未保存稿，请先另存当前稿。');
     else promptBox('关闭标签？','最近关闭已满，本稿关闭后不会在列表中保留。',[['关闭此稿',remove]]);
    }else if(dirty(t)||t.pinned)promptBox('关闭标签？',name(t)+' 将保留在最近关闭中。'+(dirty(t)?'修改尚未保存。':''),[
     ['移至最近关闭',remove],...(dirty(t)?[['先另存',()=>{select(t);saveCopy()}]]:[])
    ]);
    else remove();
+  }
+  function extract(t,text){
+   if(locked()||current!==t||!t.reader)return;
+   if(!text.trim()||text.length>limits.body){announce('请先在当前小节选中 1 至 50000 个字符。');return}
+   if(tabs.length>=maxOpen){announce('请先关闭一份文稿。');return}
+   promptBox('用选中文字新建草稿？','仅复制所选的 '+text.length+' 个字符，不带格式、图表、域或原文件信息。只读标签保留。新稿不进入本机恢复或最近关闭，需要保留请另存助手草稿。',[
+    ['新建纯文字稿',()=>{if(current===t)add({...blank(),body:text},null,false,true)}]
+   ]);
+  }
+  async function openWords(){
+   const room=Math.min(wordLimit-tabs.filter(t=>t.reader).length,maxOpen-tabs.length);
+   if(!wordPicker.files.length||locked()||workspace!==dialog){wordPicker.value='';return}
+   if(wordPicker.files.length>room){
+    wordPicker.value='';announce('工作台最多同时阅读 4 份 Word，当前还可打开 '+room+' 份。');return;
+   }
+   const files=Array.from(wordPicker.files);
+   wordPicker.value='';
+   const docs=[],errors=[];
+   reading=true;stage.inert=true;sync();
+   try{
+    for(const file of files){
+     if(workspace!==dialog)return;
+     announce('正在读取第 '+(docs.length+errors.length+1)+' / '+files.length+' 份 Word…');
+     if(!/\.docx$/i.test(file.name)||!file.size||file.size>8*1024*1024){
+      errors.push(file.name+' 仅支持不超过 8 MiB 的普通 DOCX');continue;
+     }
+     try{docs.push(await readWord(file))}
+     catch(err){
+      errors.push(file.name+' '+(err.message==='long'?'正文超过 20 万字符':
+       err.message==='protected'?'已签发、受保护或无可读普通正文':'无法安全读取，请用 Word 核对原件'));
+     }
+    }
+   }finally{reading=false;stage.inert=false;sync()}
+   if(workspace!==dialog)return;
+   for(const reader of docs)add(null,{id:++serial,reader,group:'',pinned:false,imported:true});
+   if(errors.length)announce('已打开 '+docs.length+' 份。未打开 '+errors.join('；'));
   }
   function choose(verify){
    if(locked()||verify&&!edit())return;
@@ -638,7 +763,7 @@
    })();
   }
   function detach(){
-   if(locked()||!current)return;
+   if(locked()||!current||current.reader)return;
    if(popup){if(current===popup.tab)join(popup);return}
    promptBox('分离当前稿件？','编辑权会移至独立窗口，原标签暂停编辑。关闭独立窗口会收回稿件。请保持主窗口打开。',[
     ['分离',()=>splitWindow(current)]
@@ -724,7 +849,9 @@
     origin?.focus?.();
    }
    if(revision){
-    promptBox('退出工作台',problem||'保留恢复点可在下次手动恢复全部标签、最近关闭及撤销记录。清除并退出会丢弃未另存的修改。',[
+    const excerpt=pending.find(t=>t.excerpt);
+    if(excerpt){select(excerpt);announce('摘录未另存或核对，不参与恢复。请先另存或关闭此标签。');return}
+    promptBox('退出工作台',problem||'仅恢复助手草稿、最近关闭及撤销记录。Word 只读标签与摘录均不保留。清除并退出会丢弃未另存的修改。',[
      ['保留并退出',()=>busyRecovery(async()=>{
       problem='';await savePoint();
       if(!problem)finish();
@@ -769,6 +896,7 @@
   workspace=dialog;
   dialog.showModal();
   add(blank());
+  globalThis.letterWorkbenchRefresh?.(dialog);
   return true;
  }
  globalThis.letterTabs=Object.freeze({open,get isOpen(){return !!workspace}});

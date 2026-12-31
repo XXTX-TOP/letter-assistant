@@ -40,6 +40,21 @@ jobs:
       - name: Claim the last valid number and verify concurrent independent contract numbers across windows
         if: ${{ !cancelled() }}
         run: node tests/batch/claims.browser.cjs
+      - name: Check workbook precision, user-defined field history and input validation
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/reader-typed.cjs
+          node tests/batch/sheet-validation.cjs
+          node tests/batch/sheet-validation.cjs --hosted
+          node tests/batch/custom-diff.cjs
+          node tests/batch/preset.cjs
+          node tests/batch/external-audit.cjs --hosted
+      - name: Keep contract values and human edits distinct when a private Word template changes
+        if: ${{ !cancelled() }}
+        run: node tests/batch/custom-version.browser.cjs
+      - name: Export a notice using a saved private layout and compare local Word copies
+        if: ${{ !cancelled() }}
+        run: node tests/batch/preset-entry.cjs
       - name: Check dispatch headers, registration and refusal of missing numbers
         if: ${{ !cancelled() }}
         run: |
@@ -72,6 +87,7 @@ jobs:
         if: ${{ !cancelled() }}
         run: |
           for unit in source source-guard detect detect-edge plan; do node "tests/smart-format/$unit.cjs"; done
+          node tests/smart-format/detect-mixed.cjs --evidence
           for sample in protect switch word-entry; do
             mkdir "$RUNNER_TEMP/$sample"
             node "tests/smart-format/$sample.cjs" "$RUNNER_TEMP/$sample" chrome
@@ -91,6 +107,17 @@ jobs:
         run: |
           node tests/reading/tabs.cjs "$(command -v google-chrome)"
           node tests/reading/tabs-recovery.cjs "$(command -v google-chrome)"
+          node tests/reading/tabs-word.cjs "$(command -v google-chrome)"
+      - name: Audit optional style scopes, localised controls and quotation pairs
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
+          node tests/reading/styles-latin.cjs
+          node tests/reading/latin-copy.cjs "$CHROMIUM_FOR_TEST"
+          node tests/reading/table-copy.cjs
+          node tests/reading/academic-library.cjs
+          node tests/reading/quotes.cjs
+          LA_CHROME="$CHROMIUM_FOR_TEST" node tests/reading/workbench-locale.cjs
       - name: Verify mixed read-only documents and ZIP recovery
         if: ${{ !cancelled() }}
         run: |

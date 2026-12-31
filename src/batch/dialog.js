@@ -50,6 +50,11 @@
   const hide=(key,v=true)=>{x(key).hidden=v};
   const say=(s,bad=false)=>{x('Notice').textContent=s;x('Notice').dataset.problem=String(bad)};
   const templates=C.list(),pageSize=30;
+  let awaitingPreset=null;
+  const personal=()=>x('Kind').value==='preset';
+  const badges={same:'原件一致',changed:'文件已变化',renamed:'疑似改名',missing:'未提供',ambiguous:'无法唯一对应',
+   unreadable:'无法读取',tooLarge:'文件过大',unsupported:'不支持的文件',unverifiable:'缺少可靠依据',unmatched:'未找到记录'};
+  const badge=value=>ui(badges[value]||badges.unverifiable);
   let t,book,p,controller,locked=false,selectedPage=0,list=[],mode='fields',sequence=0;
   const invalid=msg=>{throw Error(msg)};
   function busy(on,stoppable){
@@ -88,6 +93,8 @@
   function clear(){
    selectedPage=0;p=null;list=[];mode='fields';
    x('Find').value='';x('Filter').value='';x('Confirm').checked=false;
+   x('Audit').value='';x('AuditFilter').replaceChildren();hide('AuditFilter');hide('AuditRack');
+   hide('Unmatched');x('Unmatched').querySelector('ol').replaceChildren();
    clearDetails();x('Scroll').replaceChildren();x('Deliver').replaceChildren();
    for(const name of ['Filters','Pages','Deliver','Report','Run','ConfirmBox','IgnoreBox','Back'])hide(name);
    hide('Plan',false);
@@ -96,7 +103,7 @@
    clear();
    x('Heading').textContent=ui(book?'核对列与字段':'填写字段');
    if(!t||t.blocked){
-    say(t?.blocked||ui('先选择 Word 模板，读取可填写的字段。'),!!t);enabled();return;
+    say(t?.blocked||ui(personal()?'先选择本软件导出的模板，核对文种后再确认。':'先选择 Word 模板，读取可填写的字段。'),!!t);enabled();return;
    }
    const headers=book?headings('模板字段','Excel 对应列','填写要求'):headings('字段','要求','填写说明');
    const line=grid(x('Scroll'),ui('模板对应关系'),headers);
@@ -113,7 +120,7 @@
    }
    const info=templates.filter(row=>!row.blocked).length;
    if(book)checkMap();
-   else say(t.custom?ui('共 {0} 个字段。请先下载填写表。',t.fields.length):
+   else say(t.custom||t.preset?ui('共 {0} 个字段。请先下载填写表。',t.fields.length):
      ui('共 {0} 个文种，{1} 个已接入批量字段。示范表和 EXAMPLE- 开头的记录均不生成。',templates.length,info));
    enabled();
   }
@@ -137,25 +144,49 @@
    x('Ignore').checked=x('Revised').checked=x('Complete').checked=x('Auto').checked=false;
    x('Prefix').value=x('Start').value='';x('Width').value='3';x('Width').readOnly=t?.mode==='letter';
    x('Help').textContent=t?.help||ui('原文件仅供读取。');
-   hide('Local',x('Kind').value!=='custom');hide('RevisedBox',!t?.custom);
+   hide('Personal',!personal());
+   hide('Local',x('Kind').value!=='custom');hide('RevisedBox',!(t?.custom||t?.preset));
    hide('SeriesPanel',!t?.numbered||!!t.manualOnly);hide('Series');x('Draft').closest('details').hidden=!t?.custom;
    mapView();
   }
   const groups=new Map();
   const catalogName=name=>globalThis.letterAppLocale?.templateName?.(name)||name;
   option(x('Kind'),ui('使用自定义 Word 模板…'),'custom');
+  option(x('Kind'),ui('使用「我的模板」版式…'),'preset');
+  x('PresetPrompt').textContent=ui('选择 .模板.json 文件');
+  x('UsePreset').textContent=ui('确认仅使用版式');
+  x('AuditPrompt').textContent=ui('核对本机 Word 副本（可多选）');
+  x('AuditFilter').setAttribute('aria-label',ui('筛选核对结果'));
   for(const item of templates){
    if(!groups.has(item.group)){const g=el('optgroup');g.label=item.group?catalogName(item.group):ui('其他');groups.set(item.group,g);x('Kind').append(g)}
    option(groups.get(item.group),catalogName(item.title)+(item.blocked?' · '+ui('需原表填写'):''),item.id);
   }
-  x('Kind').onchange=()=>{x('Tag').value='';x('Doc').value='';reset(templates.find(q=>q.id===x('Kind').value))};
+  function clearPreset(){
+   awaitingPreset=null;hide('UsePreset');hide('PresetNote');x('PresetNote').textContent='';
+  }
+  x('Kind').onchange=()=>{
+   clearPreset();x('Preset').value='';x('Tag').value='';x('Doc').value='';
+   reset(templates.find(q=>q.id===x('Kind').value));
+  };
+  x('Preset').onchange=()=>task(async()=>{
+   clearPreset();reset(null);
+   const file=x('Preset').files[0];if(!file||!personal())return;
+   const draft=await letterBatchPreset.importFile(file);
+   awaitingPreset=draft;
+   x('PresetNote').textContent=draft.presetLabel+' · '+catalogName(draft.title)+'\n'+ui(draft.presetNote);
+   hide('PresetNote',false);hide('UsePreset',false);say(ui('请确认模板的文种和用途。'));
+  });
+  x('UsePreset').onclick=()=>{
+   if(locked||!awaitingPreset||!personal())return;
+   const next=awaitingPreset;awaitingPreset=null;hide('UsePreset');reset(next);
+  };
   x('Doc').onchange=x('Tag').oninput=()=>reset(null);
   x('ReadDoc').onclick=()=>task(async()=>{
    reset(await R.custom(x('Doc').files[0],x('Tag').value));
   });
   x('Download').onclick=()=>task(async()=>{
    const file=await letterBatchWorkbook.create(t);
-   download(file,R.safeName(t.title)+'-填写表.xlsx');
+   download(file,R.safeName(t.presetLabel||t.title)+'-填写表.xlsx');
    say(ui('已生成填写表。请在「数据」工作表填入记录，每项用独立文本 ID。'));
   });
   x('Book').onchange=()=>task(async()=>{
@@ -189,7 +220,7 @@
    if(entry.failure)return ui('生成失败');
    if(head?.manual)return status('manual');
    if(head&&head.state!=='draft')return status(head.state)||ui('受保护');
-   if(entry.head)return ui('已保存 v{0}',head.version);
+   if(entry.head||mode==='history'&&head)return ui('已保存 v{0}',head.version);
    return status(entry.action);
   }
   const shownNumber=e=>t.mode==='Contract'?(e.values?.contractNo||e.previous?.contractNo||''):e.docNo;
@@ -201,8 +232,11 @@
     const comment=e.failure||e.issues.join(' ')||e.head?.filename||
      (e.reason==='example'?ui('示范记录'):e.reason==='empty'?ui('空行'):e.previous?.filename||'');
     const button=e.action==='skip'?'':action(ui('查看'),()=>task(()=>details(e)));
-    const row=line([e.line,e.id,info(e),shownNumber(e)||'—',comment,button]);
-    row.dataset.state=e.failure?'blocked':e.action;
+    const state=e.audit?badge(e.audit.status):info(e);
+    const note=e.audit?(e.audit.status==='renamed'?comment+' → '+e.audit.filename:comment)+'\n'+info(e):comment;
+    const row=line([e.line,e.id,state,shownNumber(e)||'—',note,button]);
+    if(e.audit)row.dataset.audit=e.audit.status;
+    row.dataset.state=e.failure||e.audit&&e.audit.status!=='same'?'blocked':e.action;
    }
    if(!list.length)line(['',ui('没有匹配记录'),'','','','']);
    x('Scroll').scrollTop=0;hide('Pages',list.length<=pageSize);
@@ -211,7 +245,8 @@
   }
   function filter(){
    const term=x('Find').value.trim().toLowerCase(),filter=x('Filter').value;
-   list=p.items.filter(e=>(!filter||filter===e.action||filter==='failed'&&e.failure)&&
+   const audited=mode==='history'?x('AuditFilter').value:'';
+   list=p.items.filter(e=>(!audited||e.audit?.status===audited)&&(mode==='history'||!filter||filter===e.action||filter==='failed'&&e.failure)&&
     (!term||(e.id+' '+shownNumber(e)).toLowerCase().includes(term)));
    selectedPage=0;paint();
   }
@@ -260,7 +295,9 @@
     }
     if(mode==='history'){
      const lines=grid(panel,ui('本机草稿内容'),headings('字段','当前值'));
-     for(const f of t.fields)lines([f.label,file.values?.[f.key]]);
+     if(t.custom){
+      for(const r of letterBatchCustomDiff.history(t,file))lines([r.label,r.value]);
+     }else for(const f of t.fields)lines([f.label,file.values?.[f.key]]);
      return;
     }
    }
@@ -277,6 +314,8 @@
   }
   function present(historyMode=false){
    mode=historyMode?'history':'plan';
+   hide('AuditRack',!historyMode||!p.items.length);
+   x('Filter').closest('label').hidden=historyMode;
    x('Heading').textContent=ui(historyMode?'本机版本':'逐行核对');
    hide('Back',false);x('Back').textContent=ui(book?'修改对应关系':'返回字段');
    hide('Filters',false);hide('IgnoreBox');hide('Plan');hide('Report',historyMode);
@@ -316,6 +355,52 @@
    p={items,missing:[]};present(true);
   }
   x('History').onclick=()=>task(history);
+  x('AuditFilter').onchange=filter;
+  x('Audit').onchange=()=>task(async signal=>{
+   const files=Array.from(x('Audit').files);
+   if(mode!=='history'||!files.length)return;
+   clearDetails();
+   // Reset any prior comparison before starting; cancellation cannot leave stale badges.
+   for(const item of p.items)delete item.audit;
+   hide('Unmatched');hide('AuditFilter');x('AuditFilter').replaceChildren();filter();
+   const ol=x('Unmatched').querySelector('ol');ol.replaceChildren();
+   const result=await letterBatchExternalAudit.scan(t,p.items.map(i=>i.previous),files,{signal,
+    progress:({completed,total})=>{if(completed===1||!(completed%10))say(ui('正在核对 {0} / {1}',completed,total))}
+   });
+   const {previous}=await L.snapshot(t);
+   if(signal.aborted)throw new DOMException('已取消核对。','AbortError');
+   const latest=new Map(previous.map(h=>[h.id,h]));
+   if(latest.size!==p.items.length||p.items.some(({previous:h})=>{
+    const now=latest.get(h.id);return !now||now.token!==h.token||now.version!==h.version||now.sha!==h.sha||now.state!==h.state||now.manual!==h.manual
+   })){
+    await history();invalid(ui('本机记录已变化，请重新选择文件核对。'));
+   }
+   const counts=new Map();
+   result.items.forEach((r,i)=>{
+    p.items[i].audit=r;
+    counts.set(r.status,1+(counts.get(r.status)||0));
+   });
+   option(x('AuditFilter'),ui('全部核对结果'),'');
+   for(const [key,count] of counts)option(x('AuditFilter'),badge(key)+' · '+count,key);
+   hide('AuditFilter',false);filter();
+   const loose=result.unmatched;
+   if(loose.length){
+    const panel=x('Unmatched');panel.open=false;
+    panel.querySelector('summary').textContent=ui('未按原文件名对应的副本 {0} 份',loose.length);
+    // Large selections stay out of the DOM until requested.
+    let until=0;
+    const more=action(ui('显示更多'),()=>{
+     more.remove();
+     const end=Math.min(until+40,loose.length);
+     for(;until<end;until++)ol.append(el('li',badge(loose[until].status)+' · '+loose[until].filename));
+     if(until<loose.length)ol.append(more);
+    });
+    more.click();hide('Unmatched',false);
+   }
+   say(ui('一致 {0} · 文件变化 {1} · 其他 {2}',counts.get('same')||0,counts.get('changed')||0,
+    p.items.length-(counts.get('same')||0)-(counts.get('changed')||0))+'　'+
+    ui('仅核对本次选择的文件。差异也可能来自另存。核实后可在「查看」中标记保护，原文件不受影响。'));
+  },true);
   async function plan(){
    say(ui('读取本机编号与历史记录…'));
    const result=await F.plan(t,book.sheet,book.mapping,config());

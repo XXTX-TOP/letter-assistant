@@ -9,6 +9,11 @@
    <aside>
     <h3>01　选择模板</h3>
     <label>文种或表格<select id="bxKind"></select></label>
+    <div id="bxPersonal" hidden>
+     <label class="bx-file"><span id="bxPresetPrompt"></span><input type="file" id="bxPreset" accept=".json"></label>
+     <p id="bxPresetNote" hidden></p>
+     <button type="button" id="bxUsePreset" hidden></button>
+    </div>
     <div id="bxLocal" hidden>
      <label>自定义模板名称<input id="bxTag" placeholder="默认沿用文件名" maxlength="72"></label>
      <label class="bx-file">选择含 {{字段名}} 的 Word 模板<input type="file" id="bxDoc" accept=".docx,.dotx"></label>
@@ -45,6 +50,11 @@
      <button type="button" id="bxBack" hidden>修改对应关系</button>
     </div>
     <p id="bxNotice" role="status" aria-live="polite"></p>
+    <div id="bxAuditRack" hidden>
+     <label class="bx-file"><span id="bxAuditPrompt"></span><input type="file" multiple id="bxAudit" accept=".docx"></label>
+     <select id="bxAuditFilter" hidden></select>
+     <details id="bxUnmatched" hidden><summary></summary><ol></ol></details>
+    </div>
     <div id="bxFilters" hidden>
      <label><span>查找记录</span><input type="search" id="bxFind" placeholder="按记录 ID 或文号"></label>
      <label><span>筛选</span><select id="bxFilter">

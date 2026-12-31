@@ -7,16 +7,21 @@ def embed(html: str, src: Path) -> str:
     # these nodes without text interpretation, code generation or HTTP.
     groups = (
         ('letterFormatSource letterFormatDetect', 'smart-format', 'source detect'),
-        ('letterSmartFormat letterFormatDialog letterStyles letterProfiles letterPageCopy', 'smart-format',
-         'plan engine dialog reading/page-copy reading/styles reading/profiles'),
+        ('letterSmartFormat letterFormatDialog letterStyles letterProfiles letterPageCopy letterAcademicLibrary', 'smart-format',
+         'plan engine dialog reading/page-copy reading/styles reading/academic-library reading/profiles'),
         ('letterBatchWorkbook', 'batch', 'sheet-writer'),
         ('letterBatchUI letterBatchCatalog letterBatchFlow', 'batch',
          'sheet-reader catalog resident dispatch reports assessment interview contract '
-         'samples-forms samples-resident samples-special records render ledger pipeline labels dialog'),
+         'samples-forms samples-resident samples-special records custom-diff render ledger pipeline labels dialog'),
+        ('letterBatchPreset', 'batch', 'preset'),
+        ('letterBatchExternalAudit', 'batch', 'external-audit'),
         ('letterTabs', 'reading', 'tabs'),
         ('letterOutline', 'reading', 'outline'),
         ('letterWordBatch', 'reading', 'word-batch'),
-        ('letterClean letterChecks', 'reading', 'clean checks'),
+        ('letterClean letterChecks letterQuoteReview', 'reading', 'clean checks quotes'),
+        ('letterLatinCopy', 'reading', 'latin-copy'),
+        ('letterTableCopy', 'reading', 'table-copy'),
+        ('letterWorkbenchLabels', 'reading', 'i18n'),
     )
     token = '/*LETTER_TOOL_GROUPS*/'
     modules = '%%READING_MODULES%%'

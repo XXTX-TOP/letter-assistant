@@ -68,6 +68,7 @@
    el('small',b,help);
   }
   box.showModal();
+  globalThis.letterWorkbenchRefresh?.(box);
   area.firstElementChild.focus();
  }
  const composing=field=>typeof previewSync!=='undefined'&&(previewSync.imePending||previewSync.composing?.(field));
@@ -127,7 +128,7 @@
   const prev=button(foot,'上一页',()=>{offset-=limit;draw()});
   const count=el('span',foot);
   const next=button(foot,'下一页',()=>{offset+=limit;draw()});
-  const choose=button(foot,'选择本页可修项',()=>{for(const r of page())if(can(r))selected.add(r);draw()});
+  const choose=button(foot,'选择本页可修项',()=>{for(const r of page())if(!r.manual&&can(r))selected.add(r);draw()});
   const doIt=button(foot,'修改选中项',()=>apply([...selected]),'primary');
   const limit=12,selected=new Set(),skipped=new Set(),feedback=new Map();
   let s,findings=[],items=[],offset=0;
@@ -144,6 +145,19 @@
     s.locked=locks(s.text);
     findings=pick.value==='clean'?letterClean.scan(s.text,{kind:s.kind}):
      letterChecks.scan(s.text,{kind:s.kind,layout:s.layout,policy:{region:s.region,standard:pick.value}});
+    if(pick.value==='clean'&&s.region==='CN'&&/["']/.test(s.text)&&globalThis.letterQuoteReview){
+     const pairs=letterQuoteReview.scan(s.text);
+     const proposals=[];
+     for(let i=0;i+1<pairs.length;i+=2){
+      const a=pairs[i],b=pairs[i+1],start=a.start,end=b.end;
+      if(!a.group||a.group!==b.group||b.start<=a.end||s.locked(start,end)||
+       s.text.slice(start,a.end)!==a.before||s.text.slice(b.start,end)!==b.before)continue;
+      proposals.push({start,end,rule:'paired-quotes',level:'tip',manual:true,safe:true,reason:a.reason,
+       original:s.text.slice(start,end),suggestion:a.after+s.text.slice(a.end,b.start)+b.after,
+       source:'中文标点建议',scope:'成对核对后单独修改'});
+     }
+     findings=[...findings,...proposals].sort((a,b)=>a.start-b.start);
+    }
     draw();
    }catch{list.replaceChildren();doIt.disabled=choose.disabled=true;warn('当前内容不支持逐项复核，请先检查长度及段落结构。')}
   }
@@ -154,7 +168,8 @@
   function refresh(){
    doIt.disabled=!selected.size;
    doIt.textContent=selected.size?'修改选中 '+selected.size+' 项':'修改选中项';
-   choose.disabled=!page().some(can);
+   choose.disabled=!page().some(r=>!r.manual&&can(r));
+   globalThis.letterWorkbenchRefresh?.(doIt);
   }
   function draw(){
    list.replaceChildren();status.removeAttribute('data-warning');
@@ -169,7 +184,7 @@
      '当前范围没有待处理的提示。请另行核对文件状态、事实及签章。');
    for(const row of page()){
     const card=el('article',list),label=el('label',card),check=el('input',label);
-    check.type='checkbox';check.disabled=!can(row);check.checked=selected.has(row);
+    check.type='checkbox';check.disabled=!!row.manual||!can(row);check.checked=selected.has(row);
     check.onchange=()=>{if(check.checked)selected.add(row);else selected.delete(row);refresh()};
     el('span',label,({error:'错误',warning:'提醒',info:'提示',tip:'提示'})[row.level]||'提示','lt-'+row.level);
     el('strong',label,row.reason);
@@ -198,6 +213,7 @@
     if(can(row))button(bar,'修正',()=>apply([row])).dataset.action='fix';
    }
    refresh();
+   globalThis.letterWorkbenchRefresh?.(box);
   }
   function apply(changes){
    const stale='正文、文种或输入位置已变化，未执行替换。请重新检查。';

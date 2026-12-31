@@ -20,7 +20,10 @@
  function autoMap(t,headers){
   const map=Object.create(null),occupied=new Set();
   for(const f of t.fields){
-   const hits=headers.flatMap((v,i)=>[clean(f.key),clean(f.label)].includes(clean(v))?[i]:[]);
+   // Custom slot numbers are implementation details and can change when a
+   // paragraph moves. Never treat them as aliases for human column names.
+   const names=t.custom?[clean(f.label)]:[clean(f.key),clean(f.label)];
+   const hits=headers.flatMap((v,i)=>names.includes(clean(v))?[i]:[]);
    const found=hits.length===1&&!occupied.has(hits[0]);
    map[f.key]=found?hits[0]:-1;
    if(found)occupied.add(hits[0]);
@@ -86,13 +89,20 @@
   const mask=validateMask(options.mask??'{序号}-{标题}');
   const ignored=fields(t,sheet,mapping);
   ensure(!ignored.length||options.ignore===true,'请先确认未映射列将被忽略。');
+  const identifiers=new Set(['recordId','docNo','contractNo','sheet_employeeId']);
   const rows=sheet.rows.map(row=>{
-   const values=Object.create(null);
+   const values=Object.create(null),issues=[...row.issues];
    for(const f of t.fields){
     const i=mapping[f.key];
     values[f.key]=i<0?'':row.cells[i]??'';
+    const kind=i<0?null:row.kinds?.[i];
+    if(!kind||!values[f.key])continue;
+    if(identifiers.has(f.key)&&kind!=='text'&&kind!=='padded')
+     issues.push('「'+f.label+'」须为文本或已明确补零的编号。请核对前导零。');
+    else if(['money','currency','amount','decimal','金额'].includes(f.format)&&!['number','text'].includes(kind))
+     issues.push('「'+f.label+'」需要明确的原始数值，请核对格式和单位。');
    }
-   return {line:row.line,values,issues:[...row.issues]};
+   return {line:row.line,values,issues};
   });
   ensure(rows.length,'请填写「数据」表。示范表不会用于生成。');
   await filing.flush();
@@ -120,6 +130,10 @@
    if(row.previous&&row.previous.templateVersion!==t.version&&!options.revised){
     warn(row,'模板内容已变化，请在设置中确认新模板后另存版本。');continue;
    }
+   if(t.custom&&row.previous){
+    try{await difference(t,row)}
+    catch(error){warn(row,readable(error));continue}
+   }
    if(row.previous&&omitted.length){
     // An absent column does not express intent to clear data in a previous revision.
     try{
@@ -139,6 +153,7 @@
  }
  async function difference(t,item){
   const previous=item.previous?await L.files(item.previous):null;
+  if(t.custom)return letterBatchCustomDiff.compare(t,previous,item.values);
   const changes=[];
   for(const f of t.fields){
    const key=f.key,old=previous?.values?.[key]||'',value=item.values[key]||'';

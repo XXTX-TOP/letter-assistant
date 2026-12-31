@@ -136,7 +136,7 @@
    if(type.startsWith('heading'))return {id:row.id,role:'heading',level:Number(type.at(-1)),uncertain:false};
    return {id:row.id,role:type,uncertain:false};
   });
-  return letterFormatPlan.plan(doc.blocks,rows,profile(id,custom),selected);
+  return letterFormatPlan.plan(doc.blocks,rows,profile(id,custom),selected,id==='saved'?custom.latin:undefined);
  }
  // A new Word file for plain text has no letterhead, assumed recipient, date,
  // numbering, project identity or generated closing. Preserve tabs and blanks.
@@ -171,25 +171,29 @@
   const {changes}=plan(doc,id,custom,edits);
   if(!changes.length||doc.guarded)throw Error('请先确认需要套版的段落。');
   const original=doc.original||await neutralWord(doc.blocks);
-  const changed=new Map(changes.map(x=>[x.id,x.after])),overrides=new Map();
+  const changed=new Map(changes.map(x=>[x.id,x])),overrides=new Map(),assignments=[];
+  let latinOnly=0;
   for(let i=0;i<doc.blocks.length;i++){
-   const block=doc.blocks[i],after=changed.get(block.id);
+   const block=doc.blocks[i],change=changed.get(block.id),after=change?.after;
    if(!after)continue;
    const slot=doc.original?Number(block.id.slice(2)):i;
    const p=original.content[slot];
    if(!p?.editable||p.kind!=='p'||block.locked||p.text()!==block.text||!wordReview.compatible(after))
     throw Error('段落内容或格式已变化，请重新识别。');
+   if(change.latin)assignments.push({slot,text:block.text,font:change.latin});
+   if(change.latinOnly){latinOnly++;continue}
    const override=wordReview.applicable(after,p.style);
    if(p.style.listLayout||p.style.prefix)override.keepListIndent=true;
    overrides.set(p,override);
   }
-  if(overrides.size!==changes.length)throw Error('原文段落无法逐一匹配，请重新核对。');
+  if(overrides.size+latinOnly!==changes.length)throw Error('原文段落无法逐一匹配，请重新核对。');
   const paras=original.paras.map(p=>overrides.has(p)?{...p,override:overrides.get(p)}:p);
   let blob=await wordSource.save({...original,paras});
   if(id==='saved'&&custom?.applyLayout){
    if(!globalThis.letterPageCopy?.apply)throw Error('当前版本尚未提供页面写入，请保留原页面。');
    blob=await globalThis.letterPageCopy.apply(blob,custom.layout);
   }
+  if(assignments.length)blob=await globalThis.letterLatinCopy.apply(blob,assignments);
   const name=filename(doc.name,index,copy);
   const result=await wordSource.open(new File([blob],name));
   if(result.paras.length!==original.paras.length||result.paras.some((p,i)=>p.text()!==original.paras[i].text())||

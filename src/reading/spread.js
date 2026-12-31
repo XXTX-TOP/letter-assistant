@@ -4,7 +4,7 @@
  const layouts={single:'单页',double:'双页',auto:'自动'};
  const tones={white:'白色',warm:'暖米',green:'浅绿',dark:'深色'};
  const gap=16;
- let root,desk,trigger,panel,hint,mode='single',tone='white',pages=0,focusPage=0;
+ let root,desk,trigger,panel,hint,mode='single',tone='white',pages=0,focusPage=0,described='';
  const inactive=()=>document.body.matches('.reading,.pdfCapture,.preparingPrint');
  function range(row,total){
   if(mode==='single'||!root?.hasAttribute('data-la-pair')||inactive())return;
@@ -14,12 +14,13 @@
  function describe(pair){
   const text=mode==='double'&&!pair?(pages<2?'只有一页，增加页面后并排显示':'预览区较窄，已临时切为单页'):
    mode==='auto'?'自动 · 当前'+(pair?'双页':'单页'):'只改变屏幕显示，不影响打印';
-  if(hint.textContent!==text)hint.textContent=text;
   const name='阅读视图 · '+layouts[mode]+' · '+tones[tone];
-  if(trigger.title!==name){
-   trigger.title=name;
-   trigger.setAttribute('aria-label',name);
-  }
+  if(described===name+text)return;
+  described=name+text;
+  hint.textContent=text;
+  trigger.title=name;
+  trigger.setAttribute('aria-label',name);
+  globalThis.letterWorkbenchRefresh?.(panel);
  }
  // Width is the *usable* desk width, after the host's paddings and scrollbar.
  // Keep the user's manual scale. Auto pairs only when both pages would fit.

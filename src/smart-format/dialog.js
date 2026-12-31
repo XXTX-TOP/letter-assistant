@@ -44,6 +44,7 @@ const letterFormatDialog=(()=>{
  function open(files){
   if(dlg.open||saving)return;
   $('sfText').value='';reset();dlg.showModal();
+  globalThis.letterWorkbenchRefresh?.(dlg);
   if(files)choose(files);
   else $('sfText').focus();
  }
@@ -216,13 +217,13 @@ const letterFormatDialog=(()=>{
   }else{role.add(new Option(byline?.label||'原样保留',''));role.disabled=true}
   if(patch){
    const s=patch.after,preview=paragraph(output);
-   preview.style.fontFamily='"'+s.font+'", "Letter Song", serif';
+   preview.style.fontFamily=(patch.latin?'"'+patch.latin+'", ':'')+'"'+s.font+'", "Letter Song", serif';
    preview.style.fontSize=Math.min(25,s.size)+'px';
    preview.style.textAlign=({both:'justify',distribute:'justify'})[s.align]||s.align||'left';
    const style=doc.original?.content[Number(b.id.slice(2))]?.style;
    const list=style?.listLayout||style?.prefix;
    if(!list)preview.style.textIndent=(s.chars!==''?Number(s.chars)/100:s.indent/(20*s.size))+'em';
-   output.append(node('small',s.font+' · '+s.size+' 磅 · 行距 '+s.line/20+' 磅'+(list?' · 保留原列表缩进':'')));
+   output.append(node('small',s.font+(patch.latin?' · 西文 '+patch.latin:'')+' · '+s.size+' 磅 · 行距 '+s.line/20+' 磅'+(list?' · 保留原列表缩进':'')));
   }else{
    const reason={'level-conflict':'与 Word 原层级冲突，保留原样','unsafe-style':'请检查样式','invalid-line':'请检查行距','unchanged':'样式相同'};
    output.append(node('span',reason[skipped]||(row.uncertain&&!choice.confirmed?'确认角色后再勾选':'保留原样'),'sf-plain'));
@@ -278,6 +279,7 @@ const letterFormatDialog=(()=>{
   else if(!changes.size)setStatus('请选择段落。无法确定的内容默认保留原样。');
   else setStatus(state.profile==='saved'&&state.applyLayout?'副本将使用所选纸张及边距。请核对换行和页数，文字及编号不变。':
    '只调整所选段落的样式。编号、文字、版心和图片保持原样。');
+  globalThis.letterWorkbenchRefresh?.(dlg);
  }
  $('sfSave').onclick=async()=>{
   if(!doc||saving||$('sfSave').disabled)return;

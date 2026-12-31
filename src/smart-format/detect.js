@@ -84,6 +84,9 @@ function hasDateOrAmount(label){
  return /\d{1,2}\s*月\s*\d{1,2}\s*日|\d{4}[-./]\d{1,2}[-./]\d{1,2}/u.test(s)||
   /(?:人民币|[￥¥])\s*[\d零壹贰叁肆伍陆柒捌玖拾一二三四五六七八九十]|\d\s*(?:[千万亿]元|元(?!件|素|器件|数据|旦|年))/u.test(s);
 }
+// Dotted numbers may be quantities. Require a symbol or a unit with a
+// grammatical continuation, so a heading such as “1.2 米制螺纹” survives.
+const measuredTail=/^(?:[%％‰]|(?:[kM]?Pa|[千兆]帕|[mck]?m|[毫厘分千]?米)\s*(?:[高长宽厚深的下处时]|以[上下内外]))/u;
 function heading(b,s,academic){
  const prefix=typeof b.numbering==='string'?b.numbering.trim():'';
  const typed=marker(s,academic),automatic=prefix&&marker(prefix,academic,true);
@@ -97,6 +100,9 @@ function heading(b,s,academic){
  if(!Number.isInteger(level)||level<1||level>5||!label||s.length>55||/[。；！？;!?\r\n]|[：:]$/u.test(s)||
     /^(?:请勿|请各|共计|合计|截至|现有|经核实)|已(?:经|于|完成|修复|确认|提交|处理|整改|通过)|(?:为|约|达到|共|剩余)\s*[0-9０-９]/u.test(label))
   return row(b.id,'body','编号或层级不足以确定标题',true);
+ if(b.level==null&&!prefix&&typed?.[0]===2&&measuredTail.test(label)&&
+    /^[\d０-９]+[.．][\d０-９]+$/u.test(s.slice(0,typed[1])))
+  return row(b.id,'body','段首为带单位的小数或比例');
  const conflict=!!(inferred&&inferred!==level||typed&&automatic&&typed[0]!==automatic[0]);
  return {...row(b.id,'heading',conflict?'层级与编号不一致，需复核':b.level!=null?'原稿标明标题层级':'短段具有层级编号',conflict),level};
 }
