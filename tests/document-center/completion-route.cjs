@@ -11,6 +11,7 @@ const nothing = () => {};
 
 async function run() {
  const listeners = new Map(), calls = [], delivered = [];
+ const hostClasses = new Set(), surface = new Map();
  let resolveOffer, reviewCancels = 0;
  const doc = {
   addEventListener(type, fn) {
@@ -18,7 +19,7 @@ async function run() {
    listeners.get(type).push(fn);
   },
   querySelector: () => null, querySelectorAll: () => [],
-  documentElement: {dataset:{}},
+  documentElement: {dataset:{},classList:{contains:key=>hostClasses.has(key)}},
   body: {classList:{add:nothing, remove:nothing, contains:()=>false},dataset:{},
    children:[], matches:()=>false, append:fn=>fn()}
  };
@@ -34,6 +35,8 @@ async function run() {
  class Area extends Element {}
  let search;
  const root = new Element(), field = new Area();
+ const sheets = new Element();
+ sheets.setAttribute = (key,value)=>surface.set(key,value);
  root.contains = el => el === search;
  const text = '请复查照明设施';
  Object.assign(field,{id:'body',value:text,selectionStart:text.length,selectionEnd:text.length});
@@ -42,7 +45,7 @@ async function run() {
   document:doc, location:{hash:''}, crypto:webcrypto,
   addEventListener:nothing, HTMLElement:Element, HTMLTextAreaElement:Area,
   setTimeout, clearTimeout, clearInterval, AbortController, requestAnimationFrame:fn=>fn(),
-  $:id=>id==='body'?field:new Element(), matchMedia:()=>({addEventListener:nothing}),
+  $:id=>id==='body'?field:id==='sheets'?sheets:new Element(), matchMedia:()=>({addEventListener:nothing}),
   letterCenterStrings:()=>({}),createLetterThumbnails:()=>({}),
   createLetterCenterStore:()=>({
    list:async()=>[row],resolve:async()=>({body:text}),touch:nothing,
@@ -103,6 +106,8 @@ async function run() {
  assert.deepEqual(calls.map(c=>c.action),['suggest','cancel']);
  assert.equal(calls[0].id,calls[1].id);
  assert.equal(reviewCancels,1);
+ assert.equal(surface.has('data-la-resumed'),false,'ordinary web sessions retain default page visibility');
+ hostClasses.add('macOffice');
  await route.action('resume');
  resolveOffer('维护计划');
  await settle();
@@ -114,6 +119,7 @@ async function run() {
  const prior = engine.nativePredictor();
  assert.equal(prior(field,text.length).prefix,text);
  assert.equal(await route.home(),true);
+ assert.equal(surface.get('data-la-resumed'),'','the native Mac surface must repaint on resume');
  assert.equal(await route.action('open',row.id),true);
  assert.equal(prior(field,text.length),null);
  assert.equal(engine.nativePredictor()(field,text.length).prefix,text);
