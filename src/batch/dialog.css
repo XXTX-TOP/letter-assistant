@@ -26,6 +26,11 @@
 #batchDialog p{margin:0;font:inherit;line-height:1.6;font-size:13px;color:var(--bx-quiet);overflow-wrap:anywhere}
 #batchDialog .bx-pager strong{font-size:17px;font-weight:650}
 #batchDialog .bx-pager>:first-child{margin-right:auto}
+#batchDialog #bxMapTools[open]{display:grid;gap:8px}
+#batchDialog #bxMapReview{flex:none;border:1px solid var(--bx-line);border-radius:12px;padding:12px;background:var(--bx-soft)}
+#batchDialog #bxMapDiff{overflow:auto;max-height:min(220px,26dvh);margin-top:8px}
+#batchDialog #bxMapDiff table{margin:0;table-layout:fixed;width:100%}
+#batchDialog #bxMapDiff :is(th,td){white-space:normal;overflow-wrap:anywhere}
 #batchDialog label{display:grid;gap:5px;min-width:0;font-size:13px;font-weight:540;text-align:left;color:var(--bx-text);white-space:normal}
 #batchDialog label.bx-check{display:flex;align-items:flex-start;gap:7px;line-height:1.65}
 #batchDialog #bxAuditRack{display:flex;flex-wrap:wrap;gap:8px;align-items:end}

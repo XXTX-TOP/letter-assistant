@@ -41,7 +41,10 @@
 #letterStylesPanel :focus-visible{outline:2px solid var(--accent,#1874db);outline-offset:2px}
 #letterStylesPanel .ls-stage{position:relative;max-width:100%;flex:none;overflow:hidden;box-shadow:0 2px 8px #101b2a1f}
 #letterStylesPanel .ls-sheet{position:absolute;inset:0 auto auto 0;transform-origin:top left;background:white;color:#16191d}
-#letterStylesPanel .ls-area{width:100%;height:100%;overflow:hidden;outline:1px dashed #cdd4dc}
+#letterStylesPanel details label.ls-check{margin-top:12px}
+#letterStylesPanel .ls-pitch{font-variant-numeric:tabular-nums;color:var(--sub,#545e6f)}
+#letterStylesPanel .ls-guides{position:absolute;inset:0;pointer-events:none}
+#letterStylesPanel .ls-area{position:relative;width:100%;height:100%;overflow:hidden;outline:1px dashed #cdd4dc}
 #letterStylesPanel .ls-sheet p{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font-weight:400;letter-spacing:normal}
 #letterStylesPanel .ls-sheet p.ls-active{background:#edf5ff}
 @media(max-width:760px){

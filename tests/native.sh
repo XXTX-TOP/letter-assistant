@@ -70,6 +70,10 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
   packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeTransferTest.swift -o "$base/TransferChecks"
 "$base/TransferChecks"
+swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
+  -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" -framework Cocoa -framework WebKit \
+  packaging/NativeFiles.swift packaging/LayoutProof.swift tests/NativeWorkbenchCopyTest.swift -o "$base/WorkbenchCopyChecks"
+"$base/WorkbenchCopyChecks"
 swiftc -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
   -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/VaultStore.swift tests/VaultStoreTest.swift -o "$base/VaultChecks"

@@ -1,0 +1,83 @@
+// One synthetic record, before and after column reordering. No files opened by the mapping adapter.
+;(()=>{
+ 'use strict';
+ const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm');
+ const env={TextEncoder,documentCRC:require('../../src/docx.js').crc,letterBatchLedger:{},letterBatchRender:{}};
+ const forbidden=()=>assert.fail('Unexpected access to source, row, storage, UI or network');
+ for(const key of ['localStorage','indexedDB','document','fetch','File','FileReader','filing'])
+  Object.defineProperty(env,key,{get:forbidden});
+ const context=vm.createContext(env);
+ for(const name of ['catalog','custom-diff','pipeline','mapping'])
+  vm.runInContext(fs.readFileSync(require.resolve('../../src/batch/'+name+'.js'),'utf8'),context);
+ const M=env.letterBatchMapping,F=env.letterBatchFlow,C=env.letterBatchCatalog;
+ const fields=[C.identity(),C.serial(true),C.field('subject','主题',true),C.field('body','正文',true),C.field('agent','经办人')];
+ Object.defineProperty(fields[0],'example',{get:forbidden});
+ const base={id:'catalog/合成函',version:C.revision,mode:'letter',fields,numbered:true};
+ const t=Object.freeze({...base,get original(){return forbidden()},get rows(){return forbidden()}});
+ const before=Object.freeze([' 业务ＩＤ ','事由','发文编号','详细说明','忽略原列']);
+ const after=Object.freeze(['详细说明','发文编号','业务id','事由','经办人','新增列']);
+ const cells=['合成说明','TEST-2026-12-015','00017','合成主题','虚构甲','不导出'];
+ const map=Object.freeze({...F.autoMap(t,before),recordId:0,subject:1,docNo:2,body:3});
+ const json=JSON.stringify(M.capture(t,before,map)),plan=JSON.parse(json);
+ assert.ok(Object.isFrozen(M));
+ assert.deepEqual(Object.keys(plan).sort(),['check','pairs','schema','templateId','templateVersion']);
+ assert.deepEqual(plan.pairs,[['recordId',before[0]],['docNo',before[2]],['subject',before[1]],['body',before[3]],['agent',-1]]);
+ for(const name of [...cells,'忽略原列','经办人','EXAMPLE-','series','ignore','revised'])assert.ok(!json.includes(name));
+ const restore=(headers=after,p=plan,template=t)=>M.restore(template,headers,p);
+ const result=restore();
+ assert.equal(Object.getPrototypeOf(result),null);
+ assert.deepEqual({...result},{recordId:2,subject:3,docNo:1,body:0,agent:-1});
+ assert.equal(cells[map.recordId],'合成说明'); // Reusing positions would update the wrong record.
+ assert.equal(cells[result.recordId],'00017');
+ assert.equal(cells[result.docNo],'TEST-2026-12-015');
+ assert.deepEqual([...F.fields(t,{headers:after},result)],['经办人','新增列']);
+ result.recordId=0;
+ assert.equal(restore().recordId,2);
+ assert.equal(JSON.stringify(plan),json);
+ const capture=(changes={},headers=before,template=t)=>M.capture(template,headers,{...map,...changes});
+ assert.throws(()=>restore(after.slice(1)),/缺少已选列/);
+ assert.throws(()=>restore([...after,'事由']),/重名/);
+ assert.throws(()=>restore([...after,' 业务ＩＤ ']),/冲突/);
+ assert.throws(()=>capture({},[...before,'业务Id']),/冲突/);
+ assert.throws(()=>capture({recordId:-1}),/记录ID/);
+ assert.throws(()=>capture({body:-1}),/正文/);
+ assert.throws(()=>capture({recordId:'00017'}),/无效/);
+ assert.throws(()=>capture({},['00017',...before.slice(1)]),/记录值/);
+ assert.throws(()=>capture({},['A-00017',...before.slice(1)]),/记录值/);
+ assert.throws(()=>capture({},['/tmp/test.xlsx',...before.slice(1)]),/路径/);
+ assert.throws(()=>capture({},['token=dummy',...before.slice(1)]),/凭据/);
+ assert.throws(()=>capture({docNo:0}),/重复分配/);
+ assert.throws(()=>capture({subject:9}),/无效/);
+ assert.throws(()=>capture({recordId:1,subject:0},['记录ID','主题',...before.slice(2)]),/另一模板字段/);
+ assert.throws(()=>restore(after,plan,{...base,id:'catalog/另一函'}),/模板或版本/);
+ assert.throws(()=>restore(after,plan,{...base,version:'v2'}),/模板或版本/);
+ assert.throws(()=>restore(after,plan,{...base,fields:fields.slice(1)}),/记录ID/);
+ assert.throws(()=>restore(after,plan,{...base,fields:[...fields,fields[0]]}),/重复/);
+ assert.throws(()=>restore(after,plan,{...base,fields:[...fields,C.field('x',' 记录ＩＤ ')]}),/重名/);
+ assert.throws(()=>restore(after,plan,{...base,fields:[...fields.slice(0,-1),C.field('agent','签收人')]}),/更改/);
+ assert.throws(()=>restore(after,plan,{...base,custom:true,keys:[['slot1','错误字段']]}),/自定义模板/);
+ const swap=JSON.parse(json);
+ swap.pairs.find(p=>p[0]==='subject')[1]='新增列';
+ assert.throws(()=>restore(after,swap),/更改/);
+ const missing=JSON.parse(json);
+ missing.pairs.pop();
+ assert.throws(()=>restore(after,missing),/无效/);
+ const duplicate=JSON.parse(json);
+ duplicate.pairs[1][0]='recordId';
+ assert.throws(()=>restore(after,duplicate),/无效/);
+ assert.throws(()=>restore(after,{...plan,rows:[]}),/无效/);
+ assert.throws(()=>restore(after,{...plan,get pairs(){return forbidden()}}),/无效/);
+ assert.throws(()=>M.capture(t,before,{...map,['__proto__']:0}),/无效/);
+ const auto=F.configure(base,{series:{prefix:'TEST-2026-12-',start:15,width:3}});
+ const noColumn=capture({docNo:-1},before,auto);
+ assert.ok(!JSON.stringify(noColumn).includes('TEST-'));
+ assert.equal(restore(after,noColumn,auto).docNo,-1);
+ assert.throws(()=>restore(after,noColumn),/文号/);
+ assert.throws(()=>restore(after,noColumn,{...auto,manualOnly:true}),/逐份核对/);
+ assert.throws(()=>restore(after,noColumn,{...auto,series:{...auto.series,scope:'other'}}),/编号范围/);
+ // Refuse to run before any ledger access. The plan cannot grant permission to ignore columns.
+ assert.rejects(F.plan(base,{headers:after},restore()),/确认未映射列/).then(()=>{
+  console.log('PASS mapping: 1 synthetic row, ID 1→3, docNo 3→2, optional -1, 2 ignored columns require confirmation.');
+  console.log('PASS missing/conflicting headers, template drift, invalid policy, altered pairs and unexpected data rejected.');
+ }).catch(e=>{console.error(e);process.exitCode=1});
+})();

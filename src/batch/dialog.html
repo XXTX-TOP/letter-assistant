@@ -25,6 +25,13 @@
     <h3>02　导入数据</h3>
     <label class="bx-file">选择 Excel 文件<input type="file" id="bxBook" accept=".xlsx"></label>
     <p>仅处理数据表。每行一份 Word，沿用同一记录 ID 更新，换行序不影响对应关系。</p>
+    <details id="bxMapTools" hidden>
+     <summary id="bxMapSummary"></summary>
+     <p id="bxMapNote"></p>
+     <button type="button" id="bxMapSave"></button>
+     <button type="button" id="bxMapOpen"></button>
+     <input type="file" id="bxMapFile" accept=".json" hidden>
+    </details>
     <label class="bx-check"><input type="checkbox" id="bxComplete">这是完整清单，列出缺少的旧记录</label>
     <label class="bx-check" id="bxRevisedBox" hidden><input type="checkbox" id="bxRevised">确认替换模板，另存新版</label>
     <div id="bxSeriesPanel" hidden>
@@ -50,6 +57,13 @@
      <button type="button" id="bxBack" hidden>修改对应关系</button>
     </div>
     <p id="bxNotice" role="status" aria-live="polite"></p>
+    <section id="bxMapReview" hidden>
+     <div class="bx-pager"><strong id="bxMapTitle"></strong>
+      <button type="button" id="bxMapCancel"></button>
+      <button type="button" id="bxMapUse"></button>
+     </div>
+     <div id="bxMapDiff" tabindex="0"></div>
+    </section>
     <div id="bxAuditRack" hidden>
      <label class="bx-file"><span id="bxAuditPrompt"></span><input type="file" multiple id="bxAudit" accept=".docx"></label>
      <select id="bxAuditFilter" hidden></select>

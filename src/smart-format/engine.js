@@ -194,6 +194,11 @@
    blob=await globalThis.letterPageCopy.apply(blob,custom.layout);
   }
   if(assignments.length)blob=await globalThis.letterLatinCopy.apply(blob,assignments);
+  if(id==='saved'&&custom?.applyGrid){
+   if(!custom.applyLayout||!custom.grid||!globalThis.letterGridCopy?.apply)
+    throw Error('请先确认目标网格、纸张与页边距。');
+   blob=await globalThis.letterGridCopy.apply(blob,custom.layout,custom.grid);
+  }
   const name=filename(doc.name,index,copy);
   const result=await wordSource.open(new File([blob],name));
   if(result.paras.length!==original.paras.length||result.paras.some((p,i)=>p.text()!==original.paras[i].text())||

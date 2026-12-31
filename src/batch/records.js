@@ -5,7 +5,8 @@
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const text=v=>typeof v==='string'?v.replace(/\r\n?/g,'\n').trim().normalize('NFC'):'';
  const badKey=/[\x00-\x1f\x7f\u200b\u202a-\u202e\u2066-\u2069]/u;
- const example=id=>id.normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff]/gu,'').toUpperCase().startsWith('EXAMPLE-');
+ const invisible=/[\u200b-\u200f\u2060\ufeff]/gu;
+ const example=id=>id.normalize('NFKC').replace(invisible,'').toUpperCase().startsWith('EXAMPLE-');
  const protectedStates=new Set(['signed','issued','sent','archived','manual',
   '签发','已签发','已发出','已送达','已签收','归档','已归档','人工改动']);
  // Use the ledger's comparison key, without changing the printed number.
@@ -110,6 +111,18 @@
   const fields=schema(template),docField=fields.find(f=>f.key==='docNo');
   const scope=template.series==null?templateId:text(template.series.scope);
   const history=new Map(),priorRows=[],owners=new Map(),ids=new Map(),numbers=new Map(),taken=new Set();
+  // Compare visible aliases only to detect collisions. Never bind, merge or
+  // rewrite a history key on the basis of a stripped ID.
+  const visible=new Map();
+  function visibleId(id){
+   const stripped=id.replace(invisible,'');
+   return stripped===id?id:text(stripped);
+  }
+  function remember(id){
+   const key=visibleId(id);
+   if(!visible.has(key))visible.set(key,id);
+   else if(visible.get(key)!==id)visible.set(key,null);
+  }
   const allocate=template.series==null?null:counter(template.series,taken);
   function reserve(no,owner){
    if(!no)return;
@@ -124,6 +137,7 @@
    if(!id||badKey.test(id))throw new TypeError('历史记录标识无效。');
    const old={...p,id,docNo:checkedNumber(p.docNo)};
    reserve(old.docNo,id);
+   remember(id);
    priorRows.push(old);
    history.set(id,history.has(id)?null:old);
   }
@@ -137,7 +151,7 @@
   for(const item of items){
    if(item.action==='skip')continue;
    const {id,issues}=item,old=history.get(id);
-   if(id)count(ids,id);
+   if(id){count(ids,id);remember(id)}
    // Do not suggest a number typed in another row, even if that row needs correction.
    if(item.docNo)taken.add(numberKey(item.docNo));
    if(old===null)issues.push('同一记录 ID 有多条历史，请人工核对。');
@@ -160,6 +174,9 @@
   const automatic=[];
   for(const item of items){
    if(item.action==='skip')continue;
+   const key=visibleId(item.id);
+   if(item.id&&(!key||visible.get(key)===null))
+    item.issues.push('记录 ID 仅含不可见字符，或与另一记录仅相差不可见字符，请核对原始 ID。');
    if(ids.get(item.id)>1)item.issues.push('记录 ID 重复。');
    if(item.docNo&&numbers.get(numberKey(item.docNo))>1)item.issues.push('本批文号重复。');
    if(item.issues.length){item.action='blocked';continue}

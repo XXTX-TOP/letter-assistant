@@ -15,12 +15,16 @@ def embed(html: str, src: Path) -> str:
          'samples-forms samples-resident samples-special records custom-diff render ledger pipeline labels dialog'),
         ('letterBatchPreset', 'batch', 'preset'),
         ('letterBatchExternalAudit', 'batch', 'external-audit'),
+        ('letterBatchMapping', 'batch', 'mapping'),
         ('letterTabs', 'reading', 'tabs'),
         ('letterOutline', 'reading', 'outline'),
         ('letterWordBatch', 'reading', 'word-batch'),
         ('letterClean letterChecks letterQuoteReview', 'reading', 'clean checks quotes'),
         ('letterLatinCopy', 'reading', 'latin-copy'),
         ('letterTableCopy', 'reading', 'table-copy'),
+        ('letterQuoteCopy', 'reading', 'quote-copy'),
+        ('letterGridCopy', 'reading', 'grid-copy'),
+        ('letterAcademicSupplement', 'reading', 'academic-supplement'),
         ('letterWorkbenchLabels', 'reading', 'i18n'),
     )
     token = '/*LETTER_TOOL_GROUPS*/'

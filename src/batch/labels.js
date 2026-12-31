@@ -8,6 +8,21 @@
   ['zh-HK',1],['zh-MO',1],['zh-TW',2],['zh-Hant',2],['en',3],['pt',4]
  ]);
  const labels=new Map([
+  ['复用列对应关系','重用欄位對應','重複使用欄位對應','Reuse column mappings','Reutilizar correspondências'],
+  ['导出列对应方案','匯出欄位對應','匯出欄位對應','Export mapping','Exportar correspondências'],
+  ['读取列对应方案','讀取欄位對應','讀取欄位對應','Load mapping','Carregar correspondências'],
+  ['核对表头和字段','核對欄標題與欄位','核對欄名與欄位','Review headers and fields','Rever cabeçalhos e campos'],
+  ['取消','取消','取消','Cancel','Cancelar'],
+  ['应用列对应关系','套用欄位對應','套用欄位對應','Apply mapping','Aplicar correspondências'],
+  ['只保存所选表头与模板字段，不保存数据行、编号或确认状态。','只儲存所選欄標題及範本欄位，不儲存資料列、編號或確認狀態。','僅儲存已選欄名與範本欄位，不包含資料列、編號或確認狀態。','Only selected headers and fields are saved. Rows, numbering and confirmations are excluded.','Apenas os cabeçalhos e campos selecionados são guardados. Excluem-se dados, numeração e confirmações.'],
+  ['列对应文件无法读取。','無法讀取欄位對應檔案。','無法讀取欄位對應檔。','Cannot read this mapping.','Não foi possível ler as correspondências.'],
+  ['当前对应','目前對應','目前對應','Current','Atual'],
+  ['方案对应','建議對應','建議對應','Proposed','Proposta'],
+  ['不使用','不使用','不使用','Unused','Sem utilização'],
+  ['请先确认列对应关系。','請先確認欄位對應。','請先確認欄位對應。','Confirm the column mappings first.','Confirme primeiro as correspondências.'],
+  ['副本已保存并核对。','副本已儲存並核對。','副本已儲存並比對。','Copy saved and verified.','Cópia guardada e verificada.'],
+  ['已请求下载，请核对文件。','已要求下載，請核對檔案。','已要求下載，請確認檔案。','Download requested. Check the file.','Transferência pedida. Verifique o ficheiro.'],
+  ['本次未能确认保存。','未能確認已儲存。','無法確認是否已儲存。','Could not verify the save.','Não foi possível confirmar a gravação.'],
   ['使用「我的模板」版式…','使用「我的範本」版式…','使用「我的範本」版面…','Use a layout from My Templates…','Usar o formato de Os meus modelos…'],
   ['确认仅使用版式','確認只用版式','確認只用版面','Confirm layout only','Confirmar apenas o formato'],
   ['选择 .模板.json 文件','選擇 .模板.json 檔案','選取 .模板.json 檔案','Choose a .模板.json file','Selecionar ficheiro .模板.json'],

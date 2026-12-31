@@ -35,7 +35,9 @@
    return tr;
   };
  };
- function download(blob,name){
+ async function download(blob,name){
+  if(typeof saveWorkbenchCopy==='function')return saveWorkbenchCopy(blob,name);
+  if(window.webkit?.messageHandlers?.fileStream)throw Error('本次未能确认保存。');
   const a=el('a'),url=URL.createObjectURL(blob);a.href=url;a.download=name;
   a.click();setTimeout(()=>URL.revokeObjectURL(url),45000);
  }
@@ -50,13 +52,18 @@
   const hide=(key,v=true)=>{x(key).hidden=v};
   const say=(s,bad=false)=>{x('Notice').textContent=s;x('Notice').dataset.problem=String(bad)};
   const templates=C.list(),pageSize=30;
-  let awaitingPreset=null;
+  let awaitingPreset=null,pendingMapping=null;
   const personal=()=>x('Kind').value==='preset';
   const badges={same:'原件一致',changed:'文件已变化',renamed:'疑似改名',missing:'未提供',ambiguous:'无法唯一对应',
    unreadable:'无法读取',tooLarge:'文件过大',unsupported:'不支持的文件',unverifiable:'缺少可靠依据',unmatched:'未找到记录'};
   const badge=value=>ui(badges[value]||badges.unverifiable);
   let t,book,p,controller,locked=false,selectedPage=0,list=[],mode='fields',sequence=0;
   const invalid=msg=>{throw Error(msg)};
+  async function save(blob,name,requested){
+   const ok=await download(blob,name);
+   if(ok===false)invalid(ui('本次未能确认保存。'));
+   say(ok===true?ui('副本已保存并核对。'):ui(requested||'已请求下载，请核对文件。'));
+  }
   function busy(on,stoppable){
    locked=on;
    for(const node of box.querySelectorAll('button:not(#bxStop), input, select')){
@@ -69,7 +76,8 @@
   }
   function enabled(){
    const valid=!!t&&!t.blocked;
-   x('Plan').disabled=!valid||!book;
+   x('Plan').disabled=!valid||!book||!!pendingMapping;
+   x('MapSave').disabled=!!pendingMapping;
    x('Run').disabled=!p||!!p.finished||!x('Confirm').checked||!p.items.some(F.pending);
    for(const id of ['Book','Download','History'])x(id).disabled=!valid;
    x('Prior').disabled=selectedPage===0;
@@ -79,7 +87,7 @@
    if(locked)return;
    controller=new AbortController();busy(true,stoppable);
    try{await work(controller.signal)}
-   catch(e){say(F.readable(e),true)}
+   catch(e){say(F.readable(e),e?.name!=='AbortError')}
    finally{busy(false,false);controller=null}
   }
   function stop(){controller?.abort()}
@@ -91,6 +99,7 @@
    sequence++;x('Details').replaceChildren();hide('Details');
   }
   function clear(){
+   discardMapping();hide('MapTools');
    selectedPage=0;p=null;list=[];mode='fields';
    x('Find').value='';x('Filter').value='';x('Confirm').checked=false;
    x('Audit').value='';x('AuditFilter').replaceChildren();hide('AuditFilter');hide('AuditRack');
@@ -101,6 +110,7 @@
   }
   function mapView(){
    clear();
+   hide('MapTools',!book||!!book.localDraft);
    x('Heading').textContent=ui(book?'核对列与字段':'填写字段');
    if(!t||t.blocked){
     say(t?.blocked||ui(personal()?'先选择本软件导出的模板，核对文种后再确认。':'先选择 Word 模板，读取可填写的字段。'),!!t);enabled();return;
@@ -115,7 +125,7 @@
     option(select,ui('不导入'),-1);
     book.sheet.headers.forEach((h,i)=>option(select,(i+1)+' · '+(h||ui('无列名')),i));
     select.value=String(book.mapping[f.key]);
-    select.onchange=()=>{book.mapping[f.key]=+select.value;x('Ignore').checked=false;checkMap()};
+    select.onchange=()=>{discardMapping();book.mapping[f.key]=+select.value;x('Ignore').checked=false;checkMap();enabled()};
     line([f.label+(f.required?' *':''),select,detail]);
    }
    const info=templates.filter(row=>!row.blocked).length;
@@ -186,8 +196,48 @@
   });
   x('Download').onclick=()=>task(async()=>{
    const file=await letterBatchWorkbook.create(t);
-   download(file,R.safeName(t.presetLabel||t.title)+'-填写表.xlsx');
-   say(ui('已生成填写表。请在「数据」工作表填入记录，每项用独立文本 ID。'));
+   await save(file,R.safeName(t.presetLabel||t.title)+'-填写表.xlsx',
+    '已生成填写表。请在「数据」工作表填入记录，每项用独立文本 ID。');
+  });
+  // Import the local header correspondence as a proposal. No cell data,
+  // record IDs, missing-column waivers or number counters are transferred.
+  function discardMapping(){
+   pendingMapping=null;hide('MapReview');x('MapDiff').replaceChildren();
+  }
+  const mappedTemplate=()=>F.configure(t,config());
+  for(const [id,label] of Object.entries({Summary:'复用列对应关系',Save:'导出列对应方案',Open:'读取列对应方案',
+   Title:'核对表头和字段',Cancel:'取消',Use:'应用列对应关系',
+   Note:'只保存所选表头与模板字段，不保存数据行、编号或确认状态。'}))x('Map'+id).textContent=ui(label);
+  x('MapSave').onclick=()=>task(async()=>{
+   if(!book||book.localDraft||mode!=='fields'||pendingMapping)return;
+   const plan=letterBatchMapping.capture(mappedTemplate(),book.sheet.headers,book.mapping);
+   const file=new Blob([JSON.stringify(plan)],{type:'application/json'});
+   if(file.size>512*1024)invalid(ui('列对应文件无法读取。'));
+   await save(file,'Excel-'+R.safeName(t.title)+'-列对应.json');
+  });
+  x('MapOpen').onclick=()=>{if(!locked)x('MapFile').click()};
+  x('MapFile').onchange=()=>task(async()=>{
+   const file=x('MapFile').files[0];x('MapFile').value='';
+   if(!file||!book||book.localDraft||mode!=='fields')return;
+   discardMapping();
+   let plan;
+   try{
+    if(!/\.json$/i.test(file.name)||!file.size||file.size>512*1024)throw Error();
+    plan=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer()));
+   }catch{invalid(ui('列对应文件无法读取。'))}
+   const headers=book.sheet.headers,next=letterBatchMapping.restore(mappedTemplate(),headers,plan);
+   const line=grid(x('MapDiff'),ui('核对表头和字段'),headings('模板字段','当前对应','方案对应'));
+   const label=i=>i>=0?(i+1)+' · '+headers[i]:ui('不使用');
+   for(const f of t.fields)line([f.label,label(book.mapping[f.key]),label(next[f.key])]);
+   pendingMapping=plan;hide('MapReview',false);
+   say(ui('请先确认列对应关系。'));
+  });
+  x('MapCancel').onclick=()=>{if(!locked){discardMapping();checkMap();enabled()}};
+  x('MapUse').onclick=()=>task(async()=>{
+   if(!pendingMapping||!book||mode!=='fields')return;
+   book.mapping=letterBatchMapping.restore(mappedTemplate(),book.sheet.headers,pendingMapping);
+   x('Ignore').checked=x('Complete').checked=x('Revised').checked=false;
+   mapView();
   });
   x('Book').onchange=()=>task(async()=>{
    const file=x('Book').files[0];if(!file)return;
@@ -209,6 +259,7 @@
    mapView();
   });
   function setting(){
+   if(pendingMapping){discardMapping();enabled()}
    hide('Series',!x('Auto').checked);
    if(mode!=='fields')mapView();else checkMap();
   }
@@ -253,25 +304,25 @@
   x('Find').oninput=x('Filter').onchange=filter;
   x('Prior').onclick=()=>{selectedPage--;paint()};
   x('Next').onclick=()=>{selectedPage++;paint()};
-  function report(){
-   download(new Blob([JSON.stringify(F.report(p),null,2)],{type:'application/json'}),R.safeName(t.title)+'-本批清单.json');
+  async function report(){
+   await save(new Blob([JSON.stringify(F.report(p),null,2)],{type:'application/json'}),R.safeName(t.title)+'-本批清单.json');
   }
-  x('Report').onclick=report;
+  x('Report').onclick=()=>task(report);
   async function details(row){
    const panel=x('Details');clearDetails();hide('Details',false);
    panel.append(el('strong',row.id+'　'+info(row)),action(ui('收起'),clearDetails));
    const head=F.deliverable(row)||row.previous;
    if(head){
     const file=await L.files(head);
-    panel.append(action(ui('取回 v{0} Word',head.version),()=>download(file.docx,head.filename)),
-     action(ui('下载草稿'),()=>download(file.draft,head.filename.slice(0,-5)+'.草稿.json')));
+    panel.append(action(ui('取回 v{0} Word',head.version),()=>task(()=>save(file.docx,head.filename))),
+     action(ui('下载草稿'),()=>task(()=>save(file.draft,head.filename.slice(0,-5)+'.草稿.json'))));
     if(head.version>1){
      const versions=el('select');
      versions.setAttribute('aria-label',ui('历史版本'));
      for(let n=head.version-1;n>0;n--)option(versions,'v'+n,n);
      panel.append(versions,action(ui('取回历史版本'),()=>task(async()=>{
       const prior=await L.revision(head,+versions.value);
-      download(prior.docx,prior.filename);
+      await save(prior.docx,prior.filename);
      })));
     }
     if(mode==='history'&&head.state==='draft'&&!head.manual){
@@ -313,6 +364,7 @@
    }
   }
   function present(historyMode=false){
+   discardMapping();hide('MapTools');
    mode=historyMode?'history':'plan';
    hide('AuditRack',!historyMode||!p.items.length);
    x('Filter').closest('label').hidden=historyMode;
@@ -342,8 +394,10 @@
    groups.forEach((heads,i)=>d.append(action(groups.length>1?ui('下载 第 {0} 包 · {1} 份 ZIP',i+1,heads.length):ui('下载 {0} 份 ZIP',heads.length),()=>task(async signal=>{
     say(ui('逐份核对并打包中…'));
     const zip=await F.bundle(p,heads,signal);
-    download(zip,R.safeName(t.title)+'-文稿-'+(i+1)+'-'+p.stamp.slice(0,8)+'.zip');
-    say(ui('文件包已生成。请核对下载结果及包内清单。'));
+    if(signal.aborted)throw new DOMException('已停止打包。','AbortError');
+    hide('Stop');
+    await save(zip,R.safeName(t.title)+'-文稿-'+(i+1)+'-'+p.stamp.slice(0,8)+'.zip',
+     '文件包已生成。请核对下载结果及包内清单。');
    },true))));
    if(p.finished)d.append(action(ui('重新比对'),()=>task(plan)));
    hide('Deliver',!d.childElementCount);

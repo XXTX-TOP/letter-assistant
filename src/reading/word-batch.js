@@ -80,6 +80,17 @@
     item.after+=' · 西文 '+item.latin;
    }
   }
+  // Quote corrections affect text. Append separate, individually confirmed
+  // pairs so that no paragraph or "select all styles" action enables them.
+  if(globalThis.letterQuoteCopy&&rows.some(r=>/["']/u.test(r.text))){
+   for(const q of letterQuoteCopy.inspect(src)){
+    const origin=rows[q.slot];
+    if(!origin||origin.text.slice(q.start,q.end)!==q.before)continue;
+    const label='第 '+(q.slot+1)+' 段 · 第 '+(q.start+1)+' 位 · 成对引号';
+    rows.push({id:'q:'+q.slot+':'+q.start,index:rows.length,quote:q,label,
+     text:origin.text.slice(Math.max(0,q.start-16),q.end+16),patch:{quotes:true},before:q.before,after:q.after});
+   }
+  }
   return rows;
  }
  async function read(item){
@@ -141,7 +152,8 @@
   const doc=await read(item),rows=inspect(doc,item).filter(r=>item.selected.has(r.id));
   check(rows.length&&rows.length===item.selected.size&&rows.every(r=>r.patch&&
    JSON.stringify(r)===JSON.stringify(item.rows[r.index])));
-  const paragraphs=rows.filter(r=>r.table===undefined&&!r.latinOnly);
+  const paragraphs=rows.filter(r=>r.table===undefined&&!r.latinOnly&&!r.quote);
+  const pairs=rows.filter(r=>r.quote).map(r=>r.quote);
   const tables=rows.filter(r=>r.table!==undefined).map(r=>r.table);
   const western=rows.filter(r=>r.latin).map(r=>({slot:r.index,text:r.text,font:r.latin}));
   let blob=item.source;
@@ -155,6 +167,7 @@
   // allowed XML changes, all unchanged package parts and a fresh readback.
   if(western.length)blob=await letterLatinCopy.apply(blob,western);
   if(tables.length)blob=await letterTableCopy.apply(blob,tables);
+  if(pairs.length)blob=await letterQuoteCopy.apply(blob,pairs);
   check(blob!==item.source,'所选内容已符合规则，保留原件。');
   return blob;
  }
@@ -306,14 +319,16 @@
    if(!visible.length){detail.append(el('p','本文件未选段，将跳过。'));return}
    if(!x.rows.some(r=>r.patch))detail.append(el('p','没有可安全调整的段落，保留原件。'));
    if(!frozen&&x.rows.some(r=>r.patch)){
-    for(const [label,condition] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用段落',r=>r.table===undefined],['清空选择',()=>false]]){
+    for(const [label,condition,clear] of [['选中可用正文',r=>r.label===api().roles.body],['选中全部可用段落',r=>r.table===undefined&&!r.quote],['清空选择',()=>false,true]]){
      bar.append(button(label,()=>{
-      x.selected=new Set(x.rows.filter(r=>r.patch&&condition(r)).map(r=>r.id));
+      x.selected=new Set(x.rows.filter(r=>r.patch&&(condition(r)||
+       (!clear&&(r.quote||r.table!==undefined)&&x.selected.has(r.id)))).map(r=>r.id));
       x.reviewPage=0;x.error='';x.state='已预检';render();
      }));
     }
    }
    detail.append(el('small','原稿列示主要文字样式。套版统一选中段的东亚字体和字号，保留原文与行内强调。核对时显示样式示意，字体和分页以 Word 为准。'));
+   if(visible.some(r=>r.quote))detail.append(el('small','引号修正会改动文字，须在末尾逐对勾选。行政编号、引用和原稿均需复核。'));
    const start=confirming||x.blob?x.reviewPage:x.page;
    if(visible.length>pageSize){
     const turn=to=>{if(confirming||x.blob)x.reviewPage=to;else x.page=to;render()};
@@ -326,7 +341,7 @@
    for(const r of visible.slice(start,start+pageSize)){
     const line=el('div',null,'wb-row'),label=el('label'),box=el('input');
     box.type='checkbox';box.disabled=frozen||!r.patch;box.checked=x.selected.has(r.id);
-    box.setAttribute('aria-label',r.table!==undefined?'表 '+(r.table+1)+' 转为三线表':'第 '+(r.index+1)+' 段');
+    box.setAttribute('aria-label',r.quote?r.label:r.table!==undefined?'表 '+(r.table+1)+' 转为三线表':'第 '+(r.index+1)+' 段');
     box.onchange=()=>{
      if(box.checked)x.selected.add(r.id);else x.selected.delete(r.id);
      x.error='';x.state='已预检';x.reviewPage=0;list();actions();
@@ -335,7 +350,7 @@
     line.append(label);
     if(r.text&&!confirming&&!x.blob)line.append(el('div',r.text,'wb-text'));
     if(r.patch)line.append(el('small','原稿 · '+r.before),el('small','套版 · '+r.after,'wb-after'));
-    if((confirming||x.blob)&&r.patch&&r.table===undefined){
+    if((confirming||x.blob)&&r.patch&&r.table===undefined&&!r.quote){
      const s=r.patch,sample=el('div',r.text,'wb-text wb-sample');
      // Only use validated profile values, never font names from imported XML.
      sample.style.fontFamily=(r.latin?'"'+r.latin+'",':'')+'"'+s.font+'",serif';
@@ -365,7 +380,7 @@
    try{
     const archive=await bundle(items);
     check(archive instanceof Blob&&archive.size>0,'未生成有效的 ZIP 文件。');
-    const saved=await download(archive,'Word套版副本.zip');
+    const saved=await (globalThis.saveWorkbenchCopy||download)(archive,'Word套版副本.zip');
     check(saved!==false,'已取消或未能保存 ZIP。');
     status.textContent=(saved===true?'已收到 ZIP 保存回执。':'已请求另存 ZIP，请核对文件。')+
      '副本按面板序号命名，未收录原因见套版清单。';
@@ -375,7 +390,7 @@
   }
   async function save(x){
    x.state='请求另存中';
-   const saved=await download(x.blob,x.name);
+   const saved=await (globalThis.saveWorkbenchCopy||download)(x.blob,x.name);
    check(saved!==false,'已取消或保存失败，可重新另存。');
    x.state=saved===true?'已收到保存回执':'已请求另存，请核对文件';
   }

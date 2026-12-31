@@ -3,7 +3,9 @@
 async function streamNative(bridge,blob,details,timing){
  let id='';
  try{
-  const reply=await bridge.postMessage({...details,op:'begin',size:blob.size});
+  const copy=details.copyOnly===true;
+  const reply=await bridge.postMessage({...details,op:copy?'beginCopy':'begin',size:blob.size});
+  if(copy&&reply?.existing===true)return reply;
   if(reply.cancelled)return reply;
   timing?.at('write',true);
   id=reply.id;
@@ -45,6 +47,33 @@ async function streamNative(bridge,blob,details,timing){
   if(id)try{await bridge.postMessage({op:'cancel',id})}catch(_){}
   throw error;
  }
+}
+// Distinguish actual native commit from an unconfirmed browser download.
+// A copy cannot change a file at an existing path, including the import source.
+async function saveWorkbenchCopy(blob,name){
+ const handlers=window.webkit?.messageHandlers,wire=handlers?.fileStream;
+ if(!wire){
+  if(handlers?.letterDesktop||handlers?.saveFile)throw Error('当前应用无法确认副本保存，请保留原稿。');
+  return download(blob,name);
+ }
+ if(!(blob instanceof Blob)||!blob.size||!/^([^.\\/:][^\\/:]*)\.(docx|xlsx|json|zip)$/iu.test(name))
+  throw Error('请核对另存的文件名、格式和内容。');
+ if(blob.size>300*1024*1024)throw Error('副本超过 300 MiB，请分批另存。');
+ const log=globalThis.letterLog?.measure?.('FILE','chooseFile');
+ activeSaves++;
+ try{
+  let final;
+  try{final=await streamNative(wire,blob,{name,copyOnly:true},log)}
+  catch{log?.('FILE_FAIL');throw Error('副本未保存，请核对文件名、可用空间与目标位置。')}
+  if(final?.cancelled){log?.('FILE_CANCEL');throw new DOMException('已取消另存。','AbortError')}
+  if(final?.existing){log?.('FILE_FAIL');throw Error('已保留现有文件。请使用新的副本名称。')}
+  log?.at?.('verify');
+  if(!/^[0-9a-f]{64}$/.test(final?.sha)||!final?.name){
+   log?.('FILE_FAIL');throw Error('未收到完整保存回执，请核对目标位置。');
+  }
+  log?.('FILE',{bytes:blob.size});
+  return true;
+ }finally{activeSaves--}
 }
 async function saveInChunks(bridge,blob,name,request){
  const log=globalThis.letterLog?.measure?.('FILE','chooseFile');

@@ -198,6 +198,9 @@
   else if(t.imported)note.textContent+=' · 另存将保留收发信息和 '+t.data.blocks.length+' 组附图或点位';
   let lastInput=null, composing=false;
   function remember(){
+   // A popup may close before compositionend. Its marked range belongs
+   // to the provisional DOM value, not the text kept in the checkpoint.
+   if(composing)return;
    const el=fields[t.field];
    t.start=el.selectionStart;t.end=el.selectionEnd;t.scroll=fields.body.scrollTop;
   }
@@ -245,7 +248,7 @@
    el.readOnly=protectedField(t.data,key);
    if(el.readOnly)note.textContent+=' · '+(title?'主题':'正文')+'含格式，请在原编辑器修改';
    let prior;
-   el.onfocus=()=>{t.field=key;remember()};
+   el.onfocus=()=>{if(!composing){t.field=key;remember()}};
    el.onblur=()=>{remember();lastInput=null};
    el.addEventListener('compositionstart',()=>{
     remember();prior=snapshot(t);composing=true;changed();
@@ -740,7 +743,8 @@
    const blob=new Blob([text],{type:'application/json'});
    if(blob.size>maxBytes){announce('草稿超过 4 MiB，请缩短新增内容后再保存。');return}
    const filename=(t.data.kind||'工作联系函')+'-'+t.id+'-'+Date.now()+'.草稿.json';
-   if(typeof window.showSaveFilePicker!=='function'){
+   const native=!!window.webkit?.messageHandlers?.fileStream;
+   if(!native&&typeof window.showSaveFilePicker!=='function'){
     const a=element(dialog,'a');
     a.download=filename;
     a.href=URL.createObjectURL(blob);
@@ -751,6 +755,11 @@
    reading=true;stage.inert=true;sync();
    (async()=>{
     try{
+     if(native){
+      const ok=await saveWorkbenchCopy(blob,filename);
+      if(ok!==true||current!==t||JSON.stringify(t.data)!==text)throw Error('verify');
+      t.saved=snapshot(t);announce('草稿已保存，回读内容一致。');return;
+     }
      const handle=await window.showSaveFilePicker({suggestedName:filename,types:[
       {description:'文书草稿',accept:{'application/json':['.json']}}
      ]});

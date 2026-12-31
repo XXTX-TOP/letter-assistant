@@ -36,10 +36,13 @@ actor NativeWriter {
             guard (info.st_mode & S_IFMT)==S_IFREG else {throw Failure.invalid}
             return "\(info.st_dev)-\(info.st_ino)-\(info.st_size)-\(info.st_mtimespec.tv_sec)-\(info.st_mtimespec.tv_nsec)"
         }
-        init(_ url:URL,count:Int)throws {
+        init(_ url:URL,count:Int,copyOnly:Bool)throws {
             destination=url
             expected=count
             fingerprint=try Self.identity(url)
+            // A workbench export is a new copy, even if Replace was clicked
+            // in a system dialog. commit also enforces RENAME_EXCL.
+            if copyOnly && fingerprint != "new" { throw Failure.changed }
             item=url.deletingLastPathComponent().appendingPathComponent(".letter-"+identifier+".partial")
             let fd=open(item.path,O_CREAT|O_EXCL|O_RDWR|O_NOFOLLOW|O_CLOEXEC,0o600)
             guard fd>=0 else {throw Failure.io}
@@ -70,10 +73,10 @@ actor NativeWriter {
         }
         return try commit(id)
     }
-    func begin(_ url:URL,count:Int)throws->String {
+    func begin(_ url:URL,count:Int,copyOnly:Bool=false)throws->String {
         guard current==nil else {throw Failure.busy}
         guard count>0 && count<=Self.allowed(url.lastPathComponent) else {throw Failure.invalid}
-        let stage=try Stage(url,count:count)
+        let stage=try Stage(url,count:count,copyOnly:copyOnly)
         current=stage
         return stage.identifier
     }
@@ -143,7 +146,7 @@ final class NativeSaveName:NSObject,NSOpenSavePanelDelegate {
             "."+(name as NSString).pathExtension.lowercased()
     }
     func issue(_ filename:String)->String? {
-        guard [".模板.json",".region.json",".json",".dotx",".docx",".letterpack"].contains(suffix) else {return nil}
+        guard [".模板.json",".region.json",".json",".dotx",".docx",".letterpack",".xlsx",".zip"].contains(suffix) else {return nil}
         let lower=filename.lowercased()
         if suffix==".json" && lower.hasSuffix(".region.json") {return "地区草稿使用 .region.json 后缀。请为普通文件另选名称。"}
         if suffix==".json" && lower.hasSuffix(".模板.json") {return "普通文件不能使用 .模板.json 后缀，请换一个文件名。"}
@@ -425,10 +428,16 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                 catch {finished();replyHandler(nil,"无法创建临时副本，请核对可用空间和目录权限。")}
                 return
             }
-            if op=="begin" {
+            let copyOnly = op=="beginCopy"
+            if op=="begin" || copyOnly {
+                guard !copyOnly || message.name=="fileStream" else {
+                    replyHandler(nil,"本通道不接受文稿副本。");return
+                }
+                let types = copyOnly ? ["json","docx","xlsx","zip"] :
+                    ["json","docx","dotx","pdf","csv","txt","zip","letterpack"]
                 guard !active,let filename=args["name"] as? String,filename==(filename as NSString).lastPathComponent,
                       filename.utf8.count<=255,!filename.hasPrefix("."),!filename.contains(":"),
-                      ["json","docx","dotx","pdf","csv","txt","zip","letterpack"].contains((filename as NSString).pathExtension.lowercased()),
+                      types.contains((filename as NSString).pathExtension.lowercased()),
                       let size=args["size"] as? Int,size>0,size<=NativeWriter.allowed(filename) else {
                     replyHandler(nil,"请检查文件名、文件大小或其他保存任务。");return
                 }
@@ -437,10 +446,15 @@ final class NativeFiles:NSObject,WKScriptMessageHandlerWithReply,WKURLSchemeHand
                     finished();replyHandler(["cancelled":true],nil);return
                 }
                 do {
-                    identifier=try await writer.begin(target,count:size)
+                    if copyOnly && NativeSaveName(filename).issue(target.lastPathComponent) != nil {
+                        throw NativeWriter.Failure.invalid
+                    }
+                    identifier=try await writer.begin(target,count:size,copyOnly:copyOnly)
                     name=target.lastPathComponent
                     idle(identifier)
                     replyHandler(["id":identifier,"chunk":NativeWriter.maxChunk,"binary":true],nil)
+                }catch NativeWriter.Failure.changed where copyOnly {
+                    finished();replyHandler(["existing":true],nil)
                 }catch {finished();replyHandler(nil,"无法在所选位置创建文件。")}
                 return
             }

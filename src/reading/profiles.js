@@ -289,7 +289,7 @@
     const filename=[name,degree,major,stage,year].filter(Boolean).map(v=>Array.from(v).slice(0,10).join(''))
      .join('-').replace(/[\\/:*?"<>|]/g,'_')+'.profile.json';
     const blob=new Blob([JSON.stringify(payload,null,2)],{type:'application/json'});
-    if(typeof download==='function')await download(blob,filename);
+    if(typeof download==='function')await (globalThis.saveWorkbenchCopy||download)(blob,filename);
     else{
      const a=el('a');
      a.href=URL.createObjectURL(blob);
@@ -350,10 +350,12 @@
   if(globalThis.letterSmartFormat?.profile&&typeof wordReview!=='undefined')
    entries.push(...['paper','office','reference'].map(sample));
   else entries.push({example:true,origin:'空白 · 通用样式未加载',source:{kind:'example'},scope:{},rows:{}});
-  const archive=globalThis.letterAcademicLibrary;
-  if(archive)for(const reference of archive.list()){
-   const entry=readPersonal(archive.get(reference.id));
-   historical.set(entry,reference);entries.push(entry);
+  for(const archive of [globalThis.letterAcademicLibrary,globalThis.letterAcademicSupplement]){
+   if(!archive)continue;
+   for(const reference of archive.list()){
+    const entry=readPersonal(archive.get(reference.id));
+    historical.set(entry,reference);entries.push(entry);
+   }
   }
   selectEntry(entries[0]);
  }

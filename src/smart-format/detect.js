@@ -21,6 +21,15 @@ const academicLabels=[
  ['references',/^(?:参\s*考\s*文\s*献|references)\s*[:：]?$/iu]
 ];
 const match=(rules,s)=>rules.find(([,pattern])=>pattern.test(s))?.[0];
+const proseStart=/^(?:请(?!示)|收到|现将|现?已(?:收到|提交|报送|转发)|特此|详见|参见|附件)/u;
+function titlePrefix(line){
+ // Reuse the document names but require the entire label, not a suffix
+ // such as “的函” or the end of a sentence quoting another document.
+ const m=/^([^：:]+)[：:](.+)$/u.exec(line);
+ if(!m||m[1]==='的函')return;
+ const kind=titles.find(([,pattern])=>pattern.exec(m[1])?.[0]===m[1])?.[0];
+ if(kind)return {kind,subject:m[2]};
+}
 const row=(id,role,reason,uncertain=false)=>({id,role,reason,uncertain});
 const digits=s=>s.replace(/[０-９]/gu,c=>String.fromCharCode(c.charCodeAt(0)-0xfee0));
 function documentInfo(s){
@@ -135,15 +144,29 @@ function detect(blocks,chosen){
  });
  const alternatives=[];
  // Like wordSource.identify, skip at most two masthead / reference lines.
- const first=entries.findIndex(({s,meta},i)=>i>=2||!(meta||s.endsWith('文件')));
+ const first=entries.findIndex(({s,meta},i)=>{
+  if(i>=2)return true;
+  if(meta)return false;
+  // “文件” can be the object of the subject in a labelled title.
+  return !s.endsWith('文件')||s.length<=120&&!!titlePrefix(s.replace(/\s/g,''));
+ });
  const top=entries[first],text=top?.s||'';
  const headingStyle=!!(top?.b.numbering||marker(text,false));
  const possibleTitle=!!text&&text.length<=120&&!headingStyle&&!top.label&&!top.meta&&
   !/[。；！？;!?\r\n]/u.test(text)&&!top.annex&&!address(text)&&!caption(text)&&top.date===undefined;
- const explicit=possibleTitle&&!/^(?:请(?!示)|收到|现将|现?已(?:收到|提交|报送|转发)|特此|详见|参见|附件)/u.test(text)
-  ?match(titles,text.replace(/\s/g,'').replace(/[：:]$/u,'')):undefined;
  const labels=new Set(entries.slice(0,12).map(x=>x.label));
  const paper=labels.has('abstract')&&(labels.has('keywords')||entries.some(x=>x.label==='references'));
+ const line=possibleTitle?text.replace(/\s/g,''):'';
+ const lead=titlePrefix(line);
+ const endings=entries.slice(-6).map(e=>match(closings,e.s));
+ const next=lead&&entries.slice(first+1,first+4).find(e=>!e.meta);
+ const supported=!!lead&&(/^关于.+/u.test(lead.subject)||address(next?.s)||endings.includes(lead.kind));
+ // After a type label the subject can name the document being requested.
+ // Never fall back to that subject's last word to classify the whole draft.
+ let explicit;
+ if(lead){
+  if(!paper&&(supported||!proseStart.test(lead.subject)))explicit=lead.kind;
+ }else if(line&&!proseStart.test(text))explicit=match(titles,line.replace(/[：:]$/u,''));
  const detected=explicit||(paper?'academic':'unknown');
  const manual=['letter','notice','request','report','academic','unknown'].includes(chosen)&&chosen!==detected;
  const kind=manual?chosen:detected;
@@ -154,8 +177,9 @@ function detect(blocks,chosen){
   if(id&&id!==kind&&!alternatives.some(a=>a.id===id))alternatives.push({id,reason});
  };
  if(manual&&explicit)other(explicit,'文首标明另一文种，请核对');
+ if(lead&&!explicit)other(lead.kind,'文首有文种标记，需结合上下文确认');
  if(paper)other('academic','存在摘要与关键词或参考文献');
- for(const {s} of entries.slice(-6))other(match(closings,s),'结语提示另一种行文用途，需核对');
+ for(const id of endings)other(id,'结语提示另一种行文用途，需核对');
  if(!paper&&(labels.has('abstract')||labels.has('keywords')))other('academic','仅有局部论文标记');
  let tail=entries.length-1;
  while(tail>=0&&entries[tail].annex)tail--;
@@ -173,6 +197,8 @@ function detect(blocks,chosen){
  let refs=false,recipient=false;
  entries.forEach(({s,index,b,label,date,meta,annex},i)=>{
   const set=(role,why,uncertain)=>{rows[index]=row(b.id,role,why,uncertain)};
+  if(i===first&&lead&&!supported&&!paper)
+   return set(title?'title':'body',title?'文种标记后内容需确认':'文种标记后疑似正文，需复核',true);
   if(i===first&&title)return set('title',explicit?'文首文种标题':paper?'摘要前的篇名':'文首独立行，需确认标题',
    alternatives.length>0||!explicit&&!paper);
   if(i===first&&possibleAuthor&&possibleTitle)return set('body','篇首短行或作者信息，需核对',true);

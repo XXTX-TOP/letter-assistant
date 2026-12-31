@@ -52,6 +52,12 @@ jobs:
       - name: Keep contract values and human edits distinct when a private Word template changes
         if: ${{ !cancelled() }}
         run: node tests/batch/custom-version.browser.cjs
+      - name: Review stable record keys and non-positional column mapping
+        if: ${{ !cancelled() }}
+        run: |
+          node tests/batch/record-id-ambiguity.cjs
+          node tests/batch/mapping.cjs
+          CHROMIUM_FOR_TEST="$(command -v google-chrome)" node tests/batch/mapping-browser.cjs
       - name: Export a notice using a saved private layout and compare local Word copies
         if: ${{ !cancelled() }}
         run: node tests/batch/preset-entry.cjs
@@ -88,6 +94,7 @@ jobs:
         run: |
           for unit in source source-guard detect detect-edge plan; do node "tests/smart-format/$unit.cjs"; done
           node tests/smart-format/detect-mixed.cjs --evidence
+          node tests/smart-format/detect-intake.cjs
           for sample in protect switch word-entry; do
             mkdir "$RUNNER_TEMP/$sample"
             node "tests/smart-format/$sample.cjs" "$RUNNER_TEMP/$sample" chrome
@@ -108,6 +115,21 @@ jobs:
           node tests/reading/tabs.cjs "$(command -v google-chrome)"
           node tests/reading/tabs-recovery.cjs "$(command -v google-chrome)"
           node tests/reading/tabs-word.cjs "$(command -v google-chrome)"
+          node tests/reading/tabs-retain.cjs "$(command -v google-chrome)"
+      - name: Check optional grid and quote edits on reopened Word copies
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
+          node tests/reading/styles-grid.cjs
+          node tests/reading/grid-copy.cjs "$CHROMIUM_FOR_TEST"
+          node tests/reading/quote-copy.cjs "$CHROMIUM_FOR_TEST"
+          node tests/reading/academic-supplement.cjs
+      - name: Use the grid editor and explicitly confirm a quote and a table through the built UI
+        if: ${{ !cancelled() }}
+        run: |
+          export CHROMIUM_FOR_TEST="$(command -v google-chrome)"
+          node tests/reading/grid-entry.cjs
+          node tests/reading/word-options-entry.cjs
       - name: Audit optional style scopes, localised controls and quotation pairs
         if: ${{ !cancelled() }}
         run: |
