@@ -293,9 +293,18 @@ final class MacCenterHost {
             UTType(filenameExtension:$0)
         }
         panel.title = strings["openFile"] ?? "打开文件"
-        panel.beginSheetModal(for:window) { [weak self] response in
+        let epoch = generation
+        panel.beginSheetModal(for:window) { [weak self, weak window] response in
             guard response == .OK, let url = panel.url else { return }
-            self?.receiveSelection(url)
+            // AppKit can deliver OK while this very picker is still the
+            // attached sheet. Defer only its selection, never a Finder/drop
+            // request, then recheck the owner, page and all modal guards.
+            DispatchQueue.main.async { [weak self, weak window] in
+                guard let self, let window, self.window === window,
+                      self.generation == epoch, self.valid, self.visible,
+                      self.firstSnapshot, window.isVisible else { return }
+                self.receiveSelection(url)
+            }
         }
     }
 
