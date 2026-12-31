@@ -452,6 +452,7 @@ jobs:
           node tests/log-axes.cjs
           node tests/log-day-bucket.cjs
           node tests/log-detail-buffer.cjs
+          node tests/log-bin-search.cjs
           node tests/log-hotpath.cjs
           node tests/log-retention.cjs --stress
           node tests/log-overhead-ui.cjs --check-plan

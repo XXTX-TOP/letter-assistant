@@ -341,7 +341,11 @@
    if(timed){
     const list=bins(b,code);
     if(list){
+     // Split the eight shortest bins from the other 31. Keep the same
+     // inclusive bounds with at most four comparisons through 8 ms, six overall.
+     const split=7;
      let lo=0,hi=edges.length-1;
+     if(ms<=edges[split])hi=split;else lo=split+1;
      while(lo<hi){const mid=(lo+hi)>>1;if(edges[mid]<ms)lo=mid+1;else hi=mid}
      list[lo]=plus(list[lo],1);
     }
