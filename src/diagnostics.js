@@ -309,7 +309,10 @@
    b.bins.set(code,list);return list;
   }
   function collect(code,surface,source,reason,ms,key,stamp){
-   if(!recording())return;
+   // Share only the duration check with the detailed row. This boolean
+   // conveys neither consent nor whether a daily bin was available.
+   const timed=Number.isFinite(ms)&&ms>=0&&ms<=600000;
+   if(!recording())return timed;
    const d=today(stamp);
    let b=pending.get(d);
    if(!b){
@@ -317,7 +320,7 @@
     b=blank(d);pending.set(d,b);
    }
    count(b,code,surface,source,reason,1,key);
-   if(number(ms)&&ms>=0&&ms<=600000){
+   if(timed){
     const list=bins(b,code);
     if(list){
      let lo=0,hi=edges.length-1;
@@ -327,6 +330,7 @@
    }
    if(!unavailable&&saveTimer===null&&'indexedDB' in globalThis)
     saveTimer=setTimeout(()=>{saveTimer=null;save()},15000);
+   return timed;
   }
   function merge(b,other){
    for(const args of other.counts.values())count(b,...args);
@@ -705,7 +709,7 @@
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
   const metric=measures(code,operation);
-  rollups.collect(code,surface,source,reason,metric?ms:undefined,key,stamp);
+  const timed=rollups.collect(code,surface,source,reason,metric?ms:undefined,key,stamp);
   const fault=isFault(code,operation);
   if(!record||(!trace&&!fault))return;
   const mono=clock();
@@ -724,7 +728,6 @@
   burst++;
   const values={surface,source,reason};
   if(bounded(count,65535))values.count=count;
-  const timed=metric&&number(ms)&&ms>=0&&ms<=600000;
   backlog.push({code,values,ms:timed?ms:0,trace,time:stamp,mono,doc,epoch:modeEpoch,timed});
   scheduleBatch();
  }
@@ -742,7 +745,9 @@
  function beginActivity(surfaceName){
   const started=recording();
   const surface=enumIndex('surface',surfaceName),start=clock(),ticket=modeEpoch,document=doc;
-  let id=0;
+  // A request normally repeats one route across several steps. Remember
+  // only its bounded enum index, never a caller-provided name or object.
+  let id=0,sourceID=0;
   if(detail('补全')){
    try{id=nextTicket()}catch{} // failure to allocate never blocks input
   }
@@ -754,7 +759,8 @@
     if(!current()||typeof code!=='string'||!code.startsWith('CP_'))return;
     try{
      const stamp=now();
-     observe(code,surface,enumIndex('source',source),enumIndex('reason',reason),count,ms,id&&detail('补全',stamp)?id:0,true,stamp);
+     if(source!==identifiers.source[sourceID])sourceID=enumIndex('source',source);
+     observe(code,surface,sourceID,enumIndex('reason',reason),count,ms,id&&detail('补全',stamp)?id:0,true,stamp);
     }
     catch{} // an unavailable observer must not change a candidate or edit
    }

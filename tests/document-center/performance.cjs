@@ -239,7 +239,8 @@ async function inventory(cdp) {
   cdp.on('HeapProfiler.addHeapSnapshotChunk',save);
   try {
     await cdp.send('HeapProfiler.takeHeapSnapshot',{reportProgress:false});
-    return groups(JSON.parse(chunks.join('')));
+    const snapshot=JSON.parse(chunks.join(''));
+    return {sizes:groups(snapshot),retention:require('./panel-retention.cjs').tracePanel(snapshot)};
   } finally {
     cdp.off('HeapProfiler.addHeapSnapshotChunk',save);
     chunks.length=0;
@@ -258,9 +259,9 @@ async function sample(page,cdp,cycle) {
   const panelAges=await page.evaluate(()=>window.__letterCycleProbe.panelAges());
   // Capture only after a completed, sampled trip. Keep these forced collections
   // visible in the result and out of the input/home/resume timing intervals.
-  const sizes=cycle===sampleEvery||cycle===cycles ? await inventory(cdp) : undefined;
+  const inspection=cycle===sampleEvery||cycle===cycles ? await inventory(cdp) : {};
   return {cycle,idleTimedOut,usedBytes:usedSize,embedderHeapUsedSize,backingStorageSize,
-    documents,nodes,jsEventListeners,previousPanelAlive,panelAges,sizes};
+    documents,nodes,jsEventListeners,previousPanelAlive,panelAges,...inspection};
 }
 
 async function checkDraft(page,draft,home) {
@@ -354,7 +355,17 @@ async function exercise(page,cdp,url,events) {
   assert.equal(heap.length,1+cycles/sampleEvery);
   const summary={};
   for (const key of ['editMs','domMs','homeMs','resumeMs']) summary[key]=stats(raw.map(row => row[key]));
-  return {coldMs,openMs,initial,summary,raw,longTasks,heap,heapTrend:trend(heap)};
+  const report={coldMs,openMs,initial,summary,raw,longTasks,heap,heapTrend:trend(heap)};
+  // The original GC trend, warnings, samples and timing intervals end above.
+  // Compare two extra idle collections before and after a real pointer move.
+  if(heap.at(-1).previousPanelAlive){
+    const beforeMove=await sample(page,cdp,cycles+1);
+    await page.mouse.move(2,2);
+    const afterMove=await sample(page,cdp,cycles+2);
+    await checkDraft(page,draft,false);
+    report.pointerDiagnostic={beforeMove,afterMove};
+  }
+  return report;
 }
 
 async function run() {
@@ -398,6 +409,7 @@ async function run() {
 }
 
 function selfTest() {
+  require('./panel-retention.cjs').check();
   const sizes=groups({
     snapshot:{meta:{node_fields:['type','name','self_size'],node_types:[['object','string','code','native']]}},
     strings:['Array','PrivateLabel','blink::ComputedStyle','blink::PrivateLabel'],

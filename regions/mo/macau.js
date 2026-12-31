@@ -156,7 +156,15 @@ function layout(d,platform='mac',locale='zh-MO'){
 }
 function missing(platform,available){
   if(!has(faces,platform)) throw Error('字型設定 / Perfil de fontes');
-  return faces[platform].filter((f,i)=>!available(f,i?'Informação Nº çã':'澳門閱覽區圖則'));
+  const han='澳門閱覽區圖則';
+  return faces[platform].filter((face,i)=>{
+    if(i)return !available(face,'Informação Nº çã');
+    if(available(face,han))return false;
+    // Equal Han advances and shared bounding extremes can hide a distinct glyph.
+    // A Latin-only difference in a mixed probe is not sufficient evidence.
+    if(platform!=='linux'||!available(face,han+' Wi8.'))return true;
+    return !Array.from(han).some(ch=>available(face,ch));
+  });
 }
 const api={missing,kinds,labels,faces,sample,layout,datePair};
 if(typeof module!=='undefined') module.exports=api;
