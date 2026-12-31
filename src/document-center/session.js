@@ -25,6 +25,7 @@
   globalThis.letterCompletion?.clear?.();
   globalThis.letterPersonal?.cancelReview?.();
   if(document.activeElement instanceof HTMLElement)document.activeElement.blur();
+  if(document.documentElement.classList.contains('macOffice'))$('sheets').setAttribute('data-la-resumed','');
   return native;
  }
  function shown(previous){
