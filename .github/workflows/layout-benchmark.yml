@@ -39,3 +39,28 @@ jobs:
           path: benchmark-controls/*.json
           if-no-files-found: ignore
           retention-days: 14
+      # Attribute an observed 1.6.x regression only on explicit dispatch.
+      # The paired controls above always use pristine, uninstrumented builds.
+      - uses: actions/checkout@v4
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        with:
+          ref: 265fcb0111917f8424f1b63eac97193e70e28082
+          path: profile-reference
+          persist-credentials: false
+      - name: Identify synchronous render stages with a fixed v1.6.18 reference
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C profile-reference rev-parse HEAD)" = 265fcb0111917f8424f1b63eac97193e70e28082
+          cmp fonts/LetterFang.ttf profile-reference/fonts/LetterFang.ttf
+          cmp fonts/Song.ttf profile-reference/fonts/Song.ttf
+          python3 -B profile-reference/build.py
+          node tests/layout-render-stages.cjs profile-reference/dist/LetterAssistant.html dist/LetterAssistant.html render-stages.json
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
+        with:
+          name: render-stages
+          path: render-stages.json
+          if-no-files-found: error
+          retention-days: 5
