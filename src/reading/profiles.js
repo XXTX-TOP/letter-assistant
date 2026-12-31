@@ -155,14 +155,26 @@
   entries.forEach((item,i)=>list.add(new Option((i+1)+' · '+labelOf(item),String(i))));
   list.value=String(entries.indexOf(entry));
   const archived=historical.get(entry),archive=get('archive');
+  const checklist=get('checklist'),stageOnly=archived?.page.status==='unknown';
+  checklist.hidden=!stageOnly;checklist.replaceChildren();
   archive.hidden=!archived;
-  if(archived){
+  if(stageOnly){
+   archive.textContent=archived.applicability+' 纸型、页边距与段落样式待核。保留原稿和原页设置。';
+   const rows=el('ul');
+   for(const item of [...archived.evidence,...archived.manual]){
+    const line=el('li');
+    const name=item.scope?item.role:roles[item.role];
+    line.append(el('strong',name+' · '+item.section),el('div',item.scope||entry.rows[item.role].scope));
+    rows.append(line);
+   }
+   checklist.append(el('h3','本阶段核对事项'),rows);
+  }else if(archived){
    const p=archived.page;
    archive.textContent=archived.applicability+' '+p.paper+'，页边距上、下、左、右分别为 '+
     [p.top,p.bottom,p.left,p.right].join('、')+' mm，装订线 '+p.gutter+' mm，页眉 '+p.header+' mm，页脚 '+p.footer+
     ' mm。保留原页设置。需另核时请先复制为个人规则。';
   }
-  get('scope').textContent=archived?labelOf(entry)+' · 只读历史参考':entry.example?'通用示例 · 不对应特定学校或机构':labelOf(entry)+' · 个人待核 · 起点为'+entry.origin;
+  get('scope').textContent=archived?labelOf(entry)+(stageOnly?' · 只读阶段核对':' · 只读历史参考'):entry.example?'通用示例 · 不对应特定学校或机构':labelOf(entry)+' · 个人待核 · 起点为'+entry.origin;
   get('new').hidden=true;
   get('library').hidden=false;
   const sources=get('sources');
@@ -315,6 +327,7 @@
     <strong data-ui="scope"></strong>
     <details><summary>来源登记与核对</summary><div class="rp-grid" data-ui="sources"></div></details>
     <p data-ui="sourceCheck"></p><p hidden data-ui="archive"></p>
+    <section data-ui="checklist" hidden></section>
     <details data-ui="pending"><summary>院校来源待核 · 仅涉及提交材料</summary>
      <p>以下通知未核明专业适用范围和论文排版参数，不作为模板，不随所选规则传递。</p>
      <p>新疆大学物理科学与技术学院 · 2026 年 3 月 6 日 · 研究生图书馆提交<br>https://phy.xju.edu.cn/info/1027/1475.htm</p>
@@ -350,7 +363,8 @@
   if(globalThis.letterSmartFormat?.profile&&typeof wordReview!=='undefined')
    entries.push(...['paper','office','reference'].map(sample));
   else entries.push({example:true,origin:'空白 · 通用样式未加载',source:{kind:'example'},scope:{},rows:{}});
-  for(const archive of [globalThis.letterAcademicLibrary,globalThis.letterAcademicSupplement]){
+  for(const archive of [globalThis.letterAcademicLibrary,globalThis.letterAcademicSupplement,
+   globalThis.letterAcademicYunnan,globalThis.letterAcademicNefu]){
    if(!archive)continue;
    for(const reference of archive.list()){
     const entry=readPersonal(archive.get(reference.id));

@@ -7,7 +7,9 @@ const letterLocaleResources=(function (data) {
  function table(group){
   if(!groups.has(group)){
    const keys=read(group+'-keys');
-   groups.set(group,{ids:new Map(keys.map((key,i)=>[key,i]))});
+   const ids=new Map();
+   for(let i=0;i<keys.length;i++)ids.set(keys[i],i);
+   groups.set(group,{ids});
   }
   return groups.get(group);
  }
@@ -23,7 +25,7 @@ const letterLocaleResources=(function (data) {
  function lookup(tag,type,key){
   if(typeof key!=='string')return;
   const group=type==='catalog'?'catalog':key.startsWith('journal.')?'journal':
-   data.common.includes(key.split('.',1)[0])?'common':'other';
+   data.common.includes(key)?'common':'other';
   const rows=table(group),i=rows.ids.get(key);
   if(i===undefined)return;
   // Original Chinese catalogue names are also the stable draft keys.
@@ -43,6 +45,13 @@ const letterLocaleResources=(function (data) {
   for(const [key,i] of rows.ids)result.set(labels[i],key);
   return result;
  }
- return {profiles:data.profiles,examples:data.examples,restored:data.restored,lookup,
-  chromeKeys:()=>new Map(read('chrome')),journalKeys};
+ function chromeKeys(labelsOnly=false){
+  const labels=read('chrome');
+  if(labelsOnly)return new Set(labels);
+  const keys=read('chrome-ids'),result=new Map();
+  if(labels.length!==keys.length)throw Error('Inconsistent offline UI table');
+  for(let i=0;i<labels.length;i++)result.set(labels[i],keys[i]);
+  return result;
+ }
+ return {profiles:data.profiles,examples:data.examples,restored:data.restored,lookup,chromeKeys,journalKeys};
 })(/*__DATA__*/);

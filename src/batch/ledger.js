@@ -107,6 +107,7 @@
    filename:generated.root+'.docx',sha:generated.sha,bytes:generated.bytes,draftBytes:generated.draft.size,stamp,at:Date.now(),token:crypto.randomUUID()};
   if(contract)meta.contractNo=contractNo;
   const record={...meta,docx:generated.docx,draft:generated.draft,draftSha,values:item.values};
+  if(generated.delivery)record.delivery=generated.delivery;
   if(t.custom)record.fieldMap=letterBatchCustomDiff.capture(t);
   const claim=contract?{templateId,id,key,contractNo}:{templateId,id,key,docNo,scope:t.series?.scope||t.id};
   const active=()=>{if(before)check(before(),'已停止。当前记录未写入。')};

@@ -27,7 +27,8 @@ def embed(html: str, src: Path) -> str:
         ('letterGridCopy', 'reading', 'grid-copy'),
         ('letterFooterCopy', 'reading', 'footer-copy'),
         ('letterFormatHome letterWritingTools', 'reading', 'tools'),
-        ('letterAcademicSupplement', 'reading', 'academic-supplement'),
+        ('letterAcademicSupplement letterAcademicYunnan letterAcademicNefu', 'reading',
+         'academic-supplement academic-yunnan academic-nefu'),
         ('letterWorkbenchLabels', 'reading', 'i18n'),
     )
     token = '/*LETTER_TOOL_GROUPS*/'

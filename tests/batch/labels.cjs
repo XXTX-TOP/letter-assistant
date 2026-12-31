@@ -42,6 +42,9 @@
   assert.ok(guard.includes(label('人工改动')));
   assert.match(guard,[/本机.*不能撤回/,/本機.*無法撤銷/,/本機.*無法復原/,/only on this device.*cannot be undone/,/neste dispositivo.*não pode ser anulada/][col]);
   assert.match(label('取回 v{0} Word',12),/v12/);
+  assert.match(label('取回 v{0} 文件包',12),/v12/);
+  if(col)assert.notEqual(label('取回所选版本文件包'),'取回所选版本文件包');
+  assert.match(label('每个文件包只含该版本的 Word、草稿和清单，沿用原号。'),/Word/);
   assert.deepEqual(label('下载 第 {0} 包 · {1} 份 ZIP',2,9).match(/\d+/g),['2','9']);
   for(const raw of ['recordId','docNo','catalog/工作联系函','{序号}-{标题}','{模板}-{文号}-{记录ID}','__proto__','constructor',sample,'未知 {0}']){
    assert.equal(label(raw,123),raw);

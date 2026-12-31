@@ -11,6 +11,10 @@
 #readingProfiles :is(h2,h3,p){margin:0}
 #readingProfiles h2{font-size:20px}
 #readingProfiles h3{font-size:16px}
+#readingProfiles [data-ui=checklist]{margin:12px 0 16px;border-block:1px solid var(--rp-line);padding:12px 0}
+#readingProfiles [data-ui=checklist] ul{margin:10px 0 0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(300px,100%),1fr));gap:12px 24px}
+#readingProfiles [data-ui=checklist] strong{font-size:12px;color:var(--rp-blue)}
+#readingProfiles [data-ui=checklist] div{margin-top:3px}
 #readingProfiles p,#readingProfiles small{font-size:12px;color:var(--sub,#536477)}
 #readingProfiles .rp-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 #readingProfiles .rp-bar :is(select,p){flex:1 1 220px}

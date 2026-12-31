@@ -110,14 +110,15 @@ async function scenario(page,root){
  await open();await load(2);
  assert.deepEqual(await history(),b.values);
  const panel=el('#bxDetails'),button=name=>panel.getByRole('button',{name,exact:true});
+ assert.equal(await download(button('取回 v2 文件包'),'recover2.zip'),sha(local('out2.zip')));
  assert.equal(await download(button('取回 v2 Word'),'current.docx'),second.wordSha256);
  assert.equal(await download(button('下载草稿'),'current.json'),second.draftSha256);
  const prior=panel.locator('select[aria-label="历史版本"]');
  assert.deepEqual(await prior.locator('option').allTextContents(),['v1']);
  await prior.selectOption('1');
  assert.equal(await download(button('取回历史版本'),'prior.docx'),first.wordSha256);
- // Historical draft download isn't exposed by the dialog. Use only the
- // read-only revision API here, matching the original archive, not a rerender.
+ assert.equal(await download(button('取回所选版本文件包'),'recover1.zip'),sha(local('out1.zip')));
+ // Check the draft separately against the immutable entry in IndexedDB.
  const priorDraft=await page.evaluate(async tag=>{
   const head=await letterBatchLedger.latest('word/'+tag,'00091');
   const entry=await letterBatchLedger.revision(head,1);

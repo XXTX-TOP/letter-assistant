@@ -459,23 +459,36 @@
    await save(new Blob([JSON.stringify(F.report(p),null,2)],{type:'application/json'}),R.safeName(t.title)+'-本批清单.json');
   }
   x('Report').onclick=()=>task(report);
+  function recover(head,revision){
+   return task(async signal=>{
+    const version=revision?Number(revision.value):head.version;
+    say(ui('逐份核对并打包中…'));
+    const {zip,filename}=await F.recover(t,head,version,signal);
+    if(signal.aborted)throw new DOMException('已停止打包。','AbortError');
+    hide('Stop');
+    await save(zip,filename,'文件包已生成。请核对下载结果及包内清单。');
+   },true);
+  }
   async function details(row){
    const panel=x('Details');clearDetails();hide('Details',false);
    panel.append(el('strong',row.id+'　'+info(row)),action(ui('收起'),clearDetails));
    const head=F.deliverable(row)||row.previous;
    if(head){
     const file=await L.files(head);
-    panel.append(action(ui('取回 v{0} Word',head.version),()=>task(()=>save(file.docx,head.filename))),
+    panel.append(action(ui('取回 v{0} 文件包',head.version),()=>recover(head)),
+     action(ui('取回 v{0} Word',head.version),()=>task(()=>save(file.docx,head.filename))),
      action(ui('下载草稿'),()=>task(()=>save(file.draft,head.filename.slice(0,-5)+(t.mode==='regional'?'.region.json':'.草稿.json')))));
     if(head.version>1){
      const versions=el('select');
      versions.setAttribute('aria-label',ui('历史版本'));
      for(let n=head.version-1;n>0;n--)option(versions,'v'+n,n);
-     panel.append(versions,action(ui('取回历史版本'),()=>task(async()=>{
+     panel.append(versions,action(ui('取回所选版本文件包'),()=>recover(head,versions)),
+      action(ui('取回历史版本'),()=>task(async()=>{
       const prior=await L.revision(head,+versions.value);
       await save(prior.docx,prior.filename);
      })));
     }
+    panel.append(el('p',ui('每个文件包只含该版本的 Word、草稿和清单，沿用原号。')));
     if(mode==='history'&&head.state==='draft'&&!head.manual){
      const marker=el('select');marker.setAttribute('aria-label',ui('设置只读保护'));
      for(const key of ['manual','issued','archived'])option(marker,status(key),key);

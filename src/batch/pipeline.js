@@ -177,6 +177,10 @@
   if(item.docNo){
    ensure(!documentCheck.recentNumbers().some(x=>L.code(x)===L.code(item.docNo)),'该号码已有导出记录。请核号。');
   }
+  // Keep provenance with this version only. Never copy other rows or ignored
+  // headers into a per-document receipt.
+  made.delivery={title:t.title,mode:t.mode,line:item.line,action:item.action,
+   single:p.items.length===1&&!p.missing.length&&!p.ignored.length};
   return L.commit(t,item,made,prior,stamp,active);
  }
  async function run(p,{signal,progress=()=>{}}={}){
@@ -228,19 +232,54 @@
   if(rows.length)groups.push(rows);
   return groups;
  }
- async function bundle(p,heads,signal){
-  const files=[];
-  const included=[];
-  for(const h of heads){
-   ensure(!signal?.aborted,'已停止打包，已生成的文稿仍保存在本机。');
-   const entry=await L.files(h);
-   const root=h.filename.slice(0,-5);
-   const draft=root+(p.template.mode==='regional'?'.region.json':'.草稿.json');
-   files.push({name:h.filename,data:entry.docx},{name:draft,data:entry.draft});
-   included.push({recordId:h.id,word:h.filename,draft,draftSha256:entry.draftSha,wordSha256:h.sha,version:h.version});
-  }
-  files.push({name:manifestName,data:JSON.stringify({...report(p),included},null,2)});
+ function include(files,h,entry,mode){
+  ensure(typeof h.filename==='string'&&/^[^./\\][^/\\]*\.docx$/iu.test(h.filename)&&h.filename===entry.filename,
+   '本机版本的文件名不一致。请核对原始记录。');
+  const draft=h.filename.slice(0,-5)+(mode==='regional'?'.region.json':'.草稿.json');
+  files.push({name:h.filename,data:entry.docx},{name:draft,data:entry.draft});
+  return {recordId:h.id,word:h.filename,draft,draftSha256:entry.draftSha,wordSha256:h.sha,version:h.version};
+ }
+ function pack(files,manifest){
+  files.push({name:manifestName,data:JSON.stringify(manifest,null,2)});
   return letterBatchWorkbook.zip(files);
  }
- globalThis.letterBatchFlow=Object.freeze({read,autoMap,fields,configure,plan,run,report,chunks,bundle,difference,deliverable,pending,readable});
+ async function bundle(p,heads,signal){
+  const files=[],included=[];
+  for(const h of heads){
+   ensure(!signal?.aborted,'已停止打包，已生成的文稿仍保存在本机。');
+   included.push(include(files,h,await L.files(h),p.template.mode));
+  }
+  return pack(files,{...report(p),included});
+ }
+ // History/keep: read the pinned revision, never re-plan, render or issue.
+ async function recover(t,head,version=head.version,signal){
+  ensure(head.templateId===t.id,'该记录属于另一模板。');
+  const active=()=>{if(signal?.aborted)throw new DOMException('已停止取回。','AbortError')};
+  active();
+  const entry=version===head.version?await L.files(head):await L.revision(head,version);
+  active();
+  ensure(entry.templateId===t.id&&entry.id===head.id&&entry.version===version,'本机版本不匹配。');
+  const d=entry.delivery,files=[],mode=d?.mode??t.mode;
+  const included=[include(files,entry,entry,mode)];
+  const template={id:entry.templateId,title:d?.title??t.title,version:entry.templateVersion,mode};
+  // A single committed row without omissions has a deterministic report.
+  // A partial/legacy record cannot stand in for a complete original batch.
+  const original=d?.single===true&&typeof d.title==='string'&&Number.isSafeInteger(d.line)&&
+   d.line>0&&['create','update'].includes(d.action);
+  let manifest;
+  if(original){
+   const item={head:entry,id:entry.id,line:d.line,action:d.action,issues:[]};
+   const p={template,stamp:entry.stamp,items:[item],missing:[],ignored:[],
+    finished:{completed:1,failures:0,stopped:false}};
+   manifest={...report(p),included};
+  }else{
+   manifest={format:'letter-batch/recovery-v1',scope:'仅取回指定版本，不代表原批次完整清单。',
+    templateId:entry.templateId,templateVersion:entry.templateVersion,batchId:entry.stamp,
+    docNo:entry.docNo,...(mode==='Contract'?{contractNo:entry.contractNo||''}:{}),included};
+  }
+  const zip=await pack(files,manifest);
+  active();
+  return {zip,manifest,original,filename:entry.filename.slice(0,-5)+'.zip'};
+ }
+ globalThis.letterBatchFlow=Object.freeze({read,autoMap,fields,configure,plan,run,report,chunks,bundle,recover,difference,deliverable,pending,readable});
 })();

@@ -24,6 +24,12 @@ module.exports=function check(file){
  assert.equal(ui.templateName('工作联系函','zh-CN'),'工作联系函');
  assert.equal(ui.templateName('unknown/path','zh-CN','fallback'),'fallback');
  assert.deepEqual(reads,['laI18n-common-keys','laI18n-common-cn','laI18n-catalog-keys']);
+ const startKeys=JSON.parse(blocks.get('laI18n-common-keys'));
+ assert.ok(startKeys.length<=24&&startKeys.includes('menu.save')&&startKeys.includes('surface.scope'));
+ const labelsOnly=data.chromeKeys(true);
+ assert.equal(typeof labelsOnly.get,'undefined');
+ assert.equal(reads.at(-1),'laI18n-chrome');
+ assert.ok(!reads.includes('laI18n-chrome-ids')&&!reads.includes('laI18n-other-cn'));
  const baseline=JSON.parse(execFileSync('python3',['-IB','-X','utf8','-c',String.raw`
 import json, runpy
 from pathlib import Path
@@ -41,6 +47,7 @@ print(json.dumps(data, ensure_ascii=False).replace("%%VERSION%%",load(Path(".cod
      &&!row[0].includes('{')&&!expected.has(row[0]))expected.set(row[0],key);
  }
  assert.deepEqual(Array.from(chrome.keys()),Array.from(expected.keys()));
+ assert.deepEqual(Array.from(labelsOnly),Array.from(expected.keys()));
  for(const [label,id] of expected)assert.equal(chrome.get(label),id);
  let n=0;
  for(const tag of ui.supported){

@@ -33,6 +33,7 @@ jobs:
           node tests/batch/sheet-reader.cjs chrome
           node tests/batch/sheet-writer.cjs
           node tests/batch/labels.cjs
+          node tests/batch/retry-copy.cjs
           node tests/batch/records.cjs
           node tests/batch/records.scale.cjs
       - name: Verify the registered field rules for regional and bilingual templates
@@ -150,6 +151,8 @@ jobs:
           node tests/reading/styles-footer.cjs
           node tests/reading/quote-copy.cjs "$CHROMIUM_FOR_TEST"
           node tests/reading/academic-supplement.cjs
+          node tests/reading/academic-yunnan.cjs
+          node tests/reading/academic-nefu.cjs
       - name: Use the grid editor and explicitly confirm a quote and a table through the built UI
         if: ${{ !cancelled() }}
         run: |

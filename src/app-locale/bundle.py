@@ -18,13 +18,18 @@ def _before(html, anchor, content):
 def _tables(data, packed):
     """Keep unused translations in inert, offline JSON, outside the startup JS heap."""
     chrome = set('app menu field editor layout format library file project header panel hint settings surface'.split())
-    common = set('app menu file settings region surface compact status msg template library'.split())
+    # Exact strings used when the blank editor opens. Namespace partitions
+    # pulled in all 217 menu, regional and status messages for only 18 reads.
+    common = set(('app.title menu.open menu.back menu.importWord menu.save menu.saveWord '
+                  'menu.export menu.settings menu.close library.common file.blank '
+                  'surface.learnButton surface.scope surface.notices surface.engineering '
+                  'surface.incident surface.handover surface.group').split())
     partitions = {name: {} for name in ('common', 'other', 'journal')}
     partitions['catalog'] = data['catalog']
     sources = {}
     for key, row in data['messages'].items():
         namespace = key.partition('.')[0]
-        group = 'journal' if namespace == 'journal' else 'common' if namespace in common else 'other'
+        group = 'journal' if namespace == 'journal' else 'common' if key in common else 'other'
         partitions[group][key] = row
         if namespace in chrome and '{' not in row[0]:
             sources.setdefault(row[0], key)
@@ -34,7 +39,7 @@ def _tables(data, packed):
     small['identityCatalog'] = all(row[0] == name for name, row in data['catalog'].items()) and not (
         data['variants'].get(data['profiles']['default'], {}).get('catalog'))
     small['special'] = list(data['variants'])
-    tables = {'chrome': list(sources.items())}
+    tables = {'chrome': list(sources), 'chrome-ids': list(sources.values())}
     for group, rows in partitions.items():
         tables[group + '-keys'] = list(rows)
         for index, column in enumerate(data['profiles']['columns']):

@@ -2,7 +2,9 @@
 // a pasted document, a preview page, a list of files or the live editor value.
 function bindLocaleChrome(doc, resources, api) {
  const base='zh-Hans-CN';
- let sourceKeys=resources.chromeKeys();
+ // Source capture only needs membership, not label→translation IDs. The
+ // first non-default language requests those IDs, never user-entered text.
+ let sourceKeys=resources.chromeKeys(api.get().ui===base);
  function direct(el){
   for(let n=el.firstChild;n;n=n.nextSibling)if(n.nodeType===3&&n.data.trim())return n;
  }
@@ -67,7 +69,7 @@ function bindLocaleChrome(doc, resources, api) {
   const {ui}=api.get();
   if(ui===base)return raw;
   if(raw==='本机离线处理')return api.text(ui==='pt-MO'?'compact.offline':'status.offline',raw);
-  if(!sourceKeys)sourceKeys=resources.chromeKeys();
+  if(!sourceKeys?.get)sourceKeys=resources.chromeKeys();
   const key=sourceKeys.get(raw);
   if(key?.startsWith('surface.draft'))return api.text(key,raw);
   // Only these four messages are composed with an internal template ID.
@@ -79,7 +81,7 @@ function bindLocaleChrome(doc, resources, api) {
 
  function label(source){
   if(api.get().ui===base)return source;
-  if(!sourceKeys)sourceKeys=resources.chromeKeys();
+  if(!sourceKeys?.get)sourceKeys=resources.chromeKeys();
   const key=sourceKeys.get(source);
   return key?api.text(key,source):source;
  }
@@ -118,7 +120,7 @@ function bindLocaleChrome(doc, resources, api) {
  }
  function applyStatic(){
   if(blank&&api.get().ui!==base){
-   if(!sourceKeys)sourceKeys=resources.chromeKeys();
+   if(!sourceKeys?.get)sourceKeys=resources.chromeKeys();
    for(const el of blank.querySelectorAll('*'))capture(el);
    blank=null;
   }
