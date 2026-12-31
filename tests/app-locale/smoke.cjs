@@ -6,13 +6,14 @@ const {execFileSync}=require('node:child_process');
 const fs=require('node:fs'),os=require('node:os'),path=require('node:path');
 const {pathToFileURL}=require('node:url');
 const {chromium}=require('playwright-core');
+const {phase,navigate}=require('./timing.cjs');
 
 async function run(page,file,shell){
  const errors=[],external=[];
  page.on('pageerror',e=>errors.push(e.message));
  page.on('request',r=>{if(/^https?:/iu.test(r.url()))external.push(new URL(r.url()).protocol)});
  page.setDefaultTimeout(3500);
- await page.goto(pathToFileURL(file).href+(shell?'':'#editor'));
+ await navigate(page,pathToFileURL(file).href+(shell?'':'#editor'),shell?'shell':'editor');
  assert.deepEqual(errors,[]);
  const state=()=>page.evaluate(()=>letterAppLocale.get());
  const initial={ui:'zh-Hans-CN',document:'zh-Hans-CN',region:'CN',paper:'A4'};
@@ -165,9 +166,9 @@ async function main(){
  try{
   if(shell)fs.writeFileSync(file,execFileSync('python3',['-IB',path.join(__dirname,'fixture.py')],{maxBuffer:2**20}));
   else require('./tables.cjs')(file);
-  browser=await chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.LA_CHROME||undefined,
-   args:['--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run']});
-  const page=await browser.newPage({locale:'en-US',offline:true,acceptDownloads:false,viewport:{width:1360,height:940}});
+  browser=await phase('launch',()=>chromium.launch({headless:true,chromiumSandbox:true,executablePath:process.env.LA_CHROME||undefined,
+   args:['--disable-background-networking','--disable-sync','--disable-extensions','--no-first-run']}));
+  const page=await phase('new-page',()=>browser.newPage({locale:'en-US',offline:true,acceptDownloads:false,viewport:{width:1360,height:940}}));
   await run(page,file,shell);
   if(!shell)await require('./draft-recovery.cjs')(browser,pathToFileURL(file).href);
  }finally{

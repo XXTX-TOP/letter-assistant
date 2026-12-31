@@ -2,6 +2,7 @@
 // Only synthetic, disposable browser profiles. Cold opens must not depend on
 // previously visiting an editor or trigger a write to the article we opened.
 const assert=require('node:assert/strict');
+const {navigate}=require('./timing.cjs');
 
 async function card(p,url,subject){
  await p.goto('about:blank');
@@ -153,7 +154,7 @@ module.exports=async function(browser,url){
   page.on('request',r=>{if(/^https?:/iu.test(r.url()))errors.push('external request')});
   page.setDefaultTimeout(3500);
   try{
-   await page.goto(url+'#editor');await page.waitForSelector('#body');
+   await navigate(page,url+'#editor','recover-'+check.name);await page.waitForSelector('#body');
    await check(page,url);
    assert.deepEqual(errors,[]);
   }finally{await page.close()}
