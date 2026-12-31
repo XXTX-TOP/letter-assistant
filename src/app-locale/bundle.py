@@ -29,7 +29,9 @@ def _tables(data, packed):
     sources = {}
     for key, row in data['messages'].items():
         namespace = key.partition('.')[0]
-        group = 'journal' if namespace == 'journal' else 'common' if key in common else 'other'
+        # The five extra template names are the fallback for catalogue misses.
+        # Keep that lookup in the small startup table, even for an unknown ID.
+        group = 'journal' if namespace == 'journal' else 'common' if key in common or namespace == 'template' else 'other'
         partitions[group][key] = row
         if namespace in chrome and '{' not in row[0]:
             sources.setdefault(row[0], key)

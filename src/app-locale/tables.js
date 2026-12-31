@@ -25,7 +25,7 @@ const letterLocaleResources=(function (data) {
  function lookup(tag,type,key){
   if(typeof key!=='string')return;
   const group=type==='catalog'?'catalog':key.startsWith('journal.')?'journal':
-   data.common.includes(key)?'common':'other';
+   key.startsWith('template.')||data.common.includes(key)?'common':'other';
   const rows=table(group),i=rows.ids.get(key);
   if(i===undefined)return;
   // Original Chinese catalogue names are also the stable draft keys.

@@ -23,9 +23,13 @@ module.exports=function check(file){
  assert.equal(ui.text('zh-CN','menu.save'),'保存草稿');
  assert.equal(ui.templateName('工作联系函','zh-CN'),'工作联系函');
  assert.equal(ui.templateName('unknown/path','zh-CN','fallback'),'fallback');
+ assert.equal(ui.templateName('tw-letter','zh-CN','fallback'),'台湾地区公函');
+ assert.equal(ui.templateName('HK/official-correspondence/3.2021-01/zh-Hant/vertical','zh-CN'),'香港政府公函（直式）');
+ assert.equal(ui.templateName('missing/letter','zh-CN','自定义标题'),'自定义标题');
  assert.deepEqual(reads,['laI18n-common-keys','laI18n-common-cn','laI18n-catalog-keys']);
  const startKeys=JSON.parse(blocks.get('laI18n-common-keys'));
  assert.ok(startKeys.length<=24&&startKeys.includes('menu.save')&&startKeys.includes('surface.scope'));
+ assert.ok(startKeys.includes('template.tw-letter'));
  const labelsOnly=data.chromeKeys(true);
  assert.equal(typeof labelsOnly.get,'undefined');
  assert.equal(reads.at(-1),'laI18n-chrome');
@@ -57,6 +61,9 @@ print(json.dumps(data, ensure_ascii=False).replace("%%VERSION%%",load(Path(".cod
    const expect=baseline.variants[tag]?.[table]?.[key]||row[c]||row[0];
    const actual=table==='catalog'?ui.templateName(key,tag):ui.text(tag,key);
    assert.equal(actual,expect,tag+' '+key);n++;
+   if(table==='messages'&&key.startsWith('template.')&&!Object.hasOwn(baseline.catalog,key.slice(9))){
+    assert.equal(ui.templateName(key.slice(9),tag,'fallback'),expect,tag+' lookup '+key);
+   }
   }
   assert.equal(ui.templateName('__proto__',tag,'safe'),'safe');
   assert.equal(ui.text(tag,'not.a.key'),'not.a.key');
