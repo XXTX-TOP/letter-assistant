@@ -271,10 +271,14 @@ async function preparePDF(id,seq){
  const s=active,button=$('printPdf');
  const valid=()=>s&&s.id===id&&s.seq===seq&&!s.applying&&current(s)&&writing(s.kind);
  if(!valid()||!button||button.disabled||filing.printing||!globalThis.webkit?.messageHandlers?.printDoc)return false;
- const title=await button.onclick(null,true);
- if(typeof title!=='string'||!filing.printing)return false;
- if(!valid()||filing.printChanged){filing.finishPDF(false);return false}
- return title;
+ let log;
+ try{
+  const title=await button.onclick(null,true,scope=>{log=scope});
+  if(typeof title!=='string'||!filing.printing)return false;
+  if(!valid()||filing.printChanged){filing.finishPDF(false);return false}
+  log?.ok('requested');log=null;
+  return title;
+ }finally{log?.cancel('changed')}
 }
 function finish(id,seq,start,count){
  const s=active;

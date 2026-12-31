@@ -269,6 +269,9 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
 #endif
             toolStarts.removeAll()
             nativeBody?.pageLost(); nativeForm?.pageLost()
+            // A reload can reuse both the WKWebView and the numeric body ID.
+            // Revoke the panel and every outstanding capture before the new page runs.
+            cancelPDF()
             semanticCompletion.stop()
             filingSQLite.stop()
         }
@@ -525,6 +528,7 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
             let workspace = MacWorkspace(window:window,web:web,menu:menu,prediction:predictionButton)
             workspace.languageChanged = { [weak self] display in
                 self?.semanticCompletion.localizeMenu { display.text($0) }
+                self?.nativeBody?.pdfText = { display.text($0) }
             }
             workspace.openReviewCenter = { [weak self] in self?.reviewCenter.show() }
             workspace.requestBodyPDF = { [weak self] in
@@ -971,9 +975,11 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     func webView(_ webView:WKWebView,runJavaScriptConfirmPanelWithMessage message:String,initiatedByFrame frame:WKFrameInfo,completionHandler:@escaping (Bool)->Void) {
         let alert=NSAlert()
         alert.messageText=message
-        alert.addButton(withTitle:"继续")
-        alert.addButton(withTitle:"取消")
-        guard let parent = nativeBody?.pdfOwner ?? window, parent.attachedSheet == nil else {
+        let owner = nativeBody?.pdfOwner
+        let label = owner == nil ? nil : nativeBody?.pdfText
+        alert.addButton(withTitle:label?("继续") ?? "继续")
+        alert.addButton(withTitle:label?("取消") ?? "取消")
+        guard let parent = owner ?? window, parent.attachedSheet == nil else {
             completionHandler(false); return
         }
         alert.beginSheetModal(for:parent){ response in completionHandler(response == .alertFirstButtonReturn) }
@@ -982,10 +988,12 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
     // controls and produce blank output. Use the existing A4 preview as the page boundary.
     private var exportingPDF=false
     private var pdfPanel:NSSavePanel?
+    private var pdfCleanup: UUID?
     private var pdfTask:Task<Void,Never>?
     private var awaitingPDF:(id:UUID,cancel:()->Void)?
     private var archiveFailed=false
     private func cancelPDF(){
+        pdfCleanup=nil
         pdfTask?.cancel();pdfTask=nil
         let pending=awaitingPDF
         awaitingPDF=nil;pending?.cancel()
@@ -995,13 +1003,32 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         nativeBody?.endPDF()
     }
     private func endPDFRequest(_ script: String) {
-        // Resume TextKit only after the page has left print/capture mode.
+        // Keep the export slot until the current page confirms cleanup. A late
+        // reply cannot resume TextKit on a new document, even in the same web view.
         let owner = nativeBody?.pdfOwner
-        web.evaluateJavaScript(script) { [weak self] _,_ in
-            guard let self, let owner, self.nativeBody?.pdfOwner === owner else { return }
-            self.nativeBody?.endPDF()
+        let request = UUID()
+        pdfCleanup = request
+        exportingPDF = true
+        let released = ";!filing.printing && !pdfPosition && !document.body.classList.contains('pdfCapture') && !document.documentElement.classList.contains('pdfCapture')"
+        web.evaluateJavaScript(script + released) { [weak self] value, error in
+            guard let self, self.pdfCleanup == request else { return }
+            if error == nil, value as? Bool == true {
+                self.finishPDFCleanup(request, owner: owner, restored: true)
+                return
+            }
+            // Retry only the idempotent view restoration. Never reissue a save.
+            self.web.evaluateJavaScript("if(filing.printing)filing.finishPDF(false);restorePDFView()" + released) { [weak self] retry, problem in
+                self?.finishPDFCleanup(request, owner: owner, restored: problem == nil && retry as? Bool == true)
+            }
         }
+    }
+    private func finishPDFCleanup(_ request: UUID, owner: NSWindow?, restored: Bool) {
+        guard pdfCleanup == request else { return }
+        pdfCleanup = nil
         exportingPDF = false
+        guard let owner, nativeBody?.pdfOwner === owner else { return }
+        if restored { nativeBody?.endPDF() }
+        else { nativeBody?.pageLost() } // Retain a copyable, read-only recovery buffer.
     }
     private func printDocument(_ title:String, owner:NSWindow? = nil) {
         guard !exportingPDF else {return}
@@ -1018,6 +1045,10 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
         panel.isExtensionHidden=false
         panel.beginSheetModal(for:parent) { [weak self] response in
             guard let self=self,self.pdfPanel===panel else {return}
+            if let owner, owner !== self.nativeBody?.pdfOwner || owner.sheetParent !== self.window {
+                self.cancelPDF()
+                return
+            }
             self.pdfPanel=nil
             if response == .OK, let target=panel.url { self.createPDF(target) }
             else {

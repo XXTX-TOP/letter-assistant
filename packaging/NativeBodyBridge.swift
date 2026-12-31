@@ -38,6 +38,7 @@ import WebKit
     var presented: Bool { sheet != nil }
     private var pendingPDF: ((String, NSWindow) -> Void)?
     private var holdingPDF = false
+    var pdfText: (String) -> String = { $0 }
     var pdfOwner: NSWindow? { holdingPDF ? sheet : nil }
 
     init(page: URL) {
@@ -202,7 +203,7 @@ import WebKit
         note.font = .systemFont(ofSize: 12)
         note.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         note.setContentHuggingPriority(.init(230), for: .horizontal)
-        status("⌘ ↩  完成编辑")
+        status(pdfText("⌘ ↩  完成编辑"))
         copy.isHidden = true
         done.title = "完成"
         done.isEnabled = true
@@ -299,6 +300,11 @@ import WebKit
             if closeRequested && pending == nil { finish(); return }
             if let request = pendingPDF, pending == nil {
                 pendingPDF = nil
+                guard sheet?.isKeyWindow == true, sheet?.attachedSheet == nil else {
+                    status(pdfText("窗口已切换，请重新导出 PDF。"))
+                    return
+                }
+                status(pdfText("⌘ ↩  完成编辑"))
                 requestPDF(request)
                 return
             }
@@ -316,13 +322,13 @@ import WebKit
               let web, accepts(web), let input, let sheet, sheet.sheetParent === web.window,
               sheet.attachedSheet == nil, sheet.isKeyWindow else { return }
         guard !input.hasMarkedText(), finder?.composing != true else {
-            status("请先确认或取消正在输入的文字。")
+            status(pdfText("请先确认或取消正在输入的文字。"))
             return
         }
         input.discardHint()
         if pending != nil {
             pendingPDF = present
-            status("正在同步最后一笔…")
+            status(pdfText("正在同步最后一笔…"))
             return
         }
         guard input.canLeave else { return }
@@ -348,7 +354,7 @@ import WebKit
         guard !blocked, !finishing else { return }
         input?.isEditable = true
         done.isEnabled = true
-        status("⌘ ↩  完成编辑")
+        status(pdfText("⌘ ↩  完成编辑"))
     }
 
     // A new page can reuse a numeric session ID. Never send a late patch

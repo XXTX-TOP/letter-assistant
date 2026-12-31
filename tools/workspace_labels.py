@@ -45,6 +45,11 @@ Word 模板库  ⌘T|Word 範本庫  ⌘T|Word 範本庫  ⌘T|Word templates  �
 常用|常用|常用|Shortcuts|Atalhos
 同网协作|區域網絡協作|區域網路協作|Local collaboration|Colaboração na rede local
 导出 PDF|輸出 PDF|匯出 PDF|Export PDF|Exportar PDF
+窗口已切换，请重新导出 PDF。|視窗已切換，請重新輸出 PDF。|視窗已切換，請重新匯出 PDF。|The active window changed. Please export the PDF again.|A janela ativa mudou. Volte a exportar o PDF.
+继续|繼續|繼續|Continue|Continuar
+请先确认或取消正在输入的文字。|請先確認或取消正在輸入的文字。|請先確認或取消正在輸入的文字。|Confirm or cancel the current text input first.|Confirme ou cancele primeiro o texto em composição.
+正在同步最后一笔…|正在同步最後一次修改…|正在同步最後一次修改…|Syncing the last edit…|A sincronizar a última alteração…
+⌘ ↩  完成编辑|⌘ ↩  完成編輯|⌘ ↩  完成編輯|⌘ ↩  Finish editing|⌘ ↩  Concluir edição
 命令面板…|指令面板…|指令面板…|Command palette…|Paleta de comandos…
 地区模板…|地區範本…|地區範本…|Regional templates…|Modelos regionais…
 搜索模板|搜尋範本|搜尋範本|Search templates|Pesquisar modelos

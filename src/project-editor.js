@@ -717,11 +717,11 @@ projectUI=(()=>{
 })();
 projectUI.start();
 // A PDF renders the measured sheets, never the editor controls.
-$('printPdf').onclick=async(_event,fromBody=false)=>{
+$('printPdf').onclick=async(_event,fromBody=false,onPrepared)=>{
  if(!ready()||document.body.classList.contains('reading'))return;
  if(filing.printing||pdfPosition)return;
  const btn=$('printPdf');btn.disabled=true;
- const log=globalThis.letterLog?.operation?.('PRINT_PREP','web','check');
+ let log=globalThis.letterLog?.operation?.('PRINT_PREP','web','check');
  try{
   // The native PDF bridge can take a snapshot without a beforeprint event.
   previewSync.preparePrint();
@@ -745,10 +745,18 @@ $('printPdf').onclick=async(_event,fromBody=false)=>{
   if(version!==revision||stamp!==projectUI.stamp)return notify('准备打印期间文稿有改动，请核对后重新导出。');
   log?.at('host');
   const bridge=window.webkit?.messageHandlers?.printDoc;
+  // A detached native editor cannot switch to the browser print path.
+  if(fromBody===true&&!bridge){log?.cancel('changed');return}
   if(bridge){
    filing.beginPDF(projectUI.active?projectUI.get():getDraft(),m);
    // A native editor sheet awaits its own reply and presents on that sheet.
-   if(fromBody===true){log?.ok('requested');return String(m.subject||'文稿')}
+   if(fromBody===true){
+    const title=String(m.subject||'文稿');
+    // The sheet checks its session again after this handler releases print mode.
+    if(onPrepared){onPrepared(log);log=null}
+    else log?.ok('requested');
+    return title;
+   }
    bridge.postMessage(m.subject);
    log?.ok('requested');
   }
@@ -773,12 +781,13 @@ async function beginPDF(withDimensions=false){
  if(document.body.classList.contains('reading')||pdfPosition||filing.printChanged)return 0;
  pdfLog=globalThis.letterLog?.measure?.('PDF','decode');
  const desk=$('desk'),editor=document.querySelector('.editor');
- pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY];
+ pdfPosition=[desk.scrollLeft,desk.scrollTop,editor.scrollTop,scrollY,scrollX];
  document.body.classList.add('pdfCapture');document.documentElement.classList.add('pdfCapture');
  window.scrollTo(0,0);
  printPhotos(true);
  await Promise.all([document.fonts.ready,...Array.from($('sheets').querySelectorAll('img'),img=>img.decode())]);
  if(filing.printChanged)return 0;
+ if(scrollX||scrollY)window.scrollTo(0,0);
  pdfLog?.at('verify');
  const pages=$('sheets').children;
  const [width,height]=document.body.classList.contains('requestPaper')?[516,647]:document.body.classList.contains('landscapePaper')?[842,595]:[595,842];
@@ -789,16 +798,22 @@ async function beginPDF(withDimensions=false){
  pdfLog?.at('host');
  return withDimensions?[pages.length,width,height]:pages.length;
 }
-function finishPDF(ok){
- if(pdfLog){pdfLog(ok?'PDF':'PDF_FAIL');pdfLog=null}
- else globalThis.letterLog?.add(ok?'PDF':'PDF_FAIL');
+// Retrying a failed WKWebView reply must not repeat a file write, an
+// archive, a success event or a notification.
+function restorePDFView(){
  printPhotos(false);
  if(pdfPosition){
   document.body.classList.remove('pdfCapture');document.documentElement.classList.remove('pdfCapture');
   zoom();
-  const [x,y,top,scroll]=pdfPosition;pdfPosition=null;
-  $('desk').scrollLeft=x;$('desk').scrollTop=y;document.querySelector('.editor').scrollTop=top;window.scrollTo(0,scroll);
+  const [x,y,top,scroll,left]=pdfPosition;
+  $('desk').scrollLeft=x;$('desk').scrollTop=y;document.querySelector('.editor').scrollTop=top;window.scrollTo(left,scroll);
+  pdfPosition=null;
  }
  globalThis.letterFormFields?.endPDF?.();
+}
+function finishPDF(ok){
+ if(pdfLog){pdfLog(ok?'PDF':'PDF_FAIL');pdfLog=null}
+ else globalThis.letterLog?.add(ok?'PDF':'PDF_FAIL');
+ restorePDFView();
  notify(ok?'PDF 已保存。':'PDF 生成失败，请检查排版后再试。');
 }
