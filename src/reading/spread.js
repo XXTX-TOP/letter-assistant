@@ -7,7 +7,7 @@
  let root,desk,trigger,panel,hint,mode='single',tone='white',pages=0,focusPage=0;
  const inactive=()=>document.body.matches('.reading,.pdfCapture,.preparingPrint');
  function range(row,total){
-  if(!root?.hasAttribute('data-la-pair')||inactive())return;
+  if(mode==='single'||!root?.hasAttribute('data-la-pair')||inactive())return;
   const first=Math.max(0,Math.min(row,Math.ceil(total/2)-1))*2+1;
   return first<total?first+'–'+(first+1):first;
  }
@@ -24,7 +24,9 @@
  // Width is the *usable* desk width, after the host's paddings and scrollbar.
  // Keep the user's manual scale. Auto pairs only when both pages would fit.
  function layout(sheets,avail,w,scale){
-  if(!root||sheets!==root||inactive())return;
+  if(!root||sheets!==root)return;
+  if(mode==='single'&&!root.hasAttribute('data-la-pair'))return;
+  if(inactive())return;
   pages=root.childElementCount;
   if(!pages){root.removeAttribute('data-la-pair');describe(false);return}
   const width=(avail-gap)/2;
@@ -90,7 +92,17 @@
   panel.setAttribute('role','dialog');
   panel.setAttribute('aria-label','阅读视图');
   trigger.setAttribute('aria-controls',panel.id);
-  options('页面排列',layouts,mode,key=>{mode=key;zoom()});
+  // In normal single-page editing the original editor already fits every
+  // render. A page-list observer is needed only while pairing is requested.
+  const pageList=new MutationObserver(()=>{
+   if(mode!=='single'&&root.childElementCount!==pages&&!inactive())zoom();
+  });
+  options('页面排列',layouts,mode,key=>{
+   mode=key;
+   if(mode==='single'){pageList.disconnect();describe(false)}
+   else pageList.observe(root,{childList:true});
+   zoom();
+  });
   options('纸张颜色',tones,tone,key=>{
    tone=key;
    root.dataset.laTone=tone;
@@ -116,11 +128,7 @@
   };
   document.addEventListener('pointerdown',outside,true);
   document.addEventListener('focusin',outside,true);
-  // Normal renders already call zoom. Cover a separate append/removal without
-  // observing character changes, style writes or the rest of the application.
-  new MutationObserver(()=>{
-   if(!inactive()&&root.childElementCount!==pages)zoom();
-  }).observe(root,{childList:true});
+  describe(false);
   if(!inactive())zoom();
   return trigger;
  }

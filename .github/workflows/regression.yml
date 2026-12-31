@@ -37,6 +37,9 @@ jobs:
           node tests/batch/records.scale.cjs
       - name: Check atomic rollback, cancellation and 1, 100, 1001 editable outputs through Document Center
         run: node tests/batch/output.cjs
+      - name: Claim the last valid number and verify concurrent independent contract numbers across windows
+        if: ${{ !cancelled() }}
+        run: node tests/batch/claims.browser.cjs
       - name: Check dispatch headers, registration and refusal of missing numbers
         if: ${{ !cancelled() }}
         run: |

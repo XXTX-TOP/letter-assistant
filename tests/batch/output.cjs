@@ -87,7 +87,13 @@ async function transactions(browser){
    const headers=t.fields.map(x=>x.label),mapping=api.autoMap(t,headers),series={prefix:'QC-2026-12-',width:3,start:2};
    const make=()=>api.plan(t,{rows,headers},mapping,{series});
    const ok=(v,msg)=>{if(!v)throw Error(msg)};
+   // A copied sample number is an explicit value. Exercise both modes:
+   // the caller's number wins, and only an empty cell can request allocation.
+   const explicit=await make();
+   ok(explicit.items[0].action==='create'&&explicit.items[0].docNo==='LH-2026-12-001','typed number replaced');
+   rows[0].cells[mapping.docNo]='';
    const first=await make();ok(first.items[0].action==='create',JSON.stringify(first.items[0].issues));
+   ok(first.items[0].docNo==='QC-2026-12-002','initial auto number');
    const add=IDBObjectStore.prototype.add;
    let fault=false;
    try{

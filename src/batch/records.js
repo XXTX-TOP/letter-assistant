@@ -5,7 +5,7 @@
  const own=(o,k)=>Object.prototype.hasOwnProperty.call(o,k);
  const text=v=>typeof v==='string'?v.replace(/\r\n?/g,'\n').trim().normalize('NFC'):'';
  const badKey=/[\x00-\x1f\x7f\u200b\u202a-\u202e\u2066-\u2069]/u;
- const example=id=>id.startsWith('EXAMPLE-');
+ const example=id=>id.normalize('NFKC').replace(/[\u200b-\u200f\u2060\ufeff]/gu,'').toUpperCase().startsWith('EXAMPLE-');
  const protectedStates=new Set(['signed','issued','sent','archived','manual',
   '签发','已签发','已发出','已送达','已签收','归档','已归档','人工改动']);
  // Use the ledger's comparison key, without changing the printed number.
@@ -102,7 +102,7 @@
   return item;
  }
  function count(map,key){map.set(key,(map.get(key)||0)+1)}
- async function plan({template,rows,previous=[],occupied=[],complete=false}){
+ async function plan({template,rows,previous=[],occupied=[],complete=false,checkAllocation}){
   const templateId=text(template?.id),version=text(template?.version)||(
    Number.isSafeInteger(template?.version)?String(template.version):'');
   if(!templateId||!version||!Array.isArray(template.fields))throw new TypeError('请核对模板标识、版本和字段。');
@@ -167,9 +167,17 @@
   }
   // Allocate in stable ID order, never in spreadsheet order. Preserve row order in the result.
   automatic.sort((a,b)=>a.id<b.id?-1:a.id>b.id?1:0);
+  let candidate;
   for(const item of automatic){
-   item.docNo=allocate();
-   if(!item.docNo){item.action='blocked';item.issues.push('当前编号范围已用完，请核对编号规则。')}
+   // A rejected template must not waste even the last *proposed* serial.
+   // Only a successfully committed output makes the serial persistent.
+   candidate??=allocate();
+   if(!candidate){item.action='blocked';item.issues.push('当前编号范围已用完，请核对编号规则。');continue}
+   if(checkAllocation){
+    const problem=await checkAllocation(item,candidate);
+    if(problem){item.action='blocked';item.issues.push(problem);continue}
+   }
+   item.docNo=candidate;candidate=null;
   }
   const missing=complete===true?priorRows.filter(old=>!ids.has(old.id)):[];
 
@@ -189,5 +197,5 @@
   }
   return {items,missing};
  }
- globalThis.letterBatchRecords=Object.freeze({plan,suggestNumber});
+ globalThis.letterBatchRecords=Object.freeze({plan,suggestNumber,example});
 })();

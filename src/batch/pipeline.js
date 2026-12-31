@@ -56,6 +56,31 @@
     '文件名可用普通文字和 {序号}、{模板}、{标题}、{记录ID}、{文号}。');
   return mask;
  }
+ // A contract may have an explicitly agreed number. It is never a dispatch
+ // request. Reserve only within this template, on the same output transaction.
+ function agreementNumbers(t,rows,previous,claims){
+  const history=new Map(previous.map(h=>[h.id,h]));
+  const used=new Map(),batch=new Map();
+  for(const c of claims)if(c.templateId===t.id&&c.contractNo)used.set(L.agreementKey(c.contractNo),c.id);
+  for(const r of rows){
+   const v=r.values,id=String(v.recordId||'').trim().normalize('NFC');
+   if(letterBatchRecords.example(id))continue;
+   const prior=history.get(id)?.contractNo;
+   if(prior){
+    if(v.contractNo&&L.agreementKey(v.contractNo)!==L.agreementKey(prior))r.issues.push('原合同编号已登记，不能随导入表自动更改。');
+    v.contractNo=prior;
+   }
+   if(!v.contractNo)continue;
+   const key=L.agreementKey(v.contractNo);
+   if(!key||/[\x00-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/u.test(v.contractNo)){
+    r.issues.push('合同编号含空白或不可见控制字符，请重新核对。');continue;
+   }
+   if(used.has(key)&&used.get(key)!==id)r.issues.push('合同编号已由其他记录登记。');
+   if(!batch.has(key))batch.set(key,[]);
+   batch.get(key).push(r);
+  }
+  for(const list of batch.values())if(list.length>1)for(const r of list)r.issues.push('本批合同编号重复。');
+ }
  async function plan(t,sheet,mapping,options={}){
   t=configure(t,options);
   const mask=validateMask(options.mask??'{序号}-{标题}');
@@ -72,9 +97,21 @@
   ensure(rows.length,'请填写「数据」表。示范表不会用于生成。');
   await filing.flush();
   const epoch=L.epoch(),{previous,claims,reserved}=await L.snapshot(t);
-  const occupied=[...claims].map(c=>({...c,scope:t.id}));
+  if(t.mode==='Contract')agreementNumbers(t,rows,previous,claims);
+  const occupied=claims.filter(c=>c.docNo).map(c=>({...c,scope:t.id}));
   for(const docNo of reserved)occupied.push({scope:t.id,docNo});
-  const result=await letterBatchRecords.plan({template:t,rows,previous,occupied,complete:!!options.complete});
+  const validated=new Set();
+  let proposing=0;
+  async function checkAllocation(item,candidate){
+   if(++proposing%24===0)await pause();
+   if(t.mode==='letter'&&!t.series.prefix.endsWith('-'+item.values.date.slice(0,7)+'-'))
+    return '发文日期与选择的编号年月不一致。请按台账分批核对。';
+   if(!t.custom){
+    try{C.prepare(t,item.values,candidate);validated.add(item)}
+    catch(e){return readable(e)}
+   }
+  }
+  const result=await letterBatchRecords.plan({template:t,rows,previous,occupied,complete:!!options.complete,checkAllocation});
   const omitted=t.fields.filter(f=>mapping[f.key]===-1&&f.key!=='docNo');
   const warn=(r,m)=>{r.issues.push(m);r.action='blocked'};
   for(const [i,row] of result.items.entries()){
@@ -94,11 +131,7 @@
     }catch(error){warn(row,readable(error));continue}
    }
    if(t.mode==='letter'&&!row.docNo){warn(row,'请填入联系函文号，或明确选择自动编号。');continue}
-   if(t.mode==='letter'&&t.series&&!row.previous?.docNo&&!rows[i]?.values.docNo&&
-      !t.series.prefix.endsWith('-'+row.values.date.slice(0,7)+'-')){
-    warn(row,'发文日期与选择的编号年月不一致。请按台账分批核对。');continue;
-   }
-   try{if(!t.custom)C.prepare(t,row.values,row.docNo)}
+   try{if(!t.custom&&!validated.has(row))C.prepare(t,row.values,row.docNo)}
    catch(e){warn(row,readable(e))}
   }
   const used=new Set(result.items.filter(x=>x.id).map(x=>x.id));
@@ -162,7 +195,8 @@
    generated:p.finished||null,ignored:p.ignored,rows:p.items.map(x=>{
     const head=deliverable(x);
     return {line:x.line,recordId:x.id,action:x.action,outcome:x.head?'saved':x.failure?'failed':pending(x)?'pending':x.action,
-     docNo:head?.docNo||'',version:head?.version||null,filename:head?.filename||'',sha256:head?.sha||'',errors:x.failure?[x.failure]:x.issues};
+     docNo:head?.docNo||'',...(p.template.mode==='Contract'?{contractNo:head?.contractNo||''}:{}),
+     version:head?.version||null,filename:head?.filename||'',sha256:head?.sha||'',errors:x.failure?[x.failure]:x.issues};
    }),missing:p.missing.map(x=>x.id)};
  }
  function chunks(p,includeKept=false){

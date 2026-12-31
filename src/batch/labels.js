@@ -8,6 +8,7 @@
   ['zh-HK',1],['zh-MO',1],['zh-TW',2],['zh-Hant',2],['en',3],['pt',4]
  ]);
  const labels=new Map([
+  ['合同编号','合約編號','合約編號','Contract number','Número do contrato'],
   // Action and protection codes stay in the ledger's vocabulary.
   ['新增','新增','新增','New','Novos'],
   ['另存新版','另存新版本','另存新版本','Save new version','Guardar nova versão'],

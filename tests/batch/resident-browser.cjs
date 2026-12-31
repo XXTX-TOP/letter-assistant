@@ -81,9 +81,13 @@
   ok(hits.length===1&&t.title===kind&&t.mode==='Resident'&&!t.blocked,'模板未唯一登记或被阻止');
   ok(t.numbered===false&&t.fields[0].key==='recordId','错误编号或身份列');
   ok(new Set(t.fields.map(f=>f.key)).size===t.fields.length&&t.fields.length===Object.keys(labels).length,'列数或字段重复');
+  const schema=letterBatchResident.define(kind);
+  ok(schema.fields.every(f=>f.key==='recordId'?f.example?.startsWith('EXAMPLE-'):!f.example),'原始字段混入示范内容');
+  const sample=letterBatchSamplesResident(t);
+  ok(sample&&sample.recordId==='EXAMPLE-001','缺少独立示范行');
   for(const f of t.fields){
    ok(labels[f.key]===f.label,'字段不符 '+f.key);
-   ok(f.key==='recordId'?f.example?.startsWith('EXAMPLE-'):!f.example,'示例列 '+f.key);
+   ok(f.example===sample[f.key]&&(!f.required||!!f.example),'示例列 '+f.key);
    if(f.choices.length&&values[f.key])ok(f.choices.includes(values[f.key]),'下拉选项 '+f.key);
   }
   const blank=await book.create(t);
@@ -95,6 +99,10 @@
   const ns=doc.documentElement.namespaceURI,rows=doc.getElementsByTagNameNS(ns,'sheetData')[0];
   const input=[values,...invalid.map(([patch],i)=>({...values,...patch,recordId:values.recordId+'-BAD'+i}))];
   ok(rows.children.length===1&&rows.firstElementChild.children.length===t.fields.length,'样表行列数');
+  const demo=await xml(files,'xl/worksheets/sheet3.xml');
+  const demoRows=demo.getElementsByTagNameNS(ns,'sheetData')[0].children;
+  ok(demoRows.length===2&&demoRows[1].children.length===t.fields.length,'示范表行列数');
+  t.fields.forEach((f,i)=>ok(demoRows[1].children[i].textContent===sample[f.key],'示范表列错位 '+f.key));
   input.forEach((record,i)=>{
    const row=rows.firstElementChild.cloneNode(true),line=String(i+2);
    row.setAttribute('r',line);

@@ -1,10 +1,10 @@
-"""Keep optional document tools as cold functions inside the original editor script."""
+"""Ship trusted optional tools in inert templates, like the editor and Home."""
 from pathlib import Path
 
 
 def embed(html: str, src: Path) -> str:
-    # The values are static source names, never document, user or network data.
-    # No code generation in the browser and no second script or HTTP origin.
+    # Only this fixed list of project sources is packaged. The UI imports
+    # these nodes without text interpretation, code generation or HTTP.
     groups = (
         ('letterFormatSource letterFormatDetect', 'smart-format', 'source detect'),
         ('letterSmartFormat letterFormatDialog letterStyles letterProfiles letterPageCopy', 'smart-format',
@@ -19,23 +19,26 @@ def embed(html: str, src: Path) -> str:
         ('letterClean letterChecks', 'reading', 'clean checks'),
     )
     token = '/*LETTER_TOOL_GROUPS*/'
-    if html.count(token) != 1:
+    modules = '%%READING_MODULES%%'
+    if html.count(token) != 1 or html.count(modules) != 1:
         raise ValueError('Missing workbench registration')
-    code = []
+    code, payload = [], []
     seen = set()
-    for public, folder, parts in groups:
+    for i, (public, folder, parts) in enumerate(groups):
         names = public.split()
         if seen.intersection(names):
             raise ValueError('Repeated document tool')
         seen.update(names)
-        code.append(" register('" + public + "',function(){")
+        tag = f'laToolModule{i}'
+        code.append(f" register('{public}','{tag}');")
+        payload.append(f'<template id="{tag}"><script>\n;(()=>{{\n "use strict";')
         for name in parts.split():
             path = src / ((name if '/' in name else folder + '/' + name) + '.js')
             source = path.read_text(encoding='utf-8')
-            if '</script' in source.lower() or token in source:
+            if any(part in source.lower() for part in ('</script', '</template', '<!--')) or token in source:
                 raise ValueError(f'Unsafe delimiter in {name}')
-            code.extend((source, ';'))
+            payload.extend((source, ';'))
         if 'letterFormatDialog' in names:
-            code.append('globalThis.letterFormatDialog=letterFormatDialog;')
-        code.append(' });')
-    return html.replace(token, '\n'.join(code))
+            payload.append('globalThis.letterFormatDialog=letterFormatDialog;')
+        payload.append('})();\n</script></template>')
+    return html.replace(token, '\n'.join(code)).replace(modules, '\n'.join(payload))

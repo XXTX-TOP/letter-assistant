@@ -31,7 +31,11 @@ async function run(browser){
  p.setDefaultTimeout(10000);
  await p.goto(src);
  await p.waitForSelector('.la-center[aria-busy="false"]');
+ assert.equal(await p.evaluate(()=>Object.hasOwn(window,'letterBatchUI')||Object.hasOwn(window,'letterFormatDialog')),false);
  await c('[data-lc-action=smart]');await p.fill('#sfText',original);await c('#sfRead');await c('#sfConfigure');
+ assert.equal(await p.evaluate(()=>['letterBatchUI','letterTabs','letterOutline','letterWordBatch'].every(
+  key=>typeof Object.getOwnPropertyDescriptor(window,key)?.get==='function')&&
+  !document.querySelector('template[id^=laToolModule]')),true,'a different tool started with format review');
  const d='#letterStylesPanel ';
  await c(d+'summary');await p.selectOption(d+'[name=paper]','A5');
  for(const [k,v] of Object.entries(size))await p.fill(d+'[name='+k+']',String(v));

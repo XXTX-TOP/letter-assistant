@@ -28,6 +28,10 @@
  }
  const run=(stores,body,mode='readonly')=>filing.transaction(stores,body,mode,open);
  const code=s=>dispatchRules.numberKey(String(s||'').normalize('NFKC').replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'')).toUpperCase();
+ // Contract numbers are identifiers, not dispatch series. Preserve every
+ // printed zero and only fold equivalent typography for duplicate detection.
+ const agreementKey=s=>String(s??'').normalize('NFKC').replace(/[\s\u200b-\u200f\u2060\ufeff]/gu,'')
+  .replace(/[‐‑–—]/gu,'-').toUpperCase();
  const check=(yes,why)=>{if(!yes)throw Error(why)};
  async function archiveCodes(){
   // Key-only projection. Neither drafts nor archive payloads are opened.
@@ -43,7 +47,7 @@
  async function snapshot(t){
   const [previous,claims,reserved]=await Promise.all([
    run(['heads'],(s,next)=>next(s('heads').index('template').getAll(t.id))),
-   t.numbered?run(['claims'],(s,next)=>next(s('claims').getAll())):[],t.numbered?archiveCodes():new Set()
+   (t.numbered||t.mode==='Contract')?run(['claims'],(s,next)=>next(s('claims').getAll())):[],t.numbered?archiveCodes():new Set()
   ]);
   return {previous,claims,reserved};
  }
@@ -68,21 +72,27 @@
  }
  async function commit(t,item,generated,prior,stamp,before){
   const id=item.id,templateId=t.id,version=(prior?.version||0)+1,docNo=item.docNo||'';
-  const key=code(docNo);
+  const contract=t.mode==='Contract',contractNo=contract?item.values.contractNo||'':'';
+  check(!contract||!docNo&&(!prior?.contractNo||prior.contractNo===contractNo),'请保留原合同编号，合同不使用发文字号。');
+  // Array keys are disjoint from every outgoing number (string key).
+  const key=contractNo?['contract',templateId,agreementKey(contractNo)]:code(docNo);
+  check(!contractNo||!!key[2],'请填写可识别的合同编号。');
   check(id&&item.hash&&['create','update'].includes(item.action),'非生成记录。');
   check(!prior||prior.id===id&&prior.templateId===templateId&&(!prior.docNo||prior.docNo===docNo)&&prior.state==='draft'&&!prior.manual,'该记录的原号、状态或人工修改需要重新核实。');
   const draftSha=await letterBatchRender.fingerprint(generated.draft);
   const meta={id,templateId,version,templateVersion:t.version,hash:item.hash,docNo,state:'draft',manual:false,
    filename:generated.root+'.docx',sha:generated.sha,bytes:generated.bytes,draftBytes:generated.draft.size,stamp,at:Date.now(),token:crypto.randomUUID()};
+  if(contract)meta.contractNo=contractNo;
   const record={...meta,docx:generated.docx,draft:generated.draft,draftSha,values:item.values};
-  const claim={templateId,id,key,docNo,scope:t.series?.scope||t.id};
+  const claim=contract?{templateId,id,key,contractNo}:{templateId,id,key,docNo,scope:t.series?.scope||t.id};
   const active=()=>{if(before)check(before(),'已停止。当前记录未写入。')};
   active();
   return run(['heads','claims','versions'],(s,next,done)=>{
    const heads=s('heads'),claims=s('claims');
    const save=existing=>{
     active();if(key){
-     check(!existing||existing.templateId===templateId&&existing.id===id&&!!prior,'文号已由其他记录占用，请重新检查。');
+     check(!existing||existing.templateId===templateId&&existing.id===id&&!!prior,
+      contract?'合同编号已被另一条记录使用。请重新比对。':'文号已由其他记录占用，请重新检查。');
      if(!existing)claims.add(claim);
     }
     s('versions').add(record);heads.put(meta);done(meta);
@@ -104,5 +114,5 @@
   },'readwrite');
  }
  function epoch(){filing.watchMetadata();return filing.metadataEpoch}
- globalThis.letterBatchLedger=Object.freeze({code,latest,revision,snapshot,files,commit,guard,archiveCodes,epoch});
+ globalThis.letterBatchLedger=Object.freeze({code,agreementKey,latest,revision,snapshot,files,commit,guard,archiveCodes,epoch});
 })();

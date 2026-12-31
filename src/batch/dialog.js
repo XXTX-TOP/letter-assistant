@@ -192,15 +192,16 @@
    if(entry.head)return ui('已保存 v{0}',head.version);
    return status(entry.action);
   }
+  const shownNumber=e=>t.mode==='Contract'?(e.values?.contractNo||e.previous?.contractNo||''):e.docNo;
   function paint(){
    clearDetails();x('Scroll').replaceChildren();
-   const line=grid(x('Scroll'),ui('逐行核验'),headings('行','记录 ID','处理','文号','核对信息','操作'));
+   const line=grid(x('Scroll'),ui('逐行核验'),headings('行','记录 ID','处理',t.mode==='Contract'?'合同编号':'文号','核对信息','操作'));
    const start=selectedPage*pageSize;
    for(const e of list.slice(start,start+pageSize)){
     const comment=e.failure||e.issues.join(' ')||e.head?.filename||
      (e.reason==='example'?ui('示范记录'):e.reason==='empty'?ui('空行'):e.previous?.filename||'');
     const button=e.action==='skip'?'':action(ui('查看'),()=>task(()=>details(e)));
-    const row=line([e.line,e.id,info(e),e.docNo||'—',comment,button]);
+    const row=line([e.line,e.id,info(e),shownNumber(e)||'—',comment,button]);
     row.dataset.state=e.failure?'blocked':e.action;
    }
    if(!list.length)line(['',ui('没有匹配记录'),'','','','']);
@@ -211,7 +212,7 @@
   function filter(){
    const term=x('Find').value.trim().toLowerCase(),filter=x('Filter').value;
    list=p.items.filter(e=>(!filter||filter===e.action||filter==='failed'&&e.failure)&&
-    (!term||(e.id+' '+e.docNo).toLowerCase().includes(term)));
+    (!term||(e.id+' '+shownNumber(e)).toLowerCase().includes(term)));
    selectedPage=0;paint();
   }
   x('Find').oninput=x('Filter').onchange=filter;

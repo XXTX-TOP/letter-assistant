@@ -76,7 +76,12 @@ async function verify(t){
  assert.deepEqual(workForms.issues(def,q).problems,[]);
  for(const [key,label] of Object.entries(def.labels)){
   assert.equal(q[key],s['sheet_'+key]||'',label);
-  if(/签|盖章|审批|确认|验收意见|电话|联系方式|安全管理情况评价|安全员意见|安全总监意见/.test(label)||/Sign$/.test(key))
+  // The work request names the object to be inspected, not an approval.
+  if(t.title==='工作报事单'&&key==='verify'){
+   assert.equal(label,'需确认符合使用要求的对象');
+   assert.equal(q.verify,'标识指向');
+   assert.ok(m.items.some(p=>p.text?.includes('确认标识指向符合使用要求')));
+  }else if(/签|盖章|审批|确认|验收意见|电话|联系方式|安全管理情况评价|安全员意见|安全总监意见/.test(label)||/Sign$/.test(key))
    assert.equal(q[key],'',label);
  }
  if(def.columns){
