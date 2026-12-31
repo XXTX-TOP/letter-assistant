@@ -544,8 +544,8 @@ final class LetterApp: NSObject, NSApplicationDelegate, WKUIDelegate, WKNavigati
                 if key == "home" { self?.returnToDocuments() }
                 else { self?.browser?.shortcut(key) }
             }
-            browser = MacCenterHost(window,web:web,transfers:transfers,pdf:pdfReview,ofd:ofdReader) { [weak self,weak workspace] home,labels in
-                workspace?.setCenter(home,labels)
+            browser = MacCenterHost(window,web:web,transfers:transfers,pdf:pdfReview,ofd:ofdReader) { [weak self,weak workspace] home,labels,ui in
+                workspace?.setCenter(home,labels,ui:ui)
                 self?.routeChanged(home:home)
             }
             if let url = launchDocument {
