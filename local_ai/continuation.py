@@ -72,7 +72,7 @@ OBSERVATION = re.compile(
 )
 # Evaluate the complete phrase even if the caret falls inside the status.
 # Scope additional question forms to records, never to safety or approval.
-RECORD_STATE = re.compile(r"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))")
+RECORD_STATE = re.compile(r"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全套整了]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))")
 RECORD_INQUIRY = re.compile(r"(?:是否|有无)(?:存在|出现|发生)[\u3400-\u9fff]{0,8}$")
 ASK_RECORD = re.compile(r"请问[\u3400-\u9fff]{0,10}$")
 # No inferred operating condition. Keep questions, objectives and nouns.
