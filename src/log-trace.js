@@ -5,104 +5,108 @@
  // Correlate by the in-memory signal only. No field values, message IDs,
  // selections, provider objects or Error objects enter the journal.
  const signals=new WeakMap();
- function completion(surface,ime=false){
-  const entry=journal.beginActivity(surface);
-  let origin='unknown',closed=false,offered=false,accepted=false;
-  function step(code,reason,count,ms){
-   entry.step(code,origin,reason,count,ms);
+ // Methods are shared by all inputs. Private outcome and timing state is
+ // per request, including while an older native callback is still in flight.
+ class CompletionTrace{
+  #entry;#origin='unknown';#closed=false;#offered=false;#accepted=false;
+  #modelVisible=false;#decision=0;#modelUndone=false;#modelRejected=false;
+  #initial=-1;#finished=false;#returned=false;#sent=false;#cache;
+  constructor(surface,ime){
+   this.#entry=journal.beginActivity(surface);
+   this.step('CP_INPUT',ime?'ime':undefined);
   }
-  function end(code,reason){
-   if(closed)return;
-   closed=true;accepted=code==='CP_ACCEPT';
+  elapsed(){return this.#entry.elapsed()}
+  active(){return this.#entry.active()}
+  step(code,reason,count,ms){
+   this.#entry.step(code,this.#origin,reason,count,ms);
+  }
+  end(code,reason){
+   if(this.#closed)return;
+   this.#closed=true;this.#accepted=code==='CP_ACCEPT';
    const timed=code==='CP_TIMEOUT'||code==='CP_FAULT'||code==='CP_FALLBACK';
-   step(code,reason,undefined,timed?entry.elapsed():undefined);
+   this.step(code,reason,undefined,timed?this.elapsed():undefined);
   }
-  let modelVisible=false,decision=0,modelUndone=false,modelRejected=false;
-  let initial=-1,finished=false,returned=false,sent=false,cache;
-  function model(code,reason,ms){entry.step(code,'prediction',reason,undefined,ms)}
-  const trace={
-   modelAction(action,data){
-    if(!trace.active())return;
-    if(action>=12&&action<=16){
-     if(finished||!Array.isArray(data)||data.length)return;
-     if(action===12){if(!sent)model('CP_PREDICT_SENT');sent=true;return}
-     finished=true;
-     if(action===13)model('CP_CANCEL','cancel');
-     else if(action===14)model('CP_TIMEOUT','inference',entry.elapsed());
-     else if(action===15)model('CP_FILTER','unconfirmed');
-     else model('CP_FAULT','write',entry.elapsed());
-     return;
-    }
-    if(action===10||action===11){
-     if(!sent||finished||!Array.isArray(data)||data.length!==2)return;
-     const [hit,us]=data;
-     if((hit!==0&&hit!==1)||!Number.isInteger(us)||us<0||us>10000000||
-        initial>us||cache!==undefined&&cache!==hit||action===10&&initial>=0)return;
-     if(cache===undefined){cache=hit;model('CP_CACHE',hit?'hit':'miss')}
-     if(action===10){initial=us;model('CP_FIRST_READY',undefined,us/1000)}
-     else{finished=true;returned=true;model('CP_PREDICT_END',undefined,us/1000)}
-     return;
-    }
-    if(data!==undefined&&(!Array.isArray(data)||data.length))return;
-    if(action===6&&sent&&(initial>=0||returned)&&!modelVisible&&!decision&&!closed){
-     modelVisible=true;model('CP_SHOWN',undefined,entry.elapsed());
-    }else if(action===7&&modelVisible&&!decision&&!closed&&!modelRejected){
-     decision=7;closed=true;model('CP_ACCEPT','explicit');
-    }else if(action===8&&modelVisible&&!decision&&!modelRejected){
-     modelRejected=true;decision=8;model('CP_REJECT','explicit');
-    }else if(action===9&&decision===7&&!modelUndone){
-     modelUndone=true;model('CP_UNDO','undo');
-    }
-   },
-   prepared(){model('CP_PREDICT_TRY')},
-   localAction(action){
-    if(action===1&&!decision)trace.shown();
-    else if(action===2&&!decision&&offered&&!closed){decision=2;end('CP_ACCEPT','explicit')}
-    else if(action===3&&decision!==7&&offered)end('CP_REJECT','explicit');
-    else if(action===4)trace.undo();
-    else if(action===5&&!modelVisible&&!offered)end('CP_FILTER','unconfirmed');
-   },
-   step,end,elapsed:entry.elapsed,active:entry.active,
-   route(name,ms,count){
-    origin=name==='general-shared'||name==='general-choices'?'general':name;
-    step('CP_ROUTE',undefined,count,ms);
-   },
-   request(){step('CP_REQUEST',undefined,undefined,entry.elapsed())},
-   wait(signal){signals.set(signal,trace);return entry.elapsed()},
-   queued(start){step('CP_WAIT',undefined,undefined,entry.elapsed()-start)},
-   shown(count){
-    if(offered||closed)return;
-    offered=true;step('CP_SHOWN',undefined,count,entry.elapsed());
-   },
-   undo(){if(accepted){accepted=false;step('CP_UNDO','undo')}},
-   late(){if(!closed)end('CP_STALE','changed');else step('CP_STALE','changed')},
-   // Fixed native protocol. -1 is unavailable, never a 0 ms measurement.
-   native(v){
-    if(!Array.isArray(v)||v.length!==9||!v.every(n=>Number.isInteger(n)&&n>=-1&&n<=600000000))return false;
-    const [host,route,queue,prep,token,han,infer,warm,result]=v;
-    if(route<0||route>4||result<0||result>8||warm>1||
-       (route===0||route===4?[token,han,infer,warm].some(t=>t!==-1):
-        infer<0||warm<0||token>infer||han>infer||han>=0&&(token<0||han<token)))return false;
-    origin=['bridge','choose','compose','contextual','native'][route];
-    const measured=(code,time)=>{if(time>=0)step(code,undefined,undefined,time/1000)};
-    step('CP_ROUTE',result===8?'busy':undefined);
-    measured('CP_NATIVE',host);measured('CP_SCHEDULE',queue);measured('CP_PREP',prep);
-    if(warm>=0)step('CP_CACHE',warm?'reuse':'cold');
-    measured('CP_TOKEN',token);measured('CP_HAN',han);measured('CP_INFER',infer);
-    if(result===1)end('CP_TIMEOUT','inference');
-    if(result===2)end('CP_CANCEL','cancel');
-    if(result===3)end('CP_FAULT','model');
-    if(result===4)end('CP_FILTER','filtered');
-    if(result===5)end('CP_FALLBACK','resource');
-    if(result===6)end('CP_FAULT','exit');
-    if(result===7)end('CP_FAULT','protocol');
-    if(result===8)end('CP_FILTER','busy');
-    return true;
+  #model(code,reason,ms){this.#entry.step(code,'prediction',reason,undefined,ms)}
+  modelAction(action,data){
+   if(!this.active())return;
+   if(action>=12&&action<=16){
+    if(this.#finished||!Array.isArray(data)||data.length)return;
+    if(action===12){if(!this.#sent)this.#model('CP_PREDICT_SENT');this.#sent=true;return}
+    this.#finished=true;
+    if(action===13)this.#model('CP_CANCEL','cancel');
+    else if(action===14)this.#model('CP_TIMEOUT','inference',this.elapsed());
+    else if(action===15)this.#model('CP_FILTER','unconfirmed');
+    else this.#model('CP_FAULT','write',this.elapsed());
+    return;
    }
-  };
-  step('CP_INPUT',ime?'ime':undefined);
-  return trace;
+   if(action===10||action===11){
+    if(!this.#sent||this.#finished||!Array.isArray(data)||data.length!==2)return;
+    const [hit,us]=data;
+    if((hit!==0&&hit!==1)||!Number.isInteger(us)||us<0||us>10000000||
+       this.#initial>us||this.#cache!==undefined&&this.#cache!==hit||action===10&&this.#initial>=0)return;
+    if(this.#cache===undefined){this.#cache=hit;this.#model('CP_CACHE',hit?'hit':'miss')}
+    if(action===10){this.#initial=us;this.#model('CP_FIRST_READY',undefined,us/1000)}
+    else{this.#finished=true;this.#returned=true;this.#model('CP_PREDICT_END',undefined,us/1000)}
+    return;
+   }
+   if(data!==undefined&&(!Array.isArray(data)||data.length))return;
+   if(action===6&&this.#sent&&(this.#initial>=0||this.#returned)&&!this.#modelVisible&&!this.#decision&&!this.#closed){
+    this.#modelVisible=true;this.#model('CP_SHOWN',undefined,this.elapsed());
+   }else if(action===7&&this.#modelVisible&&!this.#decision&&!this.#closed&&!this.#modelRejected){
+    this.#decision=7;this.#closed=true;this.#model('CP_ACCEPT','explicit');
+   }else if(action===8&&this.#modelVisible&&!this.#decision&&!this.#modelRejected){
+    this.#modelRejected=true;this.#decision=8;this.#model('CP_REJECT','explicit');
+   }else if(action===9&&this.#decision===7&&!this.#modelUndone){
+    this.#modelUndone=true;this.#model('CP_UNDO','undo');
+   }
+  }
+  prepared(){this.#model('CP_PREDICT_TRY')}
+  localAction(action){
+   if(action===1&&!this.#decision)this.shown();
+   else if(action===2&&!this.#decision&&this.#offered&&!this.#closed){this.#decision=2;this.end('CP_ACCEPT','explicit')}
+   else if(action===3&&this.#decision!==7&&this.#offered)this.end('CP_REJECT','explicit');
+   else if(action===4)this.undo();
+   else if(action===5&&!this.#modelVisible&&!this.#offered)this.end('CP_FILTER','unconfirmed');
+  }
+  route(name,ms,count){
+   this.#origin=this.#entry.source(name==='general-shared'||name==='general-choices'?'general':name);
+   this.step('CP_ROUTE',undefined,count,ms);
+  }
+  request(){this.step('CP_REQUEST',undefined,undefined,this.elapsed())}
+  wait(signal){signals.set(signal,this);return this.elapsed()}
+  queued(start){this.step('CP_WAIT',undefined,undefined,this.elapsed()-start)}
+  shown(count){
+   if(this.#offered||this.#closed)return;
+   this.#offered=true;this.step('CP_SHOWN',undefined,count,this.elapsed());
+  }
+  undo(){if(this.#accepted){this.#accepted=false;this.step('CP_UNDO','undo')}}
+  late(){if(!this.#closed)this.end('CP_STALE','changed');else this.step('CP_STALE','changed')}
+  // Fixed native protocol. -1 is unavailable, never a 0 ms measurement.
+  native(v){
+   if(!Array.isArray(v)||v.length!==9||!v.every(n=>Number.isInteger(n)&&n>=-1&&n<=600000000))return false;
+   const [host,route,queue,prep,token,han,infer,warm,result]=v;
+   if(route<0||route>4||result<0||result>8||warm>1||
+      (route===0||route===4?[token,han,infer,warm].some(t=>t!==-1):
+       infer<0||warm<0||token>infer||han>infer||han>=0&&(token<0||han<token)))return false;
+   this.#origin=['bridge','choose','compose','contextual','native'][route];
+   const measured=(code,time)=>{if(time>=0)this.step(code,undefined,undefined,time/1000)};
+   this.step('CP_ROUTE',result===8?'busy':undefined);
+   measured('CP_NATIVE',host);measured('CP_SCHEDULE',queue);measured('CP_PREP',prep);
+   if(warm>=0)this.step('CP_CACHE',warm?'reuse':'cold');
+   measured('CP_TOKEN',token);measured('CP_HAN',han);measured('CP_INFER',infer);
+   if(result===1)this.end('CP_TIMEOUT','inference');
+   if(result===2)this.end('CP_CANCEL','cancel');
+   if(result===3)this.end('CP_FAULT','model');
+   if(result===4)this.end('CP_FILTER','filtered');
+   if(result===5)this.end('CP_FALLBACK','resource');
+   if(result===6)this.end('CP_FAULT','exit');
+   if(result===7)this.end('CP_FAULT','protocol');
+   if(result===8)this.end('CP_FILTER','busy');
+   return true;
+  }
  }
+ Object.freeze(CompletionTrace.prototype);
+ function completion(surface,ime=false){return new CompletionTrace(surface,ime)}
  // Sessions are weak keys, never journal values. Retain at most the last
  // four tickets per mounted editor to allow a late paint or a quick undo.
  const hosts=new WeakMap();

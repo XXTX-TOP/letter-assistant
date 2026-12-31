@@ -8,7 +8,7 @@ const anchor=" add('START');connect();";
 assert.equal(script.split(anchor).length,2);
 vm.runInNewContext(script.replace(anchor,anchor+
  'globalThis.inspect={events,size:()=>ruleIDs.size,staticCount,operations,suffixes,dictionary,isOperation,countKey,isFault,measures,identifiers,enumIndex,'+
- 'get:key=>typeof ruleNumber==="function"?ruleNumber(key):ruleIDs.get(key)};'),ctx);
+ 'activity,stageFlags,tracked,hasDuration,hasFault,get:key=>typeof ruleNumber==="function"?ruleNumber(key):ruleIDs.get(key)};'),ctx);
 const api=ctx.inspect;
 // Missing optional dimensions map to the same public zero as before. The
 // fast path must not scan the enum, coerce an object, or intern caller text.
@@ -47,6 +47,11 @@ for(let i=all.length-1;i>=0;i--){
  if(i>=api.staticCount){
   assert.equal(api.measures(key),!key.endsWith('_BEGIN'));
   assert.equal(api.isFault(key),key.endsWith('_FAIL'));
+ }else{
+  const flags=api.stageFlags[i],active=Object.hasOwn(api.activity,key);
+  assert.equal(!!(flags&api.tracked),active,key);
+  assert.equal(!!(flags&api.hasDuration),active&&api.measures(key),key);
+  assert.equal(!!(flags&api.hasFault),active&&api.isFault(key),key);
  }
  const code=api.countKey(key,0,0,0);
  assert(Number.isSafeInteger(code));keys.add(code);

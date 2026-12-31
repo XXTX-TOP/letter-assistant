@@ -66,4 +66,29 @@ require('../src/log-trace.js');
    {CP_REQUEST:1,CP_CONTEXT:1,CP_ROUTE:1,CP_GENERATE:1,CP_RANK:1,CP_SHOWN:1});
  }
  console.log('PASS one synthetic trace: 11 rows, 6 timing samples, 1 duration check, 1 route lookup across 3 steps, original clocks, privacy and invalidation');
+ // Reuse code, never the state of a different keystroke. Interleave two
+ // surfaces, close one and receive its delayed reply after a document change.
+ const a=letterCompletionLog.begin('body'),b=letterCompletionLog.begin('form');
+ assert.notEqual(a,b);
+ assert(Object.isFrozen(Object.getPrototypeOf(a)));
+ assert(Object.isFrozen(Object.getPrototypeOf(log.beginActivity('form'))));
+ assert.equal(JSON.stringify(a),'{}');
+ for(const method of ['step','end','route','request','shown','native','modelAction','localAction','queued','late','undo']){
+  assert.equal(typeof a[method],'function');
+  assert.equal(a[method],b[method],'shared handler '+method);
+ }
+ const ticket={};a.wait(ticket);assert.equal(letterCompletionLog.read(ticket),a);
+ a.route('word');b.route('context');a.shown(1);a.end('CP_ACCEPT','explicit');b.shown(2);
+ a.undo();a.undo();b.end('CP_REJECT','explicit');
+ log.newDocument();assert(!a.active()&&!b.active());a.late();b.late();
+ const added=log.events().filter(e=>e.trace&&e.trace!==rows[0].trace);
+ assert.deepEqual(added.map(e=>[e.code,e.values.surface,e.values.source]),[
+  ['CP_INPUT',0,0],['CP_INPUT',1,0],['CP_ROUTE',0,3],['CP_ROUTE',1,5],
+  ['CP_SHOWN',0,3],['CP_ACCEPT',0,3],['CP_SHOWN',1,5],['CP_UNDO',0,3],['CP_REJECT',1,5]
+ ]);
+ assert.notEqual(added[0].trace,added[1].trace);
+ assert(added.every(e=>e.trace===added[e.values.surface].trace));
+ const proof=log.report().proof.slice(rows.length);
+ assert.deepEqual(proof,[...added.filter(e=>e.values.surface===0),...added.filter(e=>e.values.surface===1)]);
+ console.log('PASS shared handlers and independent routing, undo and late-reply state');
 })().catch(e=>{console.error(e);process.exitCode=1});

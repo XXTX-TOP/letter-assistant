@@ -49,6 +49,14 @@
     const rows = [...tags,'zh-Hans-CN'].map(tag => {
      if(!api.setUI(tag)||api.get().ui!==tag)throw new Error(tag);
      window.letterLocaleUI.updateLabels(host,tag);
+     // Bind the empty template on the first non-default switch. Clones
+     // must retain localized labels through all later switches and back.
+     const clone=el('batchPanel').content.cloneNode(true);
+     for(const [id,key,attr] of [['bxDownload','bxDownload'],['bxClose','bxClose','aria-label'],['bxTag','bxTagHint','placeholder']]){
+      const node=clone.querySelector('#'+id);
+      const rendered=attr?node.getAttribute(attr):node.textContent;
+      if(!rendered||rendered!==api.text('panel.'+key))throw new Error('Template label '+tag+' '+id);
+     }
      return {tag,values: Object.keys(menus).map(k=>api.text(k,'')),bound:[...host.children].map(n=>n.textContent),
       buttons:buttons.map(id=>el(id).textContent.trim()),state:snapshot(),location:api.text('panel.bxLocation'),
       doc:api.text('panel.bxDoc'),pattern:api.text('panel.bxMaskHint'),fallback:api.text('test.unregistered','原标签')};

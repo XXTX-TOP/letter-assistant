@@ -158,6 +158,14 @@
  const isStage=code=>isOperation(code)||own(activity,code);
  const measures=(code,operation=isOperation(code))=>operation?!code.endsWith('_BEGIN'):metricStages.has(code);
  const isFault=(code,operation=isOperation(code))=>operation?code.endsWith('_FAIL'):faults.has(code);
+ // The seven common input-to-hint steps share immutable definitions.
+ // Pay for the string-set lookups once. File and other operation IDs
+ // remain lazy and continue to use the original suffix rules.
+ const tracked=1,hasDuration=2,hasFault=4;
+ const stageFlags=new Uint8Array(staticCount);
+ for(const code of Object.keys(activity)){
+  stageFlags[ruleIDs.get(code)]=tracked|(measures(code,false)?hasDuration:0)|(isFault(code,false)?hasFault:0);
+ }
  // All four dimensions come from bounded, immutable lists. Use a mixed
  // radix integer only inside the maps. Stored records still use the public
  // codes so an update may add or reorder rules without renumbering history.
@@ -702,15 +710,17 @@
  // history write each recheck consent at their own storage boundary.
  function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now()){
   const id=ruleNumber(code),operation=id>=staticCount;
-  if(id===undefined||!operation&&!own(activity,code))return;
+  if(id===undefined)return;
+  const flags=operation?tracked:stageFlags[id];
+  if(!flags)return;
   const key=countKey(code,surface,source,reason,id);
   const old=counts.get(key);
   if(old)old.n=Math.min(1e9,old.n+1);
   else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
   else discarded=Math.min(1e9,discarded+1);
-  const metric=measures(code,operation);
+  const metric=operation?measures(code,true):flags&hasDuration;
   const timed=rollups.collect(code,surface,source,reason,metric?ms:undefined,key,stamp);
-  const fault=isFault(code,operation);
+  const fault=operation?isFault(code,true):flags&hasFault;
   if(!record||(!trace&&!fault))return;
   const mono=clock();
   if(fault){
@@ -742,30 +752,38 @@
   }
   return ticketWords[--wordsLeft]*65536+(ticketWords[--wordsLeft]&65535)||1;
  }
- function beginActivity(surfaceName){
-  const started=recording();
-  const surface=enumIndex('surface',surfaceName),start=clock(),ticket=modeEpoch,document=doc;
-  // A request normally repeats one route across several steps. Remember
-  // only its bounded enum index, never a caller-provided name or object.
-  let id=0,sourceID=0;
-  if(detail('补全')){
-   try{id=nextTicket()}catch{} // failure to allocate never blocks input
-  }
-  const current=()=>started&&ticket===modeEpoch&&document===doc&&recording();
-  const elapsed=()=>clock()-start;
-  return {
-   elapsed,active:()=>!!id&&current()&&detail('补全'),
-   step(code,source,reason,count,ms){
-    if(!current()||typeof code!=='string'||!code.startsWith('CP_'))return;
-    try{
-     const stamp=now();
-     if(source!==identifiers.source[sourceID])sourceID=enumIndex('source',source);
-     observe(code,surface,sourceID,enumIndex('reason',reason),count,ms,id&&detail('补全',stamp)?id:0,true,stamp);
-    }
-    catch{} // an unavailable observer must not change a candidate or edit
+ // Allocate only the request data on each keystroke, with no closure
+ // capturing the caller's surface or route name. Recheck consent and the
+ // document for each step and again at the existing storage boundary.
+ class Activity{
+  #started=recording();#surface;#start;#ticket;#document;#id=0;#sourceID=0;
+  constructor(surfaceName){
+   this.#surface=enumIndex('surface',surfaceName);
+   this.#start=clock();this.#ticket=modeEpoch;this.#document=doc;
+   if(detail('补全')){
+    try{this.#id=nextTicket()}catch{} // failure to allocate never blocks input
    }
-  };
+  }
+  #current(){return this.#started&&this.#ticket===modeEpoch&&this.#document===doc&&recording()}
+  elapsed(){return clock()-this.#start}
+  active(){return !!this.#id&&this.#current()&&detail('补全')}
+  source(name){
+   if(name!==identifiers.source[this.#sourceID])this.#sourceID=enumIndex('source',name);
+   return identifiers.source[this.#sourceID];
+  }
+  step(code,source,reason,count,ms){
+   if(!this.#current()||typeof code!=='string'||!code.startsWith('CP_'))return;
+   try{
+    const stamp=now();
+    this.source(source);
+    observe(code,this.#surface,this.#sourceID,enumIndex('reason',reason),count,ms,
+            this.#id&&detail('补全',stamp)?this.#id:0,true,stamp);
+   }
+   catch{} // an unavailable observer must not change a candidate or edit
+  }
  }
+ Object.freeze(Activity.prototype);
+ function beginActivity(surfaceName){return new Activity(surfaceName)}
  function measure(name,where='prepare'){
   if(!recording())return null;
   const generation=delivery;
