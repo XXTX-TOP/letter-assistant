@@ -31,6 +31,18 @@ async function run(){
   assert.equal(await $('#bxKind option[value^="region/"]').count(),0);
   assert.match(await $('#bxNotice').innerText(),/148\/148/);
   await click('#bxLookup');
+  // Keep the current template while composing. The committed text alone must
+  // refresh lookup, even if WebKit delivers no more input events.
+  await q.evaluate(el=>{
+   el.dispatchEvent(new CompositionEvent('compositionstart',{bubbles:true}));
+   el.value='会议纪要';
+   el.dispatchEvent(new InputEvent('input',{bubbles:true,data:el.value,isComposing:true}));
+  });
+  assert.equal(await $('#bxMatches button').count(),0);
+  await q.evaluate(el=>el.dispatchEvent(new CompositionEvent('compositionend',{bubbles:true,data:el.value})));
+  assert.equal(await $('#bxMatches button').count(),2);
+  assert.equal(await $('#bxMatches button').first().getAttribute('data-template'),'catalog/会议纪要');
+  assert.equal(await kind.inputValue(),base);
   await q.fill('澳门');
   assert.equal(await $('#bxMatches button').count(),5);
   assert.deepEqual((await $('#bxNotice').innerText()).match(/\d+/g),['148','20','168']);

@@ -319,7 +319,8 @@
    lookup.lastChild.textContent=ui('收起查找');query.focus();
   };
   query.oninput=e=>{if(!e.isComposing)search()};
-  query.oncompositionend=search;
+  // Some input methods commit without a subsequent non-composing input.
+  query.addEventListener('compositionend',search);
   x('Picker').onkeydown=e=>{
    if(e.isComposing||e.keyCode===229||locked)return;
    if(e.key==='Escape'){e.preventDefault();e.stopPropagation();closeSearch(true);return}
