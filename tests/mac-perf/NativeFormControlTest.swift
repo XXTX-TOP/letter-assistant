@@ -620,6 +620,28 @@ import AppKit
         precondition(make("date", "")?.currentValue == "")
         precondition(make("level", "未知") == nil)
         let level = make("level", "普通")!
+        // A translucent AppKit menu must not expose text or selection in the
+        // live web field underneath. Check the backing before subviews draw.
+        func checkBacking(_ view: NativeFormControl) {
+            let width = Int(view.bounds.width), height = Int(view.bounds.height)
+            let bitmap = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width, pixelsHigh: height,
+                bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false,
+                colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            let graphics = NSGraphicsContext(bitmapImageRep: bitmap)!
+            NSGraphicsContext.current = graphics
+            for name in [NSAppearance.Name.aqua, .darkAqua] {
+                graphics.cgContext.clear(view.bounds)
+                NSAppearance(named: name)!.performAsCurrentDrawingAppearance { view.draw(view.bounds) }
+                for x in [0, width / 2, width - 1] {
+                    precondition(bitmap.colorAt(x: x, y: height / 2)?.alphaComponent == 1)
+                }
+            }
+        }
+        checkBacking(level)
+        checkBacking(make("date", "2024-02-29")!)
+        checkBacking(make("date", "")!)
         let popup = level.subviews.first as! NSPopUpButton
         precondition(popup.itemTitles == ["加急", "紧急", "普通"])
         popup.selectItem(withTitle: "加急")

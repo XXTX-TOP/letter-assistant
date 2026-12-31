@@ -127,6 +127,16 @@ import CoreText
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError() }
 
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        // The original radio group or date is still live in WKWebView. Cover
+        // it for the lifetime of the overlay, including the clear button and
+        // the gaps around translucent controls. Text views own their backing.
+        guard levelPopup != nil || picker != nil else { return }
+        NSColor.textBackgroundColor.withAlphaComponent(1).setFill()
+        NSBezierPath(rect: dirtyRect.intersection(bounds)).fill()
+    }
+
     override func layout() {
         super.layout()
         if let scroll, let editor {
