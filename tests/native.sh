@@ -17,6 +17,7 @@ swiftc -parse-as-library -target "$(uname -m)-apple-macos26.0" \
   -D LETTER_TEST_FIXTURES -module-cache-path "${LETTER_SWIFT_CACHE:-$base/cache}" \
   packaging/DocumentCenterFiles.swift tests/document-center/NativeFileCheck.swift -o "$base/CenterFileChecks"
 "$base/CenterFileChecks"
+python3 -B tests/document-center/NativePickerHandoff.py
 
 if [[ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ]]; then
   bash tests/mac-perf/form-controls.sh
