@@ -17,6 +17,17 @@ for(const override of [{numberYear:'20'},{numberMonth:'00'},{numberMonth:'13'},{
  assert.throws(()=>prepare({...issued,...override}));
 const original=prepare(manual).d;
 assert.deepEqual(prepare(original).d,original);
+const {letterModel}=require('../src/letter.js');
+const cleared={...original,date:'',signDate:'',numberYear:'',numberMonth:''};
+const blankDate=letterModel(cleared);
+assert.equal(blankDate.no,'BFWY/HN-____-__-012');
+assert.equal(blankDate.stamp,'____.__.__');
+assert.equal(blankDate.sign.at(-1),'____年__月__日');
+assert.equal(letterModel({...original,date:''}).no,'BFWY/HN-2025-07-012');
+assert.equal(letterModel({...original,sync:false,signDate:''}).sign.at(-1),'____年__月__日');
+assert.equal(letterModel({...cleared,sync:false,signDate:'2026-12-15'}).sign.at(-1),'2026年12月15日');
+assert.throws(()=>prepare(cleared),/日期/);
+assert.throws(()=>prepare({...original,signDate:'',sync:false}),/日期/);
 console.log('Offline engine numbering, dates, validation and round-trip OK');
 const layout=require('../src/layout.js');
 assert.equal(layout.characters('甲🌲\t🌲 乙　\n'),4);

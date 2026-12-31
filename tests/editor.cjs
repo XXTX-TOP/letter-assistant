@@ -52,6 +52,22 @@ const {execFileSync}=require('node:child_process');
     restore(saved);render('body');
     if(!radio.checked||getDraft().level!==level)throw Error('lost letter priority on restore');
    }
+   // Clearing a date cannot silently supply the current day, even after
+   // saving the incomplete draft or switching the signature back to sync.
+   const date=$('date'),sign=$('signDate'),sync=$('sync');
+   date.value='';render('date');
+   const blank=validDraft(JSON.stringify(getDraft()));
+   restore(blank);render();
+   if(date.value||sign.value||!date.validity.valueMissing||!date.classList.contains('dateEmpty')||
+      !paper().querySelector('.code').textContent.includes('____.__.__')||
+      !paper().querySelector('.sign').textContent.endsWith('____年__月__日')||
+      $('numberYear').placeholder!=='____'||$('numberMonth').placeholder!=='__')throw Error('blank date became today');
+   date.value='2026-12-27';sync.checked=false;render('sync');
+   if(!sign.required||!sign.validity.valueMissing||!paper().querySelector('.sign').textContent.endsWith('____年__月__日'))
+    throw Error('missing separate signature used issue date');
+   sync.checked=true;render('sync');
+   if(date.classList.contains('dateEmpty')||sign.value!==date.value||!paper().querySelector('.sign').textContent.endsWith('2026年12月27日'))
+    throw Error('issue date was not restored');
   });
   await page.evaluate(async()=>{
    function check(ok,label){if(!ok)throw Error(label)}

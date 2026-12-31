@@ -105,6 +105,7 @@ button{border-radius:6px}button:disabled{opacity:.62}
 #entry>.group{gap:clamp(12px,1.6vh,17px)}
 #entry .field>span:first-child,#entry .numlabel,#entry .labelrow>label,#entry .label,#docEditor .field>span,#docEditor .labelrow{font-size:14px;font-weight:550}
 #entry>.group>.field>input,#entry #subject,#entry .numrow input[type=date]{font-size:15px}
+.macOffice #entry input[type=date].dateEmpty:required:invalid:not(:focus){color:transparent;-webkit-text-fill-color:transparent}
 #body{height:clamp(154px,18vh,300px);padding:10px 12px}
 #prefix{font-size:14px;padding:0 10px}
 .number,.number input:not([type=checkbox]){background:var(--control)}

@@ -56,7 +56,11 @@ const symbols={'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&apos;'};
 const esc=s=>clean(s).replace(/[&<>"']/g,c=>symbols[c]);
 function letterModel(d,body=lines(d.body),{preview=false}={}){
  const two=d.mode==='both';
- const [y,m,day]=(d.date||today()).split('-'),[yy,mm,dd]=((d.sync?d.date:d.signDate)||d.date||today()).split('-');
+ // Defaults belong to a new document. A date deliberately cleared in a
+ // saved draft must still be blank tomorrow, including the derived number.
+ const [y,m,day]=(d.date||'____-__-__').split('-');
+ const signed=d.sync?d.date:d.signDate;
+ const [yy,mm,dd]=(signed||'').split('-');
  const stem=one(d.stem).replace(/-+$/,'');
  const prefix=stem+'-'+(d.numberYear||y)+'-'+(d.numberMonth||m).padStart(2,'0')+'-';
  const no=prefix+(d.seq?d.seq.padStart(3,'0'):'___');
@@ -67,7 +71,7 @@ function letterModel(d,body=lines(d.body),{preview=false}={}){
  if(two)rows.push(['收文部门',to,'经办人',one(d.receiver),'签收','']);
  const closing=one(d.closing);
  const attachments=lines(d.attachment).map((s,i,a)=>(i===0?'附件：':'')+(a.length>1?(i+1)+'、':'')+s.replace(/^附件[：:]\s*/,'').replace(a.length>1?/^\d+[、.．]\s*/:/^$/,''));
- const sign=[...issuer,yy+'年'+Number(mm)+'月'+Number(dd)+'日'];
+ const sign=[...issuer,signed?yy+'年'+Number(mm)+'月'+Number(dd)+'日':'____年__月__日'];
  // All lines use the company name's horizontal center, even for single-digit months.
  const signWidth=Math.min(31,Math.max(10,Array.from(issuer[0]||'').length)+0.25);
  const geo=layout.page(d);
@@ -75,7 +79,7 @@ function letterModel(d,body=lines(d.body),{preview=false}={}){
  // Preview reads absolute UTF-16 runs for each fragment it actually draws.
  // Export uses the normal model and receives the full per-paragraph mapping.
  const rich=d.marks?letterMarks.letter(d,{subject,subjectLines,body:preview?[]:body,rows,greeting,closing,sign,attachments,to}):null;
- return {...d,...(rich?{rich}:{}),subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:y+'.'+Number(m)+'.'+Number(day)};
+ return {...d,...(rich?{rich}:{}),subject,subjectLines,two,geo,to,stem,prefix,no,greeting,rows,body,closing:body[body.length-1]===closing?'':closing,attachments,sign,signWidth,stamp:d.date?y+'.'+Number(m)+'.'+Number(day):'____.__.__'};
 }
 const col=[1199,3196,990,1278,993,1700],levels=['加急','紧急','普通'];
 const isHeading=s=>/^[一二三四五六七八九十百]+[、.．]/.test(s)&&s.length<=42;

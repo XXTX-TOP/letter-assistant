@@ -1031,7 +1031,7 @@ function render(target,m){
  const desk=$('desk');
  const g=m.geo,px=layout.units.px(1),room=(g.h-g.t-g.safeBottom)*px-.5,measure=$('measure');
  if($('prefix').textContent!==m.stem){$('prefix').textContent=m.stem;$('prefix').title=m.stem}
- const [year,month]=(m.date||today()).split('-');
+ const [year,month]=(m.date||'____-__-__').split('-');
  if($('numberYear').placeholder!==year)$('numberYear').placeholder=year;
  if($('numberMonth').placeholder!==month)$('numberMonth').placeholder=month;
  const manual=!!(m.numberYear||m.numberMonth);
@@ -1043,6 +1043,13 @@ function render(target,m){
  if($('signDate').required===m.sync)$('signDate').required=!m.sync;
  if($('signDate').disabled!==m.sync)$('signDate').disabled=m.sync;
  if(m.sync&&$('signDate').value!==m.date)$('signDate').value=m.date;
+ // WebKit paints the local calendar date in an empty, unfocused field.
+ // Keep incomplete typing visible and leave the picker and validation live.
+ if(target!=='body'){
+  for(const field of [$('date'),$('signDate')]){
+   field.classList.toggle('dateEmpty',field.value===''&&!field.validity?.badInput);
+  }
+ }
  const rawItems=blocks.length?blocks.length+' 组':m.attachments.length?m.attachments.length+' 项':'选填';
  const itemLabel=globalThis.letterAppLocale?.meter?.('itemcount',rawItems)??rawItems;
  if($('itemcount').textContent!==itemLabel)$('itemcount').textContent=itemLabel;
