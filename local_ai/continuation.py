@@ -67,10 +67,14 @@ OBSERVATION = re.compile(
     # Test the completed assertion across the caret, not a bare negation or a quoted prior finding.
     r"(?=((?:管理|操作)(?:仍然?|尚|依旧|依然)?不(?:善(?![于於])|力|[严嚴]|[当當](?!作|成)|到位|合规)|"
     r"(?:管理|台账|登记|[记纪]录|填报|[归歸]档|操作)(?:仍然?|尚|依旧|依然)?不(?:规[范範]|完善|健全|完整|齐全)|"
-    r"(?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏)|"
     r"(?:仍然?|尚|依旧|依然)(?:不规[范範]|不稳定?|不完整|不齐全?|不全(?!面|是)|无法启动|无法使用)|"
     r"(?:存在|出现|发现|查出|检出|确有|(?:仍然?|尚|依旧|依然)有)(?:(?!是否|有无|可能|疑似|如何|解决|处理|排查|防止|预防)[\u3400-\u9fff]){0,6}?(?:问题|缺陷|异响|异动|异样|波动)))"
 )
+# Evaluate the complete phrase even if the caret falls inside the status.
+# Scope additional question forms to records, never to safety or approval.
+RECORD_STATE = re.compile(r"(?=((?:[记纪]录|台账|档案|[资資]料|清单|[凭憑]证|附件|文件|报告)(?:仍然?|尚|依旧|依然)?(?:部分|确有|有)?(?:缺失|缺漏|缺少|[遗遺丢丟]失|[遗遺]漏|不?(?:齐[备備全]|完[备備整])(?!性|度|率|情况|要求|清单|[与與]否))))")
+RECORD_INQUIRY = re.compile(r"(?:是否|有无)(?:存在|出现|发生)[\u3400-\u9fff]{0,8}$")
+ASK_RECORD = re.compile(r"请问[\u3400-\u9fff]{0,10}$")
 # No inferred operating condition. Keep questions, objectives and nouns.
 OPERATING_STATE = re.compile(r"(?=((?:[运運][行转轉](?:情[况況]|[状狀][况況态態])?|工[况況])(?:良好|平稳|稳定)(?!性|度|率|[与與]否|[后後]再)))")
 OBJECTIVE = re.compile(r"(?:(?:确保|保障|保持|[维維]持|使(?!用)|以便|力[争爭]|促[进進]|要求|可否|[应應][当當])[\u3400-\u9fff]{0,8}|[应應须須需])$")
@@ -106,7 +110,7 @@ def eligible(common, prefix):
 
 
 def new_finding(joined, boundary):
-    for rule in (FINDING, OBSERVATION, OPERATING_STATE):
+    for rule in (FINDING, OBSERVATION, RECORD_STATE, OPERATING_STATE):
         for match in rule.finditer(joined):
             start, end = match.span(1)
             if end <= boundary or QUALIFIER.search(joined, 0, start):
@@ -115,7 +119,14 @@ def new_finding(joined, boundary):
                                              or OBJECTIVE.search(joined, 0, start)):
                 continue
             listed = joined.startswith("的", end)
-            if rule is OBSERVATION:
+            if rule is RECORD_STATE:
+                question = RECORD_INQUIRY.search(joined, 0, start)
+                if question and question.start() + 2 <= boundary:
+                    continue
+                question = ASK_RECORD.search(joined, 0, start)
+                if question and question.start() + 2 <= boundary and joined[end:] in ("吗", "嗎"):
+                    continue
+            if rule in (OBSERVATION, RECORD_STATE):
                 if CONDITIONAL.search(joined, 0, start):
                     continue
                 listed = listed or match[1].startswith(("发现的", "查出的", "检出的"))
