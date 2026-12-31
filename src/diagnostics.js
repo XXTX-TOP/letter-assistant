@@ -289,6 +289,7 @@
  // Anonymous calendar buckets are separate from the v1 session store.
  // This keeps old readers usable, with no startup scan of previous journals.
  // On disk the daily records consist solely of fixed codes and integers.
+ const validTime=ms=>Number.isFinite(ms)&&ms>=0&&ms<=600000;
  const rollups=(()=>{
   const dayMS=86400000,limits=[7,30,60,90],maxDays=90,maxKeys=256,maxBins=80;
   // Upper bin edges in milliseconds. Do not present these as exact samples.
@@ -323,10 +324,11 @@
    b.bins.set(code,list);return list;
   }
   function collect(code,surface,source,reason,ms,key,stamp){
-   // Share only the duration check with the detailed row. This boolean
-   // conveys neither consent nor whether a daily bin was available.
-   const timed=Number.isFinite(ms)&&ms>=0&&ms<=600000;
-   if(!recording())return timed;
+   accountPending();
+   collectChecked(code,surface,source,reason,validTime(ms)?ms:undefined,key,stamp);
+  }
+  function collectChecked(code,surface,source,reason,ms,key,stamp){
+   if(!recording())return;
    const d=today(stamp);
    let b=lastBucket;
    if(b?.date!==d){
@@ -338,7 +340,7 @@
     lastBucket=b;
    }
    count(b,code,surface,source,reason,1,key);
-   if(timed){
+   if(ms!==undefined){
     const list=bins(b,code);
     if(list){
      // Split the eight shortest bins from the other 31. Keep the same
@@ -352,7 +354,6 @@
    }
    if(!unavailable&&saveTimer===null&&'indexedDB' in globalThis)
     saveTimer=setTimeout(()=>{saveTimer=null;save()},15000);
-   return timed;
   }
   function merge(b,other){
    for(const args of other.counts.values())count(b,...args);
@@ -473,6 +474,7 @@
   }
   function save(force=false){
    if(!recording()&&!force)return Promise.resolve(false);
+   accountPending();
    if(writing)return writing.then(()=>pending.size||force?save(force):!unavailable);
    if(unavailable||(!pending.size&&!force))return Promise.resolve(!unavailable);
    clearTimeout(saveTimer);saveTimer=null;
@@ -496,6 +498,8 @@
     });
    }catch{disable()}
    if(token!==revision)return null;
+   // More detailed events may have arrived while IndexedDB was reading.
+   accountPending();
    for(const [date,b] of pending)if(date>today()-retention&&date<=today())
     days.set(date,merge(days.get(date)||blank(date),b));
    const total=blank(today()),rows=[];
@@ -506,6 +510,7 @@
   }
   async function setDays(value){
    if(!limits.includes(value))return false;
+   accountPending();
    const token=revision,conn=await open();
    if(!conn||revision!==token)return false;
    const old=retention;retention=value;
@@ -531,7 +536,7 @@
     });
    }catch{return false}
   }
-  return Object.freeze({read,collect,save,erase,setDays});
+  return Object.freeze({read,collect,collectChecked,save,erase,setDays});
  })();
 
  // Keep sampled chains separately. A burst of fast success rows must
@@ -660,7 +665,7 @@
  // The hot path never writes storage, sorts samples, builds a report or
  // refreshes UI. Only explicit, unexpired diagnostic sessions get edit IDs.
  const backlog=[],counts=new Map(),lastFault=new Map();
- let drainTimer=null,draining=false,discarded=0,burst=0,windowStart=0;
+ let drainTimer=null,draining=false,discarded=0,burst=0,windowStart=0,accounted=0;
  const detail=(module,stamp)=>mode===1&&enabledAt(module,stamp);
  // Keep the timestamp taken at the actual event. While the user is
  // typing, let input, rendering and the next prediction outrank building
@@ -692,6 +697,7 @@
   if(draining||!backlog.length)return;
   draining=true;
   try{
+   accountPending();
    const cutoff=now()-lifetime;
    // Assemble detail only for live rows. Adjacent steps in one request
    // may share immutable fields, never the event or its two timestamps.
@@ -707,13 +713,13 @@
     storeRow(item.code,values,item.ms,item.trace,0,item.time,item.mono);
     if(item.timed)sample(item.code,item.ms);
    }
-  }finally{backlog.length=0;draining=false}
+  }finally{backlog.length=accounted=0;draining=false}
   changed();
  }
  function clearActivity(){
   unscheduleBatch();
   wordsLeft=0;ticketWords.fill(0);
-  drainTimer=null;backlog.length=0;counts.clear();lastFault.clear();discarded=burst=0;
+  drainTimer=null;backlog.length=accounted=0;counts.clear();lastFault.clear();discarded=burst=0;
  }
  function summarize(){
   return {counts:Array.from(counts.values(),v=>({...v})),discarded};
@@ -727,22 +733,37 @@
   }
   return {counts:totals,discarded:bounded(s?.discarded,1e9)?s.discarded:0};
  }
- // Both synchronous callers check recording immediately before dispatch.
- // Do not cache permission across events. The rollup and the eventual
- // history write each recheck consent at their own storage boundary.
+ // Detailed successes already carry all the validated scalars we need.
+ // Fold them on the existing idle drain, or before a synchronous counter,
+ // fault, history read or save. Keep the original event day and key order.
+ // Reading totals never publishes detail or consumes the same counter twice.
+ function accountPending(){
+  if(accounted===backlog.length||!recording())return;
+  while(accounted<backlog.length){
+   const row=backlog[accounted++];
+   account(row.code,row.surface,row.source,row.reason,row.timed?row.ms:undefined,row.key,row.time);
+  }
+ }
+ function account(code,surface,source,reason,ms,key,stamp){
+  const old=counts.get(key);
+  if(old)old.n=Math.min(1e9,old.n+1);
+  else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
+  else discarded=Math.min(1e9,discarded+1);
+  rollups.collectChecked(code,surface,source,reason,ms,key,stamp);
+ }
  function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now()){
   const id=ruleNumber(code),operation=id>=staticCount;
   if(id===undefined)return;
   const flags=operation?tracked:stageFlags[id];
   if(!flags)return;
   const key=countKey(code,surface,source,reason,id);
-  const old=counts.get(key);
-  if(old)old.n=Math.min(1e9,old.n+1);
-  else if(counts.size<256)counts.set(key,{code,surface,source,reason,n:1});
-  else discarded=Math.min(1e9,discarded+1);
   const metric=operation?measures(code,true):flags&hasDuration;
-  const timed=rollups.collect(code,surface,source,reason,metric?ms:undefined,key,stamp);
+  const timed=!!metric&&validTime(ms);
   const fault=operation?isFault(code,true):flags&hasFault;
+  if(fault||!record||!trace){
+   accountPending();
+   account(code,surface,source,reason,timed?ms:undefined,key,stamp);
+  }
   if(!record||(!trace&&!fault))return;
   const mono=clock();
   if(fault){
@@ -756,11 +777,18 @@
   }
   if(mono-windowStart>=1000){windowStart=mono;burst=0}
   // Reserve room for failures in the same burst.
-  if(backlog.length>=(fault?128:120)||burst>=(fault?320:300)){discarded=Math.min(1e9,discarded+1);return}
+  if(backlog.length>=(fault?128:120)||burst>=(fault?320:300)){
+   if(!fault){
+    accountPending();
+    account(code,surface,source,reason,timed?ms:undefined,key,stamp);
+   }
+   discarded=Math.min(1e9,discarded+1);return;
+  }
   burst++;
   // Keep only validated scalars in the queue, not the caller's raw count.
-  backlog.push({code,surface,source,reason,count:bounded(count,65535)?count:undefined,
+  backlog.push({code,surface,source,reason,key,count:bounded(count,65535)?count:undefined,
                 ms:timed?ms:0,trace,time:stamp,mono,doc,epoch:modeEpoch,timed});
+  if(fault)accounted=backlog.length;
   // Skip the callback's captured scope while a drain is already pending.
   if(drainTimer===null)scheduleBatch();
  }
@@ -903,7 +931,7 @@
  }
  function configure(m,group=''){
   if(!recording()){
-   m=0;delivery++;unscheduleBatch();backlog.length=0;
+   m=0;delivery++;unscheduleBatch();backlog.length=accounted=0;
   }else consumeBatch();
   mode=Number.isInteger(m)&&m>=0&&m<modes.length?m:0;
   scope=mode&&modules.includes(group)?group:'';
