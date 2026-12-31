@@ -295,8 +295,8 @@ async function checkDraft(page,draft,home) {
   },{draft,home});
 }
 
-async function exercise(page,cdp,url,events) {
-  await page.addInitScript(observe,sampleEvery);
+async function openFixture(page,url,events,panelWindow=sampleEvery) {
+  await page.addInitScript(observe,panelWindow);
   await page.goto(url);
   assert.equal(page.url(),url);
   const coldMs = await elapsed(page,'cold');
@@ -329,6 +329,11 @@ async function exercise(page,cdp,url,events) {
   const autosave=await page.waitForFunction(d => JSON.parse(localStorage.getItem(d.key))?.body===d.body,draft);
   await autosave.dispose();
   await checkDraft(page,draft,false);
+  return {coldMs,openMs,initial,draft,panel};
+}
+
+async function exercise(page,cdp,url,events) {
+  const {coldMs,openMs,initial,draft,panel}=await openFixture(page,url,events);
   const heap=[await sample(page,cdp,0)],raw=[];
   let rowId;
   for (let index=1; index<=cycles; index++) {
@@ -473,5 +478,9 @@ function selfTest() {
   assert.deepEqual([...probe.panelAges()],[]);
   console.log('PASS statistics, warning controls and synthetic panel sampling. No page loaded.');
 }
-if (process.argv.length===3 && process.argv[2]==='--self-test') selfTest();
-else run().catch(error => {console.error(error);process.exitCode=1;});
+if (require.main===module) {
+  if (process.argv.length===3 && process.argv[2]==='--self-test') selfTest();
+  else run().catch(error => {console.error(error);process.exitCode=1;});
+} else {
+  module.exports={openFixture,elapsed,checkDraft,stats,trend,sample,inventory};
+}

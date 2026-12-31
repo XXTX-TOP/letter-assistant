@@ -13,11 +13,35 @@ on:
         type: boolean
         description: '另做 100 份合成文档的实际 PDF 版式检查'
         default: false
+      center_endurance:
+        type: boolean
+        description: '额外核对 30 分钟同一草稿等长修改与往返文档中心的内存变化'
+        default: false
   schedule:
     - cron: '17 2 * * 1'
 permissions:
   contents: read
 jobs:
+  center-endurance:
+    if: github.event_name == 'workflow_dispatch' && inputs.center_endurance && !inputs.pane_only && !inputs.laboratory
+    runs-on: ubuntu-latest
+    timeout-minutes: 42
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/npm-test-cache
+      - name: Check one fixed-length synthetic document through 30 minutes of editing and returning home
+        run: |
+          python3 -B build.py
+          node tests/document-center/endurance.cjs --self-test
+          node tests/document-center/endurance.cjs dist/LetterAssistant.html "$RUNNER_TEMP/center-endurance.json"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: document-center-endurance
+          path: ${{ runner.temp }}/center-endurance.json
+          retention-days: 7
+          if-no-files-found: error
   workbook-roundtrip:
     if: github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && !inputs.pane_only && !inputs.laboratory)
     runs-on: ubuntu-latest
