@@ -32,6 +32,25 @@ function load(enabled){
  return {ctx,idle,traps,calls,api:()=>api};
 }
 const next=()=>new Promise(r=>setImmediate(r));
+// Timings include the JS bridge. The guard verifies that each timed batch
+// consumed the same result, independently of the full correctness checks.
+function paired(name,f,g){
+ const rows=[[],[]];
+ const n=1000;
+ for(let r=0;r<11;r++){
+  const results=[];
+  for(const i of (r%2?[1,0]:[0,1])){
+   const func=i?g:f;
+   const start=process.hrtime.bigint();
+   let sum=0;
+   for(let k=0;k<n;k++)sum+=func(k);
+   if(r>=2)rows[i].push(Number(process.hrtime.bigint()-start)/1e6);
+   results.push(sum);
+  }
+  assert.equal(results[0],results[1]);
+ }
+ console.log('PAIR',name,n,'ms',...rows.map(row=>row.sort((a,b)=>a-b)[4]));
+}
 const samples=[
  ['档案中有消防水泵运行记录。','请调取消防水泵'],
  ['各部门请配合安排。','请归档'],
@@ -79,6 +98,11 @@ function heap(){global.gc?.();return process.memoryUsage().heapUsed}
   }
  }
  for(const a of samples)assert.equal(t.calls(a),js.calls(a));
+ const contexts=samples.map(a=>'近期本部门正在整理此前的资料，另有日常任务需沟通协调，'+a.history[0]);
+ paired('cue',i=>js.ctx.slot.latest(contexts[i%contexts.length],topics).length,
+              i=>t.ctx.slot.latest(contexts[i%contexts.length],w).length);
+ paired('collocations',i=>js.ctx.coll.resolve(samples[i%samples.length]).terms.length,
+                       i=>t.ctx.coll.resolve(samples[i%samples.length]).terms.length);
  const api=t.api();
  assert(new Uint16Array(api.memory.buffer,api.input(),api.capacity()).every(x=>!x));
  t.traps.add('cue');t.traps.add('stems');

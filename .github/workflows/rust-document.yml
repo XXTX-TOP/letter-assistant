@@ -40,3 +40,18 @@ jobs:
           if(a.edit_window(112,113)!==111*65537||a.memory.buffer.byteLength!==262144) throw Error("ABI");
           console.log('PASS shared arena',data.length,a.memory.buffer.byteLength);
           JS
+      - uses: ./.github/actions/npm-test-cache
+      - uses: actions/checkout@v4
+        with:
+          ref: c47ca141a6a0a6f606158490b299b52da8ed6d39
+          path: comparison
+          persist-credentials: false
+      - name: Compare retained heap and fixed arena after two known prefixes
+        run: |
+          cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
+          node tests/engine/document-parity.cjs
+          node --expose-gc tests/engine/document-mac.cjs
+          (cd comparison && python3 -B build.py)
+          python3 -B build.py
+          node tests/engine/document-core.cjs --hosted
+          node tests/engine/residency.cjs comparison/dist/LetterAssistant.html
