@@ -11,15 +11,17 @@ const lexicon=require('../../src/general-office-lexicon.js');
 const layout=require('../../src/layout.js');
 const payload=source('document-core.js').replace('%%DOCUMENT_WASM%%',bytes.toString('base64')).replace('%%DOCUMENT_DIGEST%%',hash);
 const props={Uint8Array,Uint16Array,Uint32Array,Blob,TextEncoder,atob,crypto:require('node:crypto').webcrypto};
-function load({block=false,bad=false,trap=false}={}){
+function load({block=false,bad=false,trap=false,noSIMD=false,trapText=false}={}){
  const instances=[],calls={};
- const wasm={...WebAssembly,Module:WebAssembly.Module,compile:WebAssembly.compile,Instance:class{
+ const compile=noSIMD?async()=>{throw new WebAssembly.CompileError('SIMD128 unavailable')}:WebAssembly.compile;
+ const wasm={...WebAssembly,Module:WebAssembly.Module,compile,Instance:class{
   constructor(program){
    const {exports:e}=new WebAssembly.Instance(program);
    instances.push(e);
    const observe=name=>(...args)=>{
     calls[name]=(calls[name]||0)+1;
     if(trap&&name==='update'&&calls.update===2)throw Error('synthetic interrupted chunk');
+    if(trapText&&name==='characters'&&calls.characters===2)throw Error('synthetic interrupted text');
     return e[name](...args);
    };
    this.exports={...e,update:observe('update'),characters:observe('characters'),lookup:observe('lookup')};
@@ -63,6 +65,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(t.instances.length,2);
  for(const e of t.instances){
   assert.equal(e.memory.buffer.byteLength,262144);
+  assert.equal(e.input()%4,0);
   assert.throws(()=>e.memory.grow(1),RangeError);
  }
  const retry=load({trap:true});
@@ -71,14 +74,36 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(retry.calls.update,2);clean(retry.instances[0]);
  console.log('PASS embedded Rust smoke, views, Unicode, term lookup, chunk retry and clearing',t.calls);
  if(!full)return;
- for(const option of [{bad:true},{block:true}]){
+ for(const option of [{bad:true},{block:true},{noSIMD:true}]){
   const js=load(option);
   await js.core.prepare();
   assert.equal(js.crc(view),expected(view));
   assert.equal(js.layout.characters(text),684);
+  assert.equal(js.layout.characters(text),684);
   assert.equal(js.lex.create(meta).find('消防联动控制'),'盘');
   assert.equal(js.instances.length,0);
  }
+ // Run all 65,536 code units at every lane offset, plus carry-over
+ // between each pair of lanes and between adjacent scratch chunks.
+ for(let pad=0;pad<8;pad++){
+  for(let lo=0;lo<65536;lo+=8192){
+   const units=String.fromCharCode(...Array.from({length:8192},(_,i)=>lo+i));
+   const raw='甲'.repeat(pad)+units+'𠮷\ud800\ud800\udc00\udc00';
+   assert.equal(t.core.characters(raw),layout.characters(raw));
+  }
+  for(const pair of ['𠮷','\ud800\ud800','\udc00\ud800','\u2028\u205f']){
+   const raw='甲'.repeat(pad)+(pair+'甲'.repeat(6)).repeat(511)+pair;
+   assert.equal(t.core.characters(raw),layout.characters(raw));
+  }
+ }
+ const long='项目𠀀 行A1\t复核😊\u3000'.repeat(3000);
+ assert.equal(long.length,42000);
+ assert.equal(t.layout.characters(long),layout.characters(long));
+ const failed=load({trapText:true});
+ await failed.core.prepare();
+ assert.equal(failed.layout.characters(long+long),layout.characters(long+long));
+ assert.equal(failed.calls.characters,2);clean(failed.instances[0]);
+ console.log('PASS all UTF-16 units at eight lane offsets, 42000-unit sample, SIMD rejection and text retry');
  const wide=Uint8Array.from({length:1048691},(_,i)=>i*79+(i>>>5));
  for(const n of [0,1,7,8,9,65535,65536,65537,131071,131072,131073,262144,1048577]){
   const b=wide.subarray(3,n+3);

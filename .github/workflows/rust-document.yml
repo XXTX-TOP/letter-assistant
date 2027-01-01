@@ -42,3 +42,8 @@ jobs:
           if(api.characters(text.length)!==10) throw Error('pair');
           console.log('PASS aligned UTF-16 pairs and mask at lane 7',Object.keys(api));
           JS
+      - uses: ./.github/actions/npm-test-cache
+      - name: Attribute first repeat cost with synthetic committed input
+        run: |
+          python3 -B build.py
+          node tests/engine/input-cost.cjs
