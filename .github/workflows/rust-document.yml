@@ -48,5 +48,5 @@ jobs:
       - name: Measure a first Mac query and the retained graph after idle
         run: |
           cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
-          node --expose-gc tests/engine/document-mac.cjs
+          node tests/mac-reference-entry.cjs --hosted-core
           node tests/engine/mac-residency.cjs comparison

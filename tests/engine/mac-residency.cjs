@@ -21,9 +21,10 @@ async function sample(root){
   const input={history:['园区将分区消杀。'],heading:'',clause:'请提前告知',room:32,title:false,allowGeneral:true};
   return JSON.stringify([ctx.coll.resolve(input),ctx.slot.suggest(input)]);
  };
- const initial=heap();
+ const initial=heap(),beforeKiB=process.resourceUsage().maxRSS;
  const a=process.hrtime.bigint(),first=query();
  const startMs=Number(process.hrtime.bigint()-a)/1e6;
+ const preGCHeld=process.memoryUsage().heapUsed,firstKiB=process.resourceUsage().maxRSS;
  const cold=heap();
  await vm.runInContext('letterDocumentCore.prepare()',ctx);
  const tasks=idle.length;
@@ -31,7 +32,7 @@ async function sample(root){
  await new Promise(r=>setImmediate(r));
  assert.equal(query(),first);
  const warm=heap();
- return {first,initial,cold,warm,startMs,tasks};
+ return {first,initial,beforeKiB,preGCHeld,firstKiB,cold,warm,startMs,tasks};
 }
 if(process.argv[3]==='one')sample(process.argv[2]).then(row=>console.log(JSON.stringify(row)));
 else{
@@ -47,6 +48,6 @@ else{
  }
  for(const [name,rows] of Object.entries(results)){
   const med=property=>rows.map(r=>r[property]).sort((a,b)=>a-b)[2];
-  console.log('MAC HEAP',name,JSON.stringify({initial:med('initial'),cold:med('cold'),warm:med('warm'),startMs:med('startMs'),rows}));
+  console.log('MAC HEAP',name,JSON.stringify({initial:med('initial'),beforeKiB:med('beforeKiB'),preGCHeld:med('preGCHeld'),firstKiB:med('firstKiB'),cold:med('cold'),warm:med('warm'),startMs:med('startMs'),rows}));
  }
 }

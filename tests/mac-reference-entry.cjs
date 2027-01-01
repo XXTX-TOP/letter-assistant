@@ -15,7 +15,7 @@ const script=new vm.Script(execFileSync('python3',['-B','-c',
   input:parts.map(name=>fs.readFileSync(path.join(root,'src',name+'.js'),'utf8')).join('\n')}),
  {filename:'mac-completion.js'});
 
-function editor(initial=''){
+function editor(initial='',prepareCore){
  const events={},messages=[],timers=new Map();
  const plain={matches:()=>false};
  class TextArea{
@@ -43,6 +43,7 @@ function editor(initial=''){
   wordSession:{},dispatchHub:{},letterGuide:{},filing:{}
  });
  ctx.window=ctx;
+ prepareCore?.(ctx);
  script.runInContext(ctx);
  for(const fn of events.click)fn({isTrusted:true,button:0,detail:1,target:body});
  assert.equal(messages[0]?.op,'open');
@@ -177,3 +178,72 @@ test('a single 先 or 再 belongs to the retrieval, not to a cancellation',()=>{
   for(const stop of ['取消','协调取消','不要调取消防'])noHint(editor(h).change(h+lead+stop));
  }
 });
+
+if(process.argv.includes('--hosted-core')){
+ require('./hosted-only.cjs');
+ test('Rust indexes coexist in one actual form bridge before and after idle',async()=>{
+  const crypto=require('node:crypto');
+  const bytes=fs.readFileSync(path.join(root,'src/rust/document.wasm'));
+  const source=fs.readFileSync(path.join(root,'src/document-core.js'),'utf8')
+   .replace('%%DOCUMENT_WASM%%',bytes.toString('base64'))
+   .replace('%%DOCUMENT_DIGEST%%',crypto.createHash('sha256').update(bytes).digest('hex'));
+  const built=[],seen={},instances=[];
+  let ctx;
+  const control=editor(),tested=editor('',env=>{
+   ctx=env;
+   env.crypto.subtle=crypto.webcrypto.subtle;
+   env.from64=s=>Buffer.from(s,'base64');
+   env.requestIdleCallback=setImmediate;
+   env.WebAssembly={Module:WebAssembly.Module,compile:WebAssembly.compile,Instance:class{
+    constructor(module){
+     const api=new WebAssembly.Instance(module).exports;
+     instances.push(api);
+     this.exports={...api};
+     for(const key of ['build_index','stems','cue','lookup','phrase','sentence']){
+      this.exports[key]=(...args)=>{
+       if(key==='build_index')built.push(args[0]);
+       seen[key]=(seen[key]||0)+1;
+       return api[key](...args);
+      };
+     }
+    }
+   }};
+   vm.runInContext(source,env);
+  });
+  const core=vm.runInContext('letterDocumentCore',ctx);
+  const query=()=>vm.runInContext(`[
+   letterGeneralOfficeLexicon.resolve('消防联动控制'),
+   letterOriginalOfficeCompletion.matchPhrase('函','请协助核实相关'),
+   letterCompletionPolicy.resolve('工作联系函','烦请贵单位协助核实')
+  ]`,ctx);
+  const first=JSON.stringify(query());
+  const inputs=['档案中有消防水泵运行记录。\n请先调取消','请协助核实相关',
+   '现场电梯出现异响。请提供','园区将分区消杀。请提前告知','本次议题涉及业态调整。请整理发言',
+   '涉及电梯，请核对','请协调取消本次会议','账号信息请核实','请核实消防联动控制','关于会务服务，请提供'];
+  const replay=()=>{
+   for(const input of inputs)assert.equal(JSON.stringify(tested.change(input)),JSON.stringify(control.change(input)),input);
+  };
+  replay();
+  await core.prepare();
+  await new Promise(r=>setImmediate(()=>setImmediate(r)));
+  replay();
+  assert.equal(instances.length,1);
+  assert.deepEqual(built.sort(),[0,1,2,3,4]);
+  assert.equal(query()[0]?.suffix,'盘');
+  assert.equal(query()[2]?.suffix,'相关情况。');
+  const api=instances[0];
+  const clean=()=>assert(new Uint16Array(api.memory.buffer,api.input(),api.capacity()).every(x=>!x));
+  clean();
+  const persistent=new Uint8Array(api.memory.buffer,api.input()+api.capacity()*2);
+  const reference=Buffer.from(persistent);
+  assert.equal(core.characters('甲𠮷乙 '.repeat(8000)),24000);
+  const zip=Buffer.alloc(131079,71);
+  assert.equal(core.crc(zip,-1),~require('node:zlib').crc32(zip));
+  assert.equal(JSON.stringify(query()),first);
+  replay();
+  clean();
+  assert(reference.equals(persistent));
+  for(const key of ['stems','cue','lookup','phrase','sentence'])assert(seen[key],key);
+  console.log('PASS shared Rust form entry, text, CRC and unchanged input',seen);
+ });
+}
