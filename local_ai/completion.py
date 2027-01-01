@@ -34,6 +34,38 @@ PRIVATE = re.compile(r"开户(?:银行|行|地址|姓名|名称|账号|账户|�
 IDENTIFIER = re.compile(r"[0-9a-f]{32}")
 
 
+def _load_kernels():
+    # Resolve alongside the trusted script even under Python -I.
+    path = HERE / "letter_kernels.py"
+    if path.is_symlink() or not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("letter_kernels", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module if module.api is not None else None
+
+
+kernels = _load_kernels()
+
+
+class _Prepared(dict):
+    """Worker-private snapshot of validated public resources."""
+
+
+def _prepare_tables(data, grammar):
+    data = _Prepared(data)
+    if kernels:
+        data.overlaps = kernels.Terms(data["phrases"])
+    if grammar is not None:
+        grammar = _Prepared(grammar)
+        words = public_context_words(grammar)
+        grammar.allowed = frozenset(words)
+        grammar.words = tuple(words)
+        if kernels:
+            grammar.hints = kernels.Terms(words)
+    return data, grammar
+
+
 def catalog(path=CATALOG):
     raw = Path(path).read_bytes()
     if len(raw) > 8192:
@@ -56,13 +88,18 @@ def catalog(path=CATALOG):
 def choices(document_kind, prefix, data):
     if document_kind not in data["kinds"] or not isinstance(prefix, str) or not 4 <= len(prefix) <= MAX_PREFIX or not TEXT.fullmatch(prefix) or PRIVATE.search(prefix.replace(" ", "").replace("　", "")):
         return []
+    table = getattr(data, "overlaps", None)
+    lengths = table.match(prefix, overlaps=True) if table is not None else None
     output = []
-    for phrase in data["phrases"]:
-        overlap = 0
-        for n in range(min(len(phrase), len(prefix)), 1, -1):
-            if prefix.endswith(phrase[:n]):
-                overlap = n
-                break
+    for index, phrase in enumerate(data["phrases"]):
+        if lengths is not None:
+            overlap = lengths[index]
+        else:
+            overlap = 0
+            for n in range(min(len(phrase), len(prefix)), 1, -1):
+                if prefix.endswith(phrase[:n]):
+                    overlap = n
+                    break
         if overlap == len(phrase):
             continue
         if overlap:
@@ -216,7 +253,15 @@ def public_context_words(grammar):
 
 
 def projected_hints(text,grammar):
-    return [word for word in public_context_words(grammar) if word in text]
+    words = getattr(grammar, "words", None)
+    if words is None:
+        words = public_context_words(grammar)
+    table = getattr(grammar, "hints", None)
+    if table is not None and TEXT.fullmatch(text):
+        hits = table.match(text)
+        if hits is not None:
+            return [word for word, hit in zip(words, hits) if hit]
+    return [word for word in words if word in text]
 
 
 def focused_recent(recent,grammar):
@@ -306,7 +351,9 @@ def contextual_group(kind, prefix, hints, data, grammar):
         return None
     if not isinstance(hints,list) or not 1<=len(hints)<=24 or not all(isinstance(v,str) for v in hints) or len(hints)!=len(set(hints)):
         return None
-    public=set(public_context_words(grammar))
+    public = getattr(grammar, "allowed", None)
+    if public is None:
+        public = set(public_context_words(grammar))
     if any(word not in public for word in hints):
         return None
     current,ambiguous=contextual_current(prefix,grammar)
@@ -480,6 +527,7 @@ def serve(input_stream, output_stream, choose, data, idle_seconds=IDLE_SECONDS, 
     """The injected chooser is only for the pure synthetic fixture.
     Production supplies one actual preloaded MLX model.
     """
+    data, grammar = _prepare_tables(data, grammar)
     requests = queue.Queue(maxsize=1)
     lock = threading.Lock()
     shutdown = threading.Event()

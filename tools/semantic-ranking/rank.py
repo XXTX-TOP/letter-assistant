@@ -130,6 +130,7 @@ class Ranker:
         self.vectors={}
         if encoder is not None:
             try:
+                self.vector_scorer = load_bge_module().vector_scorer
                 rows=[row for group in data["groups"].values() for row in group]
                 vectors=encoder.embed([term+"："+description for term,description in rows])
                 if len(vectors)!=len(rows) or not all(map(valid_vector,vectors)):
@@ -162,7 +163,8 @@ class Ranker:
             if len(result)!=1 or not valid_vector(result[0]):
                 return baseline
             q=result[0]
-            scores=[sum(x*y for x,y in zip(q,self.vectors[c])) for c in candidates]
+            score_vector = self.vector_scorer(q)
+            scores=[score_vector(self.vectors[c]) for c in candidates]
             order=sorted(eligible,key=lambda i:(-scores[i],i))
             # Confidence rule deliberately conservative and provisional.
             # No forced reordering if similar, late or low-similarity.

@@ -2,6 +2,7 @@
 import argparse
 import getpass
 import hashlib
+import importlib.util
 import json
 import math
 import os
@@ -143,13 +144,33 @@ def load_index(path):
         require(total <= MAX_CHUNKS and all(map(valid_vector,row["vectors"])), "索引向量错误")
     return value
 
+def _load_kernels():
+    # Resolve alongside the trusted script even under Python -I.
+    path = Path(__file__).resolve().parents[2] / "local_ai" / "letter_kernels.py"
+    if path.resolve() != path or not path.is_file():
+        return None
+    spec = importlib.util.spec_from_file_location("letter_kernels", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module if module.api is not None else None
+
+
+kernels = _load_kernels()
+
+
+def vector_scorer(query):
+    scorer = kernels.scorer(query) if kernels else None
+    return scorer or (lambda vector: sum(x*y for x,y in zip(query, vector)))
+
+
 def search(index, query, encoder, limit=10):
     require(0 < len(query.strip()) <= 300 and 1 <= limit <= 100, "查询或数量错误")
     q = encoder.embed([query], query=True)[0]
     require(valid_vector(q), "查询向量错误")
+    score_vector = vector_scorer(q)
     hits = []
     for row in load_index(index)["entries"]:
-        score = max(sum(a*b for a,b in zip(q,v)) for v in row["vectors"])
+        score = max(map(score_vector, row["vectors"]))
         hits.append({"id":row["id"], "digest":row["digest"], "score":max(-1.,min(1.,score))})
     return {"schema": RESULTS, "model": IDENTITY, "results":sorted(hits,key=lambda x:-x["score"])[:limit]}
 

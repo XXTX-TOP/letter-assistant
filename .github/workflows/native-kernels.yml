@@ -1,0 +1,53 @@
+name: C++20 local compute equivalence
+on:
+  pull_request:
+    paths:
+      - 'local_ai/**'
+      - 'tools/semantic-search/search.py'
+      - 'tools/semantic-ranking/rank.py'
+      - 'tests/native-kernels.py'
+      - '.github/workflows/native-kernels.yml'
+permissions:
+  contents: read
+jobs:
+  checks:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04
+            python: '3.11'
+          - os: ubuntu-24.04
+            python: '3.12'
+          - os: windows-2025
+            python: '3.12'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Build from the same source as the Mac bundle
+        if: runner.os == 'Linux'
+        run: python -IB local_ai/native/build.py
+      - name: Build with the installed MSVC compiler
+        if: runner.os == 'Windows'
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do call "%%i\Common7\Tools\VsDevCmd.bat" -arch=x64
+          python -IB local_ai/native/build.py
+      - name: Exact ordering and floating-point equivalence with synthetic inputs
+        run: python -IB tests/native-kernels.py
+      - name: Verify search and public candidate ranking
+        run: |
+          python -IB tests/semantic-search/test_search.py
+          python -IB tests/semantic-ranking/test_rank.py
+      - name: Check worker protocol, privacy, cancellation and key-by-key replay
+        if: runner.os == 'Linux'
+        run: |
+          python -B tests/completion_session_test.py
+          python -B tests/mac-perf/generation/test_continuation.py
+          python -B tests/mac-perf/generation/test_continuation_privacy.py

@@ -22,3 +22,5 @@ __pycache__/
 *.[oO][tT][fFcC]
 !fonts/LetterFang.ttf
 !fonts/Song.ttf
+
+/local_ai/native/build/
