@@ -34,7 +34,7 @@ async function run() {
  }
  class Area extends Element {}
  let search;
- const root = new Element(), field = new Area();
+ const root = new Element(), field = new Area(), back = new Element();
  const sheets = new Element();
  sheets.setAttribute = (key,value)=>surface.set(key,value);
  root.contains = el => el === search;
@@ -45,8 +45,8 @@ async function run() {
   document:doc, location:{hash:''}, crypto:webcrypto,
   addEventListener:nothing, HTMLElement:Element, HTMLTextAreaElement:Area,
   setTimeout, clearTimeout, clearInterval, AbortController, requestAnimationFrame:fn=>fn(),
-  $:id=>id==='body'?field:id==='sheets'?sheets:new Element(), matchMedia:()=>({addEventListener:nothing}),
-  letterCenterStrings:()=>({}),createLetterThumbnails:()=>({}),
+  $:id=>id==='body'?field:id==='sheets'?sheets:id==='laGoHome'?back:new Element(), matchMedia:()=>({addEventListener:nothing}),
+  createLetterThumbnails:()=>({}),
   createLetterCenterStore:()=>({
    list:async()=>[row],resolve:async()=>({body:text}),touch:nothing,
    async recordSave(key,raw,time,prior,commit){commit({id:'r-current',version:'second'})},
@@ -82,12 +82,14 @@ async function run() {
   {content:templates[id],remove(){delete templates[id]}}:null;
  doc.importNode = content=>content;
  const prefs = {languages:{'zh-Hans-CN':['中文','zh']},aliases:{},counts:[]};
+ vm.runInContext(source('document-center/strings'),ctx);
  vm.runInContext(source('document-center/launch').replace('/*CENTER_LANGUAGES*/null',JSON.stringify(prefs)),ctx);
  await settle();
  const route = ctx.letterDocumentCenter;
  assert.equal(route.state().loaded,false);
  assert.equal(ctx.letterCompletion,undefined);
  assert.equal(await route.action('open',row.id),true);
+ assert.equal(back.title,'返回文档中心');
  field.focus();
  const bridge = ctx.letterSemanticCompletion, engine = ctx.letterCompletion;
  const token = bridge.registration();
