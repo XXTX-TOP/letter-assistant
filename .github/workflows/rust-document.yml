@@ -46,7 +46,7 @@ jobs:
           ref: c47ca141a6a0a6f606158490b299b52da8ed6d39
           path: comparison
           persist-credentials: false
-      - name: Pair cold and warm memory on the same runner
+      - name: Compare retained heap and fixed arena after two known prefixes
         run: |
           cmp src/rust/document.wasm "$RUNNER_TEMP/document.wasm"
           (cd comparison && python3 -B build.py)

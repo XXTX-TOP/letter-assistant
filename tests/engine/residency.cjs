@@ -28,14 +28,14 @@ async function run(browser,version,index){
  await field.fill('烦请贵单位协助核实');
  const first=await page.evaluate(async()=>{
   const s=letterCompletionPolicy.resolve('工作联系函','烦请贵单位协助核实');
-  const t=letterGeneralOfficeLexicon.resolve('变频恒压供水');
+  const t=letterGeneralOfficeLexicon.resolve('消防联动控制');
   await letterDocumentCore.prepare();
   await new Promise(r=>requestIdleCallback(()=>r()));
   await new Promise(r=>requestIdleCallback(()=>r()));
   northLayout.characters('项目𠀀 行A1\t复核😊　'.repeat(3000));
   return [s,t];
  });
- assert(first[0]?.suffix&&first[1]?.suffix);
+ assert.equal(first[0]?.suffix,'相关情况。');assert.equal(first[1]?.suffix,'盘');
  const ready=await heap();
  const bench=await page.evaluate(()=>{
   const lines=['烦请贵单位协助核实','请协助核实相关情况，','建议贵单位结合实际','近期正在开展设备维修工作请按要求提交材料'];
@@ -57,7 +57,7 @@ async function run(browser,version,index){
    office:measure(i=>letterGeneralOfficeLexicon.resolve(words[i%words.length])?.count),
    window:measure(()=>northLayout.lineWindow(paragraph,updated,row)?.end),
    title:measure(()=>northLayout.title(key,geo)[0].length),
-   last:[letterCompletionPolicy.resolve('工作联系函',lines[0]),letterGeneralOfficeLexicon.resolve(words[1])]};
+   last:[letterCompletionPolicy.resolve('工作联系函',lines[0]),letterGeneralOfficeLexicon.resolve(words[0])]};
  });
  assert.deepEqual(first,bench.last);delete bench.last;
  const warm=await heap();
