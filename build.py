@@ -25,7 +25,7 @@ if native_body and not native:
 if native:
     dist = dist/('macos-body-preview' if native_body else 'macos')
 dist.mkdir(parents=True,exist_ok=True)
-parts = ('header.html','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
+parts = ('header.html','document-core.js','layout.js','font-library.js','marks.js','letter.js','rectification.js','maintenance.js','request.js','daily.js','contract-text.js','contract.js','contract-print.js','resident.js','interview.js','assessment.js','forms.js','forms-layout.js','catalog.js','project.js','project-docx.js','preview.js','project-preview.js','font-subset.js','docx.js','song-face.js','personal-fonts.js','song.js','font-availability.js','word-size.js','export-client.js',
          'vendor/inflate.js','word-archive.js','word-provenance.js','word-sections.js','word-difference.js','word-audit.js','word-audit-view.js','word-style.js','word-font-report.js','word-font-ui.js','word-forms.js','word-source.js','word-letter.js',
          'word-review.js','word-view.js','preview-selection.js','marks-ui.js','workspace.js','draft-shelf.js','professional-review.js','preflight.js','register.js','version-diff.js','filing.js','photo-drafts.js','archive-pack.js','save-client.js','editor.js','word-replacement.js','word-template.js','template-preset.js','issue-drafts.js','issue-editor.js','template-preset-ui.js','word-library.js','word-template-ui.js','word-editor.js','daily-ledger.js','daily-ledger-ui.js','daily-ui.js','contract-ui.js','forms-ui.js','notice-editor.js','notice-brand.js','team-editor.js','project-special.js','project-editor.js','layout-check.js','layout-snapshot.js','layout-proof-ui.js','backup-ui.js','guide.js','semantic-history.js','filing-sqlite.js','register-ui.js','finish-writes.js')
 if native:
@@ -67,7 +67,7 @@ if (root/'.git').exists():
         pass
 html=html.replace('%%DIAGNOSTIC_COMMIT%%',commit)
 html=html.replace('%%LOG_STYLE%%',(src/'log.css').read_text(encoding='utf-8'))
-thread=('layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
+thread=('document-core.js','layout.js','font-library.js','marks.js','letter.js','project-docx.js','font-subset.js','docx.js','export-thread.js')
 worker="'use strict';\n"+'\n'.join((src/p).read_text(encoding='utf-8') for p in thread)
 assert '</script' not in worker.lower()
 html=html.replace('%%EXPORT_THREAD%%',worker)
@@ -75,6 +75,12 @@ print_rules=json.dumps(json.loads((src/'print-rules.json').read_text(encoding='u
 assert '</script' not in print_rules.lower() and html.count("'%%PRINT_RULES%%'")==2
 html=html.replace("'%%PRINT_RULES%%'",print_rules)
 from hashlib import sha256
+# Identical local Wasm in the page and its isolated export worker.
+core=(src/'rust/document.wasm').read_bytes()
+core_digest='d40bcc74f8fe0097ec08f670ac1d57b4c74ebf60e10a7e8500bca38d1395e827'
+if sha256(core).hexdigest()!=core_digest or html.count('%%DOCUMENT_WASM%%')!=2:
+    raise ValueError('Invalid offline document core')
+html=html.replace('%%DOCUMENT_WASM%%',b64encode(core).decode('ascii')).replace('%%DOCUMENT_DIGEST%%',core_digest)
 subset=(src/'vendor/harfbuzz-subset.wasm').read_bytes()
 assert sha256(subset).hexdigest()=='62415fe6bad92ef16f3e5d2dbed6c66a4adec7f5a59c6d27084811c92cce1ba5'
 html=html.replace('%%SUBSET_PROGRAM%%',b64encode(subset).decode('ascii'))

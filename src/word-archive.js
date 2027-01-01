@@ -154,7 +154,9 @@ const wordArchive=(()=>{
     else if(required)regions.push(range(f.data,f.data+f.packed,data=>{f.raw=data}));
    });
   }));
-  await batch(regions);
+  if(!inventoryOnly&&typeof letterDocumentCore!=='undefined'&&entries.some(f=>f.len>=65536)){
+   await Promise.all([batch(regions),letterDocumentCore.prepare()]);
+  }else await batch(regions);
   async function verifySource(){
    if(!disk)return;
    const again=await get(start,length,true);

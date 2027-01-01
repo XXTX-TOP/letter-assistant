@@ -184,6 +184,13 @@ const northLayout=(()=>{
  // Count Unicode characters without allocating an array for every glyph.
  // The editor measures ranges in UTF-16, but displays one unit per scalar.
  function characters(s){
+  // Dense whitespace and pairs make the global replacement expensive.
+  // Sample a bounded prefix only. Ordinary Chinese prose stays on the JS path.
+  if(s.length>=2048&&typeof letterDocumentCore!=='undefined'&&
+     s.slice(0,128).replace(/[\ud800-\udbff\s]/g,'').length<=124){
+   const result=letterDocumentCore.characters(s);
+   if(result!==undefined)return result;
+  }
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;
  }
  return Object.freeze({units,profiles,apply,page,title,positions,cursor,metricKey,lineWindow,prefixProbe,pageCut,characters,rules});

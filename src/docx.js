@@ -29,6 +29,10 @@ function documentCoverage(extra){
 // Retain the internal (uncomplemented) state until the ZIP header is written.
 let documentCrcTable;
 function documentCRC(data,c=-1){
+ if(data.length>=65536&&typeof letterDocumentCore!=='undefined'&&data instanceof Uint8Array){
+  const result=letterDocumentCore.crc(data,c);
+  if(result!==undefined)return result;
+ }
  let t=documentCrcTable;
  if(!t){
   documentCrcTable=t=new Int32Array(2048);
@@ -105,6 +109,7 @@ function documentArtwork(m,read,known){
 }
 function makeDocx({esc,col,isHeading,picDimensions,levels},{art={},extra,footerXml,readFont,readExtraFont,hasOriginalFang,projectWriter,packageWriter,packedFont,inspect,readSubsetProgram}){
 async function zipPayload(data,compress){
+ if((data.size??data.length)>=65536&&typeof letterDocumentCore!=='undefined')await letterDocumentCore.prepare();
  // A worker receives the immutable preview Blob. Keep the image in its
  // original backing store and bound CRC scratch space to one MiB.
  if(typeof Blob!=='undefined'&&data instanceof Blob){
