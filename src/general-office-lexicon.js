@@ -72,8 +72,9 @@ const letterGeneralOfficeLexicon=(()=>{
   }
   function term(i){
    if(words)return words[i];
-   const bounds=accelerated.bounds;
-   return text.slice(bounds[i],bounds[i+1]-1);
+   // Packed words omit the line breaks in the original string.
+   const bounds=accelerated.bounds,delta=i-(entries+1);
+   return text.slice(bounds[i]+delta,bounds[i+1]+delta);
   }
   const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
   return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:!!(words||accelerated),entries,wordStringUnits:text.length})});

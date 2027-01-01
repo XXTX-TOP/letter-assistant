@@ -2,19 +2,21 @@
 // keep using JS while the first asynchronous compilation is in flight.
 const letterDocumentCore=(()=>{
  'use strict';
- const chunkBytes=65536,unitsPerBlock=32767;
+ const chunkBytes=36864,unitsPerBlock=18431;
  let pending,program,work;
  function instance(){
   const api=new WebAssembly.Instance(program).exports;
-  if(api.capacity()!==32768||api.word_slots()!==4400||api.phrase_capacity()!==12544||
-     api.office_slots()!==2048||api.sentence_capacity()!==19500||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
+  if(api.capacity()!==18432||api.word_slots()!==4400||api.word_capacity()!==23500||
+     api.phrase_capacity()!==12000||api.office_slots()!==2048||api.office_capacity()!==13750||
+     api.sentence_capacity()!==18800||api.mac_capacity()!==29500||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
   const words=new Uint16Array(api.memory.buffer,api.input(),api.capacity());
   const pairs=new Uint32Array(words.buffer,words.byteOffset,words.length/2);
-  const vocab=new Uint16Array(words.buffer,words.byteOffset+words.byteLength,8*api.word_slots());
+  const vocab=new Uint16Array(words.buffer,words.byteOffset+words.byteLength,api.word_capacity());
   const records=new Uint16Array(words.buffer,vocab.byteOffset+vocab.byteLength,api.phrase_capacity());
-  const office=new Uint16Array(words.buffer,records.byteOffset+records.byteLength,8*api.office_slots());
+  const office=new Uint16Array(words.buffer,records.byteOffset+records.byteLength,api.office_capacity());
   const sentences=new Uint16Array(words.buffer,office.byteOffset+office.byteLength,api.sentence_capacity());
-  return {api,words,pairs,vocab,records,office,sentences,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
+  const mac=new Uint16Array(words.buffer,sentences.byteOffset+sentences.byteLength,api.mac_capacity());
+  return {api,words,pairs,vocab,records,office,sentences,mac,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
  }
  async function load(){
   try{
@@ -76,7 +78,7 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(context)context.words.fill(0,0,Math.min(unitsPerBlock,text.length))}
  }
- // The four fixed public tables are disjoint from transient text and ZIP
+ // The fixed public tables are disjoint from transient text and ZIP
  // input. Multiple externally constructed dictionaries keep their own JS
  // data; a later request cannot replace an installed table.
  async function idle(){
@@ -103,19 +105,26 @@ const letterDocumentCore=(()=>{
 
   return lookup;
  }
+ // Absolute offsets in units of UTF-16, including one end marker.
+ function pack(table,list){
+  let pos=list.length+1;
+  if(pos>table.length)return false;
+  for(let i=0;i<list.length;i++){
+   const word=list[i];
+   if(pos+word.length>table.length)return false;
+   table[i]=pos;put(table,pos,word);pos+=word.length;
+  }
+  table[list.length]=pos;
+  return true;
+ }
  async function dictionary(source){
   try{
    const state=await idle();
    if(!state||state.hasWords||source.length>state.api.word_slots())return;
-   const bounds=new Uint16Array(source.length+1);
-   for(let i=0;i<source.length;i++){
-    const word=source[i];
-    bounds[i+1]=bounds[i]+word.length+1;
-    for(let j=0;j<word.length;j++)state.vocab[i*8+j]=word.charCodeAt(j);
-   }
+   if(!pack(state.vocab,source))return;
    state.hasWords=true;
    const find=wordLookup(state,source.length);
-   find.bounds=bounds;
+   find.bounds=state.vocab;
    return find;
   }catch(_){return}
  }
@@ -158,10 +167,10 @@ const letterDocumentCore=(()=>{
   return (code,line)=>{
    const n=Math.min(33,line.length);
    try{
-    for(let i=0;i<n;i++)words[i]=line.charCodeAt(line.length-n+i);
+    for(let i=0;i<n;i++)words[i+1]=line.charCodeAt(line.length-n+i);
     const hit=api.sentence(count,code.charCodeAt(0),n);
     return hit?{start:hit&2047,end:(hit>>>11)&2047,length:hit>>>22}:null;
-   }finally{words.fill(0,0,n)}
+   }finally{words.fill(0,0,n+1)}
   };
  }
  async function original(wordTable,count,phraseTable,rows){
@@ -179,12 +188,70 @@ const letterDocumentCore=(()=>{
     }
    }
    sentences[rows]=pos;
-   for(let i=0;i<wordTable.length;i++){
-    const code=wordTable.charCodeAt(i);
-    office[i]=code===32?0:code;
+   pos=count+1;
+   for(let i=0;i<count;i++){
+    office[i]=pos;
+    for(let j=8*i;j<8*i+8&&wordTable.charCodeAt(j)!==32;j++){
+     if(pos===office.length)return;
+     office[pos++]=wordTable.charCodeAt(j);
+    }
    }
+   office[count]=pos;
    state.hasOffice=true;
    return {word:wordLookup(state,count,true),phrase:sentenceLookup(state,rows)};
+  }catch(_){return}
+ }
+ // Sort once for range queries. Preserve insertion order within each
+ // bucket so equal scores keep exactly the same first Tab candidate.
+ function stemLookup({api,words},list,order,width){
+  return text=>{
+   const n=Math.min(width,text.length);
+   try{
+    for(let i=0;i<n;i++)words[i]=text.charCodeAt(text.length-n+i);
+    const depth=api.stems(list.length,n);
+    return stemRanges(depth,words.slice(16,38),list,order);
+   }finally{words.fill(0,0,38)}
+  };
+ }
+ function stemRanges(depth,bounds,list,order){
+  return {depth,get(n){
+   const lo=bounds[2*n],hi=bounds[2*n+1];
+   if(!(hi>lo))return;
+   if(hi===lo+1)return [list[order[lo]]];
+   return Array.from(order.slice(lo,hi).sort(),id=>list[id]);
+  }};
+ }
+ async function collocations(complete,width){
+  try{
+   const state=await idle();
+   if(!state||state.hasStems||width>16||complete.size>=8192)return;
+   const list=Array.from(complete);
+   const order=Uint16Array.from(list,(_,i)=>i);
+   order.sort((a,b)=>list[a]<list[b]?-1:list[a]>list[b]?1:0);
+   if(!pack(state.mac.subarray(0,24576),Array.from(order,i=>list[i])))return;
+   state.hasStems=true;
+   return stemLookup(state,list,order,width);
+  }catch(_){return}
+ }
+ function cueLookup({api,words},count,width,activity){
+  return text=>{
+   const size=Math.min(text.length,activity?72:64);
+   try{
+    for(let i=0;i<size;i++)words[i]=text.charCodeAt(text.length-size+i);
+    const hit=api.cue(activity,count,size,width);
+    return hit?{end:text.length-size+(hit>>>8),n:hit&255}:null;
+   }finally{words.fill(0,0,size)}
+  };
+ }
+ async function cues(source,width,activity){
+  try{
+   const state=await idle(),key=activity?'hasActivity':'hasTopics';
+   if(!state||state[key]||width>14)return;
+   const list=Array.from(source).sort();
+   const table=activity?state.mac.subarray(24576,27264):state.mac.subarray(27264);
+   if(list.length>1024||!pack(table,list))return;
+   state[key]=true;
+   return cueLookup(state,list.length,width,activity);
   }catch(_){return}
  }
  function put(words,offset,s){
@@ -205,7 +272,7 @@ const letterDocumentCore=(()=>{
   }};
  }
  function cursor(text){
-  const block=28672;
+  const block=16384;
   if(text.length>65535)return;
   let state,used=0;
   try{
@@ -266,5 +333,5 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(state)state.words.fill(0,0,2*text.length)}
  }
- return Object.freeze({prepare,crc,characters,dictionary,phrases,original,edit,title,cursor});
+ return Object.freeze({prepare,crc,characters,dictionary,phrases,original,collocations,cues,edit,title,cursor});
 })();
