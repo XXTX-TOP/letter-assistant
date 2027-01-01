@@ -28,7 +28,7 @@ jobs:
           persist-credentials: false
       - uses: actions/checkout@v4
         with:
-          ref: 4c7f56885f69e6d3b02848cb4bdae667e6d23f22
+          ref: bc76a65d050e9b52b0d2bf60ac4474abeca0b59b
           path: joint
           persist-credentials: false
       - uses: actions/checkout@v4
@@ -40,7 +40,7 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git -C baseline rev-parse HEAD)" = "d930fd218cdbe42f44c55a63b4db5256f0d718cf"
-          test "$(git -C joint rev-parse HEAD)" = "4c7f56885f69e6d3b02848cb4bdae667e6d23f22"
+          test "$(git -C joint rev-parse HEAD)" = "bc76a65d050e9b52b0d2bf60ac4474abeca0b59b"
           test "$(git -C provider rev-parse HEAD)" = "ab8c511c30b491dee31abc56a049de413b64d869"
           diff -rq baseline/local_ai joint/local_ai
           diff -rq baseline/src provider/src
@@ -48,7 +48,11 @@ jobs:
           cp provider/packaging/macos.sh joint/packaging/
           cp provider/tools/semantic-ranking/rank.py joint/tools/semantic-ranking/
           cp provider/tools/semantic-search/search.py joint/tools/semantic-search/
-          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py --macos)
-          (cd baseline && python3 -B build.py --macos)
+          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py && python3 -B build.py --macos)
+          (cd baseline && python3 -B build.py && python3 -B build.py --macos)
+      - name: Observe the worker's production edge recorder with transient inputs
+        run: python3 -IB tests/engine/worker-memory.py
+      - name: Check the final joined working set before and after long edits
+        run: node tests/engine/editor-memory.cjs
       - name: Separate resident costs for the Mac script layer and JS fallback in dedicated Chrome processes
         run: node tests/engine/mac-editor-memory.cjs
