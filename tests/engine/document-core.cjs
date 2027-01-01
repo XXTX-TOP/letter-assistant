@@ -11,8 +11,8 @@ const lexicon=require('../../src/general-office-lexicon.js');
 const layout=require('../../src/layout.js');
 const payload=source('document-core.js').replace('%%DOCUMENT_WASM%%',bytes.toString('base64')).replace('%%DOCUMENT_DIGEST%%',hash);
 const props={Uint8Array,Uint16Array,Uint32Array,Blob,TextEncoder,atob,crypto:require('node:crypto').webcrypto};
-function load({block=false,bad=false,trap=false,noSIMD=false,trapText=false}={}){
- const instances=[],calls={};
+function load({block=false,bad=false,trap=false,noSIMD=false,trapText=false,noIdle=false,trapLookup=false}={}){
+ const instances=[],calls={},idle=[];
  const compile=noSIMD?async()=>{throw new WebAssembly.CompileError('SIMD128 unavailable')}:WebAssembly.compile;
  const wasm={...WebAssembly,Module:WebAssembly.Module,compile,Instance:class{
   constructor(program){
@@ -22,18 +22,27 @@ function load({block=false,bad=false,trap=false,noSIMD=false,trapText=false}={})
     calls[name]=(calls[name]||0)+1;
     if(trap&&name==='update'&&calls.update===2)throw Error('synthetic interrupted chunk');
     if(trapText&&name==='characters'&&calls.characters===2)throw Error('synthetic interrupted text');
+    if(trapLookup&&name==='lookup')throw Error('synthetic interrupted lookup');
     return e[name](...args);
    };
    this.exports={...e,update:observe('update'),characters:observe('characters'),lookup:observe('lookup')};
   }
  }};
- const context=vm.createContext({...props,WebAssembly:block?undefined:wasm});
+ const schedule=callback=>idle.push(callback);
+ const context=vm.createContext({...props,WebAssembly:block?undefined:wasm,
+  requestIdleCallback:noIdle?undefined:schedule,setTimeout:noIdle?schedule:undefined});
  const code=[bad?payload.replace(hash,'bad'):payload,
    source('layout.js').replace("'%%PRINT_RULES%%'",()=>source('print-rules.json')),
    source('docx.js'),source('general-office-lexicon.js'),source('smart-format/source.js'),
    '({core:letterDocumentCore,crc:documentCRC,layout:northLayout,lex:letterGeneralOfficeLexicon,format:letterFormatSource})'
  ].join('\n');
- return {...vm.runInContext(code,context),instances,calls};
+ return {...vm.runInContext(code,context),instances,calls,idle};
+}
+async function allowIndex(t){
+ await t.core.prepare();
+ assert.equal(t.idle.length,1);
+ t.idle.shift()();
+ await Promise.resolve();
 }
 const meta={schema:'letter-general-office-lexicon/v1',words:'供水管网\n消防联动控制盘\n系统管理文件\n系统管理模式'};
 const data=Uint8Array.from({length:131073},(_,i)=>i*19+(i>>>3));
@@ -47,6 +56,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(index.stats().loaded,false);
  assert.equal(t.instances.length,0);
  await t.core.prepare();
+ assert.equal(t.idle.length,0);
  const view=data.subarray(1);
  assert.equal(t.crc(view,193),expected(view,193));
  const text='𠀀\n'.repeat(683)+'汉\n';
@@ -54,6 +64,12 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.deepEqual(t.layout.positions(text),layout.positions(text));
  assert.equal(t.format.fromText(text).blocks.map(b=>b.text+b.eol).join(''),text);
  clean(t.instances[0]);
+ assert.equal(index.find('消防联动控制'),'盘');
+ assert.deepEqual(plain(index.resolve('系统管')),lexicon.create(meta).resolve('系统管'));
+ assert.equal(t.instances.length,1);
+ assert(!t.calls.lookup);
+ await allowIndex(t);
+ assert(!t.calls.lookup,'building the index must not replay any user query');
  assert.equal(index.find('消防联动控制'),'盘');
  assert.deepEqual(plain(index.resolve('系统管')),lexicon.create(meta).resolve('系统管'));
  assert(t.calls.update&&t.calls.lookup);
@@ -74,6 +90,14 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(retry.calls.update,2);clean(retry.instances[0]);
  console.log('PASS embedded Rust smoke, views, Unicode, term lookup, chunk retry and clearing',t.calls);
  if(!full)return;
+ const unavailable=load({noIdle:true,trapLookup:true});
+ const delayed=unavailable.lex.create(meta);
+ assert.equal(delayed.find('消防联动控制'),'盘');
+ await allowIndex(unavailable);
+ assert.equal(delayed.find('消防联动控制'),'盘');
+ assert.equal(delayed.find('消防联动控制'),'盘');
+ assert.equal(unavailable.calls.lookup,1);
+ assert.equal(unavailable.idle.length,0);
  for(const option of [{bad:true},{block:true},{noSIMD:true}]){
   const js=load(option);
   await js.core.prepare();
@@ -124,6 +148,10 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  }
  const words=JSON.parse(fs.readFileSync('data/general-office-lexicon/catalog.json')).terms.map(x=>x[0]);
  const dataSet={...meta,words:words.join('\n')},js=lexicon.create(dataSet),rs=t.lex.create(dataSet);
+ const previous=t.calls.lookup;
+ assert.equal(rs.find('消防联动控制'),js.find('消防联动控制'));
+ await allowIndex(t);
+ assert.equal(t.calls.lookup,previous);
  const cases=new Set(['系统管','现场核对管网','账号消防联动控制','未出现的无关词','消防联动控制','设备编号']);
  for(const word of words)for(let i=3;i<=word.length;i++){
   cases.add(word.slice(0,i));cases.add('现场核对'+word.slice(0,i));
@@ -131,6 +159,8 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  for(const term of cases){
   for(const op of ['find','resolve','allowsExtension'])assert.deepEqual(plain(rs[op](term)),js[op](term),op+term);
  }
+ assert(t.calls.lookup>previous+words.length);
+ assert.equal(t.idle.length,0);
  clean(t.instances[0]);
  console.log('PASS differential',words.length,'terms',cases.size,'inputs, UTF-16 block edges, checksum and unavailable Wasm',t.calls);
 })().catch(e=>{console.error(e);process.exitCode=1});

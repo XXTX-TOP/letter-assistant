@@ -73,8 +73,19 @@ const letterDocumentCore=(()=>{
  }
  // One distinct instance per validated, lazy public index. Only the public
  // sorted terms are stored. Pass at most eight eligible Han units by value.
- function dictionary(source){
-  if(!program){prepare();return}
+ async function dictionary(source){
+  // Neither compilation finishing between two keystrokes nor an earlier
+  // export should put an entire index copy on the next input callback.
+  // Only validated public terms cross this asynchronous boundary.
+  try{
+   await prepare();
+   if(!program)return;
+   await new Promise(ready=>{
+    if(typeof requestIdleCallback==='function')requestIdleCallback(ready);
+    else setTimeout(ready,0);
+   });
+  }catch(_){return}
+  if(!program)return;
   try{
    const {api,words}=instance();
    for(let i=0;i<source.length;i++){

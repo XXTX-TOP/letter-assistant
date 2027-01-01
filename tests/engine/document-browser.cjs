@@ -82,7 +82,17 @@ async function checkUI(browser){
  assert.equal(await hint.getAttribute('data-candidate-source'),'general');
  await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'消防联动控制盘');
  await p.keyboard.press('Control+z');assert.equal(await field.inputValue(),'消防联动控制');
- assert(await p.evaluate(()=>calls.lookup>0));
+ // The first query must be usable even while the public index is pending.
+ // Exercise the real input controller again after the idle handover.
+ await p.evaluate(()=>new Promise(done=>requestIdleCallback(()=>done(true))));
+ const beforeNext=await p.evaluate(()=>calls.lookup||0);
+ await field.fill('');await field.focus();
+ await p.keyboard.insertText('变频恒压供水');
+ await hint.waitFor({state:'visible'});
+ assert.equal(await hint.getAttribute('data-candidate-source'),'general');
+ assert(await p.evaluate(n=>calls.lookup>n,beforeNext));
+ await p.keyboard.press('Tab');assert.equal(await field.inputValue(),'变频恒压供水机组');
+ await p.keyboard.press('Control+z');assert.equal(await field.inputValue(),'变频恒压供水');
  const state=await p.evaluate(()=>{
   const text='核对现场𠀀。\r\n'.repeat(409);
   const doc=letterFormatSource.fromText(text);
@@ -132,6 +142,10 @@ async function pair(browser){
   await letterDocumentCore.prepare();
   const cold=performance.now()-start;
   const active=letterDocumentCore.crc(raw.subarray(0,12),-1)!==undefined;
+  const prior=letterGeneralOfficeLexicon.resolve(keys[0]);
+  await letterDocumentCore.prepare();
+  await new Promise(done=>requestIdleCallback(()=>done(true)));
+  if(JSON.stringify(prior)!==JSON.stringify(letterGeneralOfficeLexicon.resolve(keys[0])))throw Error('index handover');
   const photo=new Blob([raw],{type:'image/jpeg'});
   const write=makeDocx({},{}).packParts;
   const digest=async blob=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',await blob.arrayBuffer()))).join('.');
