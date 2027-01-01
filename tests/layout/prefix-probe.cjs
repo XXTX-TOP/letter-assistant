@@ -13,11 +13,14 @@ function extract(text,start,end){
 {
  const input={body:{value:'正文甲'},closing:{value:'请回复'},date:{value:'2027-01-01'},
   embed:{checked:true},sync:{checked:false},subject:{value:'样稿'}};
- const radio={length:3,value:'普通'};
- input.entry={elements:{namedItem:k=>k==='level'?radio:null},querySelector:()=>({value:'后备'})};
+ let radio={value:'普通'};
+ const selector='[name=level]:checked';
+ input.entry={querySelector:s=>s===selector?radio:null,
+  get elements(){throw Error('Do not enumerate the form to read the checked level')}};
  let serializations=0;
  const ctx={JSON:{stringify:x=>{serializations++;return JSON.stringify(x)}},
   $:k=>input[k],ids:['body','date','subject','closing'],blocks:[],
+  document:{querySelector:s=>s===selector?{value:'后备'}:null},
   formatUI:{collect:d=>d},previewSync:{read:el=>el.value}};
  vm.runInNewContext(extract(source,'function getDraft()','const model=')+
   extract(source,'function plainLetterKey(','const blockFields='),ctx);
@@ -45,7 +48,8 @@ function extract(text,start,end){
  const rich={...doc,marks:{subject:[[0,1,1,'']]}},richKey=key(rich,first);
  rich.marks.subject[0][1]=2;assert.notStrictEqual(key(rich,richKey),richKey);
  radio.value='特急';assert.equal(getDraft().level,'特急');
- input.entry.elements=null;assert.equal(getDraft().level,'后备');
+ radio={value:'加急'};assert.equal(getDraft().level,'加急');
+ radio=null;assert.equal(getDraft().level,'后备');
  console.log('PASS live priority, plain metadata reuse, field and nested mark invalidation');
 }
 const text='正文𠮷'.repeat(78)+'，请核实。';
@@ -155,7 +159,8 @@ console.log('PASS combining, keycap, ZWJ, flag, variation sequence and generated
   }
  const at=points[2].offset+1,edited=raw.slice(0,at)+'新'+raw.slice(at+1);
  let checked=0;
- const probe={length:edited.length,startsWith(part,start){checked+=part.length;return edited.startsWith(part,start)}};
+ const probe={length:edited.length,slice(a,b){checked+=b-a;return edited.slice(a,b)},
+  startsWith(part,start){checked+=part.length;return edited.startsWith(part,start)}};
  assert.equal(resume(plan,probe,Infinity,at+1),points[2]);
  assert.equal(checked,points[3].offset);
  checked=0;

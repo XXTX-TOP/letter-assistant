@@ -13,7 +13,10 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 const WIDTH: usize = 8;
 const WORDS: usize = 10_000;
 const CAP: usize = WIDTH * WORDS;
-static mut BLOCK: [u16; CAP] = [0; CAP];
+// The adapter can copy two UTF-16 units in a single aligned store.
+#[repr(C, align(4))]
+struct Scratch([u16; CAP]);
+static mut BLOCK: Scratch = Scratch([0; CAP]);
 
 #[no_mangle]
 pub extern "C" fn input() -> *mut u16 {
@@ -79,21 +82,7 @@ fn paired(s: &[u16], i: usize) -> bool {
     matches!(s[i], 0xd800..=0xdbff) && matches!(s.get(i+1), Some(0xdc00..=0xdfff))
 }
 
-#[no_mangle]
-pub extern "C" fn scalar(n: usize) -> usize {
-    with_units(n, |s| {
-        let mut count = 0;
-        for (i, &v) in s.iter().enumerate() {
-            match v {
-                9..=13 | 32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 |
-                0x202f | 0x205f | 0x3000 | 0xfeff => (),
-                0xd800..=0xdbff if paired(s, i) => (),
-                _ => count += 1,
-            }
-        }
-        count
-    })
-}
+mod count;
 
 // Public dictionary: 2..8 BMP Han units per row, sorted and zero-padded.
 // Only the final eight eligible characters enter the registers. Never store
@@ -131,30 +120,3 @@ pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32
         0
     })
 }
-
-// Overwrite the consumed prefix with scalar end offsets or line separator
-// start offsets. No input normalization. End-of-line spelling stays in JS.
-#[no_mangle]
-pub extern "C" fn boundaries(n: usize, lines: bool) -> usize {
-    assert!(n <= u16::MAX as usize);
-    with_units(n, |s| {
-        let (mut i, mut count) = (0, 0);
-        while i < n {
-            let start = i;
-            if lines {
-                let c = s[i];
-                i += 1;
-                if !matches!(c, 10 | 13 | 0x2028 | 0x2029) { continue; }
-                if c == 13 && s.get(i) == Some(&10) { i += 1; }
-            } else {
-                i += if paired(s, i) { 2 } else { 1 };
-            }
-            s[count] = if lines { start } else { i } as u16;
-            count += 1;
-        }
-        count
-    })
-}
-
-mod scan;
-mod count;

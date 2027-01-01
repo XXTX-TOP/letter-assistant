@@ -310,11 +310,10 @@ function notify(s,notice){
  clearTimeout(flashTimeout);flashTimeout=setTimeout(()=>flash.hidden=true,4300);
 }
 function getDraft(){
- // Read the live radio group on this form. The whole document can contain
- // thousands of preview nodes. Never cache the selection across restores.
- const form=$('entry'),group=form?.elements?.namedItem?.('level');
- const level=(group?.length>1&&group.value)||
-  (form?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
+ // Read the live selection after clicks and restores without enumerating a
+ // RadioNodeList on every keystroke. Keep the search inside the editor form.
+ const form=$('entry');
+ const level=(form?.querySelector?.('[name=level]:checked')||document.querySelector('[name=level]:checked')).value;
  const d={version:1,embed:$('embed').checked,level,sync:$('sync').checked,blocks};
  for(const k of ids)d[k]=previewSync.read($(k));
  return formatUI.collect(d,false);
@@ -807,7 +806,9 @@ function resumePoint(plan,source,length=Infinity,caret=source.length){
  }
  if(near){
   const p=points[near-1];
-  if(source.startsWith(old.slice(0,p.offset))){
+  // The first probe can span almost the whole document. Compare equal
+  // UTF-16 slices directly, still checking every unit before reuse.
+  if(source.length>=p.offset&&source.slice(0,p.offset)===old.slice(0,p.offset)){
    if(near===hi||points[near].index>=length)return p;
    const end=points[near].offset;
    if(!source.startsWith(old.slice(p.offset,end),p.offset))return p;

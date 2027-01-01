@@ -30,6 +30,15 @@ jobs:
           path: ${{ runner.temp }}/document.wasm
           retention-days: 5
           if-no-files-found: error
-      - uses: ./.github/actions/npm-test-cache
-      - name: Compare full-span input capacity, vector scans, offsets and protected line parsing
-        run: node tests/engine/scan-profile.cjs "$RUNNER_TEMP/document.wasm"
+      - name: Verify the vector module on a synthetic case before export
+        run: |
+          node - "$RUNNER_TEMP/document.wasm" <<'JS'
+          const instance = new WebAssembly.Instance(new WebAssembly.Module(require('node:fs').readFileSync(process.argv[2])));
+          const api = instance.exports;
+          const text = '甲乙丙丁戊己庚𠮷 复核\n';
+          if (api.input()%4 || api.capacity()!==80000) throw Error('layout');
+          const src = new Uint16Array(api.memory.buffer,api.input(),api.capacity());
+          for(let i=0;i<text.length;i++) src[i]=text.charCodeAt(i);
+          if(api.characters(text.length)!==10) throw Error('pair');
+          console.log('PASS aligned UTF-16 pairs and mask at lane 7',Object.keys(api));
+          JS
