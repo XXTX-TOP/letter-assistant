@@ -184,6 +184,28 @@ const fs=require('node:fs/promises'),os=require('node:os');
   await p.click('#dailyUnlink');await ready();assert.equal((await data()).daily.previous,null);
   await choose('对外通知');
   await open({...await data(),title:'关于版本甲的通知',body:'示例园区的现稿',issuer:'示例中心',marks:undefined});
+  // Common sign-offs are shortcuts. Neither translating nor navigating to
+  // the picker may replace a custom issuer or the draft's original text.
+  const signOffDraft=await data();
+  assert(await p.isVisible('#centerPicker'));
+  assert.equal(await p.textContent('#centerPicker>span'),'常用落款单位');
+  const options=await p.locator('#centerChoice option').evaluateAll(list=>list.map(o=>o.value));
+  assert(options.length>1&&options[0]==='');
+  for(const ui of ['zh-Hant-HK','zh-Hant-MO','zh-Hant-TW','en-GB','en-US','en-SG','pt-MO','zh-Hans-CN']){
+   const label=await p.evaluate(tag=>{
+    letterAppLocale.setUI(tag);
+    return letterAppLocale.text('project.centre');
+   },ui);
+   assert.equal(await p.evaluate(()=>letterAppLocale.get().ui),ui);
+   assert.equal(await p.textContent('#centerPicker>span'),label);
+   assert.deepEqual(await p.locator('#centerChoice option').evaluateAll(list=>list.map(o=>o.value)),options);
+   await p.click('#jumpToggle');
+   await p.locator('#jumpMenu').getByRole('button',{name:label,exact:true}).click();
+   assert(await p.evaluate(()=>document.activeElement===$('centerChoice')));
+   assert.equal(await p.inputValue('#centerChoice'),'');
+   assert.deepEqual(await data(),signOffDraft);
+  }
+  console.log('Notice sign-off shortcut and jump menu preserved custom issuer in eight locales.');
   await p.click('#shelfButton');await p.click('#shelfSave');await p.click('#shelfClose');
   await p.click('#fresh');await p.fill('#topicName','版本乙');await p.fill('#docBody','第二份通知');
   await p.click('#shelfButton');await p.fill('#shelfFind','版本甲');await shot('shelf');
