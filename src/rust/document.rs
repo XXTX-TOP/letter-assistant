@@ -1,6 +1,6 @@
 //! Offline, single-threaded WebAssembly. No allocator, imports or filesystem.
-//! A separate instance holds only the validated public vocabulary. In the
-//! document instance the JS caller clears the used scratch space after a call.
+//! Two immutable, bounded public tables follow a separate transient area.
+//! The adapter clears used input after every call, including on error.
 #![no_std]
 #![deny(unsafe_op_in_unsafe_fn)]
 
@@ -9,14 +9,29 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
-// Reuse the same aligned storage for the two instance types.
+mod layout;
+mod phrases;
 const WIDTH: usize = 8;
-const WORDS: usize = 10_000;
-const CAP: usize = WIDTH * WORDS;
+const WORDS: usize = 4800;
+const CAP: usize = 65536;
+const PHRASE: usize = CAP + WORDS * WIDTH;
+const TOTAL: usize = PHRASE + 12544;
 // The adapter can copy two UTF-16 units in a single aligned store.
 #[repr(C, align(4))]
-struct Scratch([u16; CAP]);
-static mut BLOCK: Scratch = Scratch([0; CAP]);
+struct Scratch([u16; TOTAL]);
+static mut BLOCK: Scratch = Scratch([0; TOTAL]);
+
+#[no_mangle]
+pub extern "C" fn word_slots() -> usize { WORDS }
+#[no_mangle]
+pub extern "C" fn phrase_capacity() -> usize { TOTAL - PHRASE }
+
+fn table(offset: usize, units: usize) -> &'static [u16] {
+    assert!(offset >= CAP && offset <= TOTAL && units <= TOTAL-offset);
+    // SAFETY: bounded, initialised before a synchronous read. The host does
+    // not re-enter or mutate the table while the module is running.
+    unsafe { core::slice::from_raw_parts(input().add(offset), units) }
+}
 
 #[no_mangle]
 pub extern "C" fn input() -> *mut u16 {
@@ -93,7 +108,8 @@ pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32
     assert!(rows <= WORDS && (3..=WIDTH).contains(&len));
     let key = [a as u16, (a>>16) as u16, b as u16, (b>>16) as u16,
                c as u16, (c>>16) as u16, d as u16, (d>>16) as u16];
-    with_units(rows * WIDTH, |s| {
+    let s = table(CAP, rows * WIDTH);
+    {
         for n in (3..=len).rev() {
             let needle = &key[len-n..len];
             let bound = |upper: bool, mut lo: usize| {
@@ -118,5 +134,5 @@ pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32
             return ((n << 28) | (end << 14) | first) as i32;
         }
         0
-    })
+    }
 }

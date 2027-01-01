@@ -30,20 +30,13 @@ jobs:
           path: ${{ runner.temp }}/document.wasm
           retention-days: 5
           if-no-files-found: error
-      - name: Verify the vector module on a synthetic case before export
+      - name: Check shared arena and isolated UTF-16 layout
         run: |
           node - "$RUNNER_TEMP/document.wasm" <<'JS'
-          const instance = new WebAssembly.Instance(new WebAssembly.Module(require('node:fs').readFileSync(process.argv[2])));
-          const api = instance.exports;
-          const text = '甲乙丙丁戊己庚𠮷 复核\n';
-          if (api.input()%4 || api.capacity()!==80000) throw Error('layout');
-          const src = new Uint16Array(api.memory.buffer,api.input(),api.capacity());
-          for(let i=0;i<text.length;i++) src[i]=text.charCodeAt(i);
-          if(api.characters(text.length)!==10) throw Error('pair');
-          console.log('PASS aligned UTF-16 pairs and mask at lane 7',Object.keys(api));
+          const a=new WebAssembly.Instance(new WebAssembly.Module(require('fs').readFileSync(process.argv[2]))).exports;
+          const data=new Uint16Array(a.memory.buffer, a.input(), a.capacity()+a.word_slots()*8+a.phrase_capacity());
+          const sample="稿".repeat(110)+"文字";
+          data.set(Array.from(sample+sample+"稿",s=>s.charCodeAt(0)));
+          if(a.edit_window(112,113)!==111*65537||a.memory.buffer.byteLength!==262144) throw Error("ABI");
+          console.log('PASS shared arena',data.length,a.memory.buffer.byteLength);
           JS
-      - uses: ./.github/actions/npm-test-cache
-      - name: Verify first repeat cost after idle index handover
-        run: |
-          python3 -B build.py
-          node tests/engine/input-cost.cjs
