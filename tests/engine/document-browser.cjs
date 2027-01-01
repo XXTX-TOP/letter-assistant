@@ -71,7 +71,7 @@ async function checkUI(browser){
   const header=new DataView(await zip.slice(0,30).arrayBuffer());
   return {updates:calls.update-before,crc:header.getUint32(14,true),size:header.getUint32(22,true)};
  });
- assert.equal(archive.size,131077);assert.equal(archive.updates,2);
+ assert.equal(archive.size,131077);assert.equal(archive.updates,4);
  assert.equal(archive.crc,require('node:zlib').crc32(Buffer.alloc(131077,43)));
  const field=p.locator('#body');
  await field.fill('');await field.focus();

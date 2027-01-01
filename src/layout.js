@@ -24,6 +24,10 @@ const northLayout=(()=>{
  function title(subject,geo){
   const text='主题：'+subject,limit=Math.floor(geo.width/280);
   if(text.length<=limit||!/^[\u3400-\u9fff，。：、（）《》“”]+$/u.test(text))return [text];
+  if(typeof letterDocumentCore!=='undefined'){
+   const result=letterDocumentCore.title(text,limit);
+   if(result)return result;
+  }
   const lines=[],boundary=/(?:关于|进一步|项目|园区|情况|工作|及|完成|开展|协调|加强|做好|落实|整改|检查|管理|交付|有关|方案|要求|申请|建议|，|、)$/;
   for(let pos=0;pos<text.length;){
    const left=text.length-pos;
@@ -79,6 +83,10 @@ const northLayout=(()=>{
    return {count,at:i=>offsets[i]};
   }
   if(!/[\ud800-\udbff][\udc00-\udfff]/.test(text))return {count:text.length,at:identity};
+  if(text.length>=1024&&typeof letterDocumentCore!=='undefined'){
+   const compact=letterDocumentCore.cursor(text);
+   if(compact)return compact;
+  }
   const index=positions(text);
   return {count:index.length-1,at:i=>index[i]};
  }
@@ -93,17 +101,22 @@ const northLayout=(()=>{
  // rowAt(i) identifies the visual row of a UTF-16 unit in the previous
  // paragraph. The adapter can use the host's geometry, never a glyph estimate.
  function lineWindow(before,after,rowAt,hint){
-  if(before.length<96||Math.max(before.length,after.length)>2000||before===after||
-     /[^\u3400-\u4dbf\u4e00-\u9fff，。；：！？、（）《》“”]/.test(before+after))return null;
-  let from=0,to=before.length;
-  const delta=after.length-to,han=/^[\u3400-\u4dbf\u4e00-\u9fff]+$/;
-  while(from<Math.min(before.length,after.length)&&before[from]===after[from])from++;
-  while(to>from&&to+delta>from&&before[to-1]===after[to+delta-1])to--;
-  if(Math.max(to,to+delta)-from>24||!han.test(before.slice(from,to)+after.slice(from,to+delta)))return null;
-  // Include the unchanged glyph immediately before the edit: an insertion
-  // on a wrap boundary may pull text back onto the preceding line.
-  const first=Math.max(0,from-1),last=Math.min(before.length-1,to);
-  if(!han.test(before.slice(first,last+1)))return null;
+  if(before.length<96||Math.max(before.length,after.length)>2000||before===after)return null;
+  const delta=after.length-before.length,han=/^[\u3400-\u4dbf\u4e00-\u9fff]+$/;
+  const span=typeof letterDocumentCore==='undefined'?undefined:letterDocumentCore.edit(before,after);
+  let first,last;
+  if(span!==undefined){
+   if(span<0)return null;
+   first=span>>>16;last=span&65535;
+  }else{
+   if(/[^\u3400-\u4dbf\u4e00-\u9fff，。；：！？、（）《》“”]/.test(before+after))return null;
+   let from=0,to=before.length;
+   while(from<Math.min(before.length,after.length)&&before[from]===after[from])from++;
+   while(to>from&&to+delta>from&&before[to-1]===after[to+delta-1])to--;
+   if(Math.max(to,to+delta)-from>24||!han.test(before.slice(from,to)+after.slice(from,to+delta)))return null;
+   first=Math.max(0,from-1);last=Math.min(before.length-1,to);
+   if(!han.test(before.slice(first,last+1)))return null;
+  }
   // Repeated edits on the same line skip the two searches. The host
   // must still prove both live edges and the new break on every hit.
   if(hint&&hint.left<=first&&hint.end>last&&hint.end<=before.length&&

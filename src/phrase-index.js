@@ -17,7 +17,8 @@ const letterPhraseIndex=(()=>{
   notice:['notice','problem'],
   minutes:['minutes','coordination','suggestion','problem']
  });
- function create(legacy,kinds,compiled){
+ function create(legacy,kinds,compiled,reload){
+  let fast,retry;
   const maps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
   const shortMaps=Object.fromEntries(Object.keys(roleOrder).map(k=>[k,new Map()]));
   let longest=0,entries=0,shortAnchors=0,maxBucket=0;
@@ -76,6 +77,16 @@ const letterPhraseIndex=(()=>{
    bucket.sort((a,b)=>a.rank-b.rank||a.order-b.order||(a.id<b.id?-1:a.id>b.id?1:0));
   // Bounded by at most 29 bucket lookups, catalog limit, and a 120-character admitted line.
   const maxPrefix=Math.min(31,longest),prefixes=Object.values(maps).reduce((n,m)=>n+m.size,0);
+  // Only the immutable built-in catalogue supplies a rebuild function.
+  // Drop all JS long-prefix buckets on handoff, retaining short anchors.
+  if(reload&&typeof letterDocumentCore!=='undefined'){
+   letterDocumentCore.phrases(maps,entries,maxPrefix).then(lookup=>{
+    if(lookup){
+     fast=lookup;
+     for(const map of Object.values(maps))map.clear();
+    }
+   });
+  }
   function admitted(kind,line){
    return typeof kind==='string'&&own(kinds,kind)&&typeof line==='string'&&line.length<=120&&lineText.test(line)&&!privateText.test(line)&&!privateContext.test(line);
   }
@@ -94,7 +105,17 @@ const letterPhraseIndex=(()=>{
    if(!admitted(kind,line))return null;
    const map=maps[kinds[kind]];
    if(!map)return null;
-   for(let n=Math.min(line.length,maxPrefix);n>=3;n--){
+   if(retry)return detail?retry.findMatch(kind,line):retry.find(kind,line);
+   if(fast){
+    try{
+     const hit=fast(kinds[kind],line);
+     if(hit)return detail?hit:hit.suffix;
+    }catch(_){
+     fast=null;
+     retry=create(legacy,kinds,reload());
+     return detail?retry.findMatch(kind,line):retry.find(kind,line);
+    }
+   }else for(let n=Math.min(line.length,maxPrefix);n>=3;n--){
     const prefix=line.slice(-n),bucket=map.get(prefix.slice(0,3));
     if(!bucket)continue;
     const enoughHan=(prefix.match(han)||[]).length>=3;

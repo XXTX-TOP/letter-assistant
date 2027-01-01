@@ -27,18 +27,22 @@ const letterGeneralOfficeLexicon=(()=>{
  }
  function create(data){
   const text=data?.schema==='letter-general-office-lexicon/v1'&&typeof data.words==='string'&&data.words.length<=100000?data.words:'';
-  let words=null,accelerated=null;
+  let words=null,accelerated=null,entries=0,attempted=false;
   function prepare(){
-   if(words)return words;
+   if(words||accelerated)return;
    // Lazy array only: no per-word prefix Maps, trie nodes or source objects.
    const list=text?text.split('\n'):[];
    if(list.length>10000||list.some((word,i)=>!zh.test(word)||(i>0&&sorted(list[i-1],word)>=0)))words=[];
    else words=list;
    // Launch at most once per validated index. Do not capture a request
    // or replace a visible suggestion when the public table becomes ready.
-   if(words.length&&typeof letterDocumentCore!=='undefined')
-    letterDocumentCore.dictionary(words).then(lookup=>{accelerated=lookup||null});
-   return words;
+   entries=words.length;
+   if(entries&&!attempted&&typeof letterDocumentCore!=='undefined'){
+    attempted=true;
+    letterDocumentCore.dictionary(words).then(lookup=>{
+     if(lookup){accelerated=lookup;words=null}
+    });
+   }
   }
   function lookup(line,choices=false,allowFallback=false){
    if(typeof line!=='string'||line.length>120||!lineText.test(line)||privateText.test(line))return allowFallback?false:null;
@@ -47,26 +51,33 @@ const letterGeneralOfficeLexicon=(()=>{
    // Any private-marked, numeric or mixed-code line abstains before index load.
    const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
    if(!rawTail)return allowFallback?true:null;
-   const source=prepare();
+   prepare();
    let range;
    if(accelerated){
-    try{range=accelerated(rawTail)}catch(_){accelerated=null}
+    try{range=accelerated(rawTail)}catch(_){accelerated=null;prepare()}
    }
-   range??=jsRange(source,rawTail);
+   range??=jsRange(words,rawTail);
    if(allowFallback)return range===0;
    if(range===0||range===-1)return null;
-   const {start,end,length:n}=range,word=source[start],count=end-start;
+   const {start,end,length:n}=range,word=term(start),count=end-start;
    if(count===1)return choices?{type:'unique',suffix:word.slice(n),alternatives:[],count:1}:word.slice(n);
    if(!choices)return null;
    // Use both ends of the entire range, not just the first five alternatives.
-   const last=source[end-1];
+   const last=term(end-1);
    let shared=n;
    while(shared<word.length&&shared<last.length&&word[shared]===last[shared])shared++;
-   const suffix=word.slice(n,shared),alternatives=source.slice(start,Math.min(end,start+5)).map(term=>term.slice(n));
+   const suffix=word.slice(n,shared),alternatives=[];
+   for(let i=start;i<Math.min(end,start+5);i++)alternatives.push(term(i).slice(n));
    return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
   }
+  function term(i){
+   if(words)return words[i];
+   // Packed words omit the line breaks in the original string.
+   const bounds=accelerated.bounds,delta=i-(entries+1);
+   return text.slice(bounds[i]+delta,bounds[i+1]+delta);
+  }
   const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
-  return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});
+  return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:!!(words||accelerated),entries,wordStringUnits:text.length})});
  }
  let runtime=null;
  const active=()=>runtime||(runtime=create(catalog()));

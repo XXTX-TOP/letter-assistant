@@ -42,7 +42,7 @@ async function allowIndex(t){
  await t.core.prepare();
  assert.equal(t.idle.length,1);
  t.idle.shift()();
- await Promise.resolve();
+ await new Promise(resolve=>setImmediate(resolve));
 }
 const meta={schema:'letter-general-office-lexicon/v1',words:'供水管网\n消防联动控制盘\n系统管理文件\n系统管理模式'};
 const data=Uint8Array.from({length:131073},(_,i)=>i*19+(i>>>3));
@@ -78,7 +78,7 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(t.format.fromText(sparse).blocks[0].text,sparse);
  assert.equal(t.calls.characters,1);
  assert.equal(t.instances[0].boundaries,undefined);
- assert.equal(t.instances.length,2);
+ assert.equal(t.instances.length,1);clean(t.instances[0]);
  for(const e of t.instances){
   assert.equal(e.memory.buffer.byteLength,262144);
   assert.equal(e.input()%4,0);
@@ -129,13 +129,15 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  assert.equal(failed.calls.characters,2);clean(failed.instances[0]);
  console.log('PASS all UTF-16 units at eight lane offsets, 42000-unit sample, SIMD rejection and text retry');
  const wide=Uint8Array.from({length:1048691},(_,i)=>i*79+(i>>>5));
- for(const n of [0,1,7,8,9,65535,65536,65537,131071,131072,131073,262144,1048577]){
+ for(const n of [0,1,7,8,9,65535,65536,65537,73727,73728,73729,131071,131072,131073,262144,1048577]){
   const b=wide.subarray(3,n+3);
   const c=t.crc(b.subarray(0,71));
   assert.equal(t.crc(b.subarray(71),c),expected(b));
   assert.equal(t.crc(b),expected(b));
  }
  for(const edge of ['𠀀','\ud800\ud800','\udc00','\r\n','\n','\r','\u2028','\u2029','\ufeff','👩🏽‍💻','e\u0301']){
+  const boundary='甲'.repeat(18430)+edge+'复核';
+  assert.equal(t.core.characters(boundary),layout.characters(boundary));
   const input='甲'.repeat(65534)+edge+' ྂ\t\n乙😃\r\n'.repeat(9000)+'\r\n附件：末段';
   // Exercise raw block boundaries as well as the sparse-prefix fallback.
   assert.equal(t.core.characters(input),layout.characters(input));
@@ -147,11 +149,13 @@ const plain=x=>JSON.parse(JSON.stringify(x));
   assert.equal(parts.at(-1).locked,true);
  }
  const words=JSON.parse(fs.readFileSync('data/general-office-lexicon/catalog.json')).terms.map(x=>x[0]);
- const dataSet={...meta,words:words.join('\n')},js=lexicon.create(dataSet),rs=t.lex.create(dataSet);
- const previous=t.calls.lookup;
+ const independent=load();
+ await independent.core.prepare();
+ const dataSet={...meta,words:words.join('\n')},js=lexicon.create(dataSet),rs=independent.lex.create(dataSet);
+ const previous=independent.calls.lookup??0;
  assert.equal(rs.find('消防联动控制'),js.find('消防联动控制'));
- await allowIndex(t);
- assert.equal(t.calls.lookup,previous);
+ await allowIndex(independent);
+ assert.equal(independent.calls.lookup??0,previous);
  const cases=new Set(['系统管','现场核对管网','账号消防联动控制','未出现的无关词','消防联动控制','设备编号']);
  for(const word of words)for(let i=3;i<=word.length;i++){
   cases.add(word.slice(0,i));cases.add('现场核对'+word.slice(0,i));
@@ -159,8 +163,9 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  for(const term of cases){
   for(const op of ['find','resolve','allowsExtension'])assert.deepEqual(plain(rs[op](term)),js[op](term),op+term);
  }
- assert(t.calls.lookup>previous+words.length);
- assert.equal(t.idle.length,0);
+ assert(independent.calls.lookup>previous+words.length);
+ assert.equal(independent.idle.length,0);
+ clean(independent.instances[0]);
  clean(t.instances[0]);
  console.log('PASS differential',words.length,'terms',cases.size,'inputs, UTF-16 block edges, checksum and unavailable Wasm',t.calls);
 })().catch(e=>{console.error(e);process.exitCode=1});

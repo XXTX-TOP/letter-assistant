@@ -21,14 +21,21 @@ const letterWordPrediction=(()=>{
    for(const word of words)maxTail=Math.max(maxTail,word.length-1);
   }
   dictionary={actions,cues,maxCue,maxAction,maxTail};
+  if(typeof letterDocumentCore!=='undefined'){
+   letterDocumentCore.cues(cues,maxCue,false).then(scan=>{dictionary.scan=scan});
+  }
   return dictionary;
  }
  // Only look back if the current clause hasn't named a new topic. Of
  // overlapping cues such as 扣款/重复扣款, keep the more specific span.
  function latest(text,dict){
   const floor=Math.max(0,text.length-64);
-  for(let end=text.length;end>floor+1;end--){
-   for(let n=Math.min(end-floor,dict.maxCue);n>=2;n--){
+  let span;
+  if(dict.scan){
+   try{span=dict.scan(text);if(!span)return ''}catch(_){dict.scan=null}
+  }
+  for(let end=span?.end??text.length;end>floor+1;end--){
+   for(let n=span?.n??Math.min(end-floor,dict.maxCue);n>=2;n--){
     const cue=text.slice(end-n,end);
     if(!dict.cues.has(cue))continue;
     // A symptom can be the last cue in the clause, without displacing
