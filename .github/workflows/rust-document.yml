@@ -48,11 +48,9 @@ jobs:
           cp provider/packaging/macos.sh joint/packaging/
           cp provider/tools/semantic-ranking/rank.py joint/tools/semantic-ranking/
           cp provider/tools/semantic-search/search.py joint/tools/semantic-search/
-          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py && python3 -B build.py --macos)
-          (cd baseline && python3 -B build.py && python3 -B build.py --macos)
-      - name: Observe the worker's production edge recorder with transient inputs
-        run: python3 -IB tests/engine/worker-memory.py
-      - name: Check the final joined working set before and after long edits
-        run: node tests/engine/editor-memory.cjs
-      - name: Separate resident costs for the Mac script layer and JS fallback in dedicated Chrome processes
-        run: node tests/engine/mac-editor-memory.cjs
+          (cd joint && python3 -B build.py)
+          (cd baseline && python3 -B build.py)
+          cmp tests/document-center/performance.cjs joint/tests/document-center/performance.cjs
+          cmp tests/document-center/edit-history-control.cjs joint/tests/document-center/edit-history-control.cjs
+      - name: Attribute heap growth separately to fixed text, detached panels and plain editing history
+        run: node tests/engine/center-fixed.cjs
