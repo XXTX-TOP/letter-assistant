@@ -13,7 +13,10 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 const WIDTH: usize = 8;
 const WORDS: usize = 10_000;
 const CAP: usize = WIDTH * WORDS;
-static mut BLOCK: [u16; CAP] = [0; CAP];
+// The adapter can copy two UTF-16 units in a single aligned store.
+#[repr(C, align(4))]
+struct Scratch([u16; CAP]);
+static mut BLOCK: Scratch = Scratch([0; CAP]);
 
 #[no_mangle]
 pub extern "C" fn input() -> *mut u16 {
@@ -79,21 +82,7 @@ fn paired(s: &[u16], i: usize) -> bool {
     matches!(s[i], 0xd800..=0xdbff) && matches!(s.get(i+1), Some(0xdc00..=0xdfff))
 }
 
-#[no_mangle]
-pub extern "C" fn characters(n: usize) -> usize {
-    with_units(n, |s| {
-        let mut count = 0;
-        for (i, &v) in s.iter().enumerate() {
-            match v {
-                9..=13 | 32 | 160 | 0x1680 | 0x2000..=0x200a | 0x2028 | 0x2029 |
-                0x202f | 0x205f | 0x3000 | 0xfeff => (),
-                0xd800..=0xdbff if paired(s, i) => (),
-                _ => count += 1,
-            }
-        }
-        count
-    })
-}
+mod count;
 
 // Public dictionary: 2..8 BMP Han units per row, sorted and zero-padded.
 // Only the final eight eligible characters enter the registers. Never store

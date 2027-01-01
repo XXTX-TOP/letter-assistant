@@ -6,13 +6,15 @@ const letterDocumentCore=(()=>{
  let pending,program,work;
  function instance(){
   const api=new WebAssembly.Instance(program).exports;
-  if(api.capacity()!==80000||api.memory.buffer.byteLength!==262144)throw Error('document core ABI');
+  if(api.capacity()!==80000||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
   const words=new Uint16Array(api.memory.buffer,api.input(),api.capacity());
-  return {api,words,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
+  const pairs=new Uint32Array(words.buffer,words.byteOffset,words.length/2);
+  return {api,words,pairs,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
  }
  async function load(){
   try{
    if(!globalThis.crypto?.subtle||typeof WebAssembly==='undefined')return;
+   if(new Uint8Array(Uint16Array.of(1).buffer)[0]!==1)return;
    const bytes=from64('%%DOCUMENT_WASM%%');
    const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
    if(Array.from(digest,x=>x.toString(16).padStart(2,'0')).join('')!=='%%DOCUMENT_DIGEST%%')return;
@@ -49,7 +51,7 @@ const letterDocumentCore=(()=>{
   try{
    context=scratch();
    if(!context)return;
-   const {words,api}=context;
+   const {words,pairs,api}=context;
    let count=0;
    for(let start=0;start<text.length;){
     let size=Math.min(text.length-start,unitsPerBlock);
@@ -57,7 +59,11 @@ const letterDocumentCore=(()=>{
      const last=text.charCodeAt(start+size-1);
      if(last>=0xd800&&last<=0xdbff)size--;
     }
-    for(let i=0;i<size;i++)words[i]=text.charCodeAt(start+i);
+    // Two raw code units per little-endian store. Never read beyond the
+    // current chunk or carry an unpaired tail into the next one.
+    let i=0;
+    for(;i+1<size;i+=2)pairs[i>>>1]=text.charCodeAt(start+i)|(text.charCodeAt(start+i+1)<<16);
+    if(i<size)words[i]=text.charCodeAt(start+i);
     count+=api.characters(size);
     start+=size;
    }
