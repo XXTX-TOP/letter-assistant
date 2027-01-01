@@ -20,7 +20,7 @@
   "format.custom": "Custom text color",
   "editor.to": "Recipient organization",
   "project.unit": "Building and unit number",
-  "project.centre": "Preset customer service centers",
+  "project.centre": "Common issuing organizations",
   "error.cancel": "Export canceled. Your edits are preserved.",
   "check.project": "The sign-off and body refer to different projects. Check the project, building and contact number.",
   "guide.startText": "Choose a document type and check the project, recipient and issuing organization. Fill in the form on the left and preview the layout on the right. Save your current draft before starting another project, then check the new project name.",

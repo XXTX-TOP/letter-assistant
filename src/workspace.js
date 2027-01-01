@@ -105,7 +105,8 @@ const workspace=(()=>{
   add('回到开头');
   for(const el of $('docEditor').querySelectorAll('h3,summary,#docTitle,#docBody,#docIssuer,#centerChoice')){
    if(!el.getClientRects().length)continue;
-   const name=({docTitle:'标题',docBody:'正文',docIssuer:'发文与落款',centerChoice:'选择客户服务中心'})[el.id]||el.textContent.trim();
+   const name=el.id==='centerChoice'?$('centerPicker').querySelector('span').textContent.trim():
+    ({docTitle:'标题',docBody:'正文',docIssuer:'发文与落款'})[el.id]||el.textContent.trim();
    if(name)add(name,el);
   }
   menu.firstElementChild.focus();

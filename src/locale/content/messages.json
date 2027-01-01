@@ -304,7 +304,7 @@
   "project.short": ["项目简称", "項目簡稱", "專案簡稱", "Short project name", "Nome abreviado do projecto"],
   "project.unit": ["楼栋与房号", "座數及單位號碼", "棟別與戶號", "Block and unit number", "Bloco e número da fracção"],
   "project.cutoff": ["统计截止日", "統計截止日期", "統計截止日期", "Reporting cut-off date", "Data de referência dos dados"],
-  "project.centre": ["内置客户服务中心", "預設客戶服務中心", "預設客戶服務中心", "Preset customer service centres", "Centros de atendimento predefinidos"],
+  "project.centre": ["常用落款单位", "常用落款單位", "常用落款單位", "Common issuing organisations", "Entidades signatárias habituais"],
   "project.paste": ["粘贴已有文字", "貼上現有文字", "貼上現有文字", "Paste existing text", "Colar texto existente"],
   "project.extract": ["提取到表单", "擷取至表格", "擷取至表單", "Extract into form", "Extrair para o formulário"],
   "project.check": ["提取后请核对各栏，原文仍在这里。", "擷取後請核對各欄，原文仍保留在此。", "擷取後請核對各欄，原文仍保留在此。", "Check each field after extraction. The original text stays here.", "Confira os campos após a extracção. O texto original mantém-se aqui."],
