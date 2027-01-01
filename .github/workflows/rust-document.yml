@@ -20,33 +20,35 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Compile the dependency-free module from the checked-out source
-        run: |
-          bash src/rust/build.sh "$RUNNER_TEMP/document.wasm"
-          sha256sum "$RUNNER_TEMP/document.wasm"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: offline-document-core
-          path: ${{ runner.temp }}/document.wasm
-          retention-days: 5
-          if-no-files-found: error
-      - name: Verify shared memory and the public lookup on a fresh instance
-        run: |
-          node - "$RUNNER_TEMP/document.wasm" <<'JS'
-          const a=new WebAssembly.Instance(new WebAssembly.Module(require('fs').readFileSync(process.argv[2]))).exports;
-          const data=new Uint16Array(a.memory.buffer, a.input(), a.capacity()+a.word_capacity()+a.phrase_capacity()+a.office_capacity()+a.sentence_capacity()+a.mac_capacity());
-          const sample="稿".repeat(110)+"文字";
-          data.set(Array.from(sample+sample+"稿",s=>s.charCodeAt(0)));
-          if(a.edit_window(112,113)!==111*65537||a.memory.buffer.byteLength!==262144) throw Error("ABI");
-          console.log('PASS shared arena',data.length,a.memory.buffer.byteLength);
-          JS
+      - uses: ./.github/actions/npm-test-cache
       - uses: actions/checkout@v4
         with:
-          ref: c47ca141a6a0a6f606158490b299b52da8ed6d39
-          path: comparison
+          ref: d930fd218cdbe42f44c55a63b4db5256f0d718cf
+          path: baseline
           persist-credentials: false
-      - name: Measure a first Mac query and the retained graph after idle
+      - uses: actions/checkout@v4
+        with:
+          ref: 4c7f56885f69e6d3b02848cb4bdae667e6d23f22
+          path: joint
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: ab8c511c30b491dee31abc56a049de413b64d869
+          path: provider
+          persist-credentials: false
+      - name: Overlay disjoint worker changes in this isolated copy only
         run: |
-          cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
-          node tests/mac-reference-entry.cjs --hosted-core
-          node tests/engine/mac-residency.cjs comparison
+          set -euo pipefail
+          test "$(git -C baseline rev-parse HEAD)" = "d930fd218cdbe42f44c55a63b4db5256f0d718cf"
+          test "$(git -C joint rev-parse HEAD)" = "4c7f56885f69e6d3b02848cb4bdae667e6d23f22"
+          test "$(git -C provider rev-parse HEAD)" = "ab8c511c30b491dee31abc56a049de413b64d869"
+          diff -rq baseline/local_ai joint/local_ai
+          diff -rq baseline/src provider/src
+          cp -R provider/local_ai/. joint/local_ai/
+          cp provider/packaging/macos.sh joint/packaging/
+          cp provider/tools/semantic-ranking/rank.py joint/tools/semantic-ranking/
+          cp provider/tools/semantic-search/search.py joint/tools/semantic-search/
+          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py)
+          (cd baseline && python3 -B build.py)
+      - name: Record heap and Linux proportional memory from this test browser only
+        run: node tests/engine/editor-memory.cjs
