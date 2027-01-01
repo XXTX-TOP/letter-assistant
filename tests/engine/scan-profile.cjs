@@ -60,7 +60,7 @@ console.log('PASS UTF16 and boundary shapes',inputs);
    }
    function copy(s){for(let i=0;i<s.length;i++)buf[i]=s.charCodeAt(i);return buf[s.length-1]}
 
-   const dwords=new Uint32Array(api.memory.buffer,api.input(),20000);
+   const dwords=new Uint32Array(api.memory.buffer,api.input(),api.capacity()>>>1);
    function byTwo(s) {
     const n=s.length;
     let i=0;
@@ -91,10 +91,11 @@ console.log('PASS UTF16 and boundary shapes',inputs);
     return result;
    }
    for(const s of Object.values(corpus)){
+    if(s.length>dwords.length*2||s.length>65535)throw Error('input exceeds scratch or u16 offsets');
     for(const f of [byTwo,byFour]){
      f(s);
-     if(api.characters(s.length)!==northLayout.characters(s)||api.first(s.length)!==northLayout.characters(s))throw Error('copy');
-     for(let i=0;i<s.length;i++)if(buf[i]!==s.charCodeAt(i))throw Error('unit');
+     if(api.characters(s.length)!==northLayout.characters(s)||api.first(s.length)!==northLayout.characters(s))throw Error('copy '+f.name+' '+s.length);
+     for(let i=0;i<s.length;i++)if(buf[i]!==s.charCodeAt(i))throw Error('unit '+i);
     }
     window.getBreaks=t=>edges(t,true,true);
     if(JSON.stringify(letterFormatSource.fromText(s))!==JSON.stringify(fast.fromText(s)))throw Error('roundtrip');
