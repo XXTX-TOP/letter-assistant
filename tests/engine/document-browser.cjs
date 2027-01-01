@@ -43,6 +43,18 @@ async function editor(browser,enable,observe=false){
 }
 async function checkUI(browser){
  const p=await editor(browser,true,true);
+ const priority=await p.evaluate(()=>{
+  const saved=getDraft(),seen=[saved.level];
+  for(const value of ['紧急','加急']){
+   document.querySelector('#entry input[name=level][value="'+value+'"]').click();
+   seen.push(getDraft().level);
+  }
+  restore(saved);render();
+  seen.push(getDraft().level);
+  return seen;
+ });
+ assert.deepEqual(priority,['普通','紧急','加急','普通']);
+ console.log('PASS live priority clicks and draft restore',priority.join(' -> '));
  const read=opts=>p.evaluate(async b64=>{
   void letterBatchUI;
   const file=new File([from64(b64)],'合成.xlsx');
