@@ -31,6 +31,16 @@ cp dist/macos/LetterAssistant.html fonts/LetterFang.ttf fonts/Song.ttf fonts/*-O
 cp LICENSE "$app/Contents/Resources/LICENSE.txt"
 # Tiny signed, fixed provider code/manifest only; no runtime or model weights.
 cp local_ai/qwen.py local_ai/qwen_manifest.json local_ai/requirements-macos-arm64-py312.txt local_ai/qwen_runtime.json local_ai/model_manager.py local_ai/completion.py local_ai/continuation.py local_ai/completion_candidates.json local_ai/completion_grammar.json "$app/Contents/Resources/"
+# Only the application builder compiles the numerical kernels. Keep native
+# code signed inside Frameworks, never in a user-writable worker directory.
+cp local_ai/letter_kernels.py "$app/Contents/Resources/"
+python3 -IB local_ai/native/build.py "$app/Contents/Frameworks"
+kernels="$app/Contents/Frameworks/libLetterKernels.dylib"
+chmod 755 "$app/Contents/Frameworks"
+chmod 644 "$kernels" "$app/Contents/Resources/letter_kernels.py"
+test "$(lipo -archs "$kernels")" = "$arch"
+codesign --force --sign - --options runtime "$kernels"
+codesign --verify --strict "$kernels"
 cp dist/macos/OFDReader.html packaging/ofd/THIRD-PARTY-NOTICES.txt "$app/Contents/Resources/"
 python3 -B office/package.py --word-manifest "$app/Contents/Resources/LetterAssistant.xml"
 python3 packaging/build_peer.py darwin "$arch" "$app/Contents/MacOS/LetterPeer" "$app/Contents/Resources/Go-LICENSE.txt"
