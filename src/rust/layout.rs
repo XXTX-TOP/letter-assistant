@@ -80,3 +80,34 @@ pub extern "C" fn title_lines(len: usize, limit: usize) -> usize {
         rows
     })
 }
+
+// A position table used to cost one u16 per UTF-16 unit, even if the
+// paragraph contained only one astral character. Store a pair bitmap and
+// an absolute starting offset per 16 scalars. Final rows can be short.
+#[no_mangle]
+pub extern "C" fn scalar_blocks(len: usize, base: usize, last: bool) -> u32 {
+    const OUT: usize = 28672;
+    assert!(len <= OUT && base <= 65535-len);
+    let slots = len.div_ceil(16);
+    with_units(OUT + 2*slots, |data| {
+        let (input, out) = data.split_at_mut(OUT);
+        let src = &input[..len];
+        let (mut read,mut count) = (0,0);
+        for pair in out.chunks_exact_mut(2) {
+            if read == len || (!last && len-read < 32) { break; }
+            pair[0] = (base+read) as u16;
+            let mut mask = 0;
+            for lane in 0..16 {
+                if read == len { break; }
+                if super::paired(src,read) {
+                    mask |= 1 << lane;
+                    read += 1;
+                }
+                read += 1;
+                count += 1;
+            }
+            pair[1] = mask;
+        }
+        ((count as u32)<<16) | read as u32
+    })
+}
