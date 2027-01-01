@@ -1,0 +1,35 @@
+name: Offline Rust document core
+on:
+  push:
+    branches: ['codex/rust-core-*']
+    paths: ['src/rust/*.rs', 'src/rust/build.sh', '.github/workflows/rust-document.yml']
+  pull_request:
+    paths:
+      - 'src/rust/**'
+      - 'src/document-core.js'
+      - 'tests/engine/document-*'
+      - '.github/workflows/rust-document.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the dependency-free module from the checked-out source
+        run: |
+          bash src/rust/build.sh "$RUNNER_TEMP/document.wasm"
+          sha256sum "$RUNNER_TEMP/document.wasm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-document-core
+          path: ${{ runner.temp }}/document.wasm
+          retention-days: 5
+          if-no-files-found: error
+      - name: Verify the offline copy is reproducible
+        if: github.event_name != 'push'
+        run: cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
