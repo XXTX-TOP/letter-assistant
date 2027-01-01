@@ -1,11 +1,11 @@
 // Run as a standalone Node process. One synthetic completion, no UI, database or benchmark.
 'use strict';
 const assert=require('node:assert/strict');
-let wall=Date.now(),mono=11,allowed=true,idle;
+let wall=Date.now(),mono=11,allowed=true,idle,reads=0;
 const start=wall;
 globalThis.window=globalThis.document={addEventListener(){}};
 if(!globalThis.navigator)globalThis.navigator={};
-Object.defineProperty(globalThis,'performance',{value:{now:()=>mono},configurable:true});
+Object.defineProperty(globalThis,'performance',{value:{now:()=>{reads++;return mono}},configurable:true});
 Date.now=()=>wall;
 globalThis.letterPersonal={enabled:()=>allowed};
 globalThis.setTimeout=()=>1;
@@ -19,7 +19,9 @@ require('../src/log-trace.js');
  log.configure(1,'补全');
  const trace=globalThis.letterCompletionLog.begin('body',true);
  wall++;mono++;
+ const beforeRequest=reads;
  trace.request();
+ assert.equal(reads-beforeRequest,1,'CP_REQUEST shares one monotonic sample for elapsed and detail');
  trace.step('CP_CONTEXT',undefined,undefined,0);
  // Count operations only during the synchronous steps. No duration thresholds.
  const finite=Number.isFinite,indexOf=Array.prototype.indexOf;
@@ -41,7 +43,10 @@ require('../src/log-trace.js');
  trace.step('CP_CONTEXT',marker,marker,marker);
  trace.route('dictionary',NaN);
  trace.step('CP_FILTER','filtered',1,42);
- mono+=2;wall+=2;trace.shown(1);
+ mono+=2;wall+=2;
+ const beforeShown=reads;
+ trace.shown(1);
+ assert.equal(reads-beforeShown,1,'CP_SHOWN shares one monotonic sample for elapsed and detail');
  assert.equal(log.events().filter(e=>e.trace).length,0);
  assert.equal(typeof idle,'function');
  const pending=idle;idle=null;mono+=12;wall+=12;pending();
