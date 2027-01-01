@@ -17,19 +17,22 @@ def _open():
     else:
         folder = base / "native" / "build"
     path = folder / name
-    if path.resolve() != path or not path.is_file():
-        return None
     try:
+        if not path.is_file() or path.resolve() != path:
+            return None
         api = ct.CDLL(str(path))
         api.letter_abi.argtypes = ()
         api.letter_abi.restype = ct.c_uint32
-        if api.letter_abi() != 1:
+        if api.letter_abi() != 2:
             return None
         api.letter_order.argtypes = (ct.c_void_p, ct.c_void_p, ct.c_uint32)
         api.letter_order.restype = ct.c_int
         api.letter_terms.argtypes = (ct.c_wchar_p, ct.c_uint32, ct.POINTER(ct.c_wchar_p),
                                      ct.c_uint32, ct.POINTER(ct.c_ubyte), ct.c_int)
         api.letter_terms.restype = ct.c_int
+        api.letter_weights.argtypes = (ct.c_void_p, ct.c_uint32, ct.POINTER(ct.c_ubyte),
+                                       ct.c_uint32, ct.POINTER(ct.c_uint32), ct.c_uint32)
+        api.letter_weights.restype = ct.c_int
         api.letter_dot512.argtypes = (ct.c_void_p, ct.c_void_p, ct.c_int)
         api.letter_dot512.restype = ct.c_double
         return api
@@ -66,6 +69,37 @@ class Terms:
         result = (ct.c_ubyte * len(self.rows))()
         if api.letter_terms(text, len(text), self.table, len(self.rows), result, overlaps):
             return bytes(result)
+        return None
+
+
+class Weights:
+    """Compile public cue containment once. No query results are cached."""
+    def __init__(self, ids, rows):
+        self.ids = ids
+        self.names = tuple(rows)
+        self.cells = array("I")
+        for weights, action in rows.values():
+            words = sorted(weights, key=ids.__getitem__)  # longest, then lexical
+            literals = [i for word, i in ids.items() if word in action]
+            self.cells.extend((len(words), len(literals)))
+            for i, word in enumerate(words):
+                larger = sum(1 << j for j in range(i) if word in words[j])
+                self.cells.extend((ids[word], weights[word], larger & 0xffffffff, larger >> 32))
+            self.cells.extend(literals)
+
+    def scores(self, hints):
+        present = (ct.c_ubyte * len(self.ids))()
+        for word in hints:
+            if not isinstance(word, str):
+                return None
+            i = self.ids.get(word)
+            if i is None or present[i]:
+                return None
+            present[i] = 1
+        result = (ct.c_uint32 * len(self.names))()
+        address, count = self.cells.buffer_info()
+        if api.letter_weights(address, count, present, len(present), result, len(result)):
+            return dict(zip(self.names, result))
         return None
 
 

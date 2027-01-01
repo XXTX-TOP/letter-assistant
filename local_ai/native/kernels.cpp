@@ -16,7 +16,7 @@
 
 using u32 = std::uint32_t;
 
-KERNEL u32 letter_abi() noexcept { return 1; }
+KERNEL u32 letter_abi() noexcept { return 2; }
 
 // In production the model has already projected a bounded top-256 row.
 // Only the order of token IDs is consumed by lookahead and edge matching.
@@ -62,6 +62,41 @@ KERNEL int letter_terms(const wchar_t *text, u32 len, const wchar_t *const *term
         }
     }
     return 1;
+}
+
+// Each row has two counts, followed by longest-first cues and the IDs
+// of literal matches in the action. A mask identifies earlier, longer
+// cues containing this cue. Count only those not covered by a prior hit.
+// Only public IDs and integer weights cross this boundary.
+KERNEL int letter_weights(const u32 *data, u32 cells, const unsigned char *present,
+                          u32 terms, u32 *scores, u32 rows) noexcept {
+    if (!data || !present || !scores || !rows || rows > 20 || terms > 4096) return 0;
+    auto in = std::span(data, cells);
+    for (u32 r=0; r<rows; ++r) {
+        if (in.size() < 2) return 0;
+        const u32 cues=in[0], literal=in[1];
+        in=in.subspan(2);
+        if (cues>48 || literal>terms || in.size()<4*cues+literal) return 0;
+        std::uint64_t selected=0;
+        u32 total=0;
+        for (u32 i=0; i<cues; ++i) {
+            const u32 id=in[0], weight=in[1];
+            if (id>=terms || weight>5) return 0;
+            const auto larger=std::uint64_t(in[2]) | (std::uint64_t(in[3])<<32);
+            if (present[id] && !(selected & larger)) {
+                selected |= std::uint64_t(1)<<i;
+                total += weight;
+            }
+            in=in.subspan(4);
+        }
+        for (u32 id : in.first(literal)) {
+            if (id>=terms) return 0;
+            if (present[id]) ++total;
+        }
+        in=in.subspan(literal);
+        scores[r]=total;
+    }
+    return in.empty();
 }
 
 // Only validated 512-component BGE vectors. Keep Python's accumulation

@@ -74,10 +74,22 @@ def _prepare_tables(data, grammar):
     if grammar is not None:
         grammar = _Prepared(grammar)
         words = public_context_words(grammar)
-        grammar.allowed = frozenset(words)
         grammar.words = tuple(words)
-        if kernels:
+        if kernels and len(words) <= 4096:
             grammar.hints = kernels.Terms(words)
+            ids = {word: i for i, word in enumerate(words)}
+            grammar.allowed = ids
+            grammar.domains = kernels.Weights(ids, {
+                key: (weights, "") for key, weights in grammar["contextCueWeights"].items()
+            })
+            grammar.actions = {}
+            for key, rows in grammar["contextRankHints"].items():
+                grammar.actions[key] = kernels.Weights(ids, {
+                    action: ({w: 5 if len(w) >= 4 else 3 for w in aliases}, action)
+                    for action, aliases in rows.items()
+                })
+        else:
+            grammar.allowed = frozenset(words)
     return data, grammar
 
 
@@ -326,7 +338,12 @@ def generic_context_bridge(prefix,grammar):
 def pick_context(hints,grammar):
     # Match longest compound cue once; weak everyday verbs cannot outweigh
     # a concrete domain object. Conflicting concrete domains always abstain.
+    table = getattr(grammar, "domains", None)
+    points = table.scores(hints) if table is not None else None
+
     def score(group):
+        if points is not None:
+            return points[group["id"]]
         cues=grammar["contextCueWeights"][group["id"]]
         matched=[]
         for word in sorted((w for w in cues if w in hints),key=lambda w:(-len(w),w)):
@@ -420,7 +437,12 @@ def contextual_rank_scored(group,grammar,hints,used):
     # Rank shared literal topic signals first; keep a tiny set for the model
     # to resolve. An otherwise legitimate unrelated option is not forced.
     aliases=grammar["contextRankHints"][group["id"]]
+    tables = getattr(grammar, "actions", None)
+    points = tables[group["id"]].scores(hints) if tables is not None and options else None
+
     def action_score(action):
+        if points is not None:
+            return points[action]
         # Compound evidence is stronger than generic literal overlap; never
         # count a nested shorter alias twice.
         matched=[]
