@@ -9,16 +9,18 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
     core::arch::wasm32::unreachable()
 }
 
+mod collocations;
 mod layout;
 mod phrases;
 const WIDTH: usize = 8;
 const WORDS: usize = 4400;
 const OFFICE_WORDS: usize = 2048;
-const CAP: usize = 32768;
-const PHRASE: usize = CAP + WORDS * WIDTH;
-const OFFICE: usize = PHRASE + 12544;
-const SENTENCES: usize = OFFICE + OFFICE_WORDS * WIDTH;
-const TOTAL: usize = SENTENCES + 19500;
+const CAP: usize = 18432;
+const PHRASE: usize = CAP + 23500;
+const OFFICE: usize = PHRASE + 12000;
+const SENTENCES: usize = OFFICE + 13750;
+const MAC: usize = SENTENCES + 18800;
+const TOTAL: usize = MAC + 29500;
 // The adapter can copy two UTF-16 units in a single aligned store.
 #[repr(C, align(4))]
 struct Scratch([u16; TOTAL]);
@@ -31,7 +33,13 @@ pub extern "C" fn phrase_capacity() -> usize { OFFICE - PHRASE }
 #[no_mangle]
 pub extern "C" fn office_slots() -> usize { OFFICE_WORDS }
 #[no_mangle]
-pub extern "C" fn sentence_capacity() -> usize { TOTAL - SENTENCES }
+pub extern "C" fn sentence_capacity() -> usize { MAC - SENTENCES }
+#[no_mangle]
+pub extern "C" fn word_capacity() -> usize { PHRASE - CAP }
+#[no_mangle]
+pub extern "C" fn office_capacity() -> usize { SENTENCES - OFFICE }
+#[no_mangle]
+pub extern "C" fn mac_capacity() -> usize { TOTAL - MAC }
 
 fn table(offset: usize, units: usize) -> &'static [u16] {
     assert!(offset >= CAP && offset <= TOTAL && units <= TOTAL-offset);
@@ -106,41 +114,24 @@ fn paired(s: &[u16], i: usize) -> bool {
 
 mod count;
 
-// Public dictionary: 2..8 BMP Han units per row, sorted and zero-padded.
+// Public dictionary: 2..8 BMP Han units per row, sorted without padding.
 // Only the final eight eligible characters enter the registers. Never store
 // the input in the dictionary. Result: -1 exact, 0 absent or prefix length
 // (3 bits) and a half-open range (14 bits per endpoint).
 #[no_mangle]
 pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32, office: bool) -> i32 {
-    let (base,limit) = if office { (OFFICE,OFFICE_WORDS) } else { (CAP,WORDS) };
+    let (base,limit,size) = if office {
+        (OFFICE,OFFICE_WORDS,office_capacity())
+    } else { (CAP,WORDS,word_capacity()) };
     assert!(rows <= limit && (3..=WIDTH).contains(&len));
     let key = [a as u16, (a>>16) as u16, b as u16, (b>>16) as u16,
                c as u16, (c>>16) as u16, d as u16, (d>>16) as u16];
-    let s = table(base, rows * WIDTH);
-    {
-        for n in (3..=len).rev() {
-            let needle = &key[len-n..len];
-            let bound = |upper: bool, mut lo: usize| {
-                let mut hi = rows;
-                while lo < hi {
-                    let mid = (lo + hi) / 2;
-                    let pos = mid * WIDTH;
-                    let prefix = &s[pos..pos+n];
-                    if prefix < needle || (upper && prefix == needle) {
-                        lo = mid + 1;
-                    } else {
-                        hi = mid;
-                    }
-                }
-                lo
-            };
-            let first = bound(false, 0);
-            let pos = first * WIDTH;
-            if first == rows || &s[pos..pos+n] != needle { continue; }
-            if n == WIDTH || s[pos+n] == 0 { return -1; }
-            let end = bound(true, first+1);
-            return ((n << 28) | (end << 14) | first) as i32;
-        }
-        0
+    let s = table(base, size);
+    for n in (3..=len).rev() {
+        let (first,end) = collocations::range(s,rows,&key[len-n..len]);
+        if first==end { continue; }
+        if collocations::term(s,first).len()==n { return -1; }
+        return ((n << 28) | (end << 14) | first) as i32;
     }
+    0
 }

@@ -86,7 +86,7 @@ pub extern "C" fn title_lines(len: usize, limit: usize) -> usize {
 // an absolute starting offset per 16 scalars. Final rows can be short.
 #[no_mangle]
 pub extern "C" fn scalar_blocks(len: usize, base: usize, last: bool) -> u32 {
-    const OUT: usize = 28672;
+    const OUT: usize = 16384;
     assert!(len <= OUT && base <= 65535-len);
     let slots = len.div_ceil(16);
     with_units(OUT + 2*slots, |data| {
