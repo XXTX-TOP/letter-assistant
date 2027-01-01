@@ -30,7 +30,7 @@ jobs:
           path: ${{ runner.temp }}/document.wasm
           retention-days: 5
           if-no-files-found: error
-      - name: Check shared arena and isolated UTF-16 layout
+      - name: Verify shared memory and the public lookup on a fresh instance
         run: |
           node - "$RUNNER_TEMP/document.wasm" <<'JS'
           const a=new WebAssembly.Instance(new WebAssembly.Module(require('fs').readFileSync(process.argv[2]))).exports;

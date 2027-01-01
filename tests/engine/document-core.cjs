@@ -150,10 +150,10 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  const independent=load();
  await independent.core.prepare();
  const dataSet={...meta,words:words.join('\n')},js=lexicon.create(dataSet),rs=independent.lex.create(dataSet);
- const previous=independent.calls.lookup;
+ const previous=independent.calls.lookup??0;
  assert.equal(rs.find('消防联动控制'),js.find('消防联动控制'));
  await allowIndex(independent);
- assert.equal(independent.calls.lookup,previous);
+ assert.equal(independent.calls.lookup??0,previous);
  const cases=new Set(['系统管','现场核对管网','账号消防联动控制','未出现的无关词','消防联动控制','设备编号']);
  for(const word of words)for(let i=3;i<=word.length;i++){
   cases.add(word.slice(0,i));cases.add('现场核对'+word.slice(0,i));
