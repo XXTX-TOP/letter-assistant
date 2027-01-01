@@ -12,9 +12,22 @@ const letterGeneralOfficeLexicon=(()=>{
   while(lo<hi){const mid=(lo+hi)>>>1;if(words[mid]<key)lo=mid+1;else hi=mid}
   return lo;
  }
+ // Complete terms win over shorter suffixes, including full eight-Han ones.
+ // The Rust and JS implementations both use a half-open lexicographic range.
+ function jsRange(source,tail){
+  for(let n=tail.length;n>=3;n--){
+   const key=tail.slice(-n),start=lowerBound(source,key),word=source[start];
+   if(word===key)return -1;
+   if(word?.startsWith(key)){
+    const end=source[start+1]?.startsWith(key)?lowerBound(source,key+'\uffff'):start+1;
+    return {start,end,length:n};
+   }
+  }
+  return 0;
+ }
  function create(data){
   const text=data?.schema==='letter-general-office-lexicon/v1'&&typeof data.words==='string'&&data.words.length<=100000?data.words:'';
-  let words=null;
+  let words=null,accelerated;
   function prepare(){
    if(words)return words;
    // Lazy array only: no per-word prefix Maps, trie nodes or source objects.
@@ -31,30 +44,24 @@ const letterGeneralOfficeLexicon=(()=>{
    const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
    if(!rawTail)return allowFallback?true:null;
    const source=prepare();
-   // The catalog admits eight-Han completed terms, even though an insertable
-   // prefix can only be up to seven. Check the full eight before truncation.
-   // Otherwise e.g. 电力系统暂态稳定 is misread as a shorter suffix prefix.
-   if(rawTail.length===8&&source[lowerBound(source,rawTail)]===rawTail)return allowFallback?false:null;
-   const tail=rawTail.slice(-7);
-   for(let n=Math.min(7,tail.length);n>=3;n--){
-    const key=tail.slice(-n);
-    if(!zh.test(key))break;
-    const i=lowerBound(source,key),word=source[i];
-    if(word===key)return allowFallback?false:null; // complete term: don't guess continuation
-    if(word?.startsWith(key)){
-     if(allowFallback)return false;
-     if(!source[i+1]?.startsWith(key))return choices?{type:'unique',suffix:word.slice(n),alternatives:[],count:1}:word.slice(n);
-     if(!choices)return null; // legacy unique-only API; no shorter fallback
-     // Lexicographic prefix ranges are contiguous. Use both endpoints of the
-     // whole range to find its common continuation, not merely the top 5.
-     const end=lowerBound(source,key+'\uffff'),count=end-i,last=source[end-1];
-     let shared=n;
-     while(shared<word.length&&shared<last.length&&word[shared]===last[shared])shared++;
-     const suffix=word.slice(n,shared),alternatives=source.slice(i,Math.min(end,i+5)).map(term=>term.slice(n));
-     return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
-    }
+   if(source.length&&accelerated===undefined&&typeof letterDocumentCore!=='undefined')
+    accelerated=letterDocumentCore.dictionary(source);
+   let range;
+   if(accelerated){
+    try{range=accelerated(rawTail)}catch(_){accelerated=null}
    }
-   return allowFallback?true:null;
+   range??=jsRange(source,rawTail);
+   if(allowFallback)return range===0;
+   if(range===0||range===-1)return null;
+   const {start,end,length:n}=range,word=source[start],count=end-start;
+   if(count===1)return choices?{type:'unique',suffix:word.slice(n),alternatives:[],count:1}:word.slice(n);
+   if(!choices)return null;
+   // Use both ends of the entire range, not just the first five alternatives.
+   const last=source[end-1];
+   let shared=n;
+   while(shared<word.length&&shared<last.length&&word[shared]===last[shared])shared++;
+   const suffix=word.slice(n,shared),alternatives=source.slice(start,Math.min(end,start+5)).map(term=>term.slice(n));
+   return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
   }
   const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
   return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:words!==null,entries:words?.length??0,wordStringUnits:text.length})});

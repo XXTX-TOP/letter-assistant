@@ -10,7 +10,7 @@
 
  // Validate central and local names, boundaries and descriptors before inflation.
  // Validate every CRC, including skipped sheets. Only selected XML is parsed.
- function unpack(bytes){
+ async function unpack(bytes){
   const view=new DataView(bytes.buffer),u16=i=>view.getUint16(i,true),u32=i=>view.getUint32(i,true);
   let end=bytes.length-22;
   if(u32(0)===0xe011cfd0)throw Error('旧版或加密工作簿，请另存为未加密的 .xlsx。');
@@ -38,6 +38,7 @@
   }
   files.sort((a,b)=>a.offset-b.offset);
   check(pos===end&&files[0].offset===0);
+  if(typeof letterDocumentCore!=='undefined'&&files.some(f=>f.len>=65536))await letterDocumentCore.prepare();
   for(const [i,f] of files.entries()){
    const p=f.offset,stop=files[i+1]?.offset??start;
    check(p+30+f.size<=stop&&u32(p)===0x04034b50&&u16(p+6)===f.flags&&u16(p+8)===f.method);
@@ -352,7 +353,7 @@
   check(Number.isInteger(maxRows)&&maxRows>0&&maxRows<=20000,'maxRows 必须在 1 到 20000 之间。');
   const bytes=new Uint8Array(await file.arrayBuffer());
   check(bytes.length===file.size);
-  const parts=unpack(bytes),warnings=new Set(),ctx=choose(parts,warnings);
+  const parts=await unpack(bytes),warnings=new Set(),ctx=choose(parts,warnings);
   ctx.warnings=warnings;
   ctx.styles=formats(parts,part(ctx.links,'styles'));
   const strings=part(ctx.links,'sharedStrings');

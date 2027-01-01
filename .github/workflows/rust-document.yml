@@ -31,5 +31,11 @@ jobs:
           retention-days: 5
           if-no-files-found: error
       - name: Verify the offline copy is reproducible
-        if: github.event_name != 'push'
         run: cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
+      - name: Compare variable-length Unicode, term ranges and ZIP checks with JS
+        run: node tests/engine/document-core.cjs --hosted
+      - uses: ./.github/actions/npm-test-cache
+      - name: Build the client and test the real offline export worker and readers
+        run: |
+          python3 -B build.py
+          node tests/engine/document-browser.cjs
