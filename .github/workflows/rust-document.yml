@@ -48,7 +48,7 @@ jobs:
           cp provider/packaging/macos.sh joint/packaging/
           cp provider/tools/semantic-ranking/rank.py joint/tools/semantic-ranking/
           cp provider/tools/semantic-search/search.py joint/tools/semantic-search/
-          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py)
-          (cd baseline && python3 -B build.py)
-      - name: Record heap and Linux proportional memory from this test browser only
-        run: node tests/engine/editor-memory.cjs
+          (cd joint && python3 -IB local_ai/native/build.py && python3 -B build.py --macos)
+          (cd baseline && python3 -B build.py --macos)
+      - name: Separate resident costs for the Mac script layer and JS fallback in dedicated Chrome processes
+        run: node tests/engine/mac-editor-memory.cjs
