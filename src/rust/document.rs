@@ -95,30 +95,6 @@ pub extern "C" fn characters(n: usize) -> usize {
     })
 }
 
-// Overwrite the consumed prefix with scalar end offsets or line separator
-// start offsets. No input normalization. End-of-line spelling stays in JS.
-#[no_mangle]
-pub extern "C" fn boundaries(n: usize, lines: bool) -> usize {
-    assert!(n <= u16::MAX as usize);
-    with_units(n, |s| {
-        let (mut i, mut count) = (0, 0);
-        while i < n {
-            let start = i;
-            if lines {
-                let c = s[i];
-                i += 1;
-                if !matches!(c, 10 | 13 | 0x2028 | 0x2029) { continue; }
-                if c == 13 && s.get(i) == Some(&10) { i += 1; }
-            } else {
-                i += if paired(s, i) { 2 } else { 1 };
-            }
-            s[count] = if lines { start } else { i } as u16;
-            count += 1;
-        }
-        count
-    })
-}
-
 // Public dictionary: 2..8 BMP Han units per row, sorted and zero-padded.
 // Only the final eight eligible characters enter the registers. Never store
 // the input in the dictionary. Result: -1 exact, 0 absent or prefix length
