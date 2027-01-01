@@ -10,7 +10,7 @@ const payload=fs.readFileSync('src/document-core.js','utf8').replace('%%DOCUMENT
 const mac=require('../load-mac-context.cjs')
  .replace('const letterCollocations=(()=>{','const letterCollocations=globalThis.coll=(()=>{')
  .replace('const letterWordPrediction=(()=>{','const letterWordPrediction=globalThis.slot=(()=>{')
- .replace('return Object.freeze({suggest,resolve});','return Object.freeze({suggest,resolve,dict:()=>index??=prepare()});');
+ .replace('return Object.freeze({suggest,resolve});','return Object.freeze({suggest,resolve,prefixTerms,dict:()=>index??=prepare()});');
 const code=mac.replace(/(const letterWordPrediction=[\s\S]*?)return Object\.freeze\(\{suggest\}\);/,'$1return Object.freeze({suggest,prepare,latest});');
 function load(enabled){
  const idle=[],traps=new Set();
@@ -73,14 +73,24 @@ function heap(){global.gc?.();return process.memoryUsage().heapUsed}
  const ready=heap();
  assert(d.scan&&d.cue&&w.scan,'all three Mac indexes must be live');
  assert.equal(d.complete.size+d.starts.size,0);
+ // Independent original prefix-expansion oracle, including the period
+ // before module readiness and the path used after an exception.
+ const expanded=new Map();
+ for(const word of plain.complete)for(let i=2;i<word.length;i++){
+  const key=word.slice(0,i);
+  if(!expanded.has(key))expanded.set(key,[]);
+  expanded.get(key).push(word);
+ }
+ assert(plain.starts.size<expanded.size);
  let stems=0,cues=0;
- for(const word of [...plain.complete,...plain.starts.keys()]){
+ for(const word of [...plain.complete,...expanded.keys()]){
   const s='甲'+word,hit=d.scan(s);
   let depth=0;
   for(let n=2;n<=Math.min(plain.longestWord,s.length);n++)if(plain.complete.has(s.slice(-n)))depth=n;
   assert.equal(hit.depth,depth);
   for(let n=Math.max(2,depth);n<=Math.min(10,plain.longestWord-1,s.length);n++){
-   const rows=plain.starts.get(s.slice(-n));
+   const rows=expanded.get(s.slice(-n));
+   assert.equal(JSON.stringify(js.ctx.coll.prefixTerms(plain.starts,s.slice(-n))),JSON.stringify(rows));
    assert.equal(JSON.stringify(hit.get(n)),JSON.stringify(rows));
    if(rows)stems++;
   }
@@ -110,5 +120,5 @@ function heap(){global.gc?.();return process.memoryUsage().heapUsed}
  assert(!t.ctx.coll.dict().scan&&!w.scan);
  assert(new Uint16Array(api.memory.buffer,api.input(),api.capacity()).every(x=>!x));
  console.log('PASS Mac public prefix order, latest topic, recovery',
-  {terms:plain.complete.size,buckets:plain.starts.size,stems,cues,initial,ready,linear:api.memory.buffer.byteLength});
+  {terms:plain.complete.size,buckets:expanded.size,coldBuckets:plain.starts.size,stems,cues,initial,ready,linear:api.memory.buffer.byteLength});
 })().catch(e=>{console.error(e);process.exitCode=1});
