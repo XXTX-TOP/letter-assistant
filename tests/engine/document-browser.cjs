@@ -66,14 +66,17 @@ async function checkUI(browser){
   const text='核对现场𠀀。\r\n'.repeat(409);
   const doc=letterFormatSource.fromText(text);
   if(doc.blocks.map(b=>b.text+b.eol).join('')!==text||northLayout.characters(text)!==409*6)throw Error('UTF-16');
+  const {characters,boundaries}=calls;
   if(northLayout.cursor('甲𠀀'.repeat(1200)).at(2400)!==3600)throw Error('offset');
+  if(northLayout.characters('甲'.repeat(3000)+' ')!==3000)throw Error('sparse');
+  if(characters!==calls.characters||boundaries!==calls.boundaries)throw Error('JS path changed');
   const img=atob(logo.split(',')[1]);
   const bytes=img.slice(0,2)+('\xff\xfe\xff\xfe'+'M'.repeat(65532)).repeat(18)+img.slice(2);
   const photo={w:247,h:71,url:'data:image/jpeg;base64,'+btoa(bytes)};
   restore({...getDraft(),body:'测试重开正文。',embed:false,blocks:[{kind:'photo',caption:'合成图片',pics:[photo]}]});render();
   return {...calls};
  });
- assert(state.characters>0&&state.boundaries>=2);
+ assert(state.characters>0&&state.boundaries>0);
  const [download]=await Promise.all([p.waitForEvent('download'),p.click('#export')]);
  const file=await download.path();
  execFileSync('python3',['-B','-c','import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None and max(f.file_size for f in z.infolist())>1048576',file]);
@@ -123,8 +126,8 @@ async function pair(browser){
    }
    timed('crc8MiB',3,()=>documentCRC(raw));
    timed('mixedCount',70,()=>northLayout.characters(mix));
-   timed('sparseCount',90,()=>northLayout.characters(spaced));
-   timed('offsets',75,()=>northLayout.positions(mix).length);
+   timed('sparseCountJSControl',90,()=>northLayout.characters(spaced));
+   timed('offsetsJSControl',75,()=>northLayout.positions(mix).length);
    timed('lines',6,()=>letterFormatSource.fromText(many).blocks.length);
    timed('terms1000',15,()=>{let n=0;for(let j=0;j<1000;j++)n+=letterGeneralOfficeLexicon.resolve(keys[j%keys.length])?.count||0;return n});
    const t=performance.now(),file=await pack();times.pack8MiB=performance.now()-t;

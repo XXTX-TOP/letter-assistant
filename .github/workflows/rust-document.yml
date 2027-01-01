@@ -2,11 +2,18 @@ name: Offline Rust document core
 on:
   push:
     branches: ['codex/rust-core-*']
-    paths: ['src/rust/*.rs', 'src/rust/build.sh', '.github/workflows/rust-document.yml']
+    paths: ['src/rust/*.rs', 'src/rust/build.sh']
   pull_request:
     paths:
       - 'src/rust/**'
       - 'src/document-core.js'
+      - 'src/layout.js'
+      - 'src/docx.js'
+      - 'src/general-office-lexicon.js'
+      - 'src/smart-format/source.js'
+      - 'src/batch/sheet-*.js'
+      - 'src/word-archive.js'
+      - 'build.py'
       - 'tests/engine/document-*'
       - '.github/workflows/rust-document.yml'
   workflow_dispatch:

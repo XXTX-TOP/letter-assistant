@@ -50,8 +50,7 @@ const letterDocumentCore=(()=>{
    context=scratch();
    if(!context)return;
    const {words,api}=context;
-   const positions=mode==='positions',lines=mode==='lines';
-   const output=positions?new (text.length>65535?Uint32Array:Uint16Array)(text.length+1):lines?[]:null;
+   const output=mode==='lines'?[]:null;
    let count=0;
    for(let start=0;start<text.length;){
     let size=Math.min(text.length-start,unitsPerBlock);
@@ -62,14 +61,12 @@ const letterDocumentCore=(()=>{
     for(let i=0;i<size;i++)words[i]=text.charCodeAt(start+i);
     if(!output)count+=api.characters(size);
     else{
-     const n=api.boundaries(size,lines);
-     if(lines)for(let i=0;i<n;i++)output.push(start+words[i]);
-     else if(!start){output.set(words.subarray(0,n),1);count=n}
-     else for(let i=0;i<n;i++)output[++count]=start+words[i];
+     const n=api.boundaries(size,true);
+     for(let i=0;i<n;i++)output.push(start+words[i]);
     }
     start+=size;
    }
-   return positions?output.subarray(0,count+1):lines?output:count;
+   return output??count;
   }catch(_){discard()}
   finally{if(context)context.words.fill(0,0,Math.min(unitsPerBlock,text.length))}
  }

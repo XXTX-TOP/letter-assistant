@@ -7,7 +7,9 @@ const dir=process.argv[2],wasm=fs.readFileSync(path.join(dir,'crc.wasm'));
 const html=fs.readFileSync('dist/LetterAssistant.html','utf8');
 const code=html.match(/const writeLetter=(makeDocx[^\n]+);/)[1];
 if(!html.includes('async function zipPayload(data,compress){'))throw Error('Missing benchmark packing hook');
-const test=html.replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")
+// Keep this older, independent CRC experiment's JS baseline isolated.
+const test=html.replaceAll('const letterDocumentCore=', 'const unusedDocumentCore=')
+ .replace("script-src 'unsafe-inline'", "script-src 'unsafe-inline' 'wasm-unsafe-eval'")
  .replaceAll('async function zipPayload(data,compress){','async function zipPayload(data,compress){if(window.variant!=="fast")return window.tryPack(data,compress,window.variant);')
  .replace('</body>', '<script>'+unrolledCRC.toString()+'\n'+candidates.toString()+'\nwindow.benchWriter=()=>'+code+';</script></body>');
 const filename=path.join(dir,'packing.html');fs.writeFileSync(filename,test);

@@ -47,14 +47,19 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  await t.core.prepare();
  const view=data.subarray(1);
  assert.equal(t.crc(view,193),expected(view,193));
- const text='𠀀 '.repeat(683)+'汉\n';
+ const text='𠀀\n'.repeat(683)+'汉\n';
  assert.equal(t.layout.characters(text),684);
  assert.deepEqual(t.layout.positions(text),layout.positions(text));
  assert.equal(t.format.fromText(text).blocks.map(b=>b.text+b.eol).join(''),text);
  clean(t.instances[0]);
  assert.equal(index.find('消防联动控制'),'盘');
  assert.deepEqual(plain(index.resolve('系统管')),lexicon.create(meta).resolve('系统管'));
- assert(t.calls.update&&t.calls.characters&&t.calls.boundaries>=2&&t.calls.lookup);
+ assert(t.calls.update&&t.calls.lookup);
+ const sparse='甲'.repeat(3000)+' ';
+ assert.equal(t.layout.characters(sparse),3000);
+ assert.equal(t.format.fromText(sparse).blocks[0].text,sparse);
+ assert.equal(t.calls.characters,1);
+ assert.equal(t.calls.boundaries,1); // only line breaks, never cursor offsets
  assert.equal(t.instances.length,2);
  for(const e of t.instances){
   assert.equal(e.memory.buffer.byteLength,262144);
@@ -83,6 +88,9 @@ const plain=x=>JSON.parse(JSON.stringify(x));
  }
  for(const edge of ['𠀀','\ud800\ud800','\udc00','\r\n','\n','\r','\u2028','\u2029','\ufeff','👩🏽‍💻','e\u0301']){
   const input='甲'.repeat(65534)+edge+' ྂ\t\n乙😃\r\n'.repeat(9000)+'\r\n附件：末段';
+  // Exercise raw block boundaries as well as the sparse-prefix fallback.
+  assert.equal(t.core.scan(input,'count'),layout.characters(input));
+  assert.deepEqual(Array.from(t.core.scan(input,'lines')),[...input.matchAll(/\r\n|[\r\n\u2028\u2029]/g)].map(m=>m.index));
   assert.equal(t.layout.characters(input),layout.characters(input));
   assert.deepEqual(t.layout.positions(input),layout.positions(input));
   const parts=t.format.fromText(input).blocks;

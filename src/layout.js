@@ -44,10 +44,6 @@ const northLayout=(()=>{
  // Code point -> UTF-16 position for measured line fragments. A shared
  // contiguous index avoids rebuilding arrays of single-character strings.
  function positions(text){
-  if(text.length>=2048&&typeof letterDocumentCore!=='undefined'){
-   const offsets=letterDocumentCore.scan(text,'positions');
-   if(offsets)return offsets;
-  }
   const indices=new (text.length>65535?Uint32Array:Uint16Array)(text.length+1);
   let n=0;
   for(let i=0;i<text.length;){
@@ -188,7 +184,10 @@ const northLayout=(()=>{
  // Count Unicode characters without allocating an array for every glyph.
  // The editor measures ranges in UTF-16, but displays one unit per scalar.
  function characters(s){
-  if(s.length>=2048&&typeof letterDocumentCore!=='undefined'&&/[\ud800-\udbff\s]/.test(s)){
+  // Dense whitespace and pairs make the global replacement expensive.
+  // Sample a bounded prefix only. Ordinary Chinese prose stays on the JS path.
+  if(s.length>=2048&&typeof letterDocumentCore!=='undefined'&&
+     s.slice(0,128).replace(/[\ud800-\udbff\s]/g,'').length<=124){
    const result=letterDocumentCore.scan(s,'count');
    if(result!==undefined)return result;
   }
