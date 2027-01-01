@@ -20,36 +20,26 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: ./.github/actions/npm-test-cache
       - uses: actions/checkout@v4
         with:
-          ref: 265fcb0111917f8424f1b63eac97193e70e28082
-          path: stable
+          ref: c0580aea4f6a3ce1d06d203a5cd8f6eb8d347207
+          path: checked
           persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: d930fd218cdbe42f44c55a63b4db5256f0d718cf
-          path: baseline
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: bc76a65d050e9b52b0d2bf60ac4474abeca0b59b
-          path: joint
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: 9d89feb6fa027787a808c6b143b34997ac24f66b
-          path: fixed
-          persist-credentials: false
-      - name: Check visible changes across frame phases and bound retained editing state
+      - name: Compare the same public vocabulary lookup in JS, both Wasm builds and a native Rust library
         run: |
           set -euo pipefail
-          for tree in stable baseline joint fixed; do
-            git -C "$tree" rev-parse HEAD
-            cmp fonts/LetterFang.ttf "$tree/fonts/LetterFang.ttf"
-            cmp fonts/Song.ttf "$tree/fonts/Song.ttf"
-            (cd "$tree" && python3 -B build.py)
+          p=tests/engine/portable
+          for file in src/rust/*.rs src/rust/document.wasm src/rust/build.sh src/general-office-lexicon.js completion_catalog.py; do
+            cmp "checked/$file" "$file"
           done
-          sha256sum fonts/*.ttf
-          node tests/engine/preview-keys.cjs 6
-          node tests/engine/center-fixed.cjs
+          diff -rq data/general-office-lexicon checked/data/general-office-lexicon
+          git apply --check "$p/reuse.patch"
+          git apply "$p/reuse.patch"
+          cp "$p/ranges.rs" src/rust/ranges.rs
+          w="$RUNNER_TEMP/proof"
+          mkdir -p "$w"
+          bash src/rust/build.sh "$w/shared.wasm"
+          rustc +1.90.0 --edition 2021 --crate-type staticlib -Cpanic=abort -Copt-level=3 -Dwarnings "$p/native.rs" -o "$w/libwords.a"
+          cc -Wall -Wextra -Werror -std=c11 "$p/abi.c" "$w/libwords.a" -ldl -lpthread -lm -o "$w/read"
+          sha256sum "$w/shared.wasm" src/rust/document.wasm "$w/libwords.a" "$p/ranges.rs"
+          node "$p/compare.cjs" "$w/read" "$w/shared.wasm"
