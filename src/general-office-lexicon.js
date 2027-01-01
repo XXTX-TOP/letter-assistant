@@ -27,13 +27,17 @@ const letterGeneralOfficeLexicon=(()=>{
  }
  function create(data){
   const text=data?.schema==='letter-general-office-lexicon/v1'&&typeof data.words==='string'&&data.words.length<=100000?data.words:'';
-  let words=null,accelerated;
+  let words=null,accelerated=null;
   function prepare(){
    if(words)return words;
    // Lazy array only: no per-word prefix Maps, trie nodes or source objects.
    const list=text?text.split('\n'):[];
    if(list.length>10000||list.some((word,i)=>!zh.test(word)||(i>0&&sorted(list[i-1],word)>=0)))words=[];
    else words=list;
+   // Launch at most once per validated index. Do not capture a request
+   // or replace a visible suggestion when the public table becomes ready.
+   if(words.length&&typeof letterDocumentCore!=='undefined')
+    letterDocumentCore.dictionary(words).then(lookup=>{accelerated=lookup||null});
    return words;
   }
   function lookup(line,choices=false,allowFallback=false){
@@ -44,8 +48,6 @@ const letterGeneralOfficeLexicon=(()=>{
    const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
    if(!rawTail)return allowFallback?true:null;
    const source=prepare();
-   if(source.length&&accelerated===undefined&&typeof letterDocumentCore!=='undefined')
-    accelerated=letterDocumentCore.dictionary(source);
    let range;
    if(accelerated){
     try{range=accelerated(rawTail)}catch(_){accelerated=null}

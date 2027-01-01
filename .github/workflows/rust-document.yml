@@ -43,7 +43,7 @@ jobs:
           console.log('PASS aligned UTF-16 pairs and mask at lane 7',Object.keys(api));
           JS
       - uses: ./.github/actions/npm-test-cache
-      - name: Attribute first repeat cost with synthetic committed input
+      - name: Verify first repeat cost after idle index handover
         run: |
           python3 -B build.py
           node tests/engine/input-cost.cjs
