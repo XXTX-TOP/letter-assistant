@@ -67,8 +67,8 @@ function createLivePreview(){
   advanced=ticket;
   flush(ticket);
  }
- // In a short, already laid-out plain letter, a quiet browser turn can
- // update the page before the next paint. Only a real insertion qualifies.
+ // Let a committed browser edit reach the current paint. Never advance a
+ // scripted value write: rebuilding the entire textarea can consume a frame.
  // A second edit, document replacement or composition retires the hint.
  // Neither the frame nor its existing 64 ms deadline moves.
  function offerInsertion(ticket,event){
@@ -76,8 +76,24 @@ function createLivePreview(){
   if(field?.id!=='body'||nativeBody(field)||event.type!=='input'||event.isTrusted!==true||
      event.inputType!=='insertText'||event.isComposing||draftIME||active(field)||markedBody.get(field)===generation||
      !event.data||event.data.length>2||/[\r\n]/.test(event.data)||!bodyPlan?.plainKey||
-     bodyPlan.source.length>=2048||field.value.length!==bodyPlan.source.length+event.data.length||
      document.activeElement!==field||document.hidden)return;
+  const prior=bodyPlan.source.length;
+  if(prior>=2048){
+   // Long letters get only the post-completion checkpoint, no eager timer.
+   // Accept insertion or equal-length overtyping on a short line. This is
+   // a scheduling hint: render still proves the entire prefix and suffix,
+   // measures the real glyphs and may fall back to full pagination.
+   if(!event.bubbles||typeof queueMicrotask!=='function')return;
+   const text=field.value,end=field.selectionEnd,delta=text.length-prior;
+   if((delta!==0&&delta!==event.data.length)||field.selectionStart!==end||
+      end<event.data.length||text.slice(end-event.data.length,end)!==event.data)return;
+   const start=Math.max(0,end-769),fragment=text.slice(start,end+769);
+   const left=fragment.lastIndexOf('\n',end-start-1)+1,right=fragment.indexOf('\n',end-start);
+   if((right<0?fragment.length:right)-left>768)return;
+   ticket.longInsert=true;
+   return;
+  }
+  if(field.value.length!==prior+event.data.length)return;
   ticket.insertTimer=setTimeout(()=>{
    if(ticket.insertTimer==null)return;
    ticket.insertTimer=null;
@@ -116,7 +132,7 @@ function createLivePreview(){
    // An already due frame may run before a zero-delay timer. Register at
    // the tail of the document phase so completion's window checkpoint has
    // priority. A stopped event, IME start or replacement retires both hooks.
-   if(ticket.insertTimer!=null&&event.bubbles&&typeof queueMicrotask==='function'){
+   if((ticket.insertTimer!=null||ticket.longInsert)&&event.bubbles&&typeof queueMicrotask==='function'){
     ticket.tail=e=>{
      if(e!==event||pending!==ticket||!ticket.tail)return;
      document.removeEventListener('input',ticket.tail);ticket.tail=null;
@@ -212,7 +228,7 @@ function createLivePreview(){
    if(!accepts(el)||type==='input'&&held(e))return;
    if(type!=='input')endings.get(el)?.();
    if(type==='compositionstart'){
-    if(pending?.insertTimer!=null)retireInput(pending);
+    if(pending?.insertTimer!=null||pending?.longInsert)retireInput(pending);
     endings.delete(el);
     if(guarded(el))sessions.set(el,{start:generation});
     if(nativeBody(el))markedBody.set(el,generation);
