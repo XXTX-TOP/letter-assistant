@@ -6,10 +6,12 @@ const letterDocumentCore=(()=>{
  let pending,program,work;
  function instance(){
   const api=new WebAssembly.Instance(program).exports;
-  if(api.capacity()!==80000||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
+  if(api.capacity()!==65536||api.word_slots()!==4800||api.phrase_capacity()!==12544||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
   const words=new Uint16Array(api.memory.buffer,api.input(),api.capacity());
   const pairs=new Uint32Array(words.buffer,words.byteOffset,words.length/2);
-  return {api,words,pairs,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
+  const vocab=new Uint16Array(words.buffer,words.byteOffset+words.byteLength,8*api.word_slots());
+  const records=new Uint16Array(words.buffer,vocab.byteOffset+vocab.byteLength,api.phrase_capacity());
+  return {api,words,pairs,vocab,records,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
  }
  async function load(){
   try{
@@ -71,34 +73,110 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(context)context.words.fill(0,0,Math.min(unitsPerBlock,text.length))}
  }
- // One distinct instance per validated, lazy public index. Only the public
- // sorted terms are stored. Pass at most eight eligible Han units by value.
- async function dictionary(source){
-  // Neither compilation finishing between two keystrokes nor an earlier
-  // export should put an entire index copy on the next input callback.
-  // Only validated public terms cross this asynchronous boundary.
-  try{
-   await prepare();
-   if(!program)return;
-   await new Promise(ready=>{
-    if(typeof requestIdleCallback==='function')requestIdleCallback(ready);
-    else setTimeout(ready,0);
-   });
-  }catch(_){return}
+ // The two fixed public tables are disjoint from transient text and ZIP
+ // input. Multiple externally constructed dictionaries keep their own JS
+ // data; a later request cannot replace an installed table.
+ async function idle(){
+  await prepare();
   if(!program)return;
+  await new Promise(ready=>{
+   if(typeof requestIdleCallback==='function')requestIdleCallback(ready);
+   else setTimeout(ready,0);
+  });
+  return scratch();
+ }
+ function units(view,start,size){
+  let s='';
+  for(let i=start;i<start+size&&view[i];i++)s+=String.fromCharCode(view[i]);
+  return s;
+ }
+ const pair=(s,i)=>s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
+ function wordLookup({api,vocab},length){
+  const lookup=tail=>{
+   const result=api.lookup(length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6));
+   if(result<=0)return result;
+   return {start:result&16383,end:(result>>>14)&16383,length:result>>>28};
+  };
+  lookup.at=i=>units(vocab,i*8,8);
+  return lookup;
+ }
+ async function dictionary(source){
   try{
-   const {api,words}=instance();
+   const state=await idle();
+   if(!state||state.hasWords||source.length>state.api.word_slots())return;
    for(let i=0;i<source.length;i++){
     const word=source[i];
-    for(let j=0;j<word.length;j++)words[i*8+j]=word.charCodeAt(j);
+    for(let j=0;j<word.length;j++)state.vocab[i*8+j]=word.charCodeAt(j);
    }
-   const pair=(s,i)=>s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
-   return tail=>{
-    const result=api.lookup(source.length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6));
-    if(result<=0)return result;
-    return {start:result&16383,end:(result>>>14)&16383,length:result>>>28};
-   };
-  }catch(_){discard()}
+   state.hasWords=true;
+   return wordLookup(state,source.length);
+  }catch(_){return}
  }
- return Object.freeze({prepare,crc,characters,dictionary});
+ function phraseLookup({api,words,records},groups,max){
+  return (group,line)=>{
+   const range=groups[group];
+   if(!range)return null;
+   const n=Math.min(line.length,max);
+   try{
+    for(let i=0;i<n;i++)words[i]=line.charCodeAt(line.length-n+i);
+    const result=api.phrase(range[0],range[1],n);
+    if(!result)return null;
+    return {suffix:units(records,result>>>12,(result>>>6)&63),matchedLength:result&63};
+   }finally{words.fill(0,0,n)}
+  };
+ }
+ async function phrases(maps,entries,max){
+  try{
+   const state=await idle();
+   if(!state||state.hasPhrases)return;
+   const {records}=state,groups=Object.create(null);
+   let row=0,pos=entries;
+   for(const [name,map] of Object.entries(maps)){
+    const start=row;
+    for(const key of Array.from(map.keys()).sort())for(const {phrase,legacyRow} of map.get(key)){
+     if(pos+1+phrase.length>records.length)return;
+     records[row++]=pos;
+     records[pos++]=phrase.length|(legacyRow?64:0);
+     for(let i=0;i<phrase.length;i++)records[pos++]=phrase.charCodeAt(i);
+    }
+    groups[name]=[start,row];
+   }
+   state.hasPhrases=true;
+   return phraseLookup(state,groups,max);
+  }catch(_){return}
+ }
+ function put(words,offset,s){
+  for(let i=0;i<s.length;i++)words[offset+i]=s.charCodeAt(i);
+ }
+ function edit(before,after){
+  let state;
+  try{
+   state=scratch();
+   if(!state)return;
+   put(state.words,0,before);put(state.words,before.length,after);
+   return state.api.edit_window(before.length,after.length);
+  }catch(_){discard()}
+  finally{if(state)state.words.fill(0,0,before.length+after.length)}
+ }
+ function title(text,limit){
+  if(text.length>4096||!(limit>0))return;
+  let state;
+  try{
+   state=scratch();
+   if(!state)return;
+   const {words,api}=state;
+   put(words,0,text);
+   const count=api.title_lines(text.length,limit);
+   let pos=0;
+   const result=[];
+   for(let i=0;i<count;i++){
+    const end=words[text.length+i];
+    result.push(text.slice(pos,end));pos=end;
+   }
+   result.push(text.slice(pos));
+   return result;
+  }catch(_){discard()}
+  finally{if(state)state.words.fill(0,0,2*text.length)}
+ }
+ return Object.freeze({prepare,crc,characters,dictionary,phrases,edit,title});
 })();

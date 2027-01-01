@@ -77,7 +77,7 @@ html=html.replace("'%%PRINT_RULES%%'",print_rules)
 from hashlib import sha256
 # Identical local Wasm in the page and its isolated export worker.
 core=(src/'rust/document.wasm').read_bytes()
-core_digest='49b2355ccfd48ba51b0e9927acbc3549f59eb3154ebd5bda31d03adafeffdc1c'
+core_digest='22f4c396c7cc19a75b4aae2be245c5d682a7aff9116f1800d29848831ce4fa71'
 if sha256(core).hexdigest()!=core_digest or html.count('%%DOCUMENT_WASM%%')!=2:
     raise ValueError('Invalid offline document core')
 html=html.replace('%%DOCUMENT_WASM%%',b64encode(core).decode('ascii')).replace('%%DOCUMENT_DIGEST%%',core_digest)
