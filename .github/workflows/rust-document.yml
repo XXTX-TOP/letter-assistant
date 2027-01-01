@@ -34,7 +34,7 @@ jobs:
         if: github.event_name != 'push'
         run: cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
       - uses: ./.github/actions/npm-test-cache
-      - name: Locate synchronous work in the synthetic 100-page edit
+      - name: Separate form, text and formatting reads in the 100-page edit
         run: |
           python3 -B build.py
           node tests/engine/render-profile.cjs
