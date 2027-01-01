@@ -4,6 +4,7 @@ No document reads, network, or downloads. The model may select a vetted
 suffix index or abstain, never generate content directly into the editor.
 One verified model load per explicitly enabled worker session.
 """
+from array import array
 from contextlib import redirect_stderr, redirect_stdout
 import argparse
 import importlib.util
@@ -46,6 +47,20 @@ def _load_kernels():
 
 
 kernels = _load_kernels()
+
+
+def ranked_tokens(tokens, values):
+    if kernels is not None:
+        ranked = kernels.order(tokens, values)
+        if ranked is not None:
+            return ranked
+    return sorted(zip(values, tokens), key=lambda item: (-item[0], item[1]))
+
+
+def edge_tokens(row):
+    # Native rows are packed uint32 IDs. Portable rows (including replay
+    # fixtures) retain the old (score, token) interface.
+    return row if isinstance(row, array) else (token for _, token in row)
 
 
 class _Prepared(dict):

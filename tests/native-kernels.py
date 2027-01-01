@@ -4,18 +4,18 @@ import sys
 if os.getenv("GITHUB_ACTIONS") != "true" or os.getenv("RUNNER_ENVIRONMENT") != "github-hosted":
     raise SystemExit("Requires GitHub-hosted test runner")
 from array import array
-import json
+import importlib.util
 import math
 from pathlib import Path
 import random
-import runpy
 import statistics
 import time
 import tracemalloc
 
 ROOT = Path(__file__).resolve().parent.parent
-worker = runpy.run_path(str(ROOT/"local_ai/continuation.py"))
-c = worker["sibling"]()
+spec = importlib.util.spec_from_file_location("letter_completion",ROOT/"local_ai/completion.py")
+c = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(c)
 k = c.kernels
 assert k.api.letter_abi() == 1
 rng = random.Random(137)
@@ -37,9 +37,9 @@ def reference(ids,weights):
 for n in range(1,257):
     ids = [rng.randrange(160000) for _ in range(n)]
     values = [rng.choice([0.,-0.,1.,-1.,math.nextafter(1.,2.),rng.random()]) for _ in ids]
-    got = worker["_ranked_tokens"](ids,values)
+    got = c.ranked_tokens(ids,values)
     assert isinstance(got,array)
-    assert list(worker["_tokens"](got)) == [t for _,t in reference(ids,values)]
+    assert list(c.edge_tokens(got)) == [t for _,t in reference(ids,values)]
 assert k.order([1,2],[1.,math.nan]) is None
 assert k.order([1],[math.inf]) is None
 assert k.order([1,-1],[2.,3.]) is None

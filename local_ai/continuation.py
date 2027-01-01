@@ -4,7 +4,6 @@ The signed Mac application requests session consent before using
 its existing verified Qwen3 installation and network-denied worker profile.
 There is no document access, tool use, download, prompt file or chat history.
 """
-from array import array
 from contextlib import redirect_stderr, redirect_stdout
 import argparse
 from functools import lru_cache
@@ -176,21 +175,6 @@ def shared(previous, current):
     return keep
 
 
-def _ranked_tokens(tokens, values):
-    kernels = sibling().kernels
-    if kernels is not None:
-        ranked = kernels.order(tokens, values)
-        if ranked is not None:
-            return ranked
-    return sorted(zip(values, tokens), key=lambda item: (-item[0], item[1]))
-
-
-def _tokens(row):
-    # Native rows are packed uint32 IDs. Portable rows (including replay
-    # fixtures) retain the old (score, token) interface.
-    return row if isinstance(row, array) else (token for _, token in row)
-
-
 class Model:
     def __init__(self, common, directory):
         qwen = common.fixed_qwen()
@@ -265,7 +249,7 @@ class Model:
         starts = {}
         for ids, _, edges, _ in frames.values():
             found = 0
-            for token in _tokens(edges.get(len(ids), ())):
+            for token in sibling().edge_tokens(edges.get(len(ids), ())):
                 key = self.tokenizer.decode([token])
                 if len(key) != 1 or not HAN.fullmatch(key) or not eligible(sibling(), key):
                     continue
@@ -288,7 +272,7 @@ class Model:
             # The two labels may share a first character. Only fill unused
             # slots, never displace a single-character start. A two-Han IME
             # commit may itself be one token. Match within this label only.
-            for token in _tokens(edges.get(len(ids), ())[:32]):
+            for token in sibling().edge_tokens(edges.get(len(ids), ())[:32]):
                 if len(saved) >= 8:
                     break
                 key = self.tokenizer.decode([token])
@@ -338,7 +322,7 @@ class Model:
         weights = mx.take_along_axis(rows, ids, axis=-1)
         mx.eval(ids, weights)
         self._record_edges(ids.tolist(), weights.tolist())
-        return list(_tokens(self.edges[len(self.ids)][:width]))
+        return list(sibling().edge_tokens(self.edges[len(self.ids)][:width]))
 
     def _record_edges(self, token_rows, score_rows):
         end = len(self.ids)
@@ -346,7 +330,7 @@ class Model:
         edge = {depth: row for depth, row in self.edges.items()
                 if end-EDGE_ROWS < depth <= end-size}
         for depth, tokens, values in zip(range(end-size+1, end+1), token_rows, score_rows):
-            edge[depth] = _ranked_tokens(tokens, values)
+            edge[depth] = sibling().ranked_tokens(tokens, values)
         self.edges = edge
 
     @staticmethod
@@ -382,7 +366,7 @@ class Model:
             # compare that display spelling too, never rewrite the prompt.
             match_display = "步" in fragment
             lower = False
-            for rank, candidate in enumerate(_tokens(scores)):
+            for rank, candidate in enumerate(sibling().edge_tokens(scores)):
                 # Limit extra work to the same shortlist as direct decoding.
                 if (lower or width == 2) and rank >= 8:
                     break
@@ -457,7 +441,7 @@ class Model:
         indices = mx.argpartition(-row, kth=15)[:16]
         weights = mx.take_along_axis(row, indices, axis=-1)
         mx.eval(indices, weights)
-        return list(_tokens(_ranked_tokens(indices.tolist(), weights.tolist())))
+        return list(sibling().edge_tokens(sibling().ranked_tokens(indices.tolist(), weights.tolist())))
 
     def _neutral_record(self, prefix, top, choices, stale):
         """A blocked finding may be the start of a noun, e.g. 齐备情况.
