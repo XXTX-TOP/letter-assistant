@@ -29,7 +29,7 @@ const wasm={Module:WebAssembly.Module,compile:WebAssembly.compile,Instance:class
   const e=new WebAssembly.Instance(m).exports;
   instances.push(e);
   this.exports={...e};
-  for(const key of ['phrase','sentence','lookup','edit_window','title_lines']){
+  for(const key of ['phrase','sentence','lookup','edit_window','title_lines','scalar_blocks']){
    this.exports[key]=(...args)=>{
     calls[key]=(calls[key]||0)+1;
     if(traps.has(key))throw Error('injected failure');
@@ -107,6 +107,21 @@ async function check(){
   }
  }
  assert(calls.edit_window>100&&calls.title_lines>100);
+ let offsets=0;
+ for(const size of [1023,1024,28671,28672,28673,42000,57344,65534,65535,65536]){
+  for(const unit of ['甲𠀀字','𠮷','甲'.repeat(15)+'𠮷','\ud800a\udc00𠮷','字'.repeat(28671)+'𠮷']){
+   const str=unit.repeat(Math.ceil(size/unit.length)).slice(0,size);
+   const a=rs.layout.cursor(str),b=js.layout.cursor(str);
+   assert.equal(a.count,b.count);
+   for(let i=0;i<=b.count;i++){assert.equal(a.at(i),b.at(i));offsets++}
+  }
+ }
+ assert(calls.scalar_blocks>20);
+ const prior=calls.scalar_blocks;
+ const complex=rs.layout.cursor('👩‍🎓é'.repeat(400));
+ assert.equal(complex.count,800);
+ assert.equal(calls.scalar_blocks,prior);
+ console.log('PASS packed scalar offsets',offsets);
  clean();
  for(const key of ['sentence','phrase','edit_window'])traps.add(key);
  checkOffice('函','现就有关事项函告');

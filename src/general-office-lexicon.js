@@ -70,7 +70,11 @@ const letterGeneralOfficeLexicon=(()=>{
    for(let i=start;i<Math.min(end,start+5);i++)alternatives.push(term(i).slice(n));
    return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count};
   }
-  function term(i){return words?words[i]:accelerated.at(i)}
+  function term(i){
+   if(words)return words[i];
+   const bounds=accelerated.bounds;
+   return text.slice(bounds[i],bounds[i+1]-1);
+  }
   const find=line=>lookup(line,false),resolve=line=>lookup(line,true),allowsExtension=line=>lookup(line,true,true);
   return Object.freeze({find,resolve,allowsExtension,stats:()=>({loaded:!!(words||accelerated),entries,wordStringUnits:text.length})});
  }

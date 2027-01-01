@@ -83,6 +83,10 @@ const northLayout=(()=>{
    return {count,at:i=>offsets[i]};
   }
   if(!/[\ud800-\udbff][\udc00-\udfff]/.test(text))return {count:text.length,at:identity};
+  if(text.length>=1024&&typeof letterDocumentCore!=='undefined'){
+   const compact=letterDocumentCore.cursor(text);
+   if(compact)return compact;
+  }
   const index=positions(text);
   return {count:index.length-1,at:i=>index[i]};
  }

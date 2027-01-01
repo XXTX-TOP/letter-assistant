@@ -94,25 +94,29 @@ const letterDocumentCore=(()=>{
   return s;
  }
  const pair=(s,i)=>s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
- function wordLookup({api,vocab},length,office=false){
+ function wordLookup({api},length,office=false){
   const lookup=tail=>{
    const result=api.lookup(length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6),office);
    if(result<=0)return result;
    return {start:result&16383,end:(result>>>14)&16383,length:result>>>28};
   };
-  if(!office)lookup.at=i=>units(vocab,i*8,8);
+
   return lookup;
  }
  async function dictionary(source){
   try{
    const state=await idle();
    if(!state||state.hasWords||source.length>state.api.word_slots())return;
+   const bounds=new Uint16Array(source.length+1);
    for(let i=0;i<source.length;i++){
     const word=source[i];
+    bounds[i+1]=bounds[i]+word.length+1;
     for(let j=0;j<word.length;j++)state.vocab[i*8+j]=word.charCodeAt(j);
    }
    state.hasWords=true;
-   return wordLookup(state,source.length);
+   const find=wordLookup(state,source.length);
+   find.bounds=bounds;
+   return find;
   }catch(_){return}
  }
  function phraseLookup({api,words,records},groups,max){
@@ -186,6 +190,52 @@ const letterDocumentCore=(()=>{
  function put(words,offset,s){
   for(let i=0;i<s.length;i++)words[offset+i]=s.charCodeAt(i);
  }
+ // Keep only 4 bytes per 16 logical characters. Never close over the
+ // paragraph or return a view into scratch, which the next call will erase.
+ function offsetMap(index,count,length){
+  return {count,at(i){
+   if(i===count)return length;
+   if(!Number.isInteger(i)||i<0||i>count)return;
+   const row=(i>>>4)*2,within=i&15;
+   let bits=index[row+1]&((1<<within)-1);
+   bits-=(bits>>>1)&0x5555;
+   bits=(bits&0x3333)+((bits>>>2)&0x3333);
+   bits=(bits+(bits>>>4))&0x0f0f;
+   return index[row]+within+((bits+(bits>>>8))&31);
+  }};
+ }
+ function cursor(text){
+  const block=28672;
+  if(text.length>65535)return;
+  let state,used=0;
+  try{
+   state=scratch();
+   if(!state)return;
+   const {words,pairs,api}=state;
+   const index=new Uint16Array(2*Math.ceil(text.length/16));
+   let count=0;
+   for(let start=0;start<text.length;){
+    const size=Math.min(text.length-start,block);
+    used=Math.max(used,size);
+    let i=0;
+    for(;i+1<size;i+=2)pairs[i>>>1]=text.charCodeAt(start+i)|(text.charCodeAt(start+i+1)<<16);
+    if(i<size)words[i]=text.charCodeAt(start+i);
+    const read=api.scalar_blocks(size,start,start+size===text.length);
+    const units=read&65535,logical=read>>>16;
+    if(!units||units>size||!logical||logical>units)throw Error('scalar block');
+    index.set(words.subarray(block,block+2*Math.ceil(logical/16)),(count>>>4)*2);
+    start+=units;
+    count+=logical;
+   }
+   return offsetMap(index,count,text.length);
+  }catch(_){discard()}
+  finally{
+   if(state){
+    state.words.fill(0,0,used);
+    state.words.fill(0,block,block+2*Math.ceil(used/16));
+   }
+  }
+ }
  function edit(before,after){
   let state;
   try{
@@ -216,5 +266,5 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(state)state.words.fill(0,0,2*text.length)}
  }
- return Object.freeze({prepare,crc,characters,dictionary,phrases,original,edit,title});
+ return Object.freeze({prepare,crc,characters,dictionary,phrases,original,edit,title,cursor});
 })();

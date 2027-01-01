@@ -42,13 +42,14 @@ async function run(browser,version,index){
   const words=['消防联动控制','变频恒压供水','系统管','现场核对消防联动控制','无其他需要处理','检查验收记录完成','设备运行情况'];
   const paragraph='本次测试使用虚构文稿记录现场设备检测情况'.repeat(80);
   const updated=paragraph.slice(0,-10)+'更'+paragraph.slice(-9);
+  const longText='项目𠀀 行A1\t复核😊　'.repeat(3000);
   const geo={width:6720},row=i=>Math.floor(i/30);
   const key='关于加强设备维护和管理工作的通知及进一步开展园区设备整改检查的有关要求';
-  function measure(f){
+  function measure(f,n=1000){
    let k=0,times=[];
    for(let i=0;i<13;i++){
     const start=performance.now();
-    for(let j=0;j<1000;j++)k+=f(j)||0;
+    for(let j=0;j<n;j++)k+=f(j)||0;
     if(i>=4)times.push(performance.now()-start);
    }
    return [k,+times.sort((a,b)=>a-b)[4].toFixed(4)];
@@ -56,6 +57,7 @@ async function run(browser,version,index){
   return {linear,phrase:measure(i=>letterCompletionPolicy.resolve('工作联系函',lines[i%lines.length])?.suffix?.length),
    office:measure(i=>letterGeneralOfficeLexicon.resolve(words[i%words.length])?.count),
    window:measure(()=>northLayout.lineWindow(paragraph,updated,row)?.end),
+   cursor:measure(()=>northLayout.cursor(longText).at(21731),40),
    title:measure(()=>northLayout.title(key,geo)[0].length),
    last:[letterCompletionPolicy.resolve('工作联系函',lines[0]),letterGeneralOfficeLexicon.resolve(words[0])]};
  });
@@ -71,7 +73,7 @@ async function run(browser,version,index){
   for(let i=0;i<5;i++){
    const results={};
    for(const version of (i%2?['next','base']:['base','next']))results[version]=await run(b,version,i);
-   for(const k of ['phrase','office','window','title'])assert.equal(results.base[k][0],results.next[k][0]);
+   for(const k of ['phrase','office','window','title','cursor'])assert.equal(results.base[k][0],results.next[k][0]);
    assert.equal(results.next.linear,262144);
   }
  }finally{await b.close()}
