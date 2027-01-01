@@ -2,16 +2,19 @@
 // keep using JS while the first asynchronous compilation is in flight.
 const letterDocumentCore=(()=>{
  'use strict';
- const chunkBytes=131072,unitsPerBlock=65535;
+ const chunkBytes=65536,unitsPerBlock=32767;
  let pending,program,work;
  function instance(){
   const api=new WebAssembly.Instance(program).exports;
-  if(api.capacity()!==65536||api.word_slots()!==4800||api.phrase_capacity()!==12544||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
+  if(api.capacity()!==32768||api.word_slots()!==4400||api.phrase_capacity()!==12544||
+     api.office_slots()!==2048||api.sentence_capacity()!==19500||api.memory.buffer.byteLength!==262144||api.input()%4)throw Error('document core ABI');
   const words=new Uint16Array(api.memory.buffer,api.input(),api.capacity());
   const pairs=new Uint32Array(words.buffer,words.byteOffset,words.length/2);
   const vocab=new Uint16Array(words.buffer,words.byteOffset+words.byteLength,8*api.word_slots());
   const records=new Uint16Array(words.buffer,vocab.byteOffset+vocab.byteLength,api.phrase_capacity());
-  return {api,words,pairs,vocab,records,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
+  const office=new Uint16Array(words.buffer,records.byteOffset+records.byteLength,8*api.office_slots());
+  const sentences=new Uint16Array(words.buffer,office.byteOffset+office.byteLength,api.sentence_capacity());
+  return {api,words,pairs,vocab,records,office,sentences,bytes:new Uint8Array(words.buffer,words.byteOffset,chunkBytes)};
  }
  async function load(){
   try{
@@ -73,7 +76,7 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(context)context.words.fill(0,0,Math.min(unitsPerBlock,text.length))}
  }
- // The two fixed public tables are disjoint from transient text and ZIP
+ // The four fixed public tables are disjoint from transient text and ZIP
  // input. Multiple externally constructed dictionaries keep their own JS
  // data; a later request cannot replace an installed table.
  async function idle(){
@@ -91,13 +94,13 @@ const letterDocumentCore=(()=>{
   return s;
  }
  const pair=(s,i)=>s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
- function wordLookup({api,vocab},length){
+ function wordLookup({api,vocab},length,office=false){
   const lookup=tail=>{
-   const result=api.lookup(length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6));
+   const result=api.lookup(length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6),office);
    if(result<=0)return result;
    return {start:result&16383,end:(result>>>14)&16383,length:result>>>28};
   };
-  lookup.at=i=>units(vocab,i*8,8);
+  if(!office)lookup.at=i=>units(vocab,i*8,8);
   return lookup;
  }
  async function dictionary(source){
@@ -145,6 +148,41 @@ const letterDocumentCore=(()=>{
    return phraseLookup(state,groups,max);
   }catch(_){return}
  }
+ // The reviewed office tables are already sorted. Compact their space
+ // padding into one offset per sentence, then search only within a kind.
+ function sentenceLookup({api,words},count){
+  return (code,line)=>{
+   const n=Math.min(33,line.length);
+   try{
+    for(let i=0;i<n;i++)words[i]=line.charCodeAt(line.length-n+i);
+    const hit=api.sentence(count,code.charCodeAt(0),n);
+    return hit?{start:hit&2047,end:(hit>>>11)&2047,length:hit>>>22}:null;
+   }finally{words.fill(0,0,n)}
+  };
+ }
+ async function original(wordTable,count,phraseTable,rows){
+  try{
+   const state=await idle();
+   if(!state||state.hasOffice||count>state.api.office_slots()||rows>2047)return;
+   const {office,sentences}=state;
+   let pos=rows+1;
+   for(let i=0;i<rows;i++){
+    sentences[i]=pos;
+    const end=(i+1)*33;
+    for(let at=33*i;at<end&&phraseTable.charCodeAt(at)!==32;at++){
+     if(pos===sentences.length)return;
+     sentences[pos++]=phraseTable.charCodeAt(at);
+    }
+   }
+   sentences[rows]=pos;
+   for(let i=0;i<wordTable.length;i++){
+    const code=wordTable.charCodeAt(i);
+    office[i]=code===32?0:code;
+   }
+   state.hasOffice=true;
+   return {word:wordLookup(state,count,true),phrase:sentenceLookup(state,rows)};
+  }catch(_){return}
+ }
  function put(words,offset,s){
   for(let i=0;i<s.length;i++)words[offset+i]=s.charCodeAt(i);
  }
@@ -178,5 +216,5 @@ const letterDocumentCore=(()=>{
   }catch(_){discard()}
   finally{if(state)state.words.fill(0,0,2*text.length)}
  }
- return Object.freeze({prepare,crc,characters,dictionary,phrases,edit,title});
+ return Object.freeze({prepare,crc,characters,dictionary,phrases,original,edit,title});
 })();

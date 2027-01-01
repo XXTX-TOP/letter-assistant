@@ -45,12 +45,12 @@ const letterOriginalOfficeCompletion=(()=>{
  }
  function wordOK(word){return typeof word==='string'&&word.length>=3&&word.length<=8&&han.test(word)&&!privateText.test(word)}
  function phraseOK(record){const body=record.slice(1);return /^[0-4]$/.test(record[0]||'')&&body.length>=6&&body.length<=32&&assetText.test(body)&&!privateText.test(body)&&/[。；：，]$/.test(body)}
- function inRange(table,width,count,key,firstIndex,valid){
+ function inRange(table,width,count,key,firstIndex,valid,upper){
   if(firstIndex>=count)return null;
   const first=at(table,width,firstIndex);
   if(!first.startsWith(key))return null;
   if(!valid(first)||first===key)return blocked;
-  const end=lowerBound(table,width,count,key+'\uffff'),size=end-firstIndex;
+  const end=upper??lowerBound(table,width,count,key+'\uffff'),size=end-firstIndex;
   if(size<1)return blocked;
   if(size===1)return {type:'unique',suffix:first.slice(key.length),alternatives:[],count:1};
   const last=at(table,width,end-1);
@@ -63,7 +63,7 @@ const letterOriginalOfficeCompletion=(()=>{
   }
   return {type:suffix?'shared':'choices',suffix:suffix||null,alternatives,count:size};
  }
- function create(data){
+ function create(data,builtIn=false){
   const enabled=data?.schema==='letter-original-completion/packed-v2'&&countOK(data.wordCount,MAX_WORDS)&&
    typeof data.wordTable==='string'&&data.wordTable.length===data.wordCount*WORD_WIDTH&&
    countOK(data.phraseCount,MAX_PHRASES)&&countOK(data.phraseRecordCount,MAX_PHRASE_RECORDS)&&
@@ -79,6 +79,9 @@ const letterOriginalOfficeCompletion=(()=>{
       new Set(row[1]).size!==row[1].length)throw Error('invalid original anchor');
    anchors.set(row[0],row[1]);
   }
+  let fast=null;
+  if(enabled&&builtIn&&typeof letterDocumentCore!=='undefined')
+   letterDocumentCore.original(wordTable,wordCount,phraseTable,phraseRecordCount).then(f=>{fast=f});
   function short(kind,line){
    if(!enabled||!engineering.has(kind)||!admitted(line))return null;
    for(const len of [2,1]){
@@ -92,6 +95,14 @@ const letterOriginalOfficeCompletion=(()=>{
    // original general lexicon behavior; no array needs materializing.
    const rawTail=line.match(/[\u3400-\u9fff]{3,8}$/u)?.[0];
    if(!rawTail)return null;
+   if(fast){
+    try{
+     const hit=fast.word(rawTail);
+     if(hit===-1)return blocked;
+     if(!hit)return null;
+     return inRange(wordTable,WORD_WIDTH,wordCount,rawTail.slice(-hit.length),hit.start,wordOK,hit.end);
+    }catch(_){fast=null}
+   }
    if(rawTail.length===8){const i=lowerBound(wordTable,WORD_WIDTH,wordCount,rawTail);if(i<wordCount&&at(wordTable,WORD_WIDTH,i)===rawTail)return blocked}
    const tail=rawTail.slice(-7);
    for(let n=tail.length;n>=3;n--){
@@ -104,6 +115,15 @@ const letterOriginalOfficeCompletion=(()=>{
   function phrase(kind,line){
    const code=codes[groups[kind]];
    if(code===undefined||/[。！？]$/.test(line))return null;
+   if(fast){
+    try{
+     const hit=fast.phrase(code,line);
+     if(!hit)return null;
+     const key=code+line.slice(-hit.length);
+     const got=inRange(phraseTable,PHRASE_WIDTH,phraseRecordCount,key,hit.start,phraseOK,hit.end);
+     return !got||got===blocked?null:{decision:got,matchedLength:hit.length};
+    }catch(_){fast=null}
+   }
    for(let n=Math.min(32,line.length);n>=5;n--){
     const prefix=line.slice(-n),before=line.slice(0,-n);
     if(before&&!boundary.test(before))continue;
@@ -128,8 +148,8 @@ const letterOriginalOfficeCompletion=(()=>{
   }
   return Object.freeze({short,resolve,matchPhrase,stats:()=>({phrases:phraseCount,phraseRecords:phraseRecordCount,anchors:anchors.size,words:{loaded:false,entries:wordCount,wordStringUnits:wordTable.length},phraseStringUnits:phraseTable.length,representation:'fixed-width strings; no per-record index objects'})});
  }
- const index=create(catalog);
- return Object.freeze({create,short:index.short,resolve:index.resolve,matchPhrase:index.matchPhrase,stats:index.stats});
+ const index=create(catalog,true);
+ return Object.freeze({create:data=>create(data),short:index.short,resolve:index.resolve,matchPhrase:index.matchPhrase,stats:index.stats});
  }
  return Object.freeze({create:(...args)=>active().create(...args),short:(...args)=>active().short(...args),
   resolve:(...args)=>active().resolve(...args),matchPhrase:(...args)=>active().matchPhrase(...args),stats:()=>active().stats()});
