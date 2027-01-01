@@ -32,7 +32,7 @@ const letterCompletionPolicy=(()=>{
  // Lazily allocate the fixed catalogue and prefix index only on first use.
  const catalogue=()=>(/* PROFESSIONAL_PHRASES_V1 */ null);
  let indexed=null;
- const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue()));
+ const index=()=>indexed||(indexed=letterPhraseIndex.create(groups,types,catalogue(),catalogue));
  const phrases=(kind,line)=>index().find(kind,line);
 
  const hasKind=kind=>typeof kind==='string'&&owns(types,kind);

@@ -7,7 +7,7 @@
  const reading=()=>document.body.classList.contains('reading');
  const button=$('laGoHome');
  function label(){
-  const text=globalThis.letterCenterStrings(globalThis.letterAppLocale?.get().ui).returnCenter;
+  const text=globalThis.letterCenterStrings.back(globalThis.letterAppLocale?.get().ui);
   button.title=text;button.setAttribute('aria-label',text);
  }
  function canHide(){

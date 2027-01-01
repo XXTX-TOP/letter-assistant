@@ -349,6 +349,37 @@ assert.deepEqual(committed,['合成园区','拼']);
   const ime=next('丁');through(ime);bubble(ime);send('compositionstart');
   drain();clock(0);assert.equal(values.length,before+1);assert.equal(listeners.size+tail.size,0);
   sync.reset();send('compositionend');clock(0);frame();
+  // Long plain bodies use the bubbling checkpoint only. Never schedule
+  // a second timer or turn paste/undo/preedit into a committed insertion.
+  const long='甲项\n'.repeat(900)+'现场检查水';
+  area.value=long;
+  const replace=(extra={})=>{
+   sandbox.bodyPlan={plainKey:'ok',source:area.value};
+   area.value=area.value.slice(0,-1)+'电';
+   area.selectionEnd=area.selectionStart=area.value.length;
+   const e={type:'input',target:area,isTrusted:true,inputType:'insertText',data:'电',bubbles:true,...extra};
+   sandbox.changed(e);through(e);bubble(e);
+  };
+  const delivered=values.length;
+  replace();clock(0);assert.equal(values.length,delivered);
+  drain();assert.equal(values.length,delivered+1,'committed long replacement ahead of its frame');
+  assert.equal(values.at(-1),area.value);frame();assert.equal(values.length,delivered+1);
+  area.selectionEnd=area.selectionStart=area.value.length+1;
+  const grow=next('表');through(grow);bubble(grow);drain();
+  assert.equal(values.length,delivered+2);frame();
+  for(const extra of [{isTrusted:false},{inputType:'insertFromPaste'},{inputType:'historyUndo'},
+                      {isComposing:true},{inputType:''},{bubbles:false}]){
+   area.value=long;
+   const n=values.length;replace(extra);drain();clock(0);
+   assert.equal(values.length,n,'preserve long coalescing for '+JSON.stringify(extra));frame();
+  }
+  area.value=long;const retired=values.length;
+  replace();send('compositionstart');drain();assert.equal(values.length,retired);
+  sync.reset();send('compositionend');clock(0);frame();
+  area.value=long;const detached=values.length;
+  replace();sync.reset();area.value='新稿';drain();frame();
+  assert.equal(values.length,detached,'document swap must cancel the long hint');
+  assert.equal(listeners.size+tail.size,0);
   document.addEventListener=add;document.removeEventListener=remove;
  }
  area.value='短稿';sync.reset();

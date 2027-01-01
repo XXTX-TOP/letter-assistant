@@ -4,7 +4,12 @@
 // independent of these columns (CN, HK/MO, TW, GB/SG, US overrides, MO).
 (() => {
  'use strict';
- const rows = {
+ // Opening directly into the editor needs one accessible label. Keep the
+ // full table out of its startup graph until the first Home transition.
+ const back = ['返回文档中心','返回文件中心','返回文件中心','Back to document centre','Voltar ao centro de documentos'];
+ const usBack = 'Back to document center';
+ function labels() {
+  return {
   documentTools: ['文书工具','文件工具','文件工具','Document tools','Ferramentas de documentos'],
   smartFormat: ['智能套版','智能套用格式','智慧套版','Smart formatting','Formatação inteligente'],
   batchGenerate: ['批量出文','批量製作文件','批次產生文件','Generate in bulk','Gerar em lote'],
@@ -95,7 +100,7 @@
   missingFile: ['原文件已移动或不可用，请重新选择。','原有檔案已移動或無法使用，請重新選擇。','原始檔案已移動或無法使用，請重新選取。','The file was moved or is unavailable. Select it again.','O ficheiro foi movido ou está indisponível. Volte a seleccioná-lo.'],
   restoreFailed: ['草稿已变更，请刷新后重试。','草稿已變更，請重新整理後再試。','草稿已變更，請重新整理後再試一次。','The draft has changed. Refresh and try again.','O rascunho foi alterado. Actualize e tente novamente.'],
   notSaved: ['未保存的更改仍保留在编辑器，请另存后再关闭。','尚未儲存的更改仍在編輯器內，請另存後再關閉。','未儲存的變更仍保留在編輯器中，請另存後再關閉。','Unsaved changes are still in the editor. Save a copy before closing.','As alterações continuam no editor. Guarde uma cópia antes de fechar.'],
-  returnCenter: ['返回文档中心','返回文件中心','返回文件中心','Back to document centre','Voltar ao centro de documentos'],
+  returnCenter: back,
   savedDraft: ['本机草稿','本機草稿','本機草稿','Local draft','Rascunho local'],
   emptyDraft: ['空白文档','空白文件','空白文件','Blank document','Documento em branco'],
   editorFailed: ['未能载入编辑器，请重开应用。','無法載入編輯器，請重新開啟應用程式。','無法載入編輯器，請重新開啟應用程式。','Unable to load the editor. Reopen the app.','Não foi possível carregar o editor. Volte a abrir a aplicação.'],
@@ -110,23 +115,32 @@
   moreTemplates: ['更多模板','更多範本','更多範本','More templates','Mais modelos'],
   clearSearch: ['清空搜索','清除搜尋','清除搜尋','Clear search','Limpar pesquisa'],
   actionFailed: ['操作未完成，请重试。','操作未完成，請再試。','操作未完成，請再試一次。','Action not completed. Try again.','Não foi possível concluir a operação. Tente novamente.']
- };
+  };
+ }
  const cache = new Map();
- globalThis.letterCenterStrings = function letterCenterStrings(ui) {
+ function columnKey(ui) {
   const tag = String(ui || '').replace(/_/g,'-').toLowerCase();
   const column = /^pt(?:-|$)/.test(tag) ? 4 : /^en(?:-|$)/.test(tag) ? 3 :
    /^zh-(?:hant-)?(?:hk|mo)$/.test(tag) ? 1 : /^zh-(?:hant|tw|hant-tw)$/.test(tag) ? 2 : 0;
-  const us = tag === 'en-us';
-  const key = us ? 'us' : column;
+  return tag === 'en-us' ? 'us' : column;
+ }
+ function letterCenterStrings(ui) {
+  const key = columnKey(ui);
   if (!cache.has(key)) {
-   const table = Object.fromEntries(Object.entries(rows).map(([name, values]) => [name,values[column]]));
-   if (us) Object.assign(table, {
-    center:'Document center', returnCenter:'Back to document center',
+   const column = key === 'us' ? 3 : key;
+   const table = Object.fromEntries(Object.entries(labels()).map(([name, values]) => [name,values[column]]));
+   if (key === 'us') Object.assign(table, {
+    center:'Document center', returnCenter:usBack,
     favorites:'Favorites', addFavorite:'Add to favorites', removeFavorite:'Remove from favorites',
     clearMessage:'This clears your recent documents list and opening history. Files, local drafts and favorites are kept.'
    });
    cache.set(key,Object.freeze(table));
   }
   return cache.get(key);
+ }
+ letterCenterStrings.back = ui => {
+  const key = columnKey(ui);
+  return key === 'us' ? usBack : back[key];
  };
+ globalThis.letterCenterStrings = letterCenterStrings;
 })();

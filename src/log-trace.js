@@ -72,12 +72,12 @@
    this.#origin=this.#entry.source(name==='general-shared'||name==='general-choices'?'general':name);
    this.step('CP_ROUTE',undefined,count,ms);
   }
-  request(){this.step('CP_REQUEST',undefined,undefined,this.elapsed())}
+  request(){this.#entry.mark('CP_REQUEST',this.#origin)}
   wait(signal){signals.set(signal,this);return this.elapsed()}
   queued(start){this.step('CP_WAIT',undefined,undefined,this.elapsed()-start)}
   shown(count){
    if(this.#offered||this.#closed)return;
-   this.#offered=true;this.step('CP_SHOWN',undefined,count,this.elapsed());
+   this.#offered=true;this.#entry.mark('CP_SHOWN',this.#origin,count);
   }
   undo(){if(this.#accepted){this.#accepted=false;this.step('CP_UNDO','undo')}}
   late(){if(!this.#closed)this.end('CP_STALE','changed');else this.step('CP_STALE','changed')}

@@ -1,0 +1,62 @@
+name: Offline Rust document core
+on:
+  push:
+    branches: ['codex/rust-core-build-*']
+    paths: ['src/rust/*.rs', 'src/rust/build.sh']
+  pull_request:
+    paths:
+      - 'src/rust/**'
+      - 'src/document-core.js'
+      - 'src/layout.js'
+      - 'src/docx.js'
+      - 'src/general-office-lexicon.js'
+      - 'src/completion-policy.js'
+      - 'src/mac-collocations.js'
+      - 'src/mac-word-prediction.js'
+      - 'src/phrase-index.js'
+      - 'src/original-office-completion.js'
+      - 'completion_catalog.py'
+      - 'data/mac-*.tsv'
+      - 'data/general-office-lexicon/**'
+      - 'data/*phrases*.json'
+      - 'data/original-completion*.json'
+      - 'src/batch/sheet-*.js'
+      - 'src/word-archive.js'
+      - 'build.py'
+      - 'tests/engine/document-*'
+      - 'tests/mac-reference-entry.cjs'
+      - '.github/workflows/rust-document.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wasm:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile the dependency-free module from the checked-out source
+        run: |
+          bash src/rust/build.sh "$RUNNER_TEMP/document.wasm"
+          sha256sum "$RUNNER_TEMP/document.wasm"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: offline-document-core
+          path: ${{ runner.temp }}/document.wasm
+          retention-days: 5
+          if-no-files-found: error
+      - name: Verify the offline copy is reproducible
+        run: cmp "$RUNNER_TEMP/document.wasm" src/rust/document.wasm
+      - name: Compare variable-length Unicode, term ranges and ZIP checks with JS
+        run: |
+          node tests/engine/document-core.cjs --hosted
+          node tests/engine/document-parity.cjs
+          node --expose-gc tests/engine/document-mac.cjs
+          node tests/mac-reference-entry.cjs --hosted-core
+      - uses: ./.github/actions/npm-test-cache
+      - name: Build the client and test the real offline export worker and readers
+        run: |
+          python3 -B build.py
+          node tests/engine/document-browser.cjs

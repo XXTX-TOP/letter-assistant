@@ -686,19 +686,20 @@ const windowsModel=(()=>{
    for(const id of letterProfessionalWordCandidates.learningIds)emit('learning-id',id);
    return '';
   }
-  if(op==='completionLearningRows'){
+  if(op==='completion'||op==='completionWithLearning'||op==='completionLearningRows'){
    const input=JSON.parse(raw);
    if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';
    const name=activeName(d),result=letterCompletionPolicy.resolve(name,input.prefix);
-   const rows=result?.source==='word'?letterProfessionalWordCandidates.learningRows(name,input.prefix,result.alternatives):null;
-   if(rows)for(const row of rows)emit('learning-row',row.suffix,row.id);
-   return '';
-  }
-  if(op==='completion'){
-   const input=JSON.parse(raw);
-   if(!d||!userKeys.has('body')||!input||Object.keys(input).length!==1||typeof input.prefix!=='string')return '';
-   const result=letterCompletionPolicy.resolve(activeName(d),input.prefix);
-   if(result)emit('completion',result.source,result.suffix||'',result.count,...result.alternatives);
+   if(!result)return '';
+   if(op!=='completionLearningRows')emit('completion',result.source,result.suffix||'',result.count,...result.alternatives);
+   // Public IDs are scoped to this call. Never retain a line, draft or decision
+   // for a later request. The ordinary query does not access learning data.
+   if(op!=='completion'&&result.source==='word'){
+    let rows;
+    try{rows=letterProfessionalWordCandidates.learningRows(name,input.prefix,result.alternatives)}
+    catch(error){if(op==='completionLearningRows')throw error}
+    if(rows)for(const row of rows)emit('learning-row',row.suffix,row.id);
+   }
    return '';
   }
   if(op==='recordSummary')return recordSummary(raw);

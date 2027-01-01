@@ -43,6 +43,7 @@
    if(total>maxBytes)throw tooLarge();
    entries.push({key,bytes,size});
   }
+  if(typeof letterDocumentCore!=='undefined'&&entries.some(e=>e.size>=65536))await letterDocumentCore.prepare();
   const directory=new Uint8Array(dirSize+22),dv=new DataView(directory.buffer),parts=[];
   let pos=0,offset=0;
   for(const {key,bytes,size} of entries){

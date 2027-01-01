@@ -1,0 +1,139 @@
+//! Offline, single-threaded WebAssembly. No allocator, imports or filesystem.
+//! Seven immutable, bounded public tables follow a separate transient area.
+//! The adapter clears used input after every call, including on error.
+#![no_std]
+#![deny(unsafe_op_in_unsafe_fn)]
+
+#[panic_handler]
+fn panic(_: &core::panic::PanicInfo) -> ! {
+    core::arch::wasm32::unreachable()
+}
+
+mod collocations;
+mod layout;
+mod phrases;
+const WIDTH: usize = 8;
+const WORDS: usize = 4400;
+const OFFICE_WORDS: usize = 2048;
+const CAP: usize = 18432;
+const PHRASE: usize = CAP + 23500;
+const OFFICE: usize = PHRASE + 12000;
+const SENTENCES: usize = OFFICE + 13750;
+const MAC: usize = SENTENCES + 18800;
+const INDEX: usize = MAC + 29500;
+const TOTAL: usize = INDEX + collocations::DIRECTORY;
+// The adapter can copy two UTF-16 units in a single aligned store.
+#[repr(C, align(4))]
+struct Scratch([u16; TOTAL]);
+static mut BLOCK: Scratch = Scratch([0; TOTAL]);
+
+#[no_mangle]
+pub extern "C" fn word_slots() -> usize { WORDS }
+#[no_mangle]
+pub extern "C" fn phrase_capacity() -> usize { OFFICE - PHRASE }
+#[no_mangle]
+pub extern "C" fn office_slots() -> usize { OFFICE_WORDS }
+#[no_mangle]
+pub extern "C" fn sentence_capacity() -> usize { MAC - SENTENCES }
+#[no_mangle]
+pub extern "C" fn word_capacity() -> usize { PHRASE - CAP }
+#[no_mangle]
+pub extern "C" fn office_capacity() -> usize { SENTENCES - OFFICE }
+#[no_mangle]
+pub extern "C" fn mac_capacity() -> usize { INDEX - MAC }
+
+fn table(offset: usize, units: usize) -> &'static [u16] {
+    assert!(offset >= CAP && offset <= TOTAL && units <= TOTAL-offset);
+    // SAFETY: bounded, initialised before a synchronous read. The host does
+    // not re-enter or mutate the table while the module is running.
+    unsafe { core::slice::from_raw_parts(input().add(offset), units) }
+}
+
+#[no_mangle]
+pub extern "C" fn input() -> *mut u16 {
+    core::ptr::addr_of_mut!(BLOCK).cast()
+}
+
+#[no_mangle]
+pub extern "C" fn capacity() -> usize {
+    CAP
+}
+
+fn with_units<T>(n: usize, f: impl FnOnce(&mut [u16]) -> T) -> T {
+    assert!(n <= CAP);
+    // SAFETY: aligned fixed storage, no imports, callbacks or shared memory.
+    // Callers never reenter or let this borrow escape into another operation.
+    f(unsafe { core::slice::from_raw_parts_mut(input(), n) })
+}
+
+// ZIP CRC-32. The uncomplemented state also accepts the preceding JS chunk.
+const fn tables() -> [[u32; 256]; 8] {
+    let mut t = [[0; 256]; 8];
+    let mut i = 0;
+    while i < 256 {
+        let mut v = i as u32;
+        let mut j = 0;
+        while j < 64 {
+            v = (v >> 1) ^ (0xedb88320u32 & 0u32.wrapping_sub(v & 1));
+            if j % 8 == 7 {
+                t[j / 8][i] = v;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    t
+}
+static T: [[u32; 256]; 8] = tables();
+
+#[no_mangle]
+pub extern "C" fn update(mut c: u32, n: usize) -> u32 {
+    assert!(n <= 2 * CAP);
+    // SAFETY: as above. A byte slice can read any initialized prefix.
+    let buf = unsafe { core::slice::from_raw_parts(input().cast::<u8>(), n) };
+    let chunks = buf.chunks_exact(8);
+    let tail = chunks.remainder();
+    for a in chunks {
+        c ^= u32::from_le_bytes([a[0], a[1], a[2], a[3]]);
+        c = T[7][(c as u8) as usize] ^ T[6][((c >> 8) as u8) as usize]
+          ^ T[5][((c >> 16) as u8) as usize] ^ T[4][(c >> 24) as usize]
+          ^ T[3][a[4] as usize] ^ T[2][a[5] as usize]
+          ^ T[1][a[6] as usize] ^ T[0][a[7] as usize];
+    }
+    for a in tail {
+        c = T[0][((c as u8) ^ a) as usize] ^ (c >> 8);
+    }
+    c
+}
+
+// Same UTF-16 units as the DOM. Unpaired surrogates count as one. The
+// adapter never cuts a valid pair across blocks.
+#[inline(always)]
+fn paired(s: &[u16], i: usize) -> bool {
+    matches!(s[i], 0xd800..=0xdbff) && matches!(s.get(i+1), Some(0xdc00..=0xdfff))
+}
+
+mod count;
+
+// Public dictionary: 2..8 BMP Han units per row, sorted without padding.
+// Only the final eight eligible characters enter the registers. Never store
+// the input in the dictionary. Result: -1 exact, 0 absent or prefix length
+// (3 bits) and a half-open range (14 bits per endpoint).
+#[no_mangle]
+pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32, office: bool) -> i32 {
+    let (base,limit,size) = if office {
+        (OFFICE,OFFICE_WORDS,office_capacity())
+    } else { (CAP,WORDS,word_capacity()) };
+    assert!(rows <= limit && (3..=WIDTH).contains(&len));
+    let key = [a as u16, (a>>16) as u16, b as u16, (b>>16) as u16,
+               c as u16, (c>>16) as u16, d as u16, (d>>16) as u16];
+    let s = table(base, size);
+    let buckets = collocations::directory(usize::from(office));
+    for n in (3..=len).rev() {
+        let (first,end) = collocations::indexed(s,buckets,rows,&key[len-n..len]);
+        if first==end { continue; }
+        if collocations::term(s,first).len()==n { return -1; }
+        return ((n << 28) | (end << 14) | first) as i32;
+    }
+    0
+}

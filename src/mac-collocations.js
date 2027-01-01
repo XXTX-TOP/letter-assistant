@@ -30,7 +30,19 @@ const letterCollocations=(()=>{
  accepts('拟定 制定 编制 编写 起草',/(?:方案|计划|通知|报告|清单|说明|预算|要求|标准|议程|提纲|安排|指南|规则|制度|指引)$/u);
  accepts('统计 核算 测算',/(?:数量|人数|费用|金额|天数|时长|进度|成本|占比|用量|余额|数据|差异|结果)$/u);
  let index;
- function prepare(){
+ // While the Rust module loads, store each eligible term once. Common
+ // unambiguous prefixes have no bucket array. All matches remain literal.
+ const pairKey=s=>(s.charCodeAt(0)<<16)|s.charCodeAt(1);
+ function prefixTerms(starts,prefix){
+  const bucket=starts.get(pairKey(prefix));
+  if(!bucket)return;
+  const longer=w=>w.length>prefix.length&&w.startsWith(prefix);
+  if(typeof bucket==='string')return longer(bucket)?[bucket]:undefined;
+  if(prefix.length===2)return bucket;
+  const matches=bucket.filter(longer);
+  return matches.length?matches:undefined;
+ }
+ function prepare(allowCore=true){
   const byVerb=new Map(),byCue=new Map(),complete=new Set(),starts=new Map();
   let longestVerb=2,longestWord=2,longestCue=2;
   const put=(table,key,value)=>{
@@ -41,7 +53,12 @@ const letterCollocations=(()=>{
    if(complete.has(word)||word.length<2)return;
    complete.add(word);
    longestWord=Math.max(longestWord,word.length);
-   for(let i=2;i<word.length;i++)put(starts,word.slice(0,i),word);
+   if(word.length>2){
+    const key=pairKey(word),prior=starts.get(key);
+    if(!prior)starts.set(key,word);
+    else if(typeof prior==='string')starts.set(key,[prior,word]);
+    else prior.push(word);
+   }
   }
   function link(cues,words){
    const row={words};
@@ -75,7 +92,14 @@ const letterCollocations=(()=>{
    // by its own prefix, but its topic alone must not supply a new verb.
    for(const term of terms)add(term);
   }
-  return {byVerb,byCue,complete,starts,longestVerb,longestWord,longestCue};
+  const result={byVerb,byCue,complete,starts,longestVerb,longestWord,longestCue};
+  if(allowCore&&typeof letterDocumentCore!=='undefined'){
+   letterDocumentCore.collocations(complete,longestWord).then(scan=>{
+    if(scan){result.scan=scan;starts.clear();complete.clear()}
+   });
+   letterDocumentCore.cues(byCue.keys(),longestCue,true).then(cue=>{result.cue=cue});
+  }
+  return result;
  }
  function lookup(dict,before,history,heading){
   const context=[],matches=new Map();
@@ -88,7 +112,15 @@ const letterCollocations=(()=>{
    if(text)context.push(text);
    let found=0;
    for(let end=text.length;end>1&&found<2;){
-    let n=Math.min(dict.longestCue,end);
+    let span;
+    if(dict.cue){
+     try{
+      span=dict.cue(text.slice(0,end));
+      if(!span)break;
+      end=span.end;
+     }catch(_){dict.cue=null}
+    }
+    let n=span?.n??Math.min(dict.longestCue,end);
     for(;n>=2;n--){
      const rows=dict.byCue.get(text.slice(end-n,end));
      if(!rows)continue;
@@ -109,8 +141,15 @@ const letterCollocations=(()=>{
   const text=clause.split(pivot).at(-1).slice(-64);
   if(!text)return [];
   const limit=Math.min(text.length,dict.longestWord-1,10);
-  let depth=0;
-  for(let n=Math.min(dict.longestWord,text.length);n>=2;n--){
+  let scan;
+  if(dict.scan){
+   try{scan=dict.scan(text)}catch(_){
+    index=prepare(false);
+    return collect({clause,history,heading,room,title},match);
+   }
+  }
+  let depth=scan?.depth??0;
+  if(!scan)for(let n=Math.min(dict.longestWord,text.length);n>=2;n--){
    if(dict.complete.has(text.slice(-n))){depth=n;break}
   }
   const canUsePrior=!pivot.test(clause);
@@ -130,7 +169,7 @@ const letterCollocations=(()=>{
    if(!n&&!title&&!objects&&/^(?:提前|逐项|再次|重新|妥善|分类|及时|统一)..$/u.test(exactVerb))objects=roles.get(exactVerb.slice(-2));
    if(!n&&(title||!objects&&(!rows||weak.test(text))))continue;
    if(!n&&/(?:已经|已|正在|从未|尚未|未|待|需不需要|是否|不用|不|未曾|如有|如果|如需|没有|无法|不能|并非)$/u.test(bare.slice(0,-exactVerb.length)))continue;
-   const stems=n>1?dict.starts.get(prefix):null;
+   const stems=n>1?(scan?scan.get(n):prefixTerms(dict.starts,prefix)):null;
    if(n>1&&!stems)continue;
    // A verb such as 登记 can itself be a topic. It is not evidence
    // for an object if the preceding sentence is about something else.

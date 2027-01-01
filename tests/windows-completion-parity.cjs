@@ -39,12 +39,28 @@ const post='var cases='+JSON.stringify(cases)+ ';\n'+String.raw`
    emitted=[];nativeRequest('completionLearningRows',JSON.stringify({prefix,...extra}));
    must(nativeRequest('draft','')===prior,'learning query changed draft');return emitted;
  };
+ // The editor can request public IDs alongside the existing fixed response.
+ // Compare the two protocols byte for byte, including abstentions.
+ const combined=(prefix,extra={})=>{
+   const raw=JSON.stringify({prefix,...extra});
+   emitted=[];nativeRequest('completion',raw);const original=emitted;
+   const learn=ask(prefix,extra);
+   emitted=[];nativeRequest('completionWithLearning',raw);
+   must(JSON.stringify(emitted)===JSON.stringify([...original,...learn]),'combined completion changed order or admission');
+   must(nativeRequest('draft','')===prior,'combined query changed draft');
+   return emitted;
+ };
  const admitted=ask('水');
  must(admitted.length===5&&admitted.every(r=>r.length===3&&r[0]==='learning-row'&&ids.has(r[2]))&&
    admitted.map(r=>r[1]).join('')==='表泵管井位','learning admission');
  must(JSON.stringify(ask('现场检查水'))===JSON.stringify(admitted),'stable public ID');
  for(const line of ['账号需水','姓名需水','底坑积水，需电梯','工作联系函','水表',''])must(!ask(line).length,'learning abstains');
  must(!ask('水',{extra:true}).length,'learning input schema');
+ for(const key of ['水','电','门','窗','墙','管','阀','泵','井','线']){
+   for(const before of ['','关于','需','检查','核实','排查','现场检查'])combined(before+key);
+ }
+ for(const prefix of ['账号需水','姓名需水','底坑积水，需电梯','工作联系函','水表','','中央控制','系统管','止回','消'])combined(prefix);
+ must(!combined('水',{extra:true}).length,'combined input schema');
  for(const r of results)print(JSON.stringify(r));
  print(JSON.stringify({nativeKinds:[...bodies].sort(),cases:cases.length,nativeCases:results.filter(r=>r.rows!==null).length,learningIDs:ids.size,learningContract:"PASS"}));
 })();`;

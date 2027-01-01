@@ -797,8 +797,9 @@ class Workspace {
         if(start>=a)return {};
         // Only the current committed line tail crosses to the existing
         // typed QuickJS request. No arbitrary eval or raw model text.
-        model.call("completion",std::string("{\"prefix\":")+quote(value.substr(start,a-start))+"}");
-        if(model.commands.size()!=1)return {};
+        const bool withIds=history.on();
+        model.call(withIds?"completionWithLearning":"completion",std::string("{\"prefix\":")+quote(value.substr(start,a-start))+"}");
+        if(model.commands.empty()||model.commands.size()>(withIds?6u:1u))return {};
         const auto& row=model.commands.front();
         if(row.size()<5||row.size()>9||row[0]!=L"completion")return {};
         const auto& source=row[1];const auto& primary=row[2];
@@ -818,15 +819,14 @@ class Workspace {
             if(!safeSuffix(row[i])||(source==L"general-shared"&&row[i].rfind(primary,0)!=0))return {};
             add(row[i]);
         }
-        // The secondary fixed request only returns public IDs for exactly
-        // the same admitted choices. No broad dictionary or model learning.
-        if(result.source==L"word"&&history.fresh()){
+        // The optional trailing rows are public IDs. Re-check storage and
+        // validate every suffix after applying this field's length limit.
+        if(withIds&&result.source==L"word"&&history.fresh()){
           try{
-            model.call("completionLearningRows",std::string("{\"prefix\":")+quote(result.value.substr(start,a-start))+"}");
-            if(model.commands.size()==result.choices.size()){
+            if(model.commands.size()==1+result.choices.size()){
                 std::vector<Text> ids;
                 for(size_t i=0;i<result.choices.size();++i){
-                    const auto& row=model.commands[i];
+                    const auto& row=model.commands[i+1];
                     if(row.size()!=3||row[0]!=L"learning-row"||row[1]!=result.choices[i]||
                        !history.known(row[2])||std::find(ids.begin(),ids.end(),row[2])!=ids.end()){ids.clear();break;}
                     ids.push_back(row[2]);

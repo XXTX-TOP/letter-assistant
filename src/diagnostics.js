@@ -766,21 +766,23 @@
   else discarded=Math.min(1e9,discarded+1);
   rollups.collectChecked(code,surface,source,reason,ms,key,stamp,slot);
  }
- function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now()){
+ function observe(code,surface,source,reason,count,ms,trace=0,record=true,stamp=now(),at){
   const id=ruleNumber(code),operation=id>=staticCount;
   if(id===undefined)return;
   const flags=operation?tracked:stageFlags[id];
   if(!flags)return;
   const key=countKey(code,surface,source,reason,id);
-  const metric=operation?measures(code,true):flags&hasDuration;
-  const timed=!!metric&&validTime(ms);
+  const timed=!!(operation?measures(code,true):flags&hasDuration)&&validTime(ms);
   const fault=operation?isFault(code,true):flags&hasFault;
   if(fault||!record||!trace){
-   accountPending();
+   if(accounted!==backlog.length)accountPending();
    account(code,surface,source,reason,timed?ms:undefined,key,stamp,operation?undefined:id);
+   if(!record||!fault)return;
   }
-  if(!record||(!trace&&!fault))return;
-  const mono=clock();
+  // The usual unticketed success above never needs a detail frame.
+  enqueueDetail(code,surface,source,reason,count,timed,ms,trace,stamp,key,fault,at??clock());
+ }
+ function enqueueDetail(code,surface,source,reason,count,timed,ms,trace,stamp,key,fault,mono){
   if(fault){
    // Never coalesce terminal failures from two separate detailed requests.
    // Without an active ticket, repeated faults still share a one-second limit.
@@ -838,12 +840,21 @@
    return identifiers.source[this.#sourceID];
   }
   step(code,source,reason,count,ms){
+   this.#record(code,source,reason,count,ms);
+  }
+  // Elapsed request and display times are taken at the very same instant
+  // as the detail timestamp. Never accept a timestamp from the caller.
+  mark(code,source,count){
+   const at=clock();
+   this.#record(code,source,undefined,count,at-this.#start,at);
+  }
+  #record(code,source,reason,count,ms,at){
    if(!this.#current()||typeof code!=='string'||!code.startsWith('CP_'))return;
    try{
     const stamp=now();
     this.source(source);
     observe(code,this.#surface,this.#sourceID,enumIndex('reason',reason),count,ms,
-            this.#id&&detail('补全',stamp)?this.#id:0,true,stamp);
+            this.#id&&detail('补全',stamp)?this.#id:0,true,stamp,at);
    }
    catch{} // an unavailable observer must not change a candidate or edit
   }
