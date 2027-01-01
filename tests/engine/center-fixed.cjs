@@ -61,4 +61,4 @@ async function measure(label){
   assert.deepEqual(plain.history,history);
  }finally{await browser.close()}
 }
-(async()=>{await measure('baseline');await measure('joint')})().catch(e=>{console.error(e);process.exitCode=1});
+(async()=>{await measure('joint');await measure('fixed')})().catch(e=>{console.error(e);process.exitCode=1});

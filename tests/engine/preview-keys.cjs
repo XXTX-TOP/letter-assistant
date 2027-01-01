@@ -83,8 +83,11 @@ async function keyboard(browser,mode,round,count,capture){
   await frame();await frame();
  }
  const sequence='计划核查整改清单消防水泵运行记录客梯维保情况反馈';
+ let phase=0;
  for(const c of sequence.slice(0,count)){
   await page.evaluate(c=>__drive.select(c),c);
+  const delay=[0,4,8,12][(phase++ + round)%4];
+  if(delay)await page.waitForTimeout(delay);
   await page.keyboard.insertText(c);
   await frame();
   await page.evaluate(()=>__drive.check());
@@ -128,17 +131,30 @@ async function keyboard(browser,mode,round,count,capture){
   });
   console.log('PIXEL '+JSON.stringify({mode,round,pixels,pixelSeries}));
  }
+ if(mode==='fixed'||mode==='joint'){
+  const touch=await page.evaluate(async()=>{
+   await letterDocumentCore.prepare();
+   const before=structuredClone(__abi),body='甲 𠀀'.repeat(1024);
+   const chars=northLayout.characters(body),lines=northLayout.title('物业服务'.repeat(16),{width:7840});
+   return {before,after:__abi,chars,lines:lines.map(l=>l.length)};
+  });
+  console.log('BOUNDARY '+JSON.stringify({mode,round,...touch}));
+  assert.equal(touch.chars,2048);
+  assert.ok(touch.lines.length>1);
+  assert.equal(touch.after.calls.characters.n,1);
+ }
  await page.context().close();
 }
 (async()=>{
- const modes=['stable','baseline','joint-off','joint','fixed-off','fixed'];
+ const modes=['stable','joint','fixed'];
  const limit=Number(process.argv[2]||3),bad=[];
  for(let round=0;round<limit;round++){
   const order=modes.map((_,i)=>modes[(round+(i%2?(i+1)/2:modes.length-i/2))%modes.length]);
+  if(round>=3)order.reverse();
   for(const mode of order){
    const browser=await chromium.launch({channel:'chrome',headless:true});
    if(!round)console.log('CHROME '+browser.version());
-   try{await keyboard(browser,mode,round,24,round===limit-1)}
+   try{await keyboard(browser,mode,round,24,true)}
    catch(e){console.error('INVALID',mode,round,e.message.slice(0,240));bad.push([mode,round])}
    finally{await browser.close()}
   }

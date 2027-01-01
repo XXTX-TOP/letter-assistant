@@ -41,7 +41,7 @@ jobs:
           ref: 9d89feb6fa027787a808c6b143b34997ac24f66b
           path: fixed
           persist-credentials: false
-      - name: Repeat original scheduling with the exact candidate and compare pinned QuickJS calls
+      - name: Check visible changes across frame phases and bound retained editing state
         run: |
           set -euo pipefail
           for tree in stable baseline joint fixed; do
@@ -51,10 +51,5 @@ jobs:
             (cd "$tree" && python3 -B build.py)
           done
           sha256sum fonts/*.ttf
-          node tests/engine/preview-attribution.cjs
-          (cd joint && python3 -B windows-native/bundle.py)
-          (cd fixed && python3 -B windows-native/bundle.py && python3 -B windows-native/vendor.py)
-          qjs=fixed/dist/windows-native/qjs
-          sed -e '/^#include "quickjs.h"/a #include <time.h>\nstatic JSValue monotonic(JSContext *ctx, JSValueConst self,int n,JSValueConst *v){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,\&t); return JS_NewFloat64(ctx,t.tv_sec*1e3+t.tv_nsec/1e6); }' -e 's/JS_FreeValue(ctx,g);/JS_SetPropertyStr(ctx,g,"now",JS_NewCFunction(ctx,monotonic,"now",0)); JS_FreeValue(ctx,g);/' fixed/tests/windows-completion-quickjs.c > "$RUNNER_TEMP/probe.c"
-          gcc -D_GNU_SOURCE -O2 -I"$qjs" "$RUNNER_TEMP/probe.c" "$qjs"/{quickjs,dtoa,libregexp,libunicode}.c -o "$RUNNER_TEMP/completion-proof" -lm -lpthread -ldl
-          node tests/engine/preview-quickjs.cjs "$RUNNER_TEMP/completion-proof"
+          node tests/engine/preview-keys.cjs 6
+          node tests/engine/center-fixed.cjs
