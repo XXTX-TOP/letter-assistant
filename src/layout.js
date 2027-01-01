@@ -188,7 +188,7 @@ const northLayout=(()=>{
   // Sample a bounded prefix only. Ordinary Chinese prose stays on the JS path.
   if(s.length>=2048&&typeof letterDocumentCore!=='undefined'&&
      s.slice(0,128).replace(/[\ud800-\udbff\s]/g,'').length<=124){
-   const result=letterDocumentCore.scan(s,'count');
+   const result=letterDocumentCore.characters(s);
    if(result!==undefined)return result;
   }
   return s.replace(/\s|[\ud800-\udbff](?=[\udc00-\udfff])/g,'').length;

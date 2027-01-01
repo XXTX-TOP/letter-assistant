@@ -1,7 +1,7 @@
 name: Offline Rust document core
 on:
   push:
-    branches: ['codex/rust-core-*']
+    branches: ['codex/rust-core-build-*']
     paths: ['src/rust/*.rs', 'src/rust/build.sh']
   pull_request:
     paths:
@@ -10,7 +10,6 @@ on:
       - 'src/layout.js'
       - 'src/docx.js'
       - 'src/general-office-lexicon.js'
-      - 'src/smart-format/source.js'
       - 'src/batch/sheet-*.js'
       - 'src/word-archive.js'
       - 'build.py'

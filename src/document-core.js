@@ -44,29 +44,24 @@ const letterDocumentCore=(()=>{
  }
  // Copy UTF-16 directly. A UTF-8 round trip would destroy lone surrogates.
  // Never retain a view into scratch or dispatch a caller callback during use.
- function scan(text,mode){
+ function characters(text){
   let context;
   try{
    context=scratch();
    if(!context)return;
    const {words,api}=context;
-   const output=mode==='lines'?[]:null;
    let count=0;
    for(let start=0;start<text.length;){
     let size=Math.min(text.length-start,unitsPerBlock);
     if(start+size<text.length){
      const last=text.charCodeAt(start+size-1);
-     if((last>=0xd800&&last<=0xdbff)||(last===13&&text.charCodeAt(start+size)===10))size--;
+     if(last>=0xd800&&last<=0xdbff)size--;
     }
     for(let i=0;i<size;i++)words[i]=text.charCodeAt(start+i);
-    if(!output)count+=api.characters(size);
-    else{
-     const n=api.boundaries(size,true);
-     for(let i=0;i<n;i++)output.push(start+words[i]);
-    }
+    count+=api.characters(size);
     start+=size;
    }
-   return output??count;
+   return count;
   }catch(_){discard()}
   finally{if(context)context.words.fill(0,0,Math.min(unitsPerBlock,text.length))}
  }
@@ -88,5 +83,5 @@ const letterDocumentCore=(()=>{
    };
   }catch(_){discard()}
  }
- return Object.freeze({prepare,crc,scan,dictionary});
+ return Object.freeze({prepare,crc,characters,dictionary});
 })();

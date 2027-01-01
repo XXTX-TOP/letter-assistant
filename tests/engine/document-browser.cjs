@@ -23,9 +23,9 @@ async function editor(browser,enable,observe=false){
   WebAssembly.Instance=class{
    constructor(module){
     const real=new Instance(module),e=real.exports;
-    if(!e.boundaries)return real;
+    if(!e.lookup||!e.characters||!e.update)return real;
     this.exports={...e};
-    for(const key of ['update','boundaries','lookup','characters']){
+    for(const key of ['update','lookup','characters']){
      this.exports[key]=(...args)=>{calls[key]=(calls[key]||0)+1;return e[key](...args)};
     }
    }
@@ -52,6 +52,15 @@ async function checkUI(browser){
  verify(await read(xlsx));
  assert((await p.evaluate(()=>calls.update))>=2);
  await assert.rejects(read({...xlsx,crc:'xl/unselected.bin'}),/CRC/);
+ const archive=await p.evaluate(async()=>{
+  const before=calls.update;
+  const raw=new Uint8Array(131077).fill(43);
+  const zip=await letterBatchWorkbook.zip([{name:'synthetic.bin',data:raw}]);
+  const header=new DataView(await zip.slice(0,30).arrayBuffer());
+  return {updates:calls.update-before,crc:header.getUint32(14,true),size:header.getUint32(22,true)};
+ });
+ assert.equal(archive.size,131077);assert.equal(archive.updates,2);
+ assert.equal(archive.crc,require('node:zlib').crc32(Buffer.alloc(131077,43)));
  const field=p.locator('#body');
  await field.fill('');await field.focus();
  await p.keyboard.insertText('消防联动控制');
@@ -66,17 +75,17 @@ async function checkUI(browser){
   const text='核对现场𠀀。\r\n'.repeat(409);
   const doc=letterFormatSource.fromText(text);
   if(doc.blocks.map(b=>b.text+b.eol).join('')!==text||northLayout.characters(text)!==409*6)throw Error('UTF-16');
-  const {characters,boundaries}=calls;
+  const {characters}=calls;
   if(northLayout.cursor('甲𠀀'.repeat(1200)).at(2400)!==3600)throw Error('offset');
   if(northLayout.characters('甲'.repeat(3000)+' ')!==3000)throw Error('sparse');
-  if(characters!==calls.characters||boundaries!==calls.boundaries)throw Error('JS path changed');
+  if(characters!==calls.characters)throw Error('JS path changed');
   const img=atob(logo.split(',')[1]);
   const bytes=img.slice(0,2)+('\xff\xfe\xff\xfe'+'M'.repeat(65532)).repeat(18)+img.slice(2);
   const photo={w:247,h:71,url:'data:image/jpeg;base64,'+btoa(bytes)};
   restore({...getDraft(),body:'测试重开正文。',embed:false,blocks:[{kind:'photo',caption:'合成图片',pics:[photo]}]});render();
   return {...calls};
  });
- assert(state.characters>0&&state.boundaries>0);
+ assert(state.characters>0);
  const [download]=await Promise.all([p.waitForEvent('download'),p.click('#export')]);
  const file=await download.path();
  execFileSync('python3',['-B','-c','import zipfile,sys;z=zipfile.ZipFile(sys.argv[1]);assert z.testzip() is None and max(f.file_size for f in z.infolist())>1048576',file]);
@@ -96,7 +105,7 @@ async function checkUI(browser){
   return {largest,text:snapshot.source.includes('测试重开正文。'),calls};
  },upload);
  assert(result.text&&result.largest>1048576&&result.calls.update>before);
- console.log('PASS offline XLSX, corrupt unused part rejected, Tab, Undo, UTF-16, offline worker DOCX and re-import',result);
+ console.log('PASS offline XLSX, corrupt unused part rejected, batch ZIP CRC, Tab, Undo, UTF-16, offline worker DOCX and re-import',result);
  await p.close();
 }
 async function pair(browser){
@@ -128,7 +137,7 @@ async function pair(browser){
    timed('mixedCount',70,()=>northLayout.characters(mix));
    timed('sparseCountJSControl',90,()=>northLayout.characters(spaced));
    timed('offsetsJSControl',75,()=>northLayout.positions(mix).length);
-   timed('lines',6,()=>letterFormatSource.fromText(many).blocks.length);
+   timed('linesJSControl',6,()=>letterFormatSource.fromText(many).blocks.length);
    timed('terms1000',15,()=>{let n=0;for(let j=0;j<1000;j++)n+=letterGeneralOfficeLexicon.resolve(keys[j%keys.length])?.count||0;return n});
    const t=performance.now(),file=await pack();times.pack8MiB=performance.now()-t;
    return {guard,times,size:file.size};

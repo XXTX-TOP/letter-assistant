@@ -57,11 +57,7 @@
    blocks.push(block);
    start=end+eol.length;
   }
-  const breaks=text.length>=2048&&typeof letterDocumentCore!=='undefined'&&
-   text.slice(0,256).replace(/\r\n|[\r\n\u2028\u2029]/g,'').length<=252&&letterDocumentCore.scan(text,'lines');
-  if(breaks){
-   for(const i of breaks)add(i,text.startsWith('\r\n',i)?'\r\n':text[i]);
-  }else for(const match of text.matchAll(/\r\n|[\r\n\u2028\u2029]/g))add(match.index,match[0]);
+  for(const match of text.matchAll(/\r\n|[\r\n\u2028\u2029]/g))add(match.index,match[0]);
   add(text.length,'');
   return check.finish(blocks); // Exact source = blocks.map(b=>b.text+b.eol).join('')
  }
