@@ -76,7 +76,7 @@ function traceStats(events){
  const rows=Array.from({length:24},(_,i)=>{
   const ix=Object.fromEntries(marks.filter(x=>x.name.startsWith('led.'+i+'.')).map(x=>[x.name.split('.')[2],x.ts]));
   const {start,input,renderStart,renderEnd,callback}=ix;
-  const next=marks.find(x=>x.name==='led.'+(i+1)+'.start')?.ts||callback+60000;
+  const next=marks.find(x=>x.name==='led.'+(i+1)+'.renderStart')?.ts||callback+60000;
   const row={};
   for(const [k,v] of Object.entries(ix))row[k]=v-start;
   for(const e of items){
@@ -161,7 +161,8 @@ async function measure(browser,mode,round,trace=false,spaced=false){
  console.log('TIMES '+JSON.stringify({mode,round,trace,spaced,ticks:ticks.map(x=>['set','input','renderStart','renderEnd','callback'].map(k=>Math.round(1000*x[k])))}));
  await profile.detach();await page.context().close();
 }
-(async()=>{
+module.exports={observe,measure};
+if(require.main===module)(async()=>{
  const modes=existsSync('fixed')?['stable','baseline','joint-off','joint','fixed-off','fixed']:['stable','baseline','joint-off','joint'];
  for(let round=0;round<modes.length;round++){
   const order=modes.map((_,i)=>modes[(round+(i%2?(i+1)/2:modes.length-i/2))%modes.length]);
