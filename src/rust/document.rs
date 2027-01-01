@@ -12,10 +12,13 @@ fn panic(_: &core::panic::PanicInfo) -> ! {
 mod layout;
 mod phrases;
 const WIDTH: usize = 8;
-const WORDS: usize = 4800;
-const CAP: usize = 65536;
+const WORDS: usize = 4400;
+const OFFICE_WORDS: usize = 2048;
+const CAP: usize = 32768;
 const PHRASE: usize = CAP + WORDS * WIDTH;
-const TOTAL: usize = PHRASE + 12544;
+const OFFICE: usize = PHRASE + 12544;
+const SENTENCES: usize = OFFICE + OFFICE_WORDS * WIDTH;
+const TOTAL: usize = SENTENCES + 19500;
 // The adapter can copy two UTF-16 units in a single aligned store.
 #[repr(C, align(4))]
 struct Scratch([u16; TOTAL]);
@@ -24,7 +27,11 @@ static mut BLOCK: Scratch = Scratch([0; TOTAL]);
 #[no_mangle]
 pub extern "C" fn word_slots() -> usize { WORDS }
 #[no_mangle]
-pub extern "C" fn phrase_capacity() -> usize { TOTAL - PHRASE }
+pub extern "C" fn phrase_capacity() -> usize { OFFICE - PHRASE }
+#[no_mangle]
+pub extern "C" fn office_slots() -> usize { OFFICE_WORDS }
+#[no_mangle]
+pub extern "C" fn sentence_capacity() -> usize { TOTAL - SENTENCES }
 
 fn table(offset: usize, units: usize) -> &'static [u16] {
     assert!(offset >= CAP && offset <= TOTAL && units <= TOTAL-offset);
@@ -104,11 +111,12 @@ mod count;
 // the input in the dictionary. Result: -1 exact, 0 absent or prefix length
 // (3 bits) and a half-open range (14 bits per endpoint).
 #[no_mangle]
-pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32) -> i32 {
-    assert!(rows <= WORDS && (3..=WIDTH).contains(&len));
+pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32, office: bool) -> i32 {
+    let (base,limit) = if office { (OFFICE,OFFICE_WORDS) } else { (CAP,WORDS) };
+    assert!(rows <= limit && (3..=WIDTH).contains(&len));
     let key = [a as u16, (a>>16) as u16, b as u16, (b>>16) as u16,
                c as u16, (c>>16) as u16, d as u16, (d>>16) as u16];
-    let s = table(CAP, rows * WIDTH);
+    let s = table(base, rows * WIDTH);
     {
         for n in (3..=len).rev() {
             let needle = &key[len-n..len];
