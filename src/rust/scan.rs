@@ -22,7 +22,7 @@ fn high_pairs(s: &[u16], v: v128) -> v128 {
     v128_and(high, in_range(read(&s[1..]),0xdc00,0xdfff))
 }
 #[no_mangle]
-pub extern "C" fn characters(n: usize) -> usize {
+pub extern "C" fn first(n: usize) -> usize {
     with_units(n, |s| {
         let mut kept = n;
         let mut i = 0;

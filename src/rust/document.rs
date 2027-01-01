@@ -157,3 +157,4 @@ pub extern "C" fn boundaries(n: usize, lines: bool) -> usize {
 }
 
 mod scan;
+mod count;

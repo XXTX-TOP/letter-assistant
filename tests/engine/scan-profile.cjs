@@ -11,7 +11,7 @@ let inputs=0;
 function check(s){
  const n=s.length;
  for(let i=0;i<n;i++)buf[i]=s.charCodeAt(i);
- assert.equal(api.characters(n),ref.characters(s));
+ assert.equal(api.characters(n),ref.characters(s));assert.equal(api.first(n),ref.characters(s));
  assert.equal(api.scalar(n),api.characters(n));
  const offsets=ref.positions(s).subarray(1);
  const eols=Array.from(s.matchAll(/\r\n|[\r\n\u2028\u2029]/g),m=>m.index);
@@ -51,7 +51,7 @@ console.log('PASS UTF16 and boundary shapes',inputs);
    const sparse='本次核查情况说明，已收到相关信息。'.repeat(2200)+' ';
    const many='现场巡查记录。\r\n'.repeat(1500);
    const plain='本次核查情况说明，已收到相关信息。'.repeat(2200);
-   const corpus={mixed,sparse,plain,many};
+   const corpus={mixed,sparse,plain,many,document:'请核查设备运行记录。'.repeat(40)+'\n'+'本月机房维护记录及巡查报告。'.repeat(2499)+'。',wide:'A\u3000汉字\u200b\u2029原\u200a件\u00a0\u1680\ufeff\u205f'.repeat(2900)};
    let guard=0;
    function time(n,fn){
     const t=performance.now();
@@ -59,6 +59,24 @@ console.log('PASS UTF16 and boundary shapes',inputs);
     return (performance.now()-t)/n;
    }
    function copy(s){for(let i=0;i<s.length;i++)buf[i]=s.charCodeAt(i);return buf[s.length-1]}
+
+   const dwords=new Uint32Array(api.memory.buffer,api.input(),20000);
+   function byTwo(s) {
+    const n=s.length;
+    let i=0;
+    for(;i+1<n;i+=2)dwords[i>>>1]=s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
+    if(i<n)buf[i]=s.charCodeAt(i);
+    return buf[n-1];
+   }
+   function byFour(s){
+    const n=s.length;
+    let i=0;
+    for(;i+3<n;i+=4){
+     buf[i]=s.charCodeAt(i);buf[i+1]=s.charCodeAt(i+1);buf[i+2]=s.charCodeAt(i+2);buf[i+3]=s.charCodeAt(i+3);
+    }
+    for(;i<n;i++)buf[i]=s.charCodeAt(i);
+    return buf[n-1];
+   }
    function clear(n){buf.fill(0,0,n);return buf[0]}
    function edges(s,simd,lines){
     copy(s);
@@ -73,6 +91,11 @@ console.log('PASS UTF16 and boundary shapes',inputs);
     return result;
    }
    for(const s of Object.values(corpus)){
+    for(const f of [byTwo,byFour]){
+     f(s);
+     if(api.characters(s.length)!==northLayout.characters(s)||api.first(s.length)!==northLayout.characters(s))throw Error('copy');
+     for(let i=0;i<s.length;i++)if(buf[i]!==s.charCodeAt(i))throw Error('unit');
+    }
     window.getBreaks=t=>edges(t,true,true);
     if(JSON.stringify(letterFormatSource.fromText(s))!==JSON.stringify(fast.fromText(s)))throw Error('roundtrip');
    }
@@ -82,13 +105,13 @@ console.log('PASS UTF16 and boundary shapes',inputs);
     for(const [name,s] of Object.entries(corpus)){
      const n=s.length;
      const times=metrics[name]={};
-     times.copy=time(80,()=>copy(s));
+     for(const [k,store] of [[ 'copy',copy],['byTwo',byTwo],['byFour',byFour]])times[k]=time(80,()=>store(s));
      times.clear=time(300,()=>clear(n));
      copy(s);
-     for(const f of (r%2?['scalar','characters']:['characters','scalar']))times[f+'Core']=time(100,()=>api[f](n));
+     for(const f of (r%2?['scalar','first','characters']:['characters','first','scalar']))times[f+'Core']=time(100,()=>api[f](n));
      clear(n);
      const count=f=>{copy(s);const v=api[f](n);clear(n);return v};
-     const funcs={js:()=>northLayout.characters(s),scalar:()=>count('scalar'),simd:()=>count('characters')};
+     const funcs={js:()=>northLayout.characters(s),scalar:()=>count('scalar'),simd:()=>count('characters'),first:()=>count('first'),packed:()=>{byTwo(s);const value=api.characters(n);clear(n);return value},unrolled:()=>{byFour(s);const value=api.characters(n);clear(n);return value}};
      if(name==='mixed'||name==='plain')Object.assign(funcs,{
       jsOffset:()=>northLayout.positions(s).length,scalarOffset:()=>edges(s,false,false).length,simdOffset:()=>edges(s,true,false).length});
      const keys=Object.keys(funcs);
