@@ -23,27 +23,17 @@ jobs:
       - uses: ./.github/actions/npm-test-cache
       - uses: actions/checkout@v4
         with:
-          ref: 265fcb0111917f8424f1b63eac97193e70e28082
-          path: stable
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: d930fd218cdbe42f44c55a63b4db5256f0d718cf
-          path: baseline
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
           ref: bc76a65d050e9b52b0d2bf60ac4474abeca0b59b
           path: joint
           persist-credentials: false
-      - name: Trace the actual page 80 edit and isolate module availability
+      - name: Isolate text control layout and the idle heap on the same editor
         run: |
           set -euo pipefail
-          for tree in stable baseline joint; do
+          for tree in joint; do
             git -C "$tree" rev-parse HEAD
             cmp fonts/LetterFang.ttf "$tree/fonts/LetterFang.ttf"
             cmp fonts/Song.ttf "$tree/fonts/Song.ttf"
             (cd "$tree" && python3 -B build.py)
           done
           sha256sum fonts/*.ttf
-          node tests/engine/preview-attribution.cjs
+          node tests/engine/causes.cjs
