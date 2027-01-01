@@ -98,7 +98,8 @@ const letterDocumentCore=(()=>{
  const pair=(s,i)=>s.charCodeAt(i)|(s.charCodeAt(i+1)<<16);
  function wordLookup({api},length,office=false){
   const lookup=tail=>{
-   const result=api.lookup(length,tail.length,pair(tail,0),pair(tail,2),pair(tail,4),pair(tail,6),office);
+   const n=tail.length;
+   const result=api.lookup(length,n,pair(tail,0),pair(tail,2),n>4?pair(tail,4):0,n>6?pair(tail,6):0,office);
    if(result<=0)return result;
    return {start:result&16383,end:(result>>>14)&16383,length:result>>>28};
   };
@@ -121,6 +122,7 @@ const letterDocumentCore=(()=>{
    const state=await idle();
    if(!state||state.hasWords||source.length>state.api.word_slots())return;
    if(!pack(state.vocab,source))return;
+   state.api.build_index(0,source.length);
    state.hasWords=true;
    const find=wordLookup(state,source.length);
    find.bounds=state.vocab;
@@ -196,6 +198,7 @@ const letterDocumentCore=(()=>{
     }
    }
    office[count]=pos;
+   state.api.build_index(1,count);
    state.hasOffice=true;
    return {word:wordLookup(state,count,true),phrase:sentenceLookup(state,rows)};
   }catch(_){return}
@@ -228,6 +231,7 @@ const letterDocumentCore=(()=>{
    const order=Uint16Array.from(list,(_,i)=>i);
    order.sort((a,b)=>list[a]<list[b]?-1:list[a]>list[b]?1:0);
    if(!pack(state.mac.subarray(0,24576),Array.from(order,i=>list[i])))return;
+   state.api.build_index(2,list.length);
    state.hasStems=true;
    return stemLookup(state,list,order,width);
   }catch(_){return}
@@ -249,6 +253,7 @@ const letterDocumentCore=(()=>{
    const list=Array.from(source).sort();
    const table=activity?state.mac.subarray(24576,27264):state.mac.subarray(27264);
    if(list.length>1024||!pack(table,list))return;
+   state.api.build_index(activity?3:4,list.length);
    state[key]=true;
    return cueLookup(state,list.length,width,activity);
   }catch(_){return}

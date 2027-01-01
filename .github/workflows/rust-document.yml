@@ -24,6 +24,7 @@ on:
       - 'src/word-archive.js'
       - 'build.py'
       - 'tests/engine/document-*'
+      - 'tests/mac-reference-entry.cjs'
       - '.github/workflows/rust-document.yml'
   workflow_dispatch:
 permissions:
@@ -53,6 +54,7 @@ jobs:
           node tests/engine/document-core.cjs --hosted
           node tests/engine/document-parity.cjs
           node --expose-gc tests/engine/document-mac.cjs
+          node tests/mac-reference-entry.cjs --hosted-core
       - uses: ./.github/actions/npm-test-cache
       - name: Build the client and test the real offline export worker and readers
         run: |

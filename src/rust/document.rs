@@ -20,7 +20,8 @@ const PHRASE: usize = CAP + 23500;
 const OFFICE: usize = PHRASE + 12000;
 const SENTENCES: usize = OFFICE + 13750;
 const MAC: usize = SENTENCES + 18800;
-const TOTAL: usize = MAC + 29500;
+const INDEX: usize = MAC + 29500;
+const TOTAL: usize = INDEX + collocations::DIRECTORY;
 // The adapter can copy two UTF-16 units in a single aligned store.
 #[repr(C, align(4))]
 struct Scratch([u16; TOTAL]);
@@ -39,7 +40,7 @@ pub extern "C" fn word_capacity() -> usize { PHRASE - CAP }
 #[no_mangle]
 pub extern "C" fn office_capacity() -> usize { SENTENCES - OFFICE }
 #[no_mangle]
-pub extern "C" fn mac_capacity() -> usize { TOTAL - MAC }
+pub extern "C" fn mac_capacity() -> usize { INDEX - MAC }
 
 fn table(offset: usize, units: usize) -> &'static [u16] {
     assert!(offset >= CAP && offset <= TOTAL && units <= TOTAL-offset);
@@ -127,8 +128,9 @@ pub extern "C" fn lookup(rows: usize, len: usize, a: u32, b: u32, c: u32, d: u32
     let key = [a as u16, (a>>16) as u16, b as u16, (b>>16) as u16,
                c as u16, (c>>16) as u16, d as u16, (d>>16) as u16];
     let s = table(base, size);
+    let buckets = collocations::directory(usize::from(office));
     for n in (3..=len).rev() {
-        let (first,end) = collocations::range(s,rows,&key[len-n..len]);
+        let (first,end) = collocations::indexed(s,buckets,rows,&key[len-n..len]);
         if first==end { continue; }
         if collocations::term(s,first).len()==n { return -1; }
         return ((n << 28) | (end << 14) | first) as i32;
