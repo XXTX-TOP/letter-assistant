@@ -9,7 +9,9 @@ const keys = ('app center recent history favorites all newDocument openFile resu
  'removeFavorite missing unknown untitled emptyRecent emptyHistory emptyFavorites emptyAll noMatches noTemplates busy ' +
  'documents count close open preview storeWarning openFailed unsupported missingFile restoreFailed notSaved returnCenter ' +
  'savedDraft emptyDraft editorFailed language preferenceFailed auto theme system light dark savedAt unknownTime recovery manual version').split(' ');
+const back=supported.map(tag=>strings.back(tag));
 for (const tag of supported) {
+ assert.equal(back[supported.indexOf(tag)],strings(tag).returnCenter,tag+' before opening the centre');
  const table = strings(tag);
  for (const key of keys) assert.equal(typeof table[key], 'string', tag + ' ' + key);
  assert.ok(Object.isFrozen(table));
